@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      The person named in the audit entry and the run record of an applied hand run (X4).
+ *      The person named in the audit entry and the run record of an applied hand run (docs/architecture/common/security.md section 1).
  *
  * Author
  *

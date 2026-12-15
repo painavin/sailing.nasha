@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      POST /api/vessels/{vesselId}/projects/{projectId}/notes/{noteId}/attachments on the Functions host (decision #58);
+ *      POST /api/vessels/{vesselId}/projects/{projectId}/notes/{noteId}/attachments on the Functions host (docs/architecture/logbook/photos-and-attachments.md section 1);
  *      LogbookApi does the work and the role checks.
  *
  * Author

@@ -6,7 +6,7 @@
  * Abstract
  *
  *      Decodes the Point features of one layer of a Mapbox Vector Tile (protobuf) into latitude and longitude with the properties the
- *      country lookup needs (#90, #111). Our own: the NTS decoder would bring NetTopologySuite and protobuf-net 2.4.0 for one layer.
+ *      country lookup needs (docs/architecture/tracking/gps-fix-serving.md section 2 and docs/architecture/tracking/gps-fix-processing.md section 4). Our own: the NTS decoder would bring NetTopologySuite and protobuf-net 2.4.0 for one layer.
  *
  * Author
  *

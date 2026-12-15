@@ -132,8 +132,8 @@ internal static class CosmosDocumentMapping
             : [];
     }
 
-    // From the NoteTallies projection; notes written before decision #52 have no cost.
-    // From the NoteSearchRows projection; a note with no text (decision #68) has "" here.
+    // From the NoteTallies projection; notes written before docs/architecture/logbook/logbook.md section 5 have no cost.
+    // From the NoteSearchRows projection; a note with no text (docs/architecture/logbook/logbook.md section 4) has "" here.
     public static string NoteTextOf(JsonObject row)
     {
         ArgumentNullException.ThrowIfNull(row);
@@ -153,7 +153,7 @@ internal static class CosmosDocumentMapping
             ? text
             : throw new InvalidDataException($"A logbook row has no '{name}'.");
 
-    // Epoch milliseconds only (decision #83); absent or null is null, text throws naming the project and field.
+    // Epoch milliseconds only (docs/architecture/common/time-and-dates.md section 1); absent or null is null, text throws naming the project and field.
     private static DateTimeOffset? Instant(JsonObject row, string name) =>
         StoredInstant.ReadField(row[name], $"projectId {Text(row, "projectId")}", name);
 
@@ -211,7 +211,7 @@ internal static class CosmosDocumentMapping
         return document;
     }
 
-    // A date the converter refused is reported with the document it is in; never swallowed (decision #83).
+    // A date the converter refused is reported with the document it is in; never swallowed (docs/architecture/common/time-and-dates.md section 1).
     private static T? Deserialize<T>(JsonNode? node, string where)
     {
         try

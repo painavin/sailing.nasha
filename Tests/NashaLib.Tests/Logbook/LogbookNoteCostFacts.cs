@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      A note's cost and the project's computed spent total (decision #52): validation, Money-area redaction in every response,
+ *      A note's cost and the project's computed spent total (docs/architecture/logbook/logbook.md section 5): validation, Money-area redaction in every response,
  *      the sum over all notes on every read path, edits, the audit trail, and old documents that carry no cost or a legacy actualCost.
  *
  * Author
@@ -198,7 +198,7 @@ public class LogbookNoteCostFacts
         Assert.DoesNotContain("9999", CosmosDocumentMapping.ToDocument(stored).ToJsonString(), StringComparison.Ordinal);
     }
 
-    // Decision #36: Crew read notes but are sent no cost, no budget and no total in any response.
+    // Design: docs/architecture/common/security.md section 1: Crew read notes but are sent no cost, no budget and no total in any response.
     [Fact]
     public async Task NoResponseToCrewCarriesACostABudgetOrATotal()
     {

@@ -1,4 +1,4 @@
-// Facts for decision #137's ETag rule: the ETag the page gets, the one a save checks and the one a save returns are all hashed
+// Facts for docs/architecture/tracking/gps-fix-processing.md section 3.5's ETag rule: the ETag the page gets, the one a save checks and the one a save returns are all hashed
 // from the same normalised form, even when the stored value was written in some other spelling.
 using System;
 using System.Collections.Generic;

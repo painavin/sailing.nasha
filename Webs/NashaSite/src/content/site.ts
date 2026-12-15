@@ -9,7 +9,7 @@ import sunsetFromBow from '../assets/photos/sunset-from-bow.jpg';
 
 export interface Photo {
   src: ImageMetadata;
-  // Q13: every photo has a description.
+  // Design: docs/architecture/site/accessibility-and-performance.md section 1: every photo has a description.
   alt: string;
   caption?: string;
 }
@@ -119,7 +119,7 @@ export interface Spec {
   value: string;
 }
 
-// F6: real specs, imperial first with metric in brackets.
+// Design: docs/architecture/site/site-design.md section 7.4: real specs, imperial first with metric in brackets.
 export const boatSpecs: Spec[] = [
   { name: 'Length overall', value: '42 ft (12.8 m)' },
   { name: 'Beam', value: '25 ft 3 in (7.7 m)' },
@@ -134,8 +134,8 @@ export const boatSpecs: Spec[] = [
   { name: 'Design', value: 'VPLP, interiors by Nauta Design' },
 ];
 
-// PLACEHOLDER equipment (F6): names and makes only, never serials, costs or where it is aboard.
-// Built from the equipment register (F4) once the logbook has one.
+// PLACEHOLDER equipment (docs/architecture/site/site-design.md section 7.4): names and makes only, never serials, costs or where it is aboard.
+// Built from the equipment register (docs/features.md#equipment-register) once the logbook has one.
 export const equipment: Spec[] = [
   { name: 'Monitoring', value: 'Victron Cerbo GX' },
   { name: 'Navigation', value: 'Sample make and model' },

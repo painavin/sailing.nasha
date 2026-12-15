@@ -4,8 +4,8 @@ import BoatIntro from '../../components/landing/BoatIntro.astro';
 import { boatSpecs, equipment, site } from '../../content/site';
 import { SAMPLE_DATA_LABEL } from '../../lib/boat-data';
 
-// F6: the specs are real; equipment (names and makes only) stays a placeholder, with the sample chip,
-// until the equipment register exists (F4). Refit history is coming soon.
+// Design: docs/architecture/site/site-design.md section 7.4: the specs are real; equipment (names and makes only) stays a placeholder, with the sample chip,
+// until the equipment register exists (docs/features.md#equipment-register). Refit history is coming soon.
 const sampleLabel = SAMPLE_DATA_LABEL;
 const chip =
   'rounded-full border border-nasha-indigo px-3 py-1 text-sm font-medium text-nasha-indigo dark:border-nasha-pale-blue dark:text-nasha-pale-blue';

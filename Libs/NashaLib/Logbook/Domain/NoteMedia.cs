@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      Pure rules for the photos and PDFs on a project note (decision #58): what may be uploaded, the blob's name, the
+ *      Pure rules for the photos and PDFs on a project note (docs/architecture/logbook/photos-and-attachments.md section 1): what may be uploaded, the blob's name, the
  *      magic numbers checked after the upload, capture data's ranges and who may see it.
  *
  * Author
@@ -96,7 +96,7 @@ public static class NoteMedia
 
     private static bool IsId(string text) => text.Length == 32 && text.All(char.IsAsciiHexDigitLower);
 
-    // S2/S7: where a photo was taken is for Owner and Editors only, never Crew and never public.
+    // docs/architecture/tracking/gps-fix-privacy.md section 1/S7: where a photo was taken is for Owner and Editors only, never Crew and never public.
     public static bool CanSeeCapture(IReadOnlySet<Role> effectiveRoles)
     {
         ArgumentNullException.ThrowIfNull(effectiveRoles);
@@ -151,7 +151,7 @@ public static class NoteMedia
             : null;
     }
 
-    // A photo is JPEG or WebP (the browser re-encodes everything else, decision #58); MIME types are case-insensitive (RFC 2045).
+    // A photo is JPEG or WebP (the browser re-encodes everything else, docs/architecture/logbook/photos-and-attachments.md section 1); MIME types are case-insensitive (RFC 2045).
     public static string? ContentTypeProblem(NoteAttachmentKind kind, string? contentType) => kind switch
     {
         NoteAttachmentKind.Photo when IsType(contentType, JpegType) || IsType(contentType, WebpType) => null,
@@ -177,7 +177,7 @@ public static class NoteMedia
             ? $"A caption can be at most {LogbookLimits.MaxCaptionLength} characters, on one line."
             : null;
 
-    // Both coordinates or neither, within range and finite; a time must be UTC (Q3). The messages never repeat the values.
+    // Both coordinates or neither, within range and finite; a time must be UTC (docs/architecture/common/time-and-dates.md section 1). The messages never repeat the values.
     public static IReadOnlyList<(string Field, string Message)> CaptureProblems(AttachmentCapture? capture)
     {
         List<(string, string)> problems = new();
@@ -229,7 +229,7 @@ public static class NoteMedia
         return IsType(contentType, PdfType) && head.StartsWith(_pdf);
     }
 
-    // What a stored attachment costs in a note document, so a note stays under Cosmos's 2 MB item limit (architecture §8).
+    // What a stored attachment costs in a note document, so a note stays under Cosmos's 2 MB item limit (docs/architecture/logbook/logbook.md section 9).
     public static long EstimatedBytes(NoteAttachment attachment)
     {
         ArgumentNullException.ThrowIfNull(attachment);

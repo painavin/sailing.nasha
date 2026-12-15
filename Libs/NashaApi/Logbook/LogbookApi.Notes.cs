@@ -50,7 +50,7 @@ public sealed partial class LogbookApi
         return new ProjectNoteListResponse([.. notes.Value.Select(note => ToResponse(note, access.Value, people))]);
     }
 
-    // File attachments are refused (400): they go through the upload routes (decision #58); links are stored (decision #57).
+    // File attachments are refused (400): they go through the upload routes (docs/architecture/logbook/photos-and-attachments.md section 1); links are stored (docs/architecture/logbook/photos-and-attachments.md section 3).
     public async Task<Result<ProjectNoteResponse>> CreateNoteAsync(
         NashaPrincipal principal, CreateNoteCommand command, CancellationToken cancellationToken)
     {
@@ -120,7 +120,7 @@ public sealed partial class LogbookApi
         return ToResponse(created.Value, roles, await PeopleAsync(cancellationToken));
     }
 
-    // Replaces the text, the cost (decision #52) and, when sent, the links (decision #57); RecordedAt, AuthorRole, file attachments and Stamp.CreatedBy/CreatedAt come from the stored note.
+    // Replaces the text, the cost (docs/architecture/logbook/logbook.md section 5) and, when sent, the links (docs/architecture/logbook/photos-and-attachments.md section 3); RecordedAt, AuthorRole, file attachments and Stamp.CreatedBy/CreatedAt come from the stored note.
     public async Task<Result<ProjectNoteResponse>> UpdateNoteAsync(
         NashaPrincipal principal, UpdateNoteCommand command, CancellationToken cancellationToken)
     {

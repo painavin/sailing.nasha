@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      "settings export" and "settings import" (decision #101): a dry run unless --apply, and no sensitive value printed.
+ *      "settings export" and "settings import" (docs/architecture/settings/settings.md section 11): a dry run unless --apply, and no sensitive value printed.
  *      Prod needs the typed word and the owner sign-in, for reads too.
  *
  * Author
@@ -45,7 +45,7 @@ internal static class SettingsFileCommands
 
         Command export = new(ExportName, "Write every setting that can be changed to one JSON file (it holds personal data).") { file, template };
 
-        // writes: true makes the production guard run the owner sign-in check; an export of real values is a sensitive read (decision #101).
+        // writes: true makes the production guard run the owner sign-in check; an export of real values is a sensitive read (docs/architecture/settings/settings.md section 11).
         cli.SetVerbAction<SettingsExportCommand>(export, (command, parse, token) => command.RunAsync(parse.GetValue(file), parse.GetValue(template), token), writes: _ => true);
         return export;
     }
@@ -73,7 +73,7 @@ internal sealed class SettingsImportRequest(string path)
     public bool Apply { get; init; }
 }
 
-// The default export location: the git-ignored private folder (decision #121).
+// The default export location: the git-ignored private folder (docs/architecture/tech-stack.md section 8).
 internal static class SettingsFilePaths
 {
     // Null when no repository is found above the working folder or the app's folder.

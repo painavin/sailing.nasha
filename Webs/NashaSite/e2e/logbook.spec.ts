@@ -360,7 +360,7 @@ test.describe('logbook landing page', () => {
     await expect(tile(page, 'High priority')).toHaveAttribute('aria-pressed', 'true');
   });
 
-  // 86 more finished projects than the six samples: 87 Completed, ten shown at a time (decision #46).
+  // 86 more finished projects than the six samples: 87 Completed, ten shown at a time (docs/architecture/logbook/logbook.md section 6).
   const LONG: Paging = { extraCompleted: 86, extraCancelled: 3, firstPage: 10 };
 
   test('counts every project in a tile but loads only the first page of the list', async ({
@@ -613,7 +613,7 @@ test.describe('logbook landing page', () => {
 const SNAPSHOT_KEY = 'nasha.logbook.snapshot';
 const SETTINGS_KEY = 'nasha.logbook.settings';
 
-// The list remembers its last answer for this tab (decision #51): Back draws it at once, then the real
+// The list remembers its last answer for this tab (docs/architecture/site/site-design.md section 8): Back draws it at once, then the real
 // answer replaces it quietly.
 test.describe('logbook remembers its list', () => {
   const OLD = 'Watermaker install';
@@ -990,7 +990,7 @@ test.describe('project page', () => {
     await page.goto('/logbook/project/?id=watermaker');
 
     await page.getByRole('button', { name: 'Add note' }).click();
-    // One Attach control, with photo, PDF and link in its menu (decision #60).
+    // One Attach control, with photo, PDF and link in its menu (docs/architecture/logbook/photos-and-attachments.md section 2).
     await page.getByRole('button', { name: 'Attach' }).click();
     for (const entry of ['Choose photos', 'PDF or document', 'Link']) {
       await expect(page.getByRole('menuitem', { name: new RegExp(entry) })).toBeVisible();
@@ -1003,7 +1003,7 @@ test.describe('project page', () => {
       page.getByText('Write the note or add a photo, PDF or link before saving.'),
     ).toBeVisible();
 
-    // Decision #68: with a link attached the text may stay empty, and the button was never disabled.
+    // Design: docs/architecture/logbook/logbook.md section 4: with a link attached the text may stay empty, and the button was never disabled.
     await page.getByRole('button', { name: 'Attach' }).click();
     await page.getByRole('menuitem', { name: /Link/ }).click();
     await page.getByLabel('Link address (https only)').fill('https://example.com/manual');
@@ -1214,9 +1214,7 @@ test.describe('project page', () => {
     await expect(thumb).toBeFocused();
   });
 
-  test('a new project starts on the signed-in person, who can be changed (decision #49)', async ({
-    page,
-  }) => {
+  test('a new project starts on the signed-in person, who can be changed', async ({ page }) => {
     const calls = await mockLogbook(page, 'owner', async (route, method, path) => {
       if (method === 'POST' && path === `${API}/projects`) {
         await json(route, 200, sampleDetails('owner')[0]?.project);

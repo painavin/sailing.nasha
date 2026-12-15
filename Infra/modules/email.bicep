@@ -1,4 +1,4 @@
-// Email sending from the domain (Q10, LP16): svnasha-email with a customer-managed domain, and svnasha-acs that sends through it.
+// Email sending from the domain (docs/architecture/site/domain-and-email.md sections 2 and 3): svnasha-email with a customer-managed domain, and svnasha-acs that sends through it.
 // Two deployments: the first creates the domain and DNS records; after `az communication email domain initiate-verification`, the second links it.
 param emailServiceName string
 param communicationServiceName string
@@ -17,7 +17,7 @@ param functionAppName string = ''
 // ACS keeps data at rest in this geography; both resources themselves are global.
 var dataLocation = 'United States'
 
-// LP16: one no-reply sender until there's a mailbox.
+// Design: docs/architecture/site/domain-and-email.md section 3: one no-reply sender until there's a mailbox.
 var senderUsername = 'donotreply'
 
 resource emailService 'Microsoft.Communication/emailServices@2025-09-01' = {

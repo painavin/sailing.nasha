@@ -1,4 +1,4 @@
-// The fifth counter: days sailed, the distinct local calendar dates touched by every stored Leg (decision #119). Positions are made up.
+// The fifth counter: days sailed, the distinct local calendar dates touched by every stored Leg (docs/architecture/tracking/gps-fix-processing.md section 7.1). Positions are made up.
 using System;
 
 using NashaLib.Common;

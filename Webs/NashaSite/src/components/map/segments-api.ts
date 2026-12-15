@@ -1,5 +1,5 @@
-// The segments call over the generated client (decision #37), mapped to the map's own types: Legs become the track lines
-// and Stays the markers. Crew, Lookout and up; every position is exact (S6), so it is fetched after sign-in, never cached
+// The segments call over the generated client (docs/architecture/logbook/logbook.md section 1), mapped to the map's own types: Legs become the track lines
+// and Stays the markers. Crew, Lookout and up; every position is exact (docs/architecture/tracking/gps-fix-serving.md section 2), so it is fetched after sign-in, never cached
 // and never built into a page.
 import type { Client } from 'openapi-fetch';
 import type { paths, components } from '../../api/schema';

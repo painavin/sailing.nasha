@@ -5,9 +5,9 @@
  *
  * Abstract
  *
- *      Raw payloads in the private `raw` container of the storage account (decision #84). Each blob is created once with
+ *      Raw payloads in the private `raw` container of the storage account (docs/architecture/tracking/position-data.md section 9). Each blob is created once with
  *      If-None-Match: * and never overwritten. Retention and an immutability policy are an open decision
- *      (docs/plan/gps-tracking.md), so none is set yet. Not exercised against Azure: tests use a fake container.
+ *      (docs/architecture/tracking/position-data.md section 10), so none is set yet. Not exercised against Azure: tests use a fake container.
  *
  * Author
  *

@@ -1,6 +1,6 @@
 # Writing end-to-end specs
 
-> Status: **DRAFT** (2026-12-10).
+> Last updated: 2026-12-10.
 > For anyone adding or changing a Playwright spec in [`Webs/NashaSite/e2e/`](../../Webs/NashaSite/e2e/). How to run the suite, including inside the Claude sandbox, is in [dev-setup §4](dev-setup.md#4-tests-and-checks).
 
 A spec that has never been run is the usual reason CI fails. Run what you write: `NASHA_E2E_SERVERLESS=1 pnpm exec playwright test e2e/<file>.spec.ts` works with no server and no port, so it works in the sandbox too.

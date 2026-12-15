@@ -285,7 +285,7 @@ public static partial class ProjectSheetImport
         return new ReadSheet(rows, flags, skipped, rowCount);
     }
 
-    // A sheet date is a calendar day; it becomes noon on the boat (Q3), so no zone moves it to another day.
+    // A sheet date is a calendar day; it becomes noon on the boat (docs/architecture/common/time-and-dates.md section 1), so no zone moves it to another day.
     private static bool TryBoatNoon(string text, TimeZoneInfo zone, out DateTimeOffset utc)
     {
         utc = default;

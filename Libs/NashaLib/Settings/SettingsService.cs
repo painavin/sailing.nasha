@@ -3,7 +3,7 @@
  *
  *      SettingsService.cs
  *
- *      Reads, saves and resets owner settings (decision #88): catalog validation, then the options validators, a
+ *      Reads, saves and resets owner settings (docs/architecture/settings/settings.md section 4): catalog validation, then the options validators, a
  *      per-setting ETag check, confirmation where the catalog asks for it, and the audit trail. One setting at a time.
  *
  *      A save is: check everything, write an "intent" audit entry (if that fails nothing is written), write the value,
@@ -330,7 +330,7 @@ public sealed class SettingsService(
             return StateOfValue(definition, before);
         }
 
-        // 1. Intent: audited before it can take effect. If this throws, nothing has been written and the request fails (X4).
+        // 1. Intent: audited before it can take effect. If this throws, nothing has been written and the request fails (docs/architecture/common/security.md section 1).
         JsonNode? effectiveAfter = reset ? definition.Default : normalised;
         List<string> detail = AuditDetail(definition, effectiveBefore, effectiveAfter);
         await auditLog.AppendAsync(Entry(edit, now, AuditActions.SettingIntent, definition, [$"intent: {ActionName(definition, reset)}", .. detail]), cancellationToken);
@@ -388,7 +388,7 @@ public sealed class SettingsService(
 
     private readonly record struct Verdict(Error? Failure, bool NoChange);
 
-    // A zone list that is stored but cannot be read never took effect, but replacing it still needs the confirmation (S4): it may
+    // A zone list that is stored but cannot be read never took effect, but replacing it still needs the confirmation (docs/architecture/tracking/gps-fix-privacy.md section 6): it may
     // hold zones the Owner meant to keep. Returned as the raw value so the zone parse fails and the confirmation applies.
     private static JsonNode? UnreadableZones(SettingDefinition definition, JsonObject? body) =>
         definition.ListShape == ListShape.Zones && body?[ValuesProperty] is JsonObject values && values.TryGetPropertyValue(definition.Key, out JsonNode? node) && node is not null
@@ -416,7 +416,7 @@ public sealed class SettingsService(
     public const string RulesOffConfirmation =
         "This switches off the public privacy rules: everyone can see every passage, including the one in progress, and privacy zones and the hold-back are ignored. Send confirm to go ahead.";
 
-    // Alarms need confirm on every edit; zones when a change can make positions public (S4); the public delay when lowered and the
+    // Alarms need confirm on every edit; zones when a change can make positions public (docs/architecture/tracking/gps-fix-privacy.md section 6); the public delay when lowered and the
     // hold-back distance when set to 0, because both let more positions out.
     private static string? RequiredConfirmation(SettingDefinition definition, JsonNode? before, JsonNode? after)
     {

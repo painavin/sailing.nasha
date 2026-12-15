@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      Trims privacy zones (S4) out of a line using only real GPS fixes: a GPS fix inside a zone's radius plus the safety margin is
+ *      Trims privacy zones (docs/architecture/tracking/gps-fix-privacy.md section 6) out of a line using only real GPS fixes: a GPS fix inside a zone's radius plus the safety margin is
  *      dropped, and a piece ends at the last GPS fix outside and the next starts at the first GPS fix outside. A straight run between two
  *      kept GPS fixes that passes through a zone also splits the piece. No point is ever invented, interpolated or jittered. Pure.
  *

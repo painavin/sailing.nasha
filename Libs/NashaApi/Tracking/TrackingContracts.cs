@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      The tracks route and the GeoJSON it returns, shared by NashaWeb and NashaFn. Crew-only: exact positions (S6).
+ *      The tracks route and the GeoJSON it returns, shared by NashaWeb and NashaFn. Crew-only: exact positions (docs/architecture/tracking/gps-fix-serving.md section 2).
  *
  * Author
  *
@@ -25,7 +25,7 @@ public static class TrackingRoutes
 // Coordinates are [longitude, latitude] pairs.
 public sealed record TrackGeometryResponse(string Type, IReadOnlyList<double[]> Coordinates);
 
-// The newest valid GPS fix, for the Live card (S6, Crew and up). Time is UTC.
+// The newest valid GPS fix, for the Live card (docs/architecture/tracking/gps-fix-serving.md section 2, Crew and up). Time is UTC.
 public sealed record LatestGpsFixResponse(DateTimeOffset Time, double Latitude, double Longitude);
 
 public static class SegmentRoutes
@@ -52,7 +52,7 @@ public sealed record SegmentPointResponse(double Latitude, double Longitude);
 public sealed record SegmentTrackResponse(string Type, TrackGeometryResponse Geometry, IReadOnlyList<DateTimeOffset> Times);
 
 // Distances are nautical miles, speeds knots, times UTC. Centre and RadiusM (metres) are on a Stay only; Track and the speeds on a Leg only.
-// Open means its end still moves as GPS fixes arrive. Private data: exact positions (S6). PublicVisible is the Owner's S5 choice stored on
+// Open means its end still moves as GPS fixes arrive. Private data: exact positions (docs/architecture/tracking/gps-fix-serving.md section 2). PublicVisible is the Owner's docs/architecture/tracking/gps-fix-privacy.md section 9 choice stored on
 // the Leg or Stay, sent to the Owner only (the Stay's is added by open item #75). StayKind, StayKindSource, Place and PlaceSource are on a Stay only (the place and its source go to the Owner and Editor with the rest of this answer; the public sees the place only on a public Stay). For a Leg: false means the Owner hid it from the public; true does not mean the public can see it (the delay, hold-back and zones still apply).
 public sealed record SegmentResponse(
     string Id,

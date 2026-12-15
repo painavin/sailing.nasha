@@ -1,4 +1,4 @@
-// The privacy-zone list editor (S4): add, change or remove a zone. Add and Edit open a dialog with a map (ZoneDialog). The
+// The privacy-zone list editor (docs/architecture/tracking/gps-fix-privacy.md section 6): add, change or remove a zone. Add and Edit open a dialog with a map (ZoneDialog). The
 // server asks for confirmation when a change can make positions public; its answer shows under the row, with the zones
 // concerned named here (names only, never coordinates in a log).
 import { useState } from 'react';

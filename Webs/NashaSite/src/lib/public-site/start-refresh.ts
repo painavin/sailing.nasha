@@ -3,7 +3,7 @@ import { apiInFlight } from '../../api/in-flight';
 import { IDLE_WAIT_MAX_MS } from '../health-keepalive';
 import { publicSiteStore } from './store';
 
-// After the page's own calls settle, one more look for a call that started in the gap (decision #78: at most 3 /api calls in flight).
+// After the page's own calls settle, one more look for a call that started in the gap (docs/architecture/common/observability.md section 5: at most 3 /api calls in flight).
 export const SETTLE_MS = 250;
 
 async function afterThePageCalls(): Promise<void> {

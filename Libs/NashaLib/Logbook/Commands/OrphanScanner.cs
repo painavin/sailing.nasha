@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      Finds media blobs that no note owns (decision #72): the note is gone, or the note has no attachment with that file id.
+ *      Finds media blobs that no note owns (docs/architecture/logbook/photos-and-attachments.md section 1): the note is gone, or the note has no attachment with that file id.
  *      Read-only; "logbook clean-orphans" deletes what it finds and "logbook verify" only counts it.
  *
  * Author

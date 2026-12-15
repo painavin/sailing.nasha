@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      Who an alarm can reach (N1, N5): the people on Nasha:Alerts:Recipients, in that order (the escalation order), who may be
+ *      Who an alarm can reach (docs/architecture/notify/alarm-delivery.md section 6 and docs/architecture/notify/alarms.md section 3): the people on Nasha:Alerts:Recipients, in that order (the escalation order), who may be
  *      alerted and still have a channel. The key and the email stay inside the server.
  *
  * Author

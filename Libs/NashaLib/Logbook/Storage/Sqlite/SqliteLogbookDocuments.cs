@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      ILogbookDocuments over a local SQLite file (decision #48), so CosmosLogbookStore and CosmosPeopleStore run
+ *      ILogbookDocuments over a local SQLite file (docs/architecture/tech-stack.md section 8), so CosmosLogbookStore and CosmosPeopleStore run
  *      unchanged on Local. One row per document, keyed by (vessel, id), with the body as JSON text and a new random
  *      ETag on every write. Answers as Cosmos does (404, 409, 412, all-or-nothing batches); queries load the vessel's
  *      rows of the wanted type and filter in memory, which is correct and fast enough for a local store.
@@ -268,7 +268,7 @@ internal sealed class SqliteLogbookDocuments : ILogbookDocuments
         LogbookQueryKind.Projects or LogbookQueryKind.ProjectRows => !body.ContainsKey(CosmosDocumentMapping.DeletingProperty) && MatchesFilter(body, query.Filter),
         LogbookQueryKind.ProjectsByIds => !body.ContainsKey(CosmosDocumentMapping.DeletingProperty) && InIds(body, query.ProjectIds),
         LogbookQueryKind.TasksOfProjects or LogbookQueryKind.NoteTallies => InIds(body, query.ProjectIds),
-        // Not Done, with a due date before the cutoff; text in the field throws, naming the document (decision #83).
+        // Not Done, with a due date before the cutoff; text in the field throws, naming the document (docs/architecture/common/time-and-dates.md section 1).
         LogbookQueryKind.TasksDueBefore => (string?)body["status"] != ProjectTaskStatus.Done.ToString()
             && StoredInstant.ReadField(body["dueDate"], IdOf(body), "dueDate") is { } due
             && StoredInstant.ToEpochMilliseconds(due) < StoredInstant.ToEpochMilliseconds(query.Before!.Value),
@@ -277,13 +277,13 @@ internal sealed class SqliteLogbookDocuments : ILogbookDocuments
         _ => true,
     };
 
-    // A segment's times are epoch ms; text or a missing field throws, naming the document (decision #83).
+    // A segment's times are epoch ms; text or a missing field throws, naming the document (docs/architecture/common/time-and-dates.md section 1).
     private static long SegmentTimeOf(JsonObject body, string field) =>
         StoredInstant.ReadField(body[field], IdOf(body), field) is { } time
             ? StoredInstant.ToEpochMilliseconds(time)
             : throw new InvalidDataException($"Segment {IdOf(body)} has no {field}.");
 
-    // A missing date sorts last; text throws, naming the document (decision #83).
+    // A missing date sorts last; text throws, naming the document (docs/architecture/common/time-and-dates.md section 1).
     private static long RecordedAtOf(JsonObject body) =>
         StoredInstant.ReadField(body["recordedAt"], IdOf(body), "recordedAt") is { } recorded ? StoredInstant.ToEpochMilliseconds(recorded) : long.MinValue;
 

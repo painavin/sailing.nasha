@@ -1,6 +1,6 @@
 # NashaLib/Notify
 
-Outbound notifications, behind interfaces. A failed alarm delivery is itself an alarm; never swallow it (CLAUDE.md, "Safety-Critical Code"). The design, the measured Pushover behaviour and the tests are in [alarm delivery](../../../docs/architecture/alarm-delivery.md).
+Outbound notifications, behind interfaces. A failed alarm delivery is itself an alarm; never swallow it (CLAUDE.md, "Safety-Critical Code"). The design, the measured Pushover behaviour and the tests are in [alarm delivery](../../../docs/architecture/notify/alarm-delivery.md).
 
 - `Pushover/`: `PushoverClient` (the Pushover API over an `HttpClient` with the standard resilience handler; the application token read from the secret store on every call), its options and limits, and the failure kinds (`PushoverFailure`).
 - `Alerts/`: the informational alarm email (`AcsAlertMailer`, `InMemoryAlertMailer`), `TestAlarmService` and the stored test alarm record, and `IAlertRecipients` (who can be alerted, implemented with the people stores).

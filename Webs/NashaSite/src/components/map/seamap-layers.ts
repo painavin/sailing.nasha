@@ -1,5 +1,5 @@
 // The Seamap seamark chart (@openwaters/seamap): its source, layers and sprite sheet, all served by us (NashaWeb locally, the
-// basemap container in Azure), so a visitor's browser never asks openwaters.io (docs/guides/basemap.md).
+// basemap container in Azure), so a visitor's browser never asks openwaters.io (docs/architecture/mapping/basemap-and-places.md).
 import { layers, sources, sprite } from '@openwaters/seamap';
 
 export const SEAMAP_SOURCE = 'seamap';

@@ -6,7 +6,7 @@
  * Abstract
  *
  *      One record per owner-editable setting: the shared contract between the catalog, the store, the API and the page.
- *      The catalog is the only source of default values (docs/guides/admin-settings.md).
+ *      The catalog is the only source of default values (docs/architecture/settings/settings.md).
  *
  * Author
  *
@@ -38,7 +38,7 @@ public enum SettingType
     // A whole number of minutes, shown and typed as hh:mm and set with a slider.
     ClockDuration,
 
-    // ISO 8601 in UTC on the wire; epoch milliseconds in the stored document (decision #83).
+    // ISO 8601 in UTC on the wire; epoch milliseconds in the stored document (docs/architecture/common/time-and-dates.md section 1).
     Instant,
 
     // Shaped by ListShape.
@@ -52,7 +52,7 @@ public enum ListShape
     // Items of {name, on}.
     Toggles,
 
-    // Items of {name, lat, lon, radiusNm} (S4).
+    // Items of {name, lat, lon, radiusNm} (docs/architecture/tracking/gps-fix-privacy.md section 6).
     Zones,
 }
 
@@ -155,17 +155,17 @@ public sealed record SettingDefinition(string Key, SettingCategory Category, str
 
     public SettingConfirmation Confirmation { get; init; } = SettingConfirmation.None;
 
-    // Where the default or the idea comes from: a requirement id, an Options class or a doc.
+    // The design behind the default: an architecture document and section, or an Options class.
     public string Source { get; init; } = string.Empty;
 
     public string Area => Category.ToSlug();
 
     public string[] Keywords { get; init; } = [];
 
-    // Shown but never saved from here (roles and sign-up live in Entra, decision #55).
+    // Shown but never saved from here (roles and sign-up live in Entra, docs/architecture/people/people.md section 2).
     public bool ReadOnly { get; init; }
 
-    // Stored and read like a value, but written by the system (the boat time zone, decision #139); the page shows it as information.
+    // Stored and read like a value, but written by the system (the boat time zone, docs/architecture/common/time-and-dates.md section 3); the page shows it as information.
     public bool SystemWritten { get; init; }
 
     public bool IsEditable => Wired && Kind == SettingKind.Value && !ReadOnly;
@@ -229,7 +229,7 @@ public static class SettingKeys
 
     public const string BasemapSeamapFile = "Nasha:Basemap:SeamapFile";
 
-    // Display switches for the site's maps (decision #133): on only when the file is chosen; they hide nothing, the map token already covers the container.
+    // Display switches for the site's maps (docs/architecture/mapping/basemap-and-places.md#kinds): on only when the file is chosen; they hide nothing, the map token already covers the container.
     public const string BasemapGeoNamesPublic = "Nasha:Basemap:GeoNamesPublic";
 
     public const string BasemapGeoNamesPrivate = "Nasha:Basemap:GeoNamesPrivate";

@@ -171,7 +171,7 @@ public sealed class BasemapHostFacts : IDisposable
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
         Assert.Contains(empty, body);
-        Assert.Contains("docs/guides/basemap.md", body);
+        Assert.Contains("docs/architecture/mapping/basemap-and-places.md", body);
     }
 
     [Theory]

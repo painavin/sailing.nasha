@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      Decision #63: a person who leaves keeps their name on everything they did. Retiring marks LeftAt, the picker and
+ *      Design: docs/architecture/people/people.md section 3: a person who leaves keeps their name on everything they did. Retiring marks LeftAt, the picker and
  *      assignment checks honour it, a sign-in clears it, and --erase blanks name and email but never ids or history.
  *
  * Author

@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      The escalation for a real alarm (N5) as a plain state machine: send to the first person, and if they do not acknowledge
+ *      The escalation for a real alarm (docs/architecture/notify/alarms.md section 3) as a plain state machine: send to the first person, and if they do not acknowledge
  *      within Nasha:Alerts:EscalateMinutes cancel that receipt and go to the next; when the list is exhausted the alarm is
  *      DeliveryFailed. NOT WIRED to any alarm source yet (the alarm sources do not exist); only its tests drive it.
  *

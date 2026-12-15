@@ -32,7 +32,7 @@ using NashaLib.People;
 
 namespace NashaLib.Tests;
 
-// Guest is someone signed in without an app role (decision #61); Anonymous is not signed in at all.
+// Guest is someone signed in without an app role (docs/architecture/people/people.md section 5); Anonymous is not signed in at all.
 public enum LogbookCaller
 {
     Anonymous,
@@ -70,7 +70,7 @@ internal sealed class CancellationRespectingAuditLog : IAuditLog
     }
 }
 
-// Stands in for the people list (decision #43): its people can change mid-test, and it can fail as the store would.
+// Stands in for the people list (docs/architecture/people/people.md section 1): its people can change mid-test, and it can fail as the store would.
 internal sealed class FakePeopleDirectory(IEnumerable<PortalPerson> people) : IPeopleDirectory
 {
     public List<PortalPerson> People { get; } = [.. people];
@@ -112,7 +112,7 @@ internal sealed class LogbookApiFixture
 
     public const string PendingId = "aaaaaaaa000040008000000000000003";
 
-    // Somewhere in Florida; only Owner and Editors may ever see it (S2).
+    // Somewhere in Florida; only Owner and Editors may ever see it (docs/architecture/tracking/gps-fix-privacy.md section 1).
     public static readonly AttachmentCapture SeededCapture = new(Now.AddDays(-9), 26.12345, -80.54321);
 
     // The first bytes a real file of that type begins with, then zeros up to the size.

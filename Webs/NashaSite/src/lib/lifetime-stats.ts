@@ -1,5 +1,5 @@
-// L9 lifetime counters from GET /api/stats/lifetime. Public and anonymous, fetched in the browser; never built into a page.
-// Meaning of each field: docs/guides/lifetime-stats.md.
+// docs/architecture/tracking/gps-fix-serving.md section 6 lifetime counters from GET /api/stats/lifetime. Public and anonymous, fetched in the browser; never built into a page.
+// Meaning of each field: docs/architecture/tracking/gps-fix-processing.md section 7.
 import type { Client } from 'openapi-fetch';
 import type { paths } from '../api/schema';
 import { settle, toNumber, type ApiResult } from '../components/logbook/data/logbook-api';

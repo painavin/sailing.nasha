@@ -162,7 +162,7 @@ public sealed class BasemapApiFacts
         }, CancellationToken.None);
     }
 
-    // Decision #132: the Owner's choice is the only source; no blob is ever read, only the container is listed.
+    // Design: docs/architecture/mapping/basemap-and-places.md#dated-map-files: the Owner's choice is the only source; no blob is ever read, only the container is listed.
     [Fact]
     public async Task TheOwnersChosenFileIsAnsweredAndNoBlobIsRead()
     {

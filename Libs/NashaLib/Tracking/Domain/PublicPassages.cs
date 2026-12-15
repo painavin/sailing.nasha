@@ -5,8 +5,8 @@
  *
  * Abstract
  *
- *      The derived public passages (S3, S9): the legs the public may see, nothing else. A public passage holds its own
- *      points and times and no GPS fix id, source or anything about a GPS fix outside it. Rules: docs/guides/public-passages.md.
+ *      The derived public passages (docs/architecture/tracking/gps-fix-privacy.md section 5 and docs/architecture/tracking/timelapse.md section 1): the legs the public may see, nothing else. A public passage holds its own
+ *      points and times and no GPS fix id, source or anything about a GPS fix outside it. Rules: docs/architecture/tracking/gps-fix-privacy.md.
  *      Pure data.
  *
  * Author

@@ -6,7 +6,7 @@ param tags object
 param appInsightsName string
 param url string
 
-@description('Availability test location ids; architecture §9 owns the choice.')
+@description('Availability test location ids; docs/architecture/common/observability.md section 6 owns the choice.')
 param testLocations array
 
 param frequencySeconds int = 300

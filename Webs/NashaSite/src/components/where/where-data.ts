@@ -93,7 +93,7 @@ export function useCrewData(shown: boolean): WhereState {
         }
         return;
       }
-      // The boat's zone (Q3); if the settings can't be read the times say UTC rather than guess.
+      // The boat's zone (docs/architecture/common/time-and-dates.md section 1); if the settings can't be read the times say UTC rather than guess.
       const timeZone = settings?.ok === true ? boatTimeZoneOf(settings.data) : 'UTC';
       const pages: SegmentPage[] = [first.data];
       let loading = false;

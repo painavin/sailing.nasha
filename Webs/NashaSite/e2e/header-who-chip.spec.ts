@@ -10,7 +10,7 @@ import {
   waitForAccount,
 } from './support';
 
-// Decision #79: after a tab click the header draws a same-size chip with the remembered name at first
+// Design: docs/architecture/site/site-design.md section 7.3: after a tab click the header draws a same-size chip with the remembered name at first
 // paint, so the theme toggle never moves when /.auth/me answers. Samples every animation frame.
 interface Frame {
   chip: { left: number; width: number } | null;

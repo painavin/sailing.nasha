@@ -1,4 +1,4 @@
-// The row controls (docs/guides/admin-settings.md): one per setting type, saving through the callbacks the page passes in.
+// The row controls (docs/architecture/settings/settings.md): one per setting type, saving through the callbacks the page passes in.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Icon } from './icons';
 import {
@@ -541,7 +541,7 @@ export function Control({ setting, model }: CtlProps): ReactNode {
       </span>
     );
   }
-  // The alert list is the "Who is alerted" card, not a list of words (docs/guides/admin-settings.md).
+  // The alert list is the "Who is alerted" card, not a list of words (docs/architecture/settings/settings.md).
   if (setting.key === RECIPIENTS_KEY) {
     return <AlertPeopleCard {...props} />;
   }

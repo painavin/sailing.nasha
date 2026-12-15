@@ -1,4 +1,4 @@
-// Renders the default link-preview image (Q15) from an SVG with sharp, no outside services.
+// Renders the default link-preview image (docs/architecture/site/site-plumbing.md section 2) from an SVG with sharp, no outside services.
 // Run from Webs/NashaSite: node scripts/make-og-image.mjs. Writes public/og/default.png.
 import { mkdir } from 'node:fs/promises';
 import sharp from 'sharp';

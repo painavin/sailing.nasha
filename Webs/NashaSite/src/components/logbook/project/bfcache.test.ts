@@ -1,4 +1,4 @@
-// What keeps the logbook pages in the browser's back/forward cache (decision #51): no unload handlers or
+// What keeps the logbook pages in the browser's back/forward cache (docs/architecture/site/site-design.md section 8): no unload handlers or
 // other blockers, and a pageshow handler on both pages that re-checks the session and revalidates.
 import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';

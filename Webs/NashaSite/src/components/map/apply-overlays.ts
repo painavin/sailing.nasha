@@ -24,7 +24,7 @@ export function applyOverlays(
   register: (base: string, file: string, token: string) => void,
 ): void {
   const wanted = request.overlays ?? NO_OVERLAYS;
-  // The chart's sprite sheet and glyphs are under the same base (docs/guides/basemap.md), never another site.
+  // The chart's sprite sheet and glyphs are under the same base (docs/architecture/mapping/basemap-and-places.md), never another site.
   const parts = seamapParts(request.base, wanted.seamap ?? '', `${request.base}/sprites`);
   if (wanted.geoNames === null) {
     removePlaces(map);

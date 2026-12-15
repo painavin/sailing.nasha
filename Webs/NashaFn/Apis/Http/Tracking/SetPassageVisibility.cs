@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      PUT /api/tracking/passages/{segmentId}/visibility on the Functions host (S5). Owner only: the role is checked before the
+ *      PUT /api/tracking/passages/{segmentId}/visibility on the Functions host (docs/architecture/tracking/gps-fix-privacy.md section 9). Owner only: the role is checked before the
  *      body is read. PassageVisibilityApi does the work.
  *
  * Author

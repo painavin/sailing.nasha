@@ -1,4 +1,4 @@
-// "Who has which role" on the settings page: the text and the page-merging rules, with no React (docs/guides/admin-settings.md, the people list).
+// "Who has which role" on the settings page: the text and the page-merging rules, with no React (docs/architecture/settings/settings.md, the people list).
 import type { Schemas } from '../../../api/client';
 import { toNumber } from '../../logbook/data/logbook-api';
 

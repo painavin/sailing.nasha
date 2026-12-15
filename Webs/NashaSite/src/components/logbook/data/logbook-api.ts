@@ -1,4 +1,4 @@
-// The logbook's calls to NashaApi (architecture §8), over the generated client. Every call answers
+// The logbook's calls to NashaApi (docs/architecture/logbook/logbook.md section 2), over the generated client. Every call answers
 // with an ApiResult, so each page handles 401, 403, 404, 412 and 400 the same way.
 import type { Client } from 'openapi-fetch';
 import type { paths } from '../../../api/schema';
@@ -40,7 +40,7 @@ export interface ApiFailure {
   timedOut?: true;
   // The page cancelled it (left, or asked again); not a failure to show or to clean up after.
   aborted?: true;
-  // The server's short trace reference (decision #73), when it answered.
+  // The server's short trace reference (docs/architecture/common/observability.md section 1), when it answered.
   reference?: string;
 }
 
@@ -63,7 +63,7 @@ export interface ProjectSummary {
 export type ProjectView = Schemas['ProjectView'];
 export type Dashboard = Schemas['DashboardResponse'];
 
-// The one list pane (decision #46): the view's projects loaded so far, the server's exact total for the view,
+// The one list pane (docs/architecture/logbook/logbook.md section 6): the view's projects loaded so far, the server's exact total for the view,
 // and the cursor for the next page (null when everything is loaded).
 export interface Pane {
   view: ProjectView;
@@ -275,7 +275,7 @@ export function createLogbookApi(
         client.GET('/api/vessels/{vesselId}/logbook/settings', { params: { path: vessel } }),
       ),
 
-    // One page of one view (decision #46), from the cursor when there is one.
+    // One page of one view (docs/architecture/logbook/logbook.md section 6), from the cursor when there is one.
     listView: (query: ViewQuery) =>
       settle(() =>
         client.GET('/api/vessels/{vesselId}/projects', {
@@ -290,7 +290,7 @@ export function createLogbookApi(
         }),
       ),
 
-    // Projects whose project, task and note text holds every word (P7); Crew, Editor and Owner.
+    // Projects whose project, task and note text holds every word (docs/architecture/logbook/logbook.md section 7); Crew, Editor and Owner.
     search: (q: string) =>
       settle(() =>
         client.GET('/api/vessels/{vesselId}/logbook/search', {
@@ -405,7 +405,7 @@ export function createLogbookApi(
         }),
       ),
 
-    // A new note is text, an optional cost and links; its photos and PDFs go up afterwards (requestUpload, architecture §8).
+    // A new note is text, an optional cost and links; its photos and PDFs go up afterwards (requestUpload, docs/architecture/logbook/logbook.md section 2).
     createNote: (
       projectId: string,
       text: string,
@@ -428,7 +428,7 @@ export function createLogbookApi(
         ),
       ),
 
-    // An edit changes the text, the cost (no cost clears it, decision #52) and the links (the whole list; omitted leaves them).
+    // An edit changes the text, the cost (no cost clears it, docs/architecture/logbook/logbook.md section 5) and the links (the whole list; omitted leaves them).
     updateNote: (
       projectId: string,
       noteId: string,
@@ -450,7 +450,7 @@ export function createLogbookApi(
         ),
       ),
 
-    // Photos and PDFs (decision #58): ask for a slot, renew its link, say the file is uploaded, read it, remove it.
+    // Photos and PDFs (docs/architecture/logbook/photos-and-attachments.md section 1): ask for a slot, renew its link, say the file is uploaded, read it, remove it.
     // A note's files are added after the note exists; these change the note, so each drops what the page remembered.
     requestUpload: (projectId: string, noteId: string, body: Schemas['UploadAttachmentRequest']) =>
       written(() =>

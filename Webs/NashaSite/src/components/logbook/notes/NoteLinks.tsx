@@ -1,4 +1,4 @@
-// A link on a note, as shown (decisions #57 and #60): an anchor that opens a new tab, and for YouTube a Play video control.
+// A link on a note, as shown (docs/architecture/logbook/photos-and-attachments.md sections 3 and 2): an anchor that opens a new tab, and for YouTube a Play video control.
 // Nothing here fetches an address; the player loads from youtube-nocookie.com only after Play is pressed.
 import { useState } from 'react';
 import { Icon } from '../project/Icons';

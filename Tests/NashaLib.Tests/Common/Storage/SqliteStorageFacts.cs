@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      Local's SQLite store (decision #48): the shared store contract over it, two connections writing at once,
+ *      Local's SQLite store (docs/architecture/tech-stack.md section 8): the shared store contract over it, two connections writing at once,
  *      data that outlives the object that wrote it, the people list, and the audit log with BlobAuditLog's limits.
  *
  * Author

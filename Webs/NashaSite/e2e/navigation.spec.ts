@@ -11,7 +11,7 @@ import {
   waitForAccount,
 } from './support';
 
-// Decision #41: one real page per tab, so links, Back and bookmarks work without a router.
+// Design: docs/architecture/site/site-design.md section 8: one real page per tab, so links, Back and bookmarks work without a router.
 test.describe('tab navigation', () => {
   test.beforeEach(async ({ page }) => {
     await stubSignIn(page, 'signedOut');
@@ -65,12 +65,12 @@ test.describe('tab navigation', () => {
     await expect(page).toHaveURL('/journal/');
   });
 
-  test('Where we are names a region and shows no exact position (S2–S4)', async ({ page }) => {
+  test('Where we are names a region and shows no exact position', async ({ page }) => {
     // CI has no API behind the site: the public passages are answered here, empty.
     await page.route('**/api/public/passages', (route) =>
       route.fulfill({ json: { type: 'FeatureCollection', features: [] } }),
     );
-    // The heading is the computed region of the last public GPS fix, from the public site answer (decision #138).
+    // The heading is the computed region of the last public GPS fix, from the public site answer (docs/architecture/site/public-site-values.md section 1).
     await page.route('**/api/public/site', (route) =>
       route.fulfill({
         json: {

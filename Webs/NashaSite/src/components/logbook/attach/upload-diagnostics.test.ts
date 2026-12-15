@@ -1,4 +1,4 @@
-// Decision #73: what an upload failure tells the person (a reference) and the server (a client-log event), and that
+// Design: docs/architecture/common/observability.md section 1: what an upload failure tells the person (a reference) and the server (a client-log event), and that
 // the event holds nothing private.
 import createClient from 'openapi-fetch';
 import { beforeEach, describe, expect, it, vi } from 'vitest';

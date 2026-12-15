@@ -26,7 +26,7 @@ function gated(roles: string): RoleGated {
 }
 
 describe('SITE_TABS', () => {
-  it('lists the public tabs in the approved order, then Logbook and Admin (decision #41)', () => {
+  it('lists the public tabs in the approved order, then Logbook and Admin', () => {
     expect(SITE_TABS.map((item) => item.label)).toEqual([
       'Home',
       'Journal',

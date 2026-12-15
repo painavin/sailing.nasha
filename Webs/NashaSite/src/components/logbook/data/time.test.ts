@@ -14,7 +14,7 @@ import {
 const TZ = BOAT_TIME_ZONE_FALLBACK;
 const NOW = new Date('2026-12-08T15:00:00Z');
 
-describe('boat time (Q3)', () => {
+describe('boat time', () => {
   it('falls back to Florida while the settings carry no time zone', () => {
     expect(BOAT_TIME_ZONE_FALLBACK).toBe('America/New_York');
   });

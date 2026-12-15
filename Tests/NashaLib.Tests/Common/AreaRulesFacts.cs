@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      The area table of decision #36 (architecture §4): who may read and edit each area, and the
+ *      The area table of docs/architecture/common/security.md section 1 (docs/architecture/common/security.md section 1): who may read and edit each area, and the
  *      simulated vessel hidden below Editor.
  *
  * Author
@@ -41,7 +41,7 @@ public class AreaRulesFacts
         Assert.Equal(owner, AreaRules.CanRead(As(Role.Owner), area));
     }
 
-    // Decision #61: Guest is refused where the public is, in every area, for reading and for editing.
+    // Design: docs/architecture/people/people.md section 5: Guest is refused where the public is, in every area, for reading and for editing.
     [Theory]
     [InlineData(Area.Public)]
     [InlineData(Area.Logbook)]

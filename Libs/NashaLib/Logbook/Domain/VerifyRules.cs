@@ -49,7 +49,7 @@ public static class VerifyRules
 
     private static readonly HashSet<string> _statuses = new(Enum.GetNames<ProjectStatus>(), StringComparer.Ordinal);
 
-    // `otherPeople` are person ids held in another partition (people live in the Nasha vessel's, decision #43).
+    // `otherPeople` are person ids held in another partition (people live in the Nasha vessel's, docs/architecture/people/people.md section 1).
     public static VerifyReport Verify(string vesselId, IReadOnlyList<JsonObject> documents, IReadOnlyCollection<string>? otherPeople = null)
     {
         ArgumentNullException.ThrowIfNull(documents);
@@ -72,7 +72,7 @@ public static class VerifyRules
         ]);
     }
 
-    // 1: only the five current names; InProgress and Testing are the retired ones migrate-statuses rewrites (decision #54).
+    // 1: only the five current names; InProgress and Testing are the retired ones migrate-statuses rewrites (docs/architecture/logbook/logbook.md section 6).
     private static VerifyCheck ProjectStatuses(List<JsonObject> projects)
     {
         List<JsonObject> bad = projects.Where(project => Text(project, "status") is not { } status || !_statuses.Contains(status)).ToList();
@@ -109,7 +109,7 @@ public static class VerifyRules
         return Check(4, "Every task and note has its project", orphans.Select(IdOf), []);
     }
 
-    // 5: the legacy actualCost is gone (decision #52); a budget or a note cost needs a currency, and neither is negative.
+    // 5: the legacy actualCost is gone (docs/architecture/logbook/logbook.md section 5); a budget or a note cost needs a currency, and neither is negative.
     private static VerifyCheck Money(IReadOnlyList<JsonObject> documents, List<JsonObject> projects)
     {
         List<string> bad = new();
@@ -149,7 +149,7 @@ public static class VerifyRules
         return Check(6, "Unique ids, imported ids deterministic", duplicates.Concat(mismatched).Concat(badImports).Distinct(StringComparer.Ordinal), []);
     }
 
-    // 7: every date is epoch milliseconds (old ISO text is a problem, fixed by migrate-dates, decision #83), created not after updated, and a count of Complete projects with no date (informational, decision #74).
+    // 7: every date is epoch milliseconds (old ISO text is a problem, docs/architecture/common/time-and-dates.md section 1), created not after updated, and a count of Complete projects with no date (informational, docs/architecture/logbook/logbook.md section 4).
     private static VerifyCheck Dates(IReadOnlyList<JsonObject> documents)
     {
         List<string> bad = new();
@@ -158,8 +158,7 @@ public static class VerifyRules
         foreach (JsonObject document in documents)
         {
             JsonObject? stamp = document["stamp"] as JsonObject;
-            // The command's own rules on a copy, so a date anywhere in the document (an attachment's capture) counts.
-            bool hasIso = NashaLib.Logbook.DateMigrationRules.Convert(document.DeepClone(), []) > 0;
+            bool hasIso = HoldsIsoText(document);
             if (hasIso)
             {
                 leftoverIso++;
@@ -184,7 +183,7 @@ public static class VerifyRules
         List<string> notes = new();
         if (leftoverIso > 0)
         {
-            notes.Add($"{leftoverIso} document(s) still hold old ISO date text, which the app refuses to read: run `NashaApp logbook migrate-dates --apply`");
+            notes.Add($"{leftoverIso} document(s) still hold old ISO date text, which the app refuses to read: rewrite or re-import them");
         }
 
         if (undated > 0)
@@ -193,6 +192,37 @@ public static class VerifyRules
         }
 
         return Check(7, "Timestamps are UTC, created not after updated", bad, notes);
+    }
+
+    // Identifiers and free text, never dates, even if a value happens to look like one.
+    private static readonly HashSet<string> _textFields = new(StringComparer.Ordinal)
+    {
+        "id", "projectId", "taskId", "noteId", "vesselId", "objectId", "assignedTo", "createdBy", "updatedBy", "type", "_etag",
+        "text", "title", "name", "displayName", "email", "description", "fileName", "blobName", "contentType", "url", "label", "reason",
+    };
+
+    // Old fixed-width ISO text at any depth, so a date inside an attachment counts.
+    private static bool HoldsIsoText(JsonNode? node)
+    {
+        switch (node)
+        {
+            case JsonObject properties:
+                foreach ((string name, JsonNode? value) in properties)
+                {
+                    if (!_textFields.Contains(name) && HoldsIsoText(value))
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            case JsonArray items:
+                return items.Any(HoldsIsoText);
+            case JsonValue text:
+                return text.TryGetValue<string>(out string? iso) && StoredInstant.IsStoredIso(iso);
+            default:
+                return false;
+        }
     }
 
     // 8: the email is only tested for presence and never reported.
@@ -236,7 +266,7 @@ public static class VerifyRules
 
     private static readonly string[] _dateFields = ["recordedAt", "startDate", "completedDate", "dueDate", "lastSeen", "createdAt", "updatedAt"];
 
-    // A stored date is epoch milliseconds (decision #83); absent is fine, any text (old ISO included) is not.
+    // A stored date is epoch milliseconds (docs/architecture/common/time-and-dates.md section 1); absent is fine, any text (old ISO included) is not.
     private static bool IsUtcDate(JsonNode? node) => node is null || StoredInstant.TryRead(node, out _);
 
     private static IEnumerable<JsonObject> Of(IReadOnlyList<JsonObject> documents, string type) =>

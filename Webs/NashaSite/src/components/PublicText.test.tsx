@@ -12,7 +12,7 @@ function answered(over: Partial<typeof FALLBACK>): PublicSiteSnapshot {
   return { known: true, values: { ...FALLBACK, ...over } };
 }
 
-// The six uses on the pages, row numbers of the cruising region change (decision #138).
+// The six uses on the pages, row numbers of the cruising region change (docs/architecture/site/public-site-values.md section 1).
 const HERO = {
   field: 'cruisingRegion',
   prefix: '; this season she’s cruising ',

@@ -5,9 +5,9 @@
  *
  * Abstract
  *
- *      "NashaApp tracking import-garmin": loads a Garmin MapShare KML export into the hot telemetry store (T4, T5).
+ *      "NashaApp tracking import-garmin": loads a Garmin MapShare KML export into the hot telemetry store (docs/architecture/tracking/position-data.md sections 1 and 9).
  *      A dry run unless --apply; prints counts only, never a position, device id or message. Parses the KML and prints;
- *      validation, dedupe, writing, the raw file and the audit entry are the ingest core's (decision #84).
+ *      validation, dedupe, writing, the raw file and the audit entry are the ingest core's (docs/architecture/tracking/position-data.md section 9).
  *
  * Author
  *

@@ -5,10 +5,10 @@
  *
  * Abstract
  *
- *      The alarm channel routes (N1). Self service for Crew, Lookout, Editor and Owner: subscribe to or leave Pushover, the
+ *      The alarm channel routes (docs/architecture/notify/alarm-delivery.md section 6). Self service for Crew, Lookout, Editor and Owner: subscribe to or leave Pushover, the
  *      return from Pushover, and the status. Owner only: the people on the alert list, their alert email, removing a subscriber,
  *      checking every stored key, and the write-only Pushover token. Every call checks the role first and nothing is cached.
- *      A key, the token and an unmasked email are never in an answer. Flow: docs/architecture/alarm-delivery.md.
+ *      A key, the token and an unmasked email are never in an answer. Flow: docs/architecture/notify/alarm-delivery.md.
  *
  * Author
  *

@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      The in-memory audit log used locally and in tests (X4).
+ *      The in-memory audit log used locally and in tests (docs/architecture/common/security.md section 1).
  *
  * Author
  *

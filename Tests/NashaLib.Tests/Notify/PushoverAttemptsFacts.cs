@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      The random value that ties Pushover's return to the person who started it (N1, open item 40): its size and shape, that only a
+ *      The random value that ties Pushover's return to the person who started it (docs/architecture/notify/alarm-delivery.md section 6, open item 40): its size and shape, that only a
  *      hash is kept, the constant-time compare, and when an attempt is live (the injected clock, both edges and a clock that jumps back).
  *
  * Author

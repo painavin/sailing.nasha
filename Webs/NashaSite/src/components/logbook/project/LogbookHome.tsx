@@ -1,6 +1,6 @@
 // The logbook landing page (/logbook/): prototype D's count tiles, the Tasks-for filter and one list pane
 // whose contents the selected tile picks, loading more on request or as the page is scrolled
-// (decision #46), and Recently updated. Everything is fetched after sign-in.
+// (docs/architecture/logbook/logbook.md section 6), and Recently updated. Everything is fetched after sign-in.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 import { browserStorage, ROLES_CHECKED_ATTRIBUTE, readRolesCache } from '../../../lib/roles-cache';
 import { TABS_CHANGED_EVENT } from '../../../lib/site-tabs';
@@ -382,7 +382,7 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
   );
 
   // One more page. A button press also moves focus to the first new row; the scroll trigger never moves
-  // focus. Only the latest answer counts (decision #46).
+  // focus. Only the latest answer counts (docs/architecture/logbook/logbook.md section 6).
   const loadMore = useCallback(
     (via: 'button' | 'scroll') => {
       const before = pane.current;
@@ -648,11 +648,11 @@ interface ViewProps {
   onRetry?: () => void;
   onOpen?: (projectId: string) => void;
   onCreate?: () => void;
-  // The box searching the logbook (P7) is drawn only when this is given.
+  // The box searching the logbook (docs/architecture/logbook/logbook.md section 7) is drawn only when this is given.
   searchApi?: Pick<LogbookApi, 'search' | 'loadPane'>;
 }
 
-// What the landing page draws; money only when settings say so (canSeeMoney, decision #36).
+// What the landing page draws; money only when settings say so (canSeeMoney, docs/architecture/common/security.md section 1).
 export function ProjectsView({
   overview,
   state,
@@ -1269,13 +1269,13 @@ function Pane({ recent, totals, ctx, now, onOpen }: PaneProps) {
       </section>
       <section className="lb-placeholders" aria-label="Coming later">
         <div className="lb-placeholder">
-          <span className="lb-block eyebrow">Coming later · P4</span>
+          <span className="lb-block eyebrow">Coming later</span>
           <strong>Maintenance due and overdue</strong>
           <br />
           Arrives with the maintenance log.
         </div>
         <div className="lb-placeholder">
-          <span className="lb-block eyebrow">Coming later · T2–T6</span>
+          <span className="lb-block eyebrow">Coming later</span>
           <strong>Boat status</strong>
           <br />
           Batteries, bilge and connection, once the boat reports in.

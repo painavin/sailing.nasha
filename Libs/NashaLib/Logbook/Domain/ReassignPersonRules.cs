@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      Pure rules behind "NashaApp logbook reassign-person" (decision #62): raw stored documents in, the rewritten documents and
+ *      Pure rules behind "NashaApp logbook reassign-person" (docs/architecture/people/people.md section 3): raw stored documents in, the rewritten documents and
  *      per-field counts out. Only assignedTo and, when asked, the stamp's createdBy/updatedBy change; updated times never do.
  *
  * Author

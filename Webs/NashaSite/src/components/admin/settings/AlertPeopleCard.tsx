@@ -1,4 +1,4 @@
-// The "Who is alerted" card (docs/guides/admin-settings.md): the people on the alert list in the order they are alerted, their channels,
+// The "Who is alerted" card (docs/architecture/settings/settings.md): the people on the alert list in the order they are alerted, their channels,
 // and the Pushover application token. A change to the list is saved as the setting, so it asks for the alarm confirmation and is audited.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {

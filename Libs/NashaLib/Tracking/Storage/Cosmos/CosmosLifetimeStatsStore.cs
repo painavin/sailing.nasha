@@ -119,7 +119,7 @@ internal static class LifetimeStatsDocument
         }
         catch (JsonException refused)
         {
-            // A date written as text is refused, never converted (decision #83).
+            // A date written as text is refused, never converted (docs/architecture/common/time-and-dates.md section 1).
             throw new InvalidDataException($"In document {document[CosmosDocumentMapping.IdProperty]} at {refused.Path}: {refused.Message}", refused);
         }
     }

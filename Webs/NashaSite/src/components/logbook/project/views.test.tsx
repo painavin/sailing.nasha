@@ -105,7 +105,7 @@ describe('landing page', () => {
     expect(html).toContain('New project');
   });
 
-  it('gives Crew no money anywhere and no edit controls (decision #36)', () => {
+  it('gives Crew no money anywhere and no edit controls', () => {
     const html = landing('crew');
     expect(html).not.toContain('data-money');
     expect(html).not.toMatch(/budget|\$\d/i);
@@ -333,7 +333,7 @@ describe('people and dates from the settings', () => {
 });
 
 describe('project page', () => {
-  it('shows who the project is assigned to, and an Editor or Owner a checkbox for each task (decision #49)', () => {
+  it('shows who the project is assigned to, and an Editor or Owner a checkbox for each task', () => {
     const owner = detail('owner');
     expect(owner).toContain('Assigned to');
     expect(owner).toContain('Sam Example');
@@ -350,7 +350,7 @@ describe('project page', () => {
     expect(crew).not.toContain('Mark task');
   });
 
-  it('drops money for Crew even when the API sends it (decision #36)', () => {
+  it('drops money for Crew even when the API sends it', () => {
     const html = detail('crew', 'watermaker', 'owner');
     expect(html).not.toContain('data-money');
     expect(html).not.toContain('Receipt');
@@ -408,7 +408,7 @@ describe('project page', () => {
     expect(html).not.toMatch(/>\s*(Edit|Delete|Add note|Add task|Edit project)\b/);
   });
 
-  it('gives Editor and Owner money and Edit and Delete on every note (decision #41)', () => {
+  it('gives Editor and Owner money and Edit and Delete on every note', () => {
     const html = detail('owner');
     expect(html).toContain('data-money="true"');
     expect(html).toContain('$6,800');

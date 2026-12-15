@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      The request-time public source (S3 to S5, S9): the rules apply to the stored Legs on every call, so a hidden Leg, a new
+ *      The request-time public source (docs/architecture/tracking/gps-fix-privacy.md section 5 to docs/architecture/tracking/gps-fix-privacy.md section 9 and docs/architecture/tracking/timelapse.md section 1): the rules apply to the stored Legs on every call, so a hidden Leg, a new
  *      closed Leg or a changed zone, delay or hold-back shows at once, with no step 2. The newest GPS fix (not the clock) is the
  *      reference, and anything unreadable or missing fails closed. Made-up open-ocean positions only.
  *
@@ -468,7 +468,7 @@ public sealed class PublicPassageSourceFacts
 
     private static string[] PropertiesOf<T>() => [.. typeof(T).GetProperties().Select(property => property.Name).Order(StringComparer.Ordinal)];
 
-    // Decision #133: a Stay's place name is public exactly when the Stay is: the same record, so the delay, the hold-back, a zone, the hidden flag and a zero delay act on it as on the position.
+    // Design: docs/architecture/mapping/basemap-and-places.md#kinds: a Stay's place name is public exactly when the Stay is: the same record, so the delay, the hold-back, a zone, the hidden flag and a zero delay act on it as on the position.
     [Fact]
     public async Task AStayCarriesItsNameOnlyWhenTheStayIsPublicAndALegNeverDoes()
     {
@@ -531,7 +531,7 @@ public sealed class PublicPassageSourceFacts
         Assert.Equal(["Public Cove"], off.Stays.Select(stay => stay.Place));
     }
 
-    // Decision #133, the public region text: asked only at a point the public passages show.
+    // docs/architecture/mapping/basemap-and-places.md#kinds, the public region text: asked only at a point the public passages show.
     private async Task<(List<(double Latitude, double Longitude)> Asked, PublicPassageSet Set, PublicSiteResponse Site)> RegionAsync(PublicTrackingOptions? options = null)
     {
         PublicPassageSource source = Source(options);

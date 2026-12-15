@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      Links on a project note (decision #57): the address rules, YouTube id extraction, the attachment limit,
+ *      Links on a project note (docs/architecture/logbook/photos-and-attachments.md section 3): the address rules, YouTube id extraction, the attachment limit,
  *      creating and editing links through LogbookApi, files sent with the note still refused, visibility and audit.
  *
  * Author

@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      Reads a byte range of one file, from the local disk or from the chosen geonames-yyyymmdd.pmtiles in the basemap container (#90, #111).
+ *      Reads a byte range of one file, from the local disk or from the chosen geonames-yyyymmdd.pmtiles in the basemap container (docs/architecture/tracking/gps-fix-serving.md section 2 and docs/architecture/tracking/gps-fix-processing.md section 4).
  *      The PMTiles reader sits on this, so it never downloads the whole file.
  *
  * Author

@@ -1,6 +1,6 @@
 ---
-// Head tags for search engines and link previews (Q15, B1). BaseLayout renders this inside <head>.
-// TODO(Q16): no analytics yet. See docs/architecture/site-plumbing.md §4 for the recommendation.
+// Head tags for search engines and link previews (docs/architecture/site/site-plumbing.md section 2 and docs/features.md#blog-and-journal). BaseLayout renders this inside <head>.
+// TODO(docs/architecture/site/site-plumbing.md section 4): no analytics yet. See docs/architecture/site/site-plumbing.md §4 for the recommendation.
 import {
   DEFAULT_SHARE_IMAGE,
   SITE_NAME,
@@ -24,7 +24,7 @@ const { title, description, image, path } = Astro.props;
 const site = Astro.site ?? new URL(SITE_URL);
 const pagePath = path ?? Astro.url.pathname;
 // The 404 page is served at whatever address was missing, and signed-in pages hold nothing to index,
-// so neither gets a canonical (decision #36).
+// so neither gets a canonical (docs/architecture/common/security.md section 1).
 const keptOut = isNotFoundPath(pagePath) || isSignedInPath(pagePath);
 const canonical = canonicalUrl(site, pagePath);
 const isHome = canonical === canonicalUrl(site, '/');

@@ -1,4 +1,4 @@
-// The Process positions row (docs/guides/passage-log.md): two buttons that queue the work and answer at once, then a status line that follows it (queued, running, finished).
+// The Process positions row (docs/architecture/tracking/gps-fix-processing.md section 3.7): two buttons that queue the work and answer at once, then a status line that follows it (queued, running, finished).
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ConfirmPanel } from './ConfirmPanel';
 import { Icon } from './icons';

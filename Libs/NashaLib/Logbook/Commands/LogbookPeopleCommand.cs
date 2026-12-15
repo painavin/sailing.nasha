@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      "NashaApp logbook people" (decision #63): one line per recorded person, read-only. Emails show in full (the operator's own
+ *      "NashaApp logbook people" (docs/architecture/people/people.md section 3): one line per recorded person, read-only. Emails show in full (the operator's own
  *      terminal); object ids are cut to a short prefix.
  *
  * Author

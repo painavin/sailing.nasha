@@ -1,5 +1,5 @@
 // The project detail page (/logbook/project/?id=…): prototype D's full-width view, fetched after
-// sign-in. Crew read it; Editor and Owner also edit it (decisions #36, #41).
+// sign-in. Crew read it; Editor and Owner also edit it (docs/architecture/people/people.md section 5 and docs/architecture/site/site-design.md section 8).
 import {
   useCallback,
   useEffect,
@@ -256,7 +256,7 @@ export default function ProjectPage({ api: injected }: { api?: LogbookApi }) {
     fetchPage(projectId, allNotes !== null);
   };
 
-  // Decision #49: the mark is a checkbox. The tick shows at once and is put back if the save is refused;
+  // Design: docs/architecture/people/people.md section 1: the mark is a checkbox. The tick shows at once and is put back if the save is refused;
   // the task's own If-Match and its loaded fields go in the one PUT, and the page reloads after a save.
   const toggleTask = (task: Task) => {
     if (phase.kind !== 'ready' || togglingTask !== null || reloading) {
@@ -739,7 +739,7 @@ function ProjectFacts({
   today,
   lastActivity,
 }: FactsProps) {
-  // Decision #36: the API sends money only to Editor and Owner; the page checks canSeeMoney too.
+  // Design: docs/architecture/common/security.md section 1: the API sends money only to Editor and Owner; the page checks canSeeMoney too.
   const money = settings.canSeeMoney ? project.money : null;
   return (
     <section className="lb-panel" aria-labelledby="lb-d-facts">

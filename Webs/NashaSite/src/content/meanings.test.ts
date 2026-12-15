@@ -19,8 +19,8 @@ function codepoints(text: string): number[] {
   return Array.from(text, (char) => char.codePointAt(0) ?? 0);
 }
 
-describe('meanings (L4)', () => {
-  it('keeps the agreed order, with Hindi and Sanskrit second (decision #45)', () => {
+describe('meanings', () => {
+  it('keeps the agreed order, with Hindi and Sanskrit second', () => {
     expect(meanings.map((item) => item.id)).toEqual([
       'slavic',
       'hindi-sanskrit',
@@ -98,12 +98,12 @@ describe('meanings (L4)', () => {
   });
 
   it('lists the items still waiting on a native speaker before launch', () => {
-    // Update when a native speaker confirms an item; L4 requires the Arabic one is checked.
+    // Update when a native speaker confirms an item; docs/architecture/site/site-design.md section 7.4 requires the Arabic one is checked.
     expect(uncheckedMeanings().map((item) => item.id)).toEqual(['arabic']);
   });
 });
 
-// The subset fonts (L12, Q14) must cover exactly the characters the words use.
+// The subset fonts (docs/architecture/site/site-design.md section 3 and docs/architecture/site/accessibility-and-performance.md section 3) must cover exactly the characters the words use.
 const fontFiles: Record<string, string> = {
   'Nasha Noto Sans': 'nasha-noto-sans-cyrillic-latin.woff2',
   'Nasha Noto Sans Devanagari': 'nasha-noto-sans-devanagari.woff2',
@@ -202,7 +202,7 @@ function woff2Codepoints(file: string): Set<number> {
   return found;
 }
 
-describe('subset fonts (L12)', () => {
+describe('subset fonts', () => {
   it('declares a unicode-range of exactly the characters each face renders', () => {
     const ranges = unicodeRanges();
     const needed = neededByFace();

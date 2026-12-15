@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      Where the photos and PDFs of project notes live (decision #58): private blobs the browser writes and reads only
+ *      Where the photos and PDFs of project notes live (docs/architecture/logbook/photos-and-attachments.md section 1): private blobs the browser writes and reads only
  *      through short-lived links the API hands out after its role checks. Implementations: Blob (Azure, user-delegation
  *      SAS), Local (files) and InMemory.
  *

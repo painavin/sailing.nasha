@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      Search over projects, tasks and notes (P7, decision #117), part of LogbookApi. Matching is in LogbookSearch.
+ *      Search over projects, tasks and notes (docs/architecture/logbook/logbook.md section 7), part of LogbookApi. Matching is in LogbookSearch.
  *
  * Author
  *

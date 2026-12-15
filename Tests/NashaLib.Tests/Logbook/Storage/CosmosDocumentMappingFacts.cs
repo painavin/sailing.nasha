@@ -106,7 +106,7 @@ public class CosmosDocumentMappingFacts
         Assert.Throws<InvalidDataException>(() => CosmosDocumentMapping.ToNote(task));
     }
 
-    // Decision #83: a stored date is an int64 of epoch milliseconds, so numeric order is chronological order whatever the offset.
+    // Design: docs/architecture/common/time-and-dates.md section 1: a stored date is an int64 of epoch milliseconds, so numeric order is chronological order whatever the offset.
     [Fact]
     public void DatesAreEpochMillisecondsSoTheyOrderAsNumbers()
     {
@@ -126,7 +126,7 @@ public class CosmosDocumentMappingFacts
             written.Select((milliseconds, idx) => (milliseconds, idx)).OrderBy(pair => pair.milliseconds).Select(pair => pair.idx));
     }
 
-    // Decision #49: documents written before projects had an owner have no assignedTo, and read as no one.
+    // Design: docs/architecture/people/people.md section 1: documents written before projects had an owner have no assignedTo, and read as no one.
     [Fact]
     public void AnOlderProjectDocumentWithoutAnOwnerReadsAsUnassigned()
     {

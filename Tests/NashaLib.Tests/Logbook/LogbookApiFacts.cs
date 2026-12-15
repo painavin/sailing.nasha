@@ -5,9 +5,9 @@
  *
  * Abstract
  *
- *      What LogbookApi does beyond the role matrix: money redaction everywhere it could leak (decision #36),
- *      ETags and 412, server-set ids and stamps, the audit entry on every write (X4) and a failed append as a 500,
- *      validation as 400, notes as a dated log (decision #40), the dashboard panels (P3) and concurrent edits.
+ *      What LogbookApi does beyond the role matrix: money redaction everywhere it could leak (docs/architecture/common/security.md section 1),
+ *      ETags and 412, server-set ids and stamps, the audit entry on every write (docs/architecture/common/security.md section 1) and a failed append as a 500,
+ *      validation as 400, notes as a dated log (docs/architecture/logbook/logbook.md section 5), the dashboard panels (docs/architecture/logbook/logbook.md section 8) and concurrent edits.
  *
  * Author
  *

@@ -380,7 +380,7 @@ describe('checkAccount', () => {
     expect(run.stored()).toBeNull();
   });
 
-  describe('the Guest landing (decision #65)', () => {
+  describe('the Guest landing', () => {
     const guestAuthMe = authMe([], [{ typ: 'name', val: 'Gus Guest' }]);
     const apiGuest = { signedIn: true, id: 'g', roles: ['guest'] };
 

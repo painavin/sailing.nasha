@@ -77,7 +77,7 @@ internal static class SettingsCommands
             (command, parse, token) => command.ResetAsync(parse.GetValue(key)!, parse.GetValue(apply), parse.GetValue(ifMatch), token),
             writes: parse => parse.GetValue(apply));
 
-        return new Command(Name, "The owner's settings (decision #88).") { list, get, set, reset, SettingsFileCommands.BuildExport(cli), SettingsFileCommands.BuildImport(cli), SettingsDocsCommands.Build(cli) };
+        return new Command(Name, "The owner's settings.") { list, get, set, reset, SettingsFileCommands.BuildExport(cli), SettingsFileCommands.BuildImport(cli), SettingsDocsCommands.Build(cli) };
     }
 }
 
@@ -185,7 +185,7 @@ internal sealed class SettingsCommand(
 
     private string Actor() => SettingsCommands.ActorFor(nasha.Value, guard.Value);
 
-    // --apply is the confirmation (decision #123), so the dry run says what the change loosens; no value is printed.
+    // --apply is the confirmation (docs/architecture/tech-stack.md section 8), so the dry run says what the change loosens; no value is printed.
     private async Task WriteLoosensAsync(SettingDefinition definition, JsonNode? before, JsonNode? after)
     {
         if (SettingsService.NeedsConfirmation(definition, before, after))

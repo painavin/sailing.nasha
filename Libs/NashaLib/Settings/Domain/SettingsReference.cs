@@ -31,7 +31,7 @@ public static partial class SettingsReference
     public const string RelativePath = "docs/guides/settings-reference.md";
 
     // Change this only when the layout of the file changes; the file carries no generation time.
-    private const string StatusDate = "2026-12-11";
+    private const string LastUpdated = "2026-12-11";
 
     private const string NoneYet = "none yet";
 
@@ -55,7 +55,7 @@ public static partial class SettingsReference
         StringBuilder text = new();
 
         text.Append("# Settings reference\n\n");
-        text.Append($"> Status: **DRAFT** ({StatusDate}). Source: the catalog, [`SettingsCatalog.cs`](../../Libs/NashaLib/Settings/Domain/SettingsCatalog.cs). How settings work: [admin settings](admin-settings.md).\n\n");
+        text.Append($"> Last updated: {LastUpdated}. Source: the catalog, [`SettingsCatalog.cs`](../../Libs/NashaLib/Settings/Domain/SettingsCatalog.cs). How settings work: [settings](../architecture/settings/settings.md).\n\n");
         text.Append("> **GENERATED: do not edit by hand.** After changing a catalog entry, run `NashaApp settings docs` and commit the file. A unit test fails if the two differ.\n\n");
         text.Append("Every setting of the site and its default value. The catalog is the only source of defaults; link here (for example `settings-reference.md#nasha-public-holdbacknm`) instead of restating one.\n");
         text.Append("An anchor is the key in lower case with every character that is not a letter or a digit replaced by `-`.\n\n");
@@ -90,7 +90,7 @@ public static partial class SettingsReference
             foreach (IGrouping<string, SettingDefinition> section in area.GroupBy(setting => setting.Section))
             {
                 text.Append($"\n### {Cell(section.Key)}\n\n");
-                text.Append("| Setting | Key | Kind | Default | Range or choices | Unit | Status | Who may edit | What it does | Used by | Notes | Source |\n");
+                text.Append("| Setting | Key | Kind | Default | Range or choices | Unit | Status | Who may edit | What it does | Used by | Notes | Design |\n");
                 text.Append("|---|---|---|---|---|---|---|---|---|---|---|---|\n");
                 foreach (SettingDefinition? setting in section)
                 {
@@ -216,7 +216,7 @@ public static partial class SettingsReference
     private static bool IsEmpty(JsonNode value) =>
         value is JsonArray { Count: 0 } || value is JsonValue && value.GetValueKind() == System.Text.Json.JsonValueKind.String && value.GetValue<string>().Length == 0;
 
-    // Privacy zones are never printed; the list is empty by rule (S4), so a non-empty default is a mistake to fail on.
+    // Privacy zones are never printed; the list is empty by rule (docs/architecture/tracking/gps-fix-privacy.md section 6), so a non-empty default is a mistake to fail on.
     private static string ListDefault(SettingDefinition setting, JsonArray? items)
     {
         if (items is null || items.Count == 0)

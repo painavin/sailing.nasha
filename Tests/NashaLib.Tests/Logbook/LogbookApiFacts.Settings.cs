@@ -50,7 +50,7 @@ public partial class LogbookApiFacts
         Assert.Equal(Enum.GetValues<ProjectTaskStatus>(), settings.TaskStatuses);
     }
 
-    // Decision #43: everyone holding an assignable role, by name, as person keys; object ids never sent.
+    // Design: docs/architecture/people/people.md section 1: everyone holding an assignable role, by name, as person keys; object ids never sent.
     [Fact]
     public async Task SettingsListAssignablePeopleByKeyNeverObjectId()
     {

@@ -8,7 +8,7 @@
  *      Development-only sign-in for NashaWeb: /.auth/login/dev?user=owner|editor|crew|lookout|public sets a cookie,
  *      and API requests then carry an x-ms-client-principal header shaped like Static Web Apps'. Registered only
  *      when Nasha:Environment is Local (design rule 2). The sample users carry their roles the way Entra app roles
- *      arrive (decision #35), through the real roles function code.
+ *      arrive (docs/architecture/people/people.md section 5), through the real roles function code.
  *
  * Author
  *

@@ -6,7 +6,7 @@
  * Abstract
  *
  *      Reads only the stored segments: counts every Leg from the start date, the open one included, with no delay, works
- *      out the lifetime stats and stores them (L9, S3). It does not read the public passages or apply zones. A dry run unless asked to apply; an apply writes one audit entry (X4). It never rebuilds the segments.
+ *      out the lifetime stats and stores them (docs/architecture/tracking/gps-fix-serving.md section 6 and docs/architecture/tracking/gps-fix-privacy.md section 5). It does not read the public passages or apply zones. A dry run unless asked to apply; an apply writes one audit entry (docs/architecture/common/security.md section 1). It never rebuilds the segments.
  *      The CLI verb and the processing run call this.
  *
  * Author
@@ -49,7 +49,7 @@ public sealed class LifetimeStatsRunRequest(string vesselId, string actor)
     // False for a recount that only needs the stored segments: no GPS fix is read.
     public bool WithFreshness { get; init; } = true;
 
-    // A hand run (X4): "cli" puts `source:cli` on the audit entry, so a hand run has one entry of the same shape as the passage log's.
+    // A hand run (docs/architecture/common/security.md section 1): "cli" puts `source:cli` on the audit entry, so a hand run has one entry of the same shape as the passage log's.
     public string? Source { get; init; }
 }
 
@@ -77,7 +77,7 @@ public sealed class LifetimeStatsProcessor(
             return Error.NotFound("There is no such vessel.");
         }
 
-        // X4: the audit names who ran it, so a blank actor is refused before anything is read or written.
+        // Design: docs/architecture/common/security.md section 1: the audit names who ran it, so a blank actor is refused before anything is read or written.
         if (apply && string.IsNullOrWhiteSpace(actor))
         {
             return Error.Validation("An applied run needs the name of whoever ran it.");
@@ -138,7 +138,7 @@ public sealed class LifetimeStatsProcessor(
             return saved.Error;
         }
 
-        // X4: field names only. A failed append throws, so the caller never sees a quiet success.
+        // Design: docs/architecture/common/security.md section 1: field names only. A failed append throws, so the caller never sees a quiet success.
         await auditLog.AppendAsync(
             new AuditEntry(now, actor, vesselId, AuditActions.StatsLifetimeCompute, LifetimeStats.DocumentType, run.RecordId, request.Source is { } source ? [$"source:{source}", .. ChangedCounters(stats, previous.Value)] : ChangedCounters(stats, previous.Value)),
             cancellationToken);

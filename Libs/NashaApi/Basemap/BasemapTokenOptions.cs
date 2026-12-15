@@ -31,7 +31,7 @@ public sealed class BasemapTokenOptions
     // A cached token is reused until less than this remains, so every caller gets at least this long.
     public int RenewalMarginMinutes { get; set; } = 15;
 
-    // Per client address and per instance: best effort only (docs/guides/basemap.md).
+    // Per client address and per instance: best effort only (docs/architecture/mapping/basemap-and-places.md).
     public int RateLimitPerMinute { get; set; } = 60;
 
     public TimeSpan TokenLifetime => TimeSpan.FromMinutes(TokenLifetimeMinutes);

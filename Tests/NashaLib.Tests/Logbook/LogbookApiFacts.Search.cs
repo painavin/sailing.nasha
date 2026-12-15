@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      LogbookApi search facts (P7, decision #117): the match rule, what is and is not searched, Money never matched or
+ *      LogbookApi search facts (docs/architecture/logbook/logbook.md section 7): the match rule, what is and is not searched, Money never matched or
  *      returned, the limits and the rate limit (part of LogbookApiFacts).
  *
  * Author
@@ -35,7 +35,7 @@ namespace NashaLib.Tests;
 
 public partial class LogbookApiFacts
 {
-    // ---- Search (P7, decision #117) ----
+    // ---- Search (docs/architecture/logbook/logbook.md section 7) ----
 
     private static async Task<Versioned<Project>> AddProjectAsync(
         F fixture, string title, Func<Project, Project>? change = null, string vesselId = Vessels.Nasha)

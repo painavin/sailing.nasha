@@ -6,7 +6,7 @@
  * Abstract
  *
  *      The committed OpenAPI document (Webs/NashaSite/src/api/openapi.json) must match what NashaWeb
- *      publishes, so the site's generated TypeScript types never drift from the API (decision #37).
+ *      publishes, so the site's generated TypeScript types never drift from the API (docs/architecture/logbook/logbook.md section 1).
  *      Set NASHA_UPDATE_OPENAPI=1 to rewrite the snapshot after a deliberate API change.
  *
  * Author

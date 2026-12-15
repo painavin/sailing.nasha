@@ -105,7 +105,7 @@ public class CosmosLogbookContainerFacts
         Assert.Equal(["@task", "@note", "@projectId"], query.GetQueryParameters().Select(parameter => parameter.Name));
     }
 
-    // Decision #46: no query the page uses orders by more than one property, so none needs a composite index.
+    // Design: docs/architecture/logbook/logbook.md section 6: no query the page uses orders by more than one property, so none needs a composite index.
     [Fact]
     public void NoSectionQueryNeedsACompositeIndex()
     {

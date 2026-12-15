@@ -55,7 +55,7 @@ const state = (changes: Partial<ListState> = {}): ListState => ({
   ...changes,
 });
 
-describe('project statuses (decision #54)', () => {
+describe('project statuses', () => {
   it('has Active and no Testing or InProgress, and labels every status the settings offer', () => {
     expect(sampleSettings('owner').projectStatuses).toEqual([
       'Planned',
@@ -166,7 +166,7 @@ describe('count tiles', () => {
   });
 });
 
-describe('the one list pane (decision #46)', () => {
+describe('the one list pane', () => {
   const pane = (view: Parameters<typeof sampleViewPage>[1], extra = 86): Pane =>
     paneOf(sampleViewPage('owner', view, { extraCompleted: extra }));
 
@@ -229,7 +229,7 @@ describe('the one list pane (decision #46)', () => {
   });
 });
 
-describe('money (decision #36)', () => {
+describe('money', () => {
   it('totals open projects for Editor and Owner', () => {
     expect(moneyTotals(sampleDashboard('owner'))).toEqual([
       {
@@ -276,7 +276,7 @@ describe('recently updated', () => {
 });
 
 describe('the assignee filter', () => {
-  it('keeps a project assigned to the person or with a task for them (decision #49)', () => {
+  it('keeps a project assigned to the person or with a task for them', () => {
     const summaries = sampleDetails('owner').map(summarise);
     const ids = (who: string) => forWho(summaries, who).map((summary) => summary.project.id);
     // Watermaker is assigned to Sam but has tasks for Alex and Sam; bilge has tasks for Alex only.
@@ -340,7 +340,7 @@ describe('list state in the URL', () => {
     expect(parseView('?show=bogus&tile=bogus')).toEqual({ tile: null });
   });
 
-  // Links and saved list-returns written before decision #46 carry show=<status>.
+  // Links and saved list-returns written before docs/architecture/logbook/logbook.md section 6 carry show=<status>.
   it.each([
     ['?show=Planned', 'planned'],
     ['?show=Blocked', 'blocked'],
@@ -392,7 +392,7 @@ describe('list state in the URL', () => {
   });
 });
 
-describe('a note’s cost (decision #52)', () => {
+describe('a note’s cost', () => {
   const owned = sampleDetails('owner')[0]?.latestNotes[0];
 
   it('is kept for those who see money and dropped for everyone else', () => {

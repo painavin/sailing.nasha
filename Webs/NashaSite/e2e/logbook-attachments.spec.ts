@@ -1,4 +1,4 @@
-// Photos, PDFs and links on a note (decisions #58 and #60), end to end against NashaWeb in Local mode, which serves the built
+// Photos, PDFs and links on a note (docs/architecture/logbook/photos-and-attachments.md sections 1 and 2), end to end against NashaWeb in Local mode, which serves the built
 // site, the logbook API and the signed /api/local-media links that stand in for blob storage.
 // Run: Nasha__Environment=Local ASPNETCORE_URLS=http://localhost:7181 dotnet run --project Apps/NashaWeb
 //      E2E_BASE_URL=http://localhost:7181 pnpm exec playwright test e2e/logbook-attachments.spec.ts
@@ -124,7 +124,7 @@ test.describe('note attachments', () => {
     await expect(entry.getByRole('link', { name: /Open PDF/ })).toHaveAttribute('rel', 'noopener');
     await expect(entry.getByRole('button', { name: /^Play video/ })).toBeVisible();
 
-    // Decision #75: the stored file is a fresh JPEG that keeps the original EXIF, GPS included.
+    // Design: docs/architecture/logbook/photos-and-attachments.md section 5: the stored file is a fresh JPEG that keeps the original EXIF, GPS included.
     const src = (await tile.locator('img').getAttribute('src')) ?? '';
     const stored = await page.request.get(src);
     const bytes = await stored.body();

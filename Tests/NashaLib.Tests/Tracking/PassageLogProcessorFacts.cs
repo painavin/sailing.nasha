@@ -1,4 +1,4 @@
-// The segment processor, its verb and its options (D0, D1): dry run, apply, rerun, rebuild, audit and validation. Positions are synthetic.
+// The segment processor, its verb and its options (D0, docs/architecture/tracking/gps-fix-processing.md section 5.3): dry run, apply, rerun, rebuild, audit and validation. Positions are synthetic.
 using System;
 using System.Collections.Generic;
 using System.Linq;

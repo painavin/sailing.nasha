@@ -5,8 +5,8 @@
  *
  * Abstract
  *
- *      The thresholds of the leg and stay splitter (D1), bound from Nasha:Tracking:Segments and validated at startup. The
- *      catalog in the settings store carries the same defaults; docs/guides/passage-log.md owns the values.
+ *      The thresholds of the leg and stay splitter (docs/architecture/tracking/gps-fix-processing.md section 5.3), bound from Nasha:Tracking:Segments and validated at startup. The
+ *      catalog in the settings store carries the same defaults; docs/guides/settings-reference.md owns the values.
  *
  * Author
  *

@@ -320,7 +320,7 @@ public class LogbookFnTriggerFacts
         Assert.Empty(fixture.Audit.Entries);
     }
 
-    // Decision #46: the trigger passes section, cursor and limit on, and a bad one is the same 400 problem NashaWeb sends.
+    // Design: docs/architecture/logbook/logbook.md section 6: the trigger passes section, cursor and limit on, and a bad one is the same 400 problem NashaWeb sends.
     [Fact]
     public async Task ListProjectsReadsTheSectionCursorAndLimitFromTheQueryString()
     {
@@ -338,7 +338,7 @@ public class LogbookFnTriggerFacts
         AssertNoStore(context);
     }
 
-    // Decision #46: the trigger passes `view` on too.
+    // Design: docs/architecture/logbook/logbook.md section 6: the trigger passes `view` on too.
     [Fact]
     public async Task SearchLogbookReadsQFromTheQueryStringAndRefusesABadOneOnlyAfterTheRoleCheck()
     {

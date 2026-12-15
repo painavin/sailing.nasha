@@ -1,0 +1,57 @@
+# Alarms
+
+> Feature: [Alarm rules and escalation](../../features.md#alarm-rules-and-escalation), [Alarm delivery](../../features.md#alarm-delivery), [Float plans and emergency page](../../features.md#float-plans-and-emergency-page).
+> Last updated: 2026-12-15. Safety-critical. The sending side is built ([alarm-delivery](alarm-delivery.md)); the alarm sources, the watchdog and float plans are **planned**: this document is the design they are built to, taken from the feature, not from code. Anything here marked "planned" does not exist yet. Every change to safety logic needs xUnit tests for a missed acknowledgement, a late or duplicate event, a clock jump, the boat going offline and a value on the threshold.
+
+Code today: `Libs/NashaLib/Notify/Domain/EscalationMachine.cs` (not wired to any source), `Libs/NashaLib/Notify/Domain/TestAlarmMachine.cs` (the test alarm), `Libs/NashaLib/Notify/` (Pushover, recipients).
+
+## 1. Two independent paths
+
+The boat's own alarms on board are the first line and may also alert the phones directly through the same Pushover application (client side, later). The server raises the alarms only it can see, chiefly "boat gone silent". Each path covers the other's blind spots, so neither depends on the other.
+
+Until the server's alarms are built and reviewed, the boat's own alarms are the only alarm path. An alarm that cannot be delivered is itself an alarm; never catch and swallow an exception on an alarm path.
+
+## 2. The alarm as a state machine (planned)
+
+All alarm logic is a plain state machine in `NashaLib/Domain`: `(state, event, time) -> next actions`, with an injected clock and no I/O; timers and Durable orchestrations only drive it.
+
+- **States:** Clear, Raised, Acknowledged, Escalated (to person N), DeliveryFailed, Clearing (held by hysteresis).
+- **Events:** a reading crosses a threshold; a reading returns inside the threshold; an acknowledgement; the escalation time passes; a delivery outcome (sent, failed, receipt expired); the source goes silent.
+- **Hysteresis:** an alarm clears only after the reading has stayed inside its threshold for a set gap, so it does not flicker; a value exactly on the threshold has one defined side, covered by a test.
+- **Severity** decides the Pushover priority (emergency repeats until acknowledged; low or normal for everyday updates) and whether quiet hours apply (quiet hours only ever suppress low-priority alarms).
+- **History:** every transition is stored with its time, the person acted on and the outcome, and is audited.
+
+## 3. Escalation (built as a machine, not wired)
+
+`EscalationMachine`: send to person 1; when `SentAt + EscalateMinutes` passes with no acknowledgement (or Pushover says the receipt expired, or the send failed), cancel that receipt and send to the next; when the list is exhausted the result is DeliveryFailed, which is itself an alarm. The order is Navin, Shannon, then a third contact (who that is remains open). The timing rules are in [alarm-delivery, emergency timing](alarm-delivery.md#11-emergency-timing-and-escalation).
+
+## 4. Alarm types (planned)
+
+| Group | Alarms | Source |
+|---|---|---|
+| Location | anchor drag; boat moved outside its marina area (theft) | boat's own watch first, the server's independent check second |
+| Bilge | pump running more often than set; high water | Signal K |
+| Power | shore power lost; batteries low (house bank and both starter batteries monitored separately) | Signal K |
+| Conditions | wind above a set speed; heel above a set angle; fridge or freezer temperature | Signal K |
+| Engine room | smoke, CO, heat (supplementary; never replace alarms on board) | sensors |
+| Link | boat gone silent | server watchdog |
+| Passage | float plan overdue | server timer |
+| Records | maintenance or expiry due | server timer |
+
+Thresholds are settings. Context reduces false alarms: for example, where shower or sink water drains into the bilge, bilge-pump runs are compared with use of the freshwater pump.
+
+## 5. The server's own alarms (planned)
+
+- **Boat gone silent (watchdog):** a timer reads the last check-in time; no check-in for longer than the configured time raises the alarm. **Offline on purpose** (for example Starlink off overnight) suppresses it for a set time and can be snoozed; the suppression expires on its own and is never silent about it.
+- **Anchor watch:** the boat's own watch is primary and sends to the phones directly; the anchor point is set and cleared only in the boat's own UI, never from the website.
+  - The server shows the watch's state (see boat state in the architecture's boat contract) and forwards the boat's alarms. It also runs an independent check on the position stream and, when it trips, alerts both phones labelled as from the server.
+  - Left open on purpose: what the boat sends (the Signal K `navigation.anchor.*` paths are only a proposal), the check's rules and thresholds, and whether the server's check alerts at all.
+  - The server's check is a plain state machine in `NashaLib/Domain` with its thresholds tuned on real tracks, tested and reviewed by a separate agent before it ships; the anchor paths and the alarm history are always recorded, never filtered by the Signal K path choice.
+- **Boat-raised alarms:** alarms raised on the boat arrive as Signal K `notifications.*` and are sent on to the phones.
+- **Float plan overdue:** before a passage an Editor enters the destination, expected arrival and people aboard; if the boat has not arrived by that time plus a margin the server alerts a chosen Lookout.
+  - The Lookout role and the emergency page (MMSI, call sign, EPIRB ID, hull description, life raft and safety gear, people aboard, medical notes, emergency contacts, a link to the current float plan and the latest position) are planned.
+- **Delivery-failed fallback:** when an alarm cannot be delivered by Pushover, mail the people on the list (not built).
+
+## 6. What must not happen
+
+An alarm is never weakened or disabled, and the people who receive alerts never change, as a side effect of other work. Assistants (a later MCP connector) can never turn off or weaken an alarm or change recipients. A broken alarm path must never go unnoticed: the weekly test alarm (the button is built, the timer is not) and a separate alert when nobody acknowledges a test close that loop ([alarm-delivery, the test alarm](alarm-delivery.md#10-the-test-alarm)).

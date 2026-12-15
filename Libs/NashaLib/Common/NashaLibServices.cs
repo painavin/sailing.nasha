@@ -40,7 +40,7 @@ public static class NashaLibServices
             .ValidateOnStart();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<NashaOptions>, NashaOptionsValidator>());
 
-        // Decision #37: categories and assignees for project tracking.
+        // Design: docs/architecture/logbook/logbook.md section 1: categories and assignees for project tracking.
         services.AddOptions<LogbookOptions>()
             .Bind(configuration.GetSection(LogbookOptions.SectionName))
             .ValidateOnStart();
@@ -51,7 +51,7 @@ public static class NashaLibServices
             .ValidateOnStart();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<SiteOptions>, SiteOptionsValidator>());
 
-        // S3 and L9: the public delay and where lifetime starts (docs/guides/lifetime-stats.md).
+        // Design: docs/architecture/tracking/gps-fix-privacy.md section 5 and docs/architecture/tracking/gps-fix-serving.md section 6: the public delay and where lifetime starts (docs/architecture/tracking/gps-fix-processing.md section 7).
         services.AddOptions<PublicTrackingOptions>()
             .Bind(configuration.GetSection(PublicTrackingOptions.SectionName))
             .ValidateOnStart();
@@ -60,7 +60,7 @@ public static class NashaLibServices
             .Bind(configuration.GetSection(LifetimeStatsOptions.SectionName))
             .ValidateOnStart();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<LifetimeStatsOptions>, LifetimeStatsOptionsValidator>());
-        // D1: the leg and stay splitter's thresholds (docs/guides/passage-log.md).
+        // Design: docs/architecture/tracking/gps-fix-processing.md section 5.3: the leg and stay splitter's thresholds (docs/architecture/tracking/gps-fix-processing.md section 5.3).
         services.AddOptions<SegmentOptions>()
             .Bind(configuration.GetSection(SegmentOptions.SectionName))
             .ValidateOnStart();
@@ -71,7 +71,7 @@ public static class NashaLibServices
             .ValidateOnStart();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<ProcessOptions>, ProcessOptionsValidator>());
 
-        // Decision #88: owner settings; a stored value replaces the appsettings one for these two (IOptionsMonitor consumers).
+        // Design: docs/architecture/settings/settings.md section 4: owner settings; a stored value replaces the appsettings one for these two (IOptionsMonitor consumers).
         // The store is the host's (Cosmos, SQLite or memory); a host with no storage at all reads defaults from an empty in-memory one.
         services.TryAddSingleton<ISettingsReader>(provider => new SettingsReader(
             provider.GetService<ISettingsStore>() ?? new InMemorySettingsStore(), provider.GetRequiredService<TimeProvider>(), provider.GetService<Microsoft.Extensions.Logging.ILogger<SettingsReader>>()));
@@ -89,7 +89,7 @@ public static class NashaLibServices
 
         // The two steps and the service that runs them in order; the command line has no queue, so it asks for nothing.
         services.TryAddSingleton<IPositionZones>(GeoPositionZones.Instance);
-        // Decision #131: the country of a segment is the country of the nearest GeoNames place, read by range from the PMTiles file.
+        // Design: docs/architecture/mapping/basemap-and-places.md#index-format-and-the-country-lookup: the country of a segment is the country of the nearest GeoNames place, read by range from the PMTiles file.
         services.AddOptions<PlacesOptions>()
             .Bind(configuration.GetSection(PlacesOptions.SectionName))
             .ValidateOnStart();

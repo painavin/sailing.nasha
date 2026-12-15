@@ -1,0 +1,851 @@
+# SV Nasha: features
+
+> Last updated: 2026-12-15. The one list of what we build and why.
+> Replaces the requirements list and the decision log, which are history in git.
+> Flow: **feature** (this document: what we build and why) -> **architecture document** (how it is built, under [`docs/architecture/`](architecture/)) -> **code and tests**, which cite the architecture document and section.
+> Reopen nothing recorded in a Why line without Navin. A change goes in as a dated note on the feature, never as a silent edit; a reversed choice keeps the old reasoning under a "Was:" line.
+
+SV Nasha (Sailing Vessel Nasha, sailingnasha.com) is a 2020 Lagoon 42 catamaran. Her hailing port is Seattle, WA, and she is currently in Florida. The site must not assume one cruising area: weather, tides, regulations and border crossings depend on wherever the boat is. The name is **Na**vin + **Sha**nnon.
+
+The system is:
+
+1. The boat's **public face**: a landing page, a blog and journal, and public stats.
+2. A **private logbook**: projects, maintenance, logs, documents, photos and costs.
+3. A **monitoring and control link** to the boat: live data, alarms to phones, and remote commands.
+
+**Success criteria:** a complete, searchable, shareable history of everything done to and with Nasha; safety alarms that don't fail silently; low running costs and easy upkeep.
+
+**Scope right now:** the server, plus what it requires of the website. The devices on the boat (the gateway, Signal K or Node-RED on the Victron Cerbo GX, the sensors) are out of scope: they will be built to meet the server contract (boat check-in, device authentication, remote commands) plus the boat's own direct alerts and safety limits.
+
+**Order of work.** Planned features are picked one at a time by Navin; the numbered list in [open items](instructions/open-items.md) says what is next. Until the server raises alarms itself, the alarms on board the boat are the only alarm path.
+
+**How to read an entry.** Status is Built, Partial, Planned or Dropped, with the date it was last checked against the code. "Who sees it" names the roles ([roles and area access](#roles-and-area-access)): Public, Guest (signed in with no role; same as Public), Crew, Editor, Owner, Lookout.
+
+Why holds the reasoning and the options that were rejected, with the date of the choice. Design links to the architecture document that says how it is built; Code names the main folders.
+
+A tunable value (a constant, default, threshold or limit) is stated in the one document that owns it; here it is only named.
+
+Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts/50 Nasha Exterior Graphics.pdf`](site-design/concepts/50%20Nasha%20Exterior%20Graphics.pdf)) and discussion with Navin, collected 2026-12-06.
+
+## Contents
+
+- [Public site](#public-site): landing page and Our Story, the Boat page, brand and themes, tabs and header, stats page, season timelapse, public site values, blog and journal, share links, search engines and privacy policy
+- [Sign-in and roles](#sign-in-and-roles): sign-in and account, roles and area access, people administration
+- [Logbook](#logbook): projects tasks and notes, dashboard and search, photos and PDF attachments, documents library, equipment register, maintenance and safety expiry, ship's log, Sailing with us guide, crew onboarding
+- [Location and passages](#location-and-passages): public passages and location privacy, GPS fix intake, passage log, Where we are, basemap and place names
+- [Boat link and alarms](#boat-link-and-alarms): alarm delivery, alarm rules and escalation, float plans and emergency page, boat check-in, Signal K data and charts, remote commands and boat state, cameras
+- [Platform and ways of working](#platform-and-ways-of-working): audit log, export and backups, vessels and sale, owner settings, monitoring and diagnostics, time and dates, domain and email, accessibility and speed, hosting and cost, ways of working
+- [Planned later](#planned-later): recipes, AI assistant connector, other later phases
+- [Dropped](#dropped): named-storm watch, units per user
+- [Open questions](#open-questions)
+
+---
+
+## Public site
+
+### Landing page and Our Story
+
+- **Status:** Partial (2026-12-15). Built: the landing page, Our Story, the name's story, the meanings, photos, the Crew section, the stats bar. Not built: a background video; "Sailing with us" is "coming soon".
+- **Who sees it:** Public.
+- **What:**
+  - A **beautiful** landing page, the boat's public face. The name is shown as "SV Nasha". It tells the name's story: **Na**vin + **Sha**nnon.
+  - It shows what "Nasha" means in several languages, in this order and in their native scripts, each as a **full sentence** about the word (no outer quotation marks):
+    - (1) Russian, Ukrainian, Bulgarian (наша) and Serbian, Croatian, Slovak (naša): the feminine possessive "our / ours".
+    - (2) Hindi and Sanskrit (नशा), shown once and labelled "Hindi and Sanskrit": a deep, intoxicating passion; spell it नशा, never नाश, which means "destruction"; there is no Urdu word and no Nastaliq font.
+    - (3) Persian (نشئه): "judge", "intoxication" or "ecstasy".
+    - (4) Arabic (نشأ): "alive", "full of life", the root n-sh-ʼ.
+    - **Confirm the Arabic with a native speaker before launch.**
+  - Fonts and right-to-left text for those meanings: Devanagari, Cyrillic and Arabic script (Arabic, Persian), with proper right-to-left layout. Load only the characters needed so the fonts stay small.
+  - Starts with the photos from the concept PDF: the bow sailing photo (p2), the couple's selfie, the two cats, and the sunset from the bow (p8). Replace them with full-resolution originals when available. Editors can add more photos later through the website, without code changes.
+  - A **Crew section** featuring Navin, Shannon and the two ship's cats: **Irish**, the black cat, and **Saoirse**, the medium-haired cat (pronounced "SEER-sha", Irish for "freedom"). Both are female. Photos of both are in the concept PDF (p8).
+  - The **stats bar** on the landing page: counters such as miles sailed, passages, nights at anchor, countries visited, calculated from the logged data (see [stats page](#stats-page)), never typed in by hand, and following the privacy rules. The landing page has no timelapse; the season card lives on the stats page.
+  - The top of the page can be a **photo or a short background video**. The video must be compressed and have a still image to show while it loads; phones on slow connections get the still image instead.
+  - Sections, with Blue Buddha Adventures as a reference: a grid of recent posts and journal entries, an "About us" teaser with short bios, category cards, and a footer with social links (Facebook, Instagram, YouTube) and email sign-up.
+- **Why:** The site is the boat's public face. The four meaning cards follow Navin's choice (2026-12-08): a sentence per language instead of a one-word gloss, Hindi and Sanskrit on one card, order Slavic, Hindi and Sanskrit, Persian, Arabic. Rejected: keeping the one-word glosses, keeping Urdu on the Hindi card, putting Hindi last.
+- **Design:** [site-design, the pages](architecture/site/site-design.md#74-the-pages), [site-design, photos](architecture/site/site-design.md#6-photos).
+- **Code:** `Webs/NashaSite/src/pages/index.astro`, `our-story.astro`, `src/components/landing/`, `src/content/`.
+
+### The Boat page
+
+- **Status:** Partial (2026-12-15). Built: the page; the equipment and refit sections are placeholders.
+- **Who sees it:** Public.
+- **What:** A specs table (length, beam, draft, mast clearance, displacement, sail areas, engines, tank capacities); **equipment and upgrades built automatically** from the [equipment register](#equipment-register); a **refit and upgrade history** built from projects, with before and after photos.
+  - The page shows a public summary of equipment (names and makes; no serial numbers, costs or locations aboard). To show a project publicly, write a blog or journal post about it: projects have no visibility setting of their own.
+- **Why:** Items carry no visibility setting (2026-12-07, see [roles and area access](#roles-and-area-access)); a public summary is simpler and harder to get wrong.
+- **Design:** [site-design, the pages](architecture/site/site-design.md#74-the-pages).
+- **Code:** `Webs/NashaSite/src/pages/the-boat.astro`.
+
+### Brand and themes
+
+- **Status:** Partial (2026-12-15). Built: the identity, tokens, light and dark themes. Pending: Shannon's original vector files.
+- **Who sees it:** Public.
+- **What:**
+  - The visual identity follows **page 4** of Shannon's concept PDF: the navy serif "NASHA" wordmark with wave-flourish A crossbars and "SEATTLE, WA" set beneath; the interlocking navy and teal wave emblem (the site icon); the crossing-curve lattice from the mainsail; the teal-to-deep-blue gradients and crossing ribbons.
+  - **Never use pages 6 and 7** (the red, orange and purple scheme). The other pages are inspiration only: p1 a teal-to-indigo gradient with the logo centred; p2 oversized see-through numerals over a photo; p3 and p5 variants of the blue scheme; p8 a photo collage.
+  - Use Shannon's **original vector files** (Illustrator, SVG or PDF) for the wordmark and emblem. *Pending: Navin to obtain them.* Interim assets are described in the design document.
+  - **Light and dark themes** on every page and component: follow the visitor's device setting by default, offer a switch to override it, and check contrast in both themes.
+- **Why:** Page 4 is Navin's choice (2026-12-06); rejected pages 3, 5, 6 and 7. Both themes: Navin's choice (2026-12-07); rejected light only.
+- **Design:** [site-design](architecture/site/site-design.md#1-direction), sections 1 to 5.
+- **Code:** `Webs/NashaSite/src/styles/`, `src/layouts/`, `src/components/ui/`.
+
+### Tabs and header
+
+- **Status:** Built (2026-12-15).
+- **Who sees it:** Public (each tab by its area's roles).
+- **What:** The site is tabbed: Home, Journal, Where we are, Stats, The boat, Our story, then Logbook (Crew and up) and Admin (Owner only), with Sign in and an account menu (Account, Sign out) in the header.
+  - The boat's pages are Live, Journal, Logs, Stats and Timelapse, and what each visitor sees depends on their role. The header draws the roles it remembered from the tab's session at first paint, so private tabs do not pop in; cached roles decide only which tabs are drawn, never access.
+  - The header shows the signed-in account as soon as the sign-in answer arrives (its two calls time out at 10 seconds), never flashes "Sign in" at a returning visitor, and draws a same-size placeholder chip with the remembered display name and initial at first paint.
+  - A page load keeps its concurrent API calls to three or fewer.
+- **Why:** The tabbed layout follows the site-tabs prototype Navin approved (2026-12-08); rejected prototypes A, B and C, append-only notes, a single long landing page.
+  - Cached roles (2026-12-09): Navin saw private tabs pop in after a slow roles call; rejected Astro view transitions (a larger change to every page) and a cookie (sent with every request and readable by the server as if it were proof).
+  - The header account (2026-12-09 and 2026-12-10): the header must tell the truth the moment the browser knows it, and a slow function must not decide that; rejected waiting with a spinner, a longer cache, showing the button only from the cache, a cookie or `localStorage` (longer-lived, shared across tabs), a fixed-width box with no name.
+  - Three concurrent calls (2026-12-10): the slow first paint came from the platform queue; rejected raising the instance only, delaying the roles call, a hard cap in a queueing wrapper.
+- **Design:** [site-design, tabs and account control](architecture/site/site-design.md#7-the-header-the-tabs-and-the-pages), [site-plumbing](architecture/site/site-plumbing.md#3-static-web-apps-config-and-the-content-security-policy).
+- **Code:** `Webs/NashaSite/src/components/header/`, `src/lib/`.
+
+### Stats page
+
+- **Status:** Built (2026-12-15). The power and solar block is placeholder ("Sample data"). Open: the one map of every track.
+- **Who sees it:** Public (the counters follow the public privacy rules).
+- **What:**
+  - A **public stats page** showing the general location, general travel plans, and boat stats such as power use, solar output and distance sailed. Anything that does not harm privacy can be public. The general plans text is an Owner setting (see [public site values](#public-site-values)).
+  - **Lifetime stats and map:** total miles; **passages** (each Leg is one: a Leg is a journey with no night in between).
+    - **nights at anchor, on a mooring, in a marina and on passage** (Stays are detected automatically from the track; a night is a local midnight in the zone where the boat is, found from its position and stored on the Stay).
+    - **days sailed** (the distinct local calendar dates on which any Leg was underway; API only); **countries visited**; and **one map of every track**.
+    - The public version follows [the public privacy rules](#public-passages-and-location-privacy). The night counters count the stored Stays by kind, live, like the miles; a Laid up Stay counts in no night counter.
+  - The stats are **live, with no delay**: the boat's AIS is public anyway, so hiding the totals adds nothing and the home page ticks up while the boat sails.
+  - Until live boat data arrives, the power and solar screens use placeholder values labelled "Sample data", from a single source that never feeds alarms, maintenance due dates or exports.
+- **Why:** Computed on the server and stored as one derived record because the page is static: figures baked in at build time would change only on a deploy (2026-12-10); rejected counting at request time, building the numbers into the page, showing made-up numbers beside real ones, a delay cutoff on the stats.
+  - Live and delay-free (2026-12-11): rejected a delay cutoff, a separate setting for the stats delay, a 24-hour floor. A passage is a Leg (2026-12-11); rejected a passage as a whole journey of several Legs and Stays.
+  - Days sailed (2026-12-12): rejected counting only days with a Leg's GPS fixes (needs the position log, which the stats step never reads). Placeholder values (2026-12-07): Navin wants the screens built before the boat link exists; rejected hiding the screens until real data exists.
+- **Design:** [gps-fix-processing, the lifetime stats](architecture/tracking/gps-fix-processing.md#7-step-2-the-lifetime-stats), [gps-fix-serving, the stats endpoint](architecture/tracking/gps-fix-serving.md#6-the-lifetime-stats-endpoint), [boat-data](architecture/boat/boat-data.md).
+- **Code:** `Libs/NashaLib/Tracking/{Domain,Stats}`, `Libs/NashaApi/Tracking/StatsApi.cs`, `Webs/NashaSite/src/components/StatsBar.astro`.
+
+### Season timelapse
+
+- **Status:** Partial (2026-12-15). Built: the season card on the stats page (a calendar year in the boat's zone, speed controls, colour by speed, a draggable timeline, the Live panel). Not built: a single-passage replay, every track ever sailed, journal entries and photos on the map, speed and wind overlays, share links, MP4 export, stored pre-computed tracks.
+- **Who sees it:** Public (delayed, zones trimmed) and Crew (exact).
+- **What:** **Timelapse, a headline feature:** replay a single passage, a season or every track ever sailed as an animated track on the map, with speed controls and a draggable timeline.
+  - journal entries and photos appear where they were taken; optional overlays for boat speed and wind; replays can be shared through a link and later exported as a video (MP4) for social media.
+  - Public and shared replays follow the privacy rules: delayed, privacy zones trimmed out, never the current anchorage. The server pre-computes simplified tracks for each passage and season so replays load quickly.
+  - A season is a calendar year (in the boat's time zone for crew, in UTC for the public); only Legs play, back to back, with every Stay cut out. The season card is on the stats page.
+  - Camera snapshots will feed the timelapse (see [cameras](#cameras)).
+- **Why:** A year is what a visitor means by "a season"; a role-picked source gives one card for every audience with no second privacy path to review; playing only Legs makes a year of mostly anchoring watchable (2026-12-11).
+  - Rejected: choosing the source in the URL or query (the client could ask for the wrong one), a season as a date range or sailing season, a stored precomputed track per year (not needed until the measured payload says so), the landing page (the stats page already holds the voyage's numbers).
+- **Design:** [timelapse](architecture/tracking/timelapse.md).
+- **Code:** `Libs/NashaApi/Tracking/TimelapseApi.cs`, `Webs/NashaSite/src/components/timelapse/`.
+
+### Public site values
+
+- **Status:** Built (2026-12-15).
+- **Who sees it:** Public (the Owner edits).
+- **What:** Owner-edited text shown on the public site (the general travel plans and the cruising region) is served by one allow-listed anonymous read, `GET /api/public/site`, and cached on the client (stale-while-revalidate).
+  - The cruising region setting is shown verbatim on the landing page and the season card; the "Where we are" heading is the computed region of the last public GPS fix (the state for a US place, else the country name).
+  - The boat name and hailing port are constants, not settings.
+- **Why:** An Owner-edited text must not need a site rebuild and must show on the first paint of the next page (2026-12-11).
+  - Rejected: building the text into the page (a deploy per edit, and it lands in crawlers and previews), exposing `GET /api/settings` or a key-list parameter (a caller could ask for any key), ETag or 304 (the static web app may not pass conditional headers), a version the client must trust over the text.
+  - The cruising region (2026-12-14): the Owner wants to say what the season is without tying it to the last public GPS fix; rejected the setting as the heading (it would name a region the public track does not show) and a built-in constant (never the Owner's text, went stale).
+- **Design:** [public-site-values](architecture/site/public-site-values.md).
+- **Code:** `Libs/NashaApi/Settings/PublicSiteApi.cs`, `Webs/NashaSite/src/components/PublicText.tsx`.
+
+### Blog and journal
+
+- **Status:** Planned (2026-12-15). The Journal tab is an empty state and the footer email sign-up says "coming soon".
+- **Who sees it:** Public (published); drafts Editor and Owner.
+- **What:**
+  - A **blog** for the public. Editors write posts, which can include photos. A published post is public; drafts are seen by Editors and the Owner only. Shared links show proper previews (title, image, summary).
+  - **Journal:** short updates (a note and photos) for followers, lighter than a blog post, public once published.
+  - **Organising the blog:** categories and tags; **series** (for example "Refit, Part I and II"); authors with bios; estimated read time; search; share buttons; an **RSS feed**.
+  - **Email sign-up** for new posts and journal entries: people confirm their address before being added and every email has a one-click unsubscribe.
+  - **No blog comments at launch.** They may be added later if readers ask, and would need moderation and spam filtering.
+  - **Hold a post until after departure:** a post or journal entry can wait to publish until the boat has left the place it describes, plus the usual public delay.
+  - **Publishing tools:** drafts, scheduled publishing, preview, revision history, and autosave that survives a dropped connection.
+  - Recipes will share the editor, categories, search, RSS and email sign-up ([recipes](#recipes)).
+- **Why:** No comments (2026-12-07): moderation and spam work; rejected comments with moderation. The settings rows for hold-until-departure and for email sign-up and RSS were removed from the catalog until the feature is built (2026-12-15).
+- **Design:** none yet (write it when building); the public location rule is [gps-fix-privacy](architecture/tracking/gps-fix-privacy.md).
+- **Code:** `Webs/NashaSite/src/pages/journal.astro`, `src/components/landing/JournalComingSoon.astro`.
+
+### Share links
+
+- **Status:** Planned (2026-12-15).
+- **Who sees it:** anyone holding a link; made by the Owner or an Editor.
+- **What:** **Share links** for followers without an account. Each link is private, can be revoked, has an optional expiry date and password, and is limited to what you choose: live position, track, conditions, photos. Every use of a link is logged.
+- **Why:** Followers should not need an account. A shared position must still follow [the location privacy rules](#public-passages-and-location-privacy).
+- **Design:** none yet.
+- **Code:** none.
+
+### Search engines and privacy policy
+
+- **Status:** Partial (2026-12-15). Built: sitemap, link previews, canonical addresses, structured data for the pages built so far. Analytics is a recommendation only; the privacy policy page and subscriber consent are not built.
+- **Who sees it:** Public.
+- **What:** A sitemap, link previews (Open Graph) on every page, clean permanent addresses and structured data (the timelapse and recipes use it).
+  - **Visitor analytics that respect privacy:** no cookies and no consent banner, but page views and popular posts are still visible. **Legal:** a privacy policy, records of email consent, and data deletion on request, for subscribers and for visitors from the EU or California.
+  - The HTML of the logbook may be revalidated instead of never stored (it is a static shell with no private data), and the logbook remembers its list in the tab.
+- **Why:** The logbook HTML revalidation (2026-12-09): Navin measured Back to `/logbook/` as slow because the HTML, settings, dashboard and list were fetched each time; nothing is cached server-side.
+- **Design:** [site-plumbing](architecture/site/site-plumbing.md).
+- **Code:** `Webs/NashaSite/src/components/Seo.astro`, `Webs/NashaSite/staticwebapp.config.json`.
+
+---
+
+## Sign-in and roles
+
+### Sign-in and account
+
+- **Status:** Partial (2026-12-15). Built: email one-time-code sign-in, the account page. Not built: the sealed backup Owner account, the session list, new-sign-in emails.
+- **Who sees it:** everyone who signs in.
+- **What:**
+  - Crew and Editors sign in without creating a new account. Today the only method is an **email one-time passcode**; Google, Apple and Microsoft sign-in can be added later.
+  - **No second sign-in factor:** everyone, Editors and the Owner included, signs in with the email one-time code only, through one custom OpenID Connect provider and one app registration (`svnasha-web`).
+    - The protection is the email account's own two-factor sign-in, plus server checks on every request and an audit trail ([audit log](#audit-log)). The website is the boat's management portal: the Owner manages alarm recipients and, later, boat commands there.
+  - **Account recovery and sessions** (not built): a sealed **backup Owner account** so the Owner can never be locked out (Shannon will be an Editor and the custodian of it), a list of signed-in sessions that can be revoked, and email alerts on new sign-ins.
+  - A signed-in Guest lands on the home page after sign-in, never on an error page; the account page stays reachable from the menu. The account page has the Pushover subscription card ([alarm delivery](#alarm-delivery)).
+- **Why:** Email code only (2026-12-07): the simplest sign-in that works for everyone, free; rejected Google/Apple/Microsoft at launch (Apple needs a $99/year developer account).
+  - No second factor (2026-12-07, Navin's call): the email account already has its own two-factor sign-in and remote compromise is hard; External ID cannot use the email code as a second factor and Conditional Access there targets apps, not groups, so a second factor for Editors alone would mean two sign-ins, two app registrations and an authenticator app.
+  - Rejected:
+    - a second factor for Editors and Owner through a second sign-in
+    - a second factor for everyone
+    - keeping risky actions out of the portal. Guest landing (2026-12-09): a Guest can browse the whole public site
+    - so home is the friendly first page; static web apps have no hook between sign-in and the redirect target
+    - and the role is known only after sign-in
+    - so the site decides on arrival.
+  - Rejected: a server-side redirect, rewriting 403 to a Guest page, always redirecting `/account/` for a Guest.
+- **Design:** [people, security model](architecture/people/people.md#5-sign-in-and-how-roles-reach-the-api), [site-design, account control](architecture/site/site-design.md#7-the-header-the-tabs-and-the-pages), [people](architecture/people/people.md).
+- **Code:** `Libs/NashaApi/Common/Auth/`, `Libs/NashaApi/People/MeApi.cs`, `Infra/entra/`, `Webs/NashaSite/src/pages/account/`, `src/components/header/`.
+
+### Roles and area access
+
+- **Status:** Built (2026-12-15).
+- **Who sees it:** all roles; the Owner assigns them.
+- **What:**
+  - **Public:** anyone, no sign-in; expected scale **hundreds** of viewers; sees the landing page, blog, public stats and anything marked Public.
+  - **Crew (semi-private):** signed-in, invited; **tens**; sees the exact live location and the logbook (but not money or documents).
+  - **Editors:** **a few** people; create and edit projects, tasks, logs, documents, photos and blog posts, and send commands to the boat.
+  - **Owner/admin:** Navin; manages users, roles and boat devices. Roles are Entra app roles assigned in the Entra admin center.
+  - **Lookout** (earlier "Shore contact"): the person ashore keeping an eye out for the boat. Separate from Crew. Sees the emergency information page, float plans and the exact position **in real time, always** (the same location rights as Crew; privacy zones apply to the public only) and nothing else: no logbook, money, documents or settings.
+  - **Guest:** anyone signed in who holds no role. Rights exactly as the public. Implicit, never assigned by hand, never an Entra role, replaced by any real role; a token claiming `guest` grants nothing.
+  - **Visibility is by area and role, not per item.** Each area has a fixed list of roles that see it and that edit it:
+    - *Public* (landing page, published blog and journal, the Boat page) seen by everyone, edited by Editor and Owner.
+    - *Logbook* (projects, tasks, maintenance, equipment, ship's log) seen by Crew, Editor and Owner, edited by Editor and Owner.
+    - *Money* (budget, cost and invoice fields, purchase records) and *Documents* Editor and Owner only, apart from a Crew documents folder.
+    - *Admin* Owner only.
+    - The server checks the role on every request and Static Web Apps route rules gate each area's pages; hiding something in the UI is not access control. Location privacy and photo location stripping are separate rules.
+  - Roles are as fresh as the person's last sign-in. Crew access for a trip is removed by the Owner afterwards (Entra app roles have no automatic end date). Roles are not per vessel.
+- **Why:** Entra app roles (2026-12-07, Navin: the standard Microsoft pattern, far less of our own security code; a custom role store produced a high-severity review finding).
+  - Rejected: our own role store with automatic Crew expiry and portal role management, Static Web Apps role invitations (built-in providers only). Area visibility (2026-12-07, Navin: far simpler and harder to get wrong; lists, search and the dashboard need no per-item filtering and route rules gate whole areas).
+  - Rejected: per-item Public/Crew/Private, one role list for the whole logbook (it would show Crew the money and documents). Guest as an effective role (2026-12-09): nothing in Entra gives a new sign-up a default app role and doing it ourselves needs a cross-tenant Graph write permission and a security review; "assignment required" is turned off after the code is live (code first, then the setting) so a role-less sign-in reaches the site.
+  - Lookout is one word (names considered: Watcher, Keeper); the old value `shorecontact` is rejected with a clear message. The Lookout sees location as Crew does (2026-12-10).
+- **Design:** [people, security model](architecture/people/people.md#5-sign-in-and-how-roles-reach-the-api), [people](architecture/people/people.md), [site-design](architecture/site/site-design.md#73-account-control-headeraccountcontroltsx).
+- **Code:** `Libs/NashaLib/Common/Domain/{Roles,Areas,Visibility}.cs`, `Libs/NashaApi/Common/Auth/RoleGuard.cs`.
+
+### People administration
+
+- **Status:** Built (2026-12-15).
+- **Who sees it:** Owner (the CLI), the logbook people list (Logbook-area calls).
+- **What:** People are managed by `NashaApp users` (list, status, open-window, close-window, assign, unassign, set-role, remove, roles) and the `NashaApp logbook` person verbs (people, reassign-person, retire-person), not by a script and not in the portal.
+  - The people list is built from sign-ins, not read from Entra: each sign-in records a person document (display name, roles, email, last seen). Tasks and projects store the assignee's object id; the site sees only an opaque person key.
+  - Retention and erasure: names and emails are kept so history stays correct; "former" marks who left; erasure is an explicit Owner command that keeps ids and assignments. One human with two sign-in identities is merged by a command, never automatically.
+  - Email addresses are in no API response, audit entry or public page; the CLI prints them in full. Sign-in logs may name the person.
+  - Admin screens (invite users, change roles, register and revoke boat devices, manage privacy zones) are the Owner's; role assignment itself stays in the Entra admin center.
+- **Why:** The list is built from sign-ins (2026-12-08): reading role assignments through Graph from a Functions app needs app-only Graph access in the external tenant, which needs a premium add-on, and Navin takes no premium add-ons; rejected Graph with Application.Read.All and keeping people in settings.
+  - `NashaApp users` (2026-12-14): testable against a fake directory, the same dry-run and `--apply` pattern as imports, the roles stay in Entra.
+    - it uses the Owner's own `az` login in a separate profile folder, never an app secret, and a thin typed Graph client (a dozen calls, sign-up toggling exists only on the beta endpoint).
+    - sign-up is off and opened only to add someone (the window is the only proven way to make a code account); rejected a timer that closes the window (an app registration in the tenant needs a security review) and closing it from `open-window` itself.
+  - Merge (2026-12-09): rejected merging on sign-in (a claimed email can't be verified across providers) and keying people by email; `--merge` removes the old record, the one exception to "person records are never deleted" (Navin is one person with two accounts).
+  - Retention (2026-12-09, Navin: crew come and go, their names must stay on their work, but a person can ask to be forgotten). CLI prints emails in full (2026-12-09): it runs on the Owner's own terminal, masking only makes it harder to use; the risk is in what the hosts publish or store.
+  - `users remove` also retires the person in the logbook in the same run. Logs name the person (2026-12-09): the failed recording could not be diagnosed without knowing whose it was; rejected anonymous logs.
+  - The CLI has no second confirmation: `--apply` alone confirms (2026-12-13).
+- **Design:** [people](architecture/people/people.md), [people, operations](architecture/people/people.md#4-operations-the-owners-step-by-step).
+- **Code:** `Libs/NashaLib/People/`, `Libs/NashaApi/People/`.
+
+---
+
+## Logbook
+
+### Projects, tasks and notes
+
+- **Status:** Built (2026-12-15).
+- **Who sees it:** Crew read; Editor and Owner edit; Money fields Editor and Owner only.
+- **What:**
+  - **Projects:** title, description, category, priority, status, **date created** (recorded automatically), start date, completion date, **due date** (optional), budget, notes and tasks.
+    - Statuses: Planned, Active, **Blocked** (with the reason, such as waiting for parts), Complete, Cancelled. A project has an **owner** ("Assigned to"; new projects and tasks default to the signed-in person; a task's mark is a checkbox).
+    - Categories are placeholders for Navin to edit, kept in settings.
+  - **Notes** are a dated log of entries (newest first), each with its date and author set by the server, optional text, photos, PDF documents (receipts, manuals) and web links (https only, never fetched by the server; YouTube plays only after a click).
+    - A note's text may be empty when it has an attachment. Editors and the Owner can edit and delete notes, each change audited.
+    - **A note can carry a cost;** what a project spent is the sum of its notes' costs, computed on read; the stored project has no actual cost. Receipts and invoices are Money-area; ordinary photos and manuals are Logbook-area.
+    - Task notes stay a single short field.
+  - **Tasks** belong to a project: name, status (To do, In progress, Blocked, Done), due date, person assigned, notes.
+  - Budget and cost are Money: Editor and Owner only.
+- **Why:** Project tracking comes first (2026-12-07, Navin: the logbook is what he needs first, and sign-in and roles were its only prerequisite); rejected blog and publishing first, and reading assignees from the tenant's role assignments.
+  - Blocked with a reason (2026-12-08): waiting for parts is only one way a project gets stuck; rejected keeping "Waiting for Parts" or a separate waiting-for field.
+  - Dated notes (2026-12-08): a project's history reads as a series of dated entries; rejected one text box and putting every note attachment in Documents (it would hide ordinary photos and manuals from Crew).
+  - Designs approved from Navin's prototype review (2026-12-08): the count panels and sortable list, the Everyone/Navin/Shannon filter, a full-width detail page; Crew see everything in the logbook except prices.
+  - Owner per project (2026-12-09): one person per project is how the boat's jobs are really divided. Cost on notes (2026-12-09): each cost is recorded where it happened and the total always agrees with the log; one typed total could drift.
+  - Testing is a task, not a project status, and `InProgress` is called `Active` (2026-12-09): production had nothing to migrate, so a tolerance for the old names would only hide bad data; every store reads a stored status strictly; rejected keeping Testing, a compatibility window, accepting old words from old clients, a change-feed migration.
+  - Web links (2026-12-09): Navin wants how-to videos and manuals next to the work, without uploads and without tracking visitors who never press Play; the only third-party origin the site allows is `youtube-nocookie.com`.
+  - Empty note text with an attachment, and `logbook verify` not treating a Complete project without a completed date as a problem, are conveniences (2026-12-09).
+- **Design:** [logbook](architecture/logbook/logbook.md), [site-design, logbook pages](architecture/site/site-design.md#8-logbook-pages), runbook-style guide [import projects](guides/import-projects.md).
+- **Code:** `Libs/NashaLib/Logbook/`, `Libs/NashaApi/Logbook/`, `Webs/NashaFn/Apis/Http/Logbook/`, `Webs/NashaSite/src/components/logbook/`.
+
+### Logbook dashboard and search
+
+- **Status:** Partial (2026-12-15). Built: the project panels, the single list pane with count tiles, search over projects, tasks and notes. Not built: maintenance, alarm and boat-status panels; search of logs and documents.
+- **Who sees it:** Crew and up (search returns only what the person's role can see).
+- **What:** **Dashboard:** active, planned, blocked, completed, high-priority and recently updated projects (later also upcoming and overdue maintenance, active alarms and boat status).
+  - The landing page is one list pane with seven count tiles, paged by the server with exact totals and an opaque cursor; the tiles filter the pane; Cancelled is a count-only panel.
+  - **Search** across projects, tasks, logs, documents and notes; results come only from areas the person's role can see. Search reads note text, matches every word across a project, its tasks and its notes, never reads Money, and returns every match.
+- **Why:** One list pane (2026-12-09): Navin asked that 92 imported projects not all load every time, with accurate counts and endless scroll.
+  - Rejected: a stacked layout of sections, a single list loading everything, keyset paging with composite indexes (breaks until the index is deployed), counters on the project document (can drift between two writes), a server-side person filter, one request per section merged in the browser, a Show select beside the tiles, adding Cancelled to the Completed tile.
+  - Search (2026-12-12): at this boat's size it is the simplest thing certainly the same in every store; rejected per-word `CONTAINS` queries, a search index now, searching Money so Editors can find "$400" (a probe for hidden data).
+- **Design:** [logbook](architecture/logbook/logbook.md), [site-design, logbook pages](architecture/site/site-design.md#8-logbook-pages).
+- **Code:** `Libs/NashaApi/Logbook/LogbookApi.{Dashboard,Search}.cs`, `Libs/NashaLib/Logbook/Domain/LogbookSearch.cs`.
+
+### Photos and PDF attachments
+
+- **Status:** Partial (2026-12-15). Built: note attachments (photos, PDFs, links). Not built: a gallery view and automatic thumbnails.
+- **Who sees it:** Logbook roles; capture data Owner and Editors only.
+- **What:**
+  - **Photos:** before and after shots, installation records, equipment photos; a gallery view and automatic thumbnails (later). Browsers upload files directly to storage; files larger than a typical phone photo must upload reliably.
+  - **Uploading from a phone:** many photos at once, **uploads that resume** after a dropped connection, and conversion of iPhone HEIC photos (and HEVC video where needed) into formats browsers can show, done **in the browser**, which also shrinks each photo to under 1 MB. **The originals are not kept.**
+  - **Strip location data (EXIF GPS) from photos that are Public or Crew.** The browser re-encodes every photo before upload, so the stored file has none.
+    - Where and when a photo was taken is kept as separate capture data that only Owner and Editors can see. **Exception (2026-12-10, Navin's explicit choice):** photos attached to logbook project notes keep their EXIF, GPS included, so every Logbook role can read the location from the file; Guests and the public still see nothing.
+    - The rule is **not repealed**: every Public photo and every Crew photo outside the Logbook notes must still be stripped, and the keep mode must not be reused for them.
+  - A note holds up to 1000 attachments (files and links together). One Attach control with Photo or camera, PDF or document and Link; files go up after the note exists and one at a time. Plain https addresses in a note's text become links.
+- **Why:** No server image work (2026-12-09): Navin wants the simplest thing that keeps originals out of the site, with no image-processing service to run or pay for on the Flex free grant; rejected server-side processing with Event Grid, keeping originals (location risk and storage for little use), a limit of 10 (a refit's photos exceed it), account-key SAS (keys are off).
+  - One Attach control and sequential uploads (2026-12-09): each upload rewrites the note document, so parallel uploads would race; rejected separate Links and files sections, parallel uploads, uploading the original when the browser can't decode it (it would carry GPS).
+  - EXIF kept on note photos (2026-12-10): Navin keeps the full location and camera data on his refit photos; the cost is that every Logbook role can read it; rejected server-side stripping on read, uploading the original bytes, keeping only GPS, WebP output.
+  - The security policy allows our own media container (2026-12-09): the first live upload failed because the policy blocked it. Orphaned files are found and removed by `NashaApp logbook clean-orphans`, run by Navin, not by a timer (2026-12-10): a timer can only delete, so a bad read becomes a silent mass delete; rejected a timer, deleting files before data, blob lifecycle rules.
+- **Design:** [photos-and-attachments](architecture/logbook/photos-and-attachments.md), [photos and attachments, operations](architecture/logbook/photos-and-attachments.md#6-operations).
+- **Code:** `Libs/NashaLib/Logbook/Media/`, `Libs/NashaApi/Logbook/LogbookApi.Media.cs`, `Webs/NashaSite/src/components/logbook/attach/`.
+
+### Documents library
+
+- **Status:** Planned (2026-12-15). Only PDFs on notes exist.
+- **Who sees it:** Editor and Owner, except a Crew documents folder.
+- **What:** **Documents:** PDF manuals, wiring diagrams, equipment documentation, invoices, survey reports. Each links to projects or equipment. Any document or item can have an **expiry date** that sends reminders through the notification system.
+- **Why:** Documents are Money-adjacent and hold personal paperwork, so they follow the area rule ([roles and area access](#roles-and-area-access)).
+- **Design:** none yet.
+- **Code:** `Libs/NashaLib/Logbook/Media/` (note PDFs only).
+
+### Equipment register
+
+- **Status:** Planned (2026-12-15). The Boat page equipment section is a placeholder.
+- **Who sees it:** Crew read; Editor and Owner edit (public summary on the Boat page).
+- **What:** **Equipment register:** name, make and model, serial number, install date, warranty, manuals, location aboard.
+  - Projects, maintenance and logs link to equipment, giving "everything ever done to the watermaker". It also stores **exact part numbers**, suppliers and notes on fit (for example, Yanmar 4JH57 engine mounts differ between saildrive and shaft-drive versions, and many online parts tools list the wrong size).
+  - **Insurance values:** the value of each piece of equipment, plus photo evidence, ready for a claim, for example after a storm.
+- **Why:** Everything ever done to a piece of equipment should be one query away.
+- **Design:** none yet.
+- **Code:** none.
+
+### Maintenance and safety expiry
+
+- **Status:** Planned (2026-12-15). Only settings catalog entries exist.
+- **Who sees it:** Crew read; Editor and Owner edit.
+- **What:**
+  - **Maintenance log:** quick entries with date, equipment, engine hours, **parts used**, **vendor**, cost, note and photos; lighter than a project.
+  - **Schedules:** a task is due by date, by engine hours, or whichever comes first; twin engines mean everything is tracked **per engine, port and starboard**. **Engine hours come in automatically** from Signal K (see [Signal K data](#signal-k-data-and-charts)); manual entry is also allowed.
+  - **Starting template** (intervals from the manufacturers' manuals, not defaults): engine oil and filters, impellers, fuel filters; saildrive oil and rubber seal; saildrive and hull anodes; standing rigging inspection and replacement; watermaker membrane; bottom paint and haul-out; hull cleaning, needed far more often in warm water such as Florida's.
+  - **Safety gear and paperwork expiry:** life raft service; EPIRB registration and battery; flares; fire extinguishers; re-arming kits for inflatable life jackets; first aid kit; Coast Guard documentation renewal; state registration (Florida while she's there, otherwise Washington; check each state's rules for documented vessels); insurance renewal, including the insurer's hurricane-season conditions.
+    - Due or overdue items appear on the dashboard and trigger notifications.
+  - **Lagoon 42 inspection template**, from what other owners reported (for example Blue Buddha's refit write-ups), things to check, not assumed problems:
+    - standing rigging swages, including the diamond stays (corrosion and cracks under the swage).
+    - dinghy davits (stainless corroding from the inside and cracking).
+    - escape hatches (any Goiot recall).
+    - deck hatch and saloon window seals and the bonding of the aft windows.
+    - boom-end topping lift attachment wear.
+    - steering cables and the bolts on the rudder quadrant.
+    - engine mounts.
+    - whether shower and sink drains share a manifold with the bilge.
+    - charging of both starter batteries.
+- **Why:** Manufacturer intervals only; never invented defaults.
+- **Design:** none yet.
+- **Code:** `Libs/NashaLib/Settings/Domain/SettingsCatalog.cs` (entries only).
+
+### Ship's log
+
+- **Status:** Planned (2026-12-15).
+- **Who sees it:** Crew read; Editor and Owner write.
+- **What:** **Ship's log:** manual entries such as weather, events and people aboard, shown alongside the automatic passage entries ([passage log](#passage-log)).
+- **Why:** The automatic log records motion; people record what happened.
+- **Design:** none yet.
+- **Code:** none.
+
+### Sailing with us guide
+
+- **Status:** Planned (2026-12-15). "Sailing with us" is "coming soon" on Our Story.
+- **Who sees it:** Public or Crew, set per page; Editors maintain it.
+- **What:** A **"Sailing with us" section** for prospective and new crew:
+  - **rules aboard** (safety, watch-keeping, alcohol and drugs, smoking, saving water and power, using the electric heads and what can't be flushed, quiet hours).
+  - **what to bring** (soft bags rather than hard cases, non-marking shoes, foul-weather gear, seasickness remedies, passport and visas).
+  - what the boat provides.
+  - shared costs and the food kitty.
+  - how to get to the boat.
+  - what happens if someone leaves early.
+  - and **two cats live aboard**, Irish and Saoirse, so people with allergies need to know before they apply.
+- **Why:** New crew should know the rules and the cats before they apply.
+- **Design:** none yet.
+- **Code:** `Webs/NashaSite/src/pages/our-story.astro` (placeholder).
+
+### Crew onboarding and sensitive data
+
+- **Status:** Planned (2026-12-15). Privacy-critical: design and review before building.
+- **Who sees it:** the Owner (sensitive data); the Lookout sees medical details during an emergency.
+- **What:**
+  - **Application form:** sailing experience, certifications, swimming ability, **medical conditions and allergies**, diet, medications, emergency contact, travel insurance, and the dates they're available.
+  - **Onboarding steps,** each with its status: invited or applied; reviewed by the Owner; approved; documents signed; a pre-arrival checklist completed (packing, travel, documents); **Crew access switches on for the dates aboard** and is removed by the Owner afterwards.
+  - **Signing documents online:** for example a waiver and assumption of risk, a crew agreement, the rules aboard, photo and social media consent, and medical disclosure with consent to emergency treatment.
+    - Each signature records the typed name and the person's explicit agreement; the time, and the IP address and browser; and **the exact version of the document**, with a hash of its content. A **PDF copy** is emailed to both sides.
+    - When a document changes, crew sign it again.
+  - **Sensitive crew data** (passport details, medical information) is **encrypted** and visible only to the Owner; medical details are also shown to the Lookout during an emergency. It is **deleted automatically** a set time after the trip, unless the person agrees to keep it. Crew details feed the **people aboard** list on float plans, the emergency page and border-crossing crew lists.
+  - **Consent before people appear publicly:** guests, crew and **especially children** appear in Public content only with their consent, recorded per person. Faces can be blurred, or the person left untagged.
+  - **Legal review:** a **maritime lawyer** should review the waiver and the crew agreement. On a recreational boat, money from crew must stay a **voluntary share of actual trip costs** (fuel, food, supplies); otherwise the boat may count as **carrying passengers for hire** under US Coast Guard rules, which requires a licensed captain. The site records contributions against actual costs.
+- **Why:** Crew access has no automatic end date because Entra app roles have none; removing crew by hand is fine at a handful of people.
+- **Design:** none yet (write it, and have it reviewed, before building).
+- **Code:** none.
+
+---
+
+## Location and passages
+
+### Public passages and location privacy
+
+- **Status:** Partial (2026-12-15). Built: the rules, the anonymous passages endpoint, hiding a passage, public Stays. Not built: the override text, and the AIS reminder.
+- **Who sees it:** Public (past passages only); Crew, Editor, Owner and Lookout (exact, live).
+- **What:**
+  - **Public location privacy** (best effort; the boat's AIS is public): the public sees **past passages only**, each as a line of real recorded GPS fixes rounded to about 11 m, after the delay.
+    - Never the current position, and nothing inside a privacy zone. The rules are applied when the page asks, from the stored Legs, so a new Leg, a hide or a changed setting shows without a rebuild.
+    - **Never add random jitter**, because averaging repeated readings reveals the true position. There are no regions or grid squares and no hysteresis: they would hide nothing the AIS does not already show.
+  - An anchorage's **exact location and track become public only after departure**, with a delay the Owner sets in whole minutes (range and default in the [settings reference](guides/settings-reference.md#nasha-public-delayminutes)).
+    - The newest Leg and any Leg still open are never public, and a Leg that comes within the hold-back distance of where the boat is or may be is held back.
+    - **A delay of 0 switches the public privacy rules off:** the Owner's deliberate choice, confirmed when saved and shown on the settings page; the newest and the open Leg then show too.
+    - The places the boat stayed (Stays) are published through the same rules in the same order, each with its kind (anchor, mooring or marina); the newest Stay and an open Stay are never public, even with the rules off.
+    - A Laid up Stay is hidden until the Owner shows it.
+  - **Privacy zones**, for example the home marina or private moorings: tracks are trimmed at the edge of a zone plus a small margin using real GPS fixes, and a passage that crosses a zone is split.
+    - While the rules are on these places are never public, and with no zone saved the public sees no passage at all; with the delay at 0 zones are not applied.
+    - A Stay is dropped when its circle touches a zone plus the margin.
+  - The Owner can **hide or override** the public location at any time. **Built:** hide any single passage or Stay (a field on the Leg or Stay, with one click on its card); hiding a Leg does not hide the Stay at its ends. **Not built:** the override text (for example "Somewhere in the Gulf Islands").
+  - **Crew and the Lookout see the exact, live location**, including inside a privacy zone.
+  - **AIS overrides location privacy:** while Nasha's AIS transmits, her exact position is public on MarineTraffic and similar sites, whatever the rules hide.
+    - The site should remind the Owner of this and suggest silent AIS mode where legal and safe (at anchor, in a marina); switching it is a boat-side job.
+    - Public camera, journal and photo features must not get around any of these rules.
+- **Why:** Best effort (2026-12-11): an independent review found that a point invented at a zone's edge lay on the line to the first hidden GPS fix, so two legs could reveal the berth, and that lifetime miles including distance inside zones showed it; defending against that inference is not worth the complexity when AIS is public.
+  - Rejected: defending against comparison of responses over time, keeping a published leg once it is out, checking straight runs of the latest leg against the hold-back, jitter (never). Original wording (2026-12-06) showed regions; superseded by the above.
+  - The delay in minutes and 0 meaning off (2026-12-11): rejected a 24-hour floor. Hiding a single passage (2026-12-11): the flag on the Leg is the simplest thing that works, and a Leg id comes from its start time, so a rebuild that keeps a start keeps its flag; rejected a separate visibility document by time span (more moving parts; a malformed entry fails open), a catalog setting holding a list, publishing straight after a toggle (the queue and lock own processing).
+  - Public passages computed at request time (2026-12-11): the anonymous endpoint applies the rules each request, so a new closed Leg or a settings change never blanks the list.
+  - Public Stays go through the Leg rules in the same order (2026-12-12): no new way to learn where the boat is or was too recently.
+  - A public passage title is built on the server from public Stays only (2026-12-14): the browser must not hold names of Stays the public must not see.
+  - One shared rate limiter for anonymous routes (2026-12-11): there were four copies with different address rules, two dodgeable with a forged header; rejected the standard rate-limiting middleware (no injectable clock, windows reset on their own timers, no run-time limits).
+- **Design:** [gps-fix-privacy](architecture/tracking/gps-fix-privacy.md), [gps-fix-serving](architecture/tracking/gps-fix-serving.md#5-the-anonymous-passages-endpoint), [rate-limiting](architecture/common/rate-limiting.md).
+- **Code:** `Libs/NashaLib/Tracking/Domain/{PublicPassagesBuilder,ZoneTrimmer}.cs`, `Libs/NashaApi/Tracking/{PublicPassagesApi,PassageVisibilityApi}.cs`.
+
+### GPS fix intake
+
+- **Status:** Built for Garmin KML import (2026-12-15); no boat feed yet. Open: the inReach poller, the Signal K check-in adapter, the simulator source, a source registry, a stored latest GPS fix, source events, the daily archive with its expiry, raw payload retention, and a size trial ([position-data section 10](architecture/tracking/position-data.md#10-planned-not-built)).
+- **Who sees it:** Owner (the CLI); Crew read the stored GPS fixes through the segments API.
+- **What:** Every way a position reaches the system goes through one **ingest core**: validate (a bad GPS fix refuses the batch), write only new GPS fixes, keep the raw payload, one audit entry, counts back.
+  - GPS fixes live in the Cosmos `telemetry` container with a deterministic id, a hierarchical partition by the GPS fix's own UTC day, a trimmed index, no TTL and nothing about the device. Raw payloads are content-addressed, compressed and write-once.
+  - Late, repeated and racing delivery is harmless (see [boat check-in](#boat-check-in)).
+- **Why:** The storage shape (2026-12-10, Navin: build the hot telemetry store and load the 2025 inReach history, locally first): the id makes a retry and a re-import safe; the GPS fix's own day keeps it in one partition forever; the trimmed index keeps write cost low on the shared 1000 RU/s; expiry without an archive would lose history.
+  - Rejected: a unique-key policy, a day taken from receipt time, the default full index, a default TTL, `time` as an ISO string, keeping the device id or message text.
+  - One core (2026-12-10): no door reads stored GPS fixes, skips, chunks or audits on its own. No immutability policy on raw payloads yet (retention is open and a locked policy cannot be undone), so write-once is enforced by code.
+- **Design:** [position-data](architecture/tracking/position-data.md).
+- **Code:** `Libs/NashaLib/Tracking/{Ingest,Sources,Storage}`.
+
+### Passage log
+
+- **Status:** Partial (2026-12-15). Built: the automatic Legs and Stays, runs, rebuilds. Not built: the trip summary on arrival. Open: an Anchor and Mooring detector, conditions per Leg, people and photos on a Leg ([planned in the processing document](architecture/tracking/gps-fix-processing.md#14-changes-in-flight-not-built)).
+- **Who sees it:** Crew and up read; only the Owner presses Process positions or Rebuild.
+- **What:** **Passage log:** built automatically from the GPS fixes the boat sends every few seconds, with no input needed.
+  - Each passage records departure and arrival (**named automatically** from the nearest place), track, distance and duration, and later **boat speed and wind speed (average and maximum)** and engine hours per engine. Editors can add notes and photos.
+  - On arrival, a **trip summary** is sent to whoever has subscribed (Pushover or email).
+    - not built. Rules: a Stay needs a local midnight (the tracker is often off); a silent gap never ends a segment; a sat-still gap belongs to the Stay; a boat swinging on its chain stays one Stay.
+    - a Leg starts at the previous Stay's last GPS fix and ends at the next Stay's first.
+  - Positions are processed when new GPS fixes arrive: the ingest door asks for a run and a delayed queue message starts it; a safety alarm never depends on it.
+  - Two ways to run: **Process positions** and **Rebuild**; both buttons queue the work and answer 202. Each Stay kind (Anchor, Mooring, Marina, Laid up) is detected; a Stay's country and place name come from the place index; a Leg is titled from the Stays around it.
+  - No rule, detector or formula version is tracked anywhere; after a change that destabilises derived data a Rebuild is always run. The Functions timeout is 10 minutes and one run may use up to 9; the exact values are in the processing document and the settings reference.
+  - Hand-edits to derived data are not supported.
+- **Why:** Every threshold is a setting, never a constant (2026-12-10). Processing on arrival rather than a timer (2026-12-10, Navin).
+  - Only the Owner presses (2026-12-11): the button rewrites the stored passage log and then publishes passages and stats; rejected Editors, or the role as a setting.
+  - The queue (2026-12-13, Navin: both button presses should put a message on the queue and let the user know; no need to wait). A failed Rebuild is aborted, not retried, and shown once to the Owner.
+  - The boundary GPS fix is in two segments (2026-12-13). A sat-still gap belongs to the Stay (2026-12-13): otherwise a real Stay vanishes and its Legs merge.
+  - Laid up (2026-12-14): a boat in a marina for a year must not read "Stay, 400 nights". No version tracking (2026-12-14): pre-production, data is rebuilt after every major decision and nothing reads a version stamp; rejected rule-version fields, an all-or-nothing version guard, stale markers.
+  - Run design (2026-12-12): rejected a margin and step-back on the restart, a dirty time on the run record or queue message, reprocessing late GPS fixes automatically, a chunked rebuild, incremental stats, a separate checkpoint document.
+  - The time zone of a Leg or Stay comes from its position, stored on it, never judged again by a run (2026-12-12): rejected a per-vessel zone setting re-read at every recount, storing a nights count. A 10-minute timeout (2026-12-13, Navin).
+- **Design:** [gps-fix-processing](architecture/tracking/gps-fix-processing.md), [time-and-dates](architecture/common/time-and-dates.md), [when processing is stuck](architecture/tracking/gps-fix-processing.md#when-processing-is-stuck).
+- **Code:** `Libs/NashaLib/Tracking/{Domain/LegStaySplitter,Process,Stats}`, `Webs/NashaFn/Apis/Queue`, `Libs/NashaApi/Tracking/ProcessApi.cs`.
+
+### Where we are
+
+- **Status:** Built (2026-12-15).
+- **Who sees it:** Public (the public view) and Crew, Editor, Owner, Lookout (real data).
+- **What:** One page, one grid, two audiences: both fill the same cards at every width and only the contents differ, so nothing moves when the audience is decided.
+  - The crew and public views share one set of components and differ only by the data they get and the role signed in. Maps offer a **chart or map view and a satellite view**.
+  - The page may ask the browser for its location (only the new-zone map does), so a zone can be placed where the person is. The phone Passage card is an accordion picker.
+  - The shared map component is behind one narrow interface (GeoJSON in, no library types out).
+- **Why:** One component set cannot drift between the views, and a page that enforces by hiding in the UI is not access control; the server stays the only authority (2026-12-12). Geolocation (2026-12-11): starting the map where the person is makes placing a zone quick; rejected keeping it blocked everywhere or allowing it for other origins or frames.
+- **Design:** [where-we-are](architecture/site/where-we-are.md).
+- **Code:** `Webs/NashaSite/src/pages/where-we-are/`, `src/components/{where,map}/`.
+
+### Basemap and place names
+
+- **Status:** Built (2026-12-15).
+- **Who sees it:** Public and signed-in roles (the map), by the privacy rules.
+- **What:** Maps use MapLibre GL JS behind one narrow `TrackMap` interface; the basemap is OpenStreetMap data as PMTiles (a Protomaps build) in a private blob container, read with short-lived read-only tokens.
+  - Place names and countries come from a GeoNames PMTiles file: the country of a segment is the country of the nearest place within a small radius, else a larger sea radius; countries visited counts the distinct countries of the stored Stays.
+  - Place kinds are ranked; points and headlands are a `point` kind ranked after island and before town. A Stay stores its country and place name (the place is public with the Stay); the region text is computed from the last public GPS fix.
+  - The Owner chooses the basemap and GeoNames files from the dated files in the container; there is no fallback.
+- **Why:** A public-read container would let anyone hotlink the file and we would pay the egress; a map that fits one provider's API would make a later switch a rewrite (2026-12-10).
+  - Rejected: Azure Maps and Google Maps (kept as a possible second implementation of the interface), a public-read container, a hard-coded delay, a small separate basemap for the public view (2026-12-10, Navin: one file for everyone; the egress alert and the monthly budget cover abuse, revisit only if it shows up).
+  - Place names (2026-12-14):
+    - rejected Natural Earth polygons (a GeoNames index serves both the country and the name from one file)
+    - map-tile labels (no ISO code)
+    - the time zone's country
+    - a hosted geocoder (a third party would see every position)
+    - counting countries a Leg only crosses
+    - a Leg start and end name (a privacy-zone leak)
+    - a stored region
+    - `RegionInfo`
+    - a crew route for the switches.
+  - Points (2026-12-14): rejected loosening the small-town rule or island radius, ranking a point above a bay or island.
+- **Design:** [basemap-and-places](architecture/mapping/basemap-and-places.md), operations in [basemap and places](guides/basemap-refresh.md).
+- **Code:** `Libs/NashaLib/Mapping/`, `Libs/NashaApi/Basemap/`, `Infra/modules/storage.bicep`.
+
+---
+
+## Boat link and alarms
+
+### Alarm delivery
+
+- **Status:** Partial (2026-12-15). Built and tested, not deployed: the Pushover client, the application token in Key Vault, the subscription, the alert list, the test alarm button. Not built: the weekly test timer, the alert when nobody acknowledges a test, and every real alarm source.
+- **Who sees it:** Owner (alert list, test alarm); every person on their Account page (their own subscription).
+- **What:**
+  - Alarms reach **both phones**: Navin's iPhone and Shannon's Android. Each person subscribes to the Pushover alarm app from their Account page; the Owner chooses who is on the alert list and in what order; a person's key stays off every response, log and audit entry.
+  - **Delivery:** **Pushover** for Navin and Shannon, emergency priority for alarms (repeats until acknowledged), low or normal for everyday updates.
+    - Browser push and email are **optional extras** for other crew and viewers; browser notifications on phones are unreliable (Navin's experience with Edge), so **alarms never depend on them**.
+    - The Owner can give a person an informational alert email, never the deciding channel.
+  - **Delivery is pluggable:** a custom phone app, SMS or **webhooks** can be added later without changing the server. Each person chooses which events they receive and how.
+  - **Regular end-to-end alarm tests:** a weekly test alarm goes all the way from the server to every recipient and must be acknowledged. Includes a "send test alarm" button (built: the Owner rings every recipient at emergency priority and sees who acknowledged) and a **separate alert when nobody acknowledges a test** (not built). A broken alarm path must never go unnoticed.
+  - Simulator alarms are marked [SIM].
+- **Why:** Pushover (2026-12-06): works on iPhone and Android, repeats until acknowledged, $5 one-off per platform.
+  - Rejected: our own app (iPhone critical alerts need Apple's approval), browser notifications only. A key per person from the URL-based subscription (2026-12-11):
+    - a person's key is theirs to give and take back.
+    - a shared group would make the server guess who is who.
+    - the application token is a secret in Key Vault written through a custom set-secret-only role (the built-in Secrets Officer can also delete and purge).
+  - Rejected: a Pushover group, the token in an app setting or the database, reading receipts only from a timer.
+- **Design:** [alarm-delivery](architecture/notify/alarm-delivery.md).
+- **Code:** `Libs/NashaLib/Notify/`, `Libs/NashaApi/Alerts/`, `Webs/NashaSite/src/components/alerts/`.
+
+### Alarm rules and escalation
+
+- **Status:** Planned (2026-12-15). Only the `EscalationMachine` exists, not wired to any source.
+- **Who sees it:** Owner (recipients, thresholds); recipients get the alarms.
+- **What:**
+  - **Alarm types** (thresholds configurable): **Location:** anchor drag (the boat's own watch is the first alarm and the server's independent check the second) and boat moved outside its marina area (theft).
+    - **Bilge:** pump running more often than set, high water; **Power:** shore power lost, batteries low; **Conditions:** wind above a set speed, heel above a set angle, fridge or freezer temperature.
+    - **Engine room:** smoke, CO or heat (supplementary; they **never** replace the alarms on board); **Link:** boat gone silent; **Passage:** float plan overdue; **Records:** maintenance or expiry due.
+  - **Context-aware to cut false alarms:** for example, if shower or sink water drains into the bilge, compare bilge-pump runs with use of the freshwater pump. **Monitor each battery separately:** the house bank and both starter batteries.
+  - **Every alarm has:** a severity level; hysteresis or a gap before it can clear; acknowledgement; **escalation** (if not acknowledged within X minutes, alert the next person: Navin, then Shannon, then a third contact); quiet hours for low-priority alarms; a full history.
+  - Alarms raised on the boat, carried as Signal K `notifications.*`, are sent on to the phones.
+  - **Two independent alarm paths:** the boat may also alert the phones directly through the same Pushover app (client side, later); the server must still raise alarms only it can see, chiefly "boat gone silent". An alarm that cannot be delivered is itself an alarm.
+  - **"Offline on purpose" mode** (for example Starlink off overnight to save power) suppresses "boat gone silent" for a set time and can be snoozed.
+  - **Anchor watch runs on the boat:** its alarm is primary and goes to the phones directly.
+    - the anchor point is set and cleared only in the boat's own UI, never from the website; the server shows the watch's state and forwards the boat's alarms.
+    - the server also runs an independent check on the position stream and, when it trips, alerts both phones labelled as coming from the server.
+    - Left open on purpose: what the boat sends (Signal K `navigation.anchor.*` is a proposal), the check's rules and thresholds, and whether the server's check alerts at all.
+    - **Open:** show the anchor state (armed, position, radius, the boat's alarm state), always record the anchor paths and the alarm history whatever paths the Owner chose to show, and an anchor-drag scenario on the simulated vessel.
+- **Why:** Two paths (2026-12-06): each covers the other's blind spots; rejected relying only on the boat or only on the server.
+  - Anchor watch (2026-12-10, Navin, while designing live tracking): the boat's alarm must work without the internet, an independent server check covers a boat-side failure; rejected a server-only anchor watch, arming from the website.
+  - Until the check is built and reviewed no alarm behaviour or alert recipient changes. Until Phase 5 the boat's own alarms on board are the only alarm path.
+- **Design:** [alarms](architecture/notify/alarms.md), [alarm-delivery, escalation](architecture/notify/alarm-delivery.md#11-emergency-timing-and-escalation).
+- **Code:** `Libs/NashaLib/Notify/Domain/EscalationMachine.cs`.
+
+### Float plans and emergency page
+
+- **Status:** Planned (2026-12-15). The Lookout role and settings exist.
+- **Who sees it:** Editors enter; the Lookout and Crew read.
+- **What:** **Float plan:** before a passage an Editor enters the destination, expected arrival time and people aboard.
+  - If the boat has not arrived by that time plus a margin, the server **alerts a chosen Lookout**. **Emergency information page** for Crew and the Lookout, holding what a search-and-rescue service asks for:
+    - MMSI and call sign, EPIRB ID.
+    - a description of the hull and its colours, with photos.
+    - life raft and safety gear.
+    - people aboard (from the float plan).
+    - medical notes.
+    - emergency contacts.
+    - and links to the current float plan and the latest position.
+- **Why:** Someone ashore must be able to raise the alarm when the boat does not arrive.
+- **Design:** none yet; safety-critical, write the state machine in `NashaLib/Domain` first ([alarms](architecture/notify/alarms.md)).
+- **Code:** `Libs/NashaLib/Common/Domain/Roles.cs` (the role only).
+
+### Boat check-in
+
+- **Status:** Partial (2026-12-15). Built: the token validator and a trial echo endpoint. Not built: `/api/boat/checkin`, ingest of boat data, credential expiry warnings.
+- **Who sees it:** the boat's devices; the Owner manages devices.
+- **What:**
+  - The boat is online via **Starlink**. All connections **start from the boat and go out**; nothing on the boat accepts connections from the internet.
+  - **A check-in endpoint** (server contract): the boat's gateway sends an HTTPS request **every few seconds** that uploads the latest data, reports the results of earlier commands and serves as a heartbeat. The **reply contains any commands waiting** for the boat.
+  - **Device authentication:** every boat device has its **own credential**: an Entra app registration with a **certificate credential** whose private key never leaves the device.
+    - It gets short-lived **OAuth 2.0 access tokens** (client credentials) and sends them with every request, to the same `/api/boat/...` route as the website. The server validates each token (issuer, audience, expiry, the `Boat.CheckIn` role, an allowed device client id) on every request; never accept a request merely because a token was presented.
+    - Each device can be revoked on its own. The server **warns before a device's credential expires**.
+  - **Late, out-of-order and buffered data is accepted.** Original timestamps are kept and duplicates are discarded, so the gateway can catch up after an outage.
+- **Why:** No IoT Hub (2026-12-06): the boat side will do whatever the server requires, so judge only on server simplicity and cost; it saves about $25/month; rejected IoT Hub, our own MQTT broker, Event Grid MQTT.
+  - Outbound only (2026-12-06): Starlink blocks incoming connections by default, and it is more secure.
+    - rejected the cloud connecting to the boat. OAuth client credentials, not mutual TLS (2026-12-07, Navin: use standards): it works through the existing route (Static Web Apps drops client certificates), needs no CA of our own, and serves the AI connector later.
+    - the boat refreshes tokens early so a short Entra outage does not stop check-ins.
+  - Rejected: mutual TLS with our own CA, signed requests (fewer standard libraries), shared secrets and function keys (too weak), a tunnel, a device broker or Azure Arc (cost or complexity).
+- **Design:** [boat check-in, boat check-in contract](architecture/boat/boat-checkin.md#1-boat-check-in-contract), [how the token is checked](architecture/boat/boat-checkin.md#2-how-the-boats-token-is-checked-and-renewed).
+- **Code:** `Libs/NashaApi/Common/Auth/BoatTokenValidator.cs`, `Libs/NashaApi/Boat/BoatTrialApi.cs`, `Libs/NashaLib/Boat/DeviceIdentity.cs`, `Infra/entra/`.
+
+### Signal K data and charts
+
+- **Status:** Planned (2026-12-15). Only GPS fixes are stored today.
+- **Who sees it:** by area (Crew and up for logs and charts).
+- **What:** **Data uses the Signal K format** (server contract): stored by Signal K path, with Signal K's metric (SI) units converted for display.
+  - Raw high-rate data is kept for a limited time; summarised data, passages and summary statistics are kept for good. **Choose what is recorded:** the Owner picks which Signal K paths are stored and shown, and on which page; anything not chosen is discarded on arrival, except the anchor paths and the alarm history, which are always recorded.
+  - **History charts** for every recorded reading, with **notes pinned to points in time** (for example "replaced the house battery bank here"). **Engine hours come in automatically** from Signal K (`propulsion.<port/starboard>.runTime`).
+- **Why:** Signal K is the standard the boat already speaks.
+- **Design:** [boat-data](architecture/boat/boat-data.md) (placeholder contract); write the real design when building.
+- **Code:** `Libs/NashaLib/Boat/README.md`.
+
+### Remote commands and boat state
+
+- **Status:** Planned (2026-12-15). Safety-critical.
+- **Who sees it:** Editors and the Owner send; recorded for everyone with audit access.
+- **What:** **Remote control:** commands are Signal K PUT requests (a path and a value).
+  - Only **Editors and the Owner** can send them, checked on the server for every command. Every command **expires** and is never carried out late; every command is **recorded** (who sent it, when, the boat's reply); commands cannot be replayed and running the same one twice has no extra effect.
+  - The gateway keeps the final say, with its own list of allowed commands and safety limits (client side, later). **Boat state:** the server keeps what the website wants (for example "anchor alarm armed, 40 m radius", set only in the boat's own UI) alongside what the boat reports and shows any difference.
+- **Why:** No second factor means the audit trail and the server check carry the weight ([sign-in](#sign-in-and-account)); assistants must never send commands ([AI assistant connector](#ai-assistant-connector)).
+- **Design:** [alarms](architecture/notify/alarms.md) and [boat check-in, boat contract](architecture/boat/boat-checkin.md#1-boat-check-in-contract); state machine in `NashaLib/Domain` first.
+- **Code:** none.
+
+### Cameras
+
+- **Status:** Planned (2026-12-15).
+- **Who sees it:** by camera mode: Off, Private, Crew or Public.
+- **What:**
+  - **Cameras on the boat**, possibly several (cockpit, mast, interior). Each has its own **mode: Off, Private, Crew or Public**, changeable at any time by the Owner or an Editor. **Off means off:** the boat stops sending video (saving Starlink data); switching is a boat command, so [remote commands](#remote-commands-and-boat-state) apply.
+  - **A mode change takes effect within seconds,** including for people already watching; Public to Private cuts off every public viewer straight away. Each viewer gets a short-lived, signed pass issued by the camera's current mode.
+  - **Video flows from the boat to the cloud and out to viewers from there;** the boat sends one stream however many watch, authenticated like its check-ins (a certificate or key for each device, revocable).
+  - **Privacy safeguards:** before a camera goes Public the site **warns** that scenery can give away the boat's location (overriding the location rules) and can show nobody is aboard; Public streams can show **only when underway** or **delayed snapshots instead of live video**; **audio is off by default** (Florida requires everyone's consent before audio is recorded).
+  - **Automatic shut-off:** a Public or Crew stream turns off after a set time unless renewed; the site shows the **number of viewers** and the **data used**.
+  - **Cost limits:** a maximum number of public viewers, a lower resolution for the public, and a monthly cap on data out; past the cap public viewers get snapshots only.
+  - **Snapshots:** the boat can send still images every N minutes, even while video is off, shown by the camera's mode and feeding the timelapse.
+  - *Later phase:* **security mode** while unattended: motion triggers snapshots and a Private alert, and short clips are kept for a set time.
+  - **YouTube Live for Public mode:** Public streams go out on YouTube Live and show on our site in an embedded player that sets no cookies; YouTube carries the cost of any number of viewers, so the public viewer and data limits stop mattering.
+    - **Crew and Private streams never go to YouTube** (an unlisted link is only a secret link anyone can pass on); they use our own relay, which serves tens of viewers.
+    - The server manages YouTube through the YouTube Live Streaming API (creates, starts and ends broadcasts, sets privacy; switching away from Public ends the broadcast) and tells the boat where to send the stream.
+    - The YouTube stream key is kept in Key Vault, given to the boat only while needed and changed regularly. YouTube saves recordings of past streams; a setting decides whether each is kept public, made private or deleted, because a saved recording can give away a past anchorage.
+    - Watch for copyrighted background music (a marina bar's) that can get a stream taken down. Live galley cooking sessions can stream the same way ([recipes](#recipes)).
+- **Why:** YouTube for Public only (2026-12-07): YouTube pays to serve any number of viewers and unlisted links do not control access; rejected our own relay for everyone and a third-party service for everyone.
+- **Design:** none yet.
+- **Code:** none.
+
+---
+
+## Platform and ways of working
+
+### Audit log
+
+- **Status:** Built (2026-12-15).
+- **Who sees it:** Owner (blob access); exports with person ids replaced by aliases or roles.
+- **What:** An **audit log** of every edit, command, role change and every device certificate issued or revoked. Our own entries (edits, commands, alarm-recipient changes, device changes) are appended to **write-once (immutable) blob storage**; role changes come from **Entra's own audit log**. Entries carry no email address and no photo capture data.
+- **Why:** Write-once blob storage, not a Cosmos container (2026-12-07, Navin, from the standard-offerings review): a platform guarantee that history cannot be rewritten, at storage cost only.
+  - The immutability policy stays unlocked while the code is young; locking it and its retention are Navin's call later because a locked policy cannot be shortened. Rejected: a Cosmos container append-only by convention, the Cosmos change feed.
+  - Entra's log is kept 7 days on the free tier; exporting it through Azure Monitor is a later choice.
+- **Design:** [storage, the audit container](architecture/common/storage.md#2-blob-storage-svnashastorage-keys-disabled-entra-only), [people, security model](architecture/people/people.md#5-sign-in-and-how-roles-reach-the-api).
+- **Code:** `Libs/NashaLib/Common/Audit/`, `Infra/modules/storage.bicep`.
+
+### Export and backups
+
+- **Status:** Partial (2026-12-15). Built: settings export and import; Cosmos backup in Bicep. Not built: the data export, printable documents, the off-Azure copy.
+- **Who sees it:** Owner.
+- **What:** **Export everything**, data and files, in open formats: JSON, CSV, **GPX for tracks**, and the original files.
+  - **Printable documents:** a **season logbook** (PDF) and a **history package for a sale** (a PDF summary plus attachments) for a buyer or surveyor. **Automatic backups** of the database and files from the start; restoring is tested.
+  - **Backups outside Azure:** a regular automatic export to storage the Owner controls, so the boat's history never depends on one cloud account. Settings can be exported to and imported from a JSON file by the CLI; import is a dry run with a diff that validates everything first and writes only the keys in the file.
+- **Why:** Settings import (2026-12-11): a new site or a restore needs dozens of settings set in one reviewed step; refusing the whole file on one error means a typo never half-applies; alarm and privacy settings are never reset as a side effect.
+  - Rejected: a file of defaults in the repository (it would drift from the catalog), an import with no dry run, skipping bad entries, a guard refusing a path inside the repository (Navin: "we do not want to plan for user stupidity"), a `--replace` that resets absent settings.
+- **Design:** [export-and-backups](architecture/common/export-and-backups.md).
+- **Code:** `Libs/NashaLib/Settings/SettingsTransfer.cs`, `Infra/modules/cosmos.bicep`.
+
+### Vessels and sale
+
+- **Status:** Partial (2026-12-15). Built: `vesselId` on records, the simulated vessel. Not built: the Signal K replay simulator, a GPS fix source for the `sim` vessel, and Leg and Stay scenarios.
+- **Who sees it:** Owner.
+- **What:** **Keep the boat's records separate from personal content:** on a sale the boat's records (maintenance, equipment, documents, logs) can be handed to the new owner while personal content (blog, journal, recipes, crew, photos of the cats) stays with Navin and Shannon; the data is organised this way from the start.
+  - The audit log goes over only as an export that replaces every person's object id with an alias or role; its original blobs are never handed over.
+  - **Designed for more than one boat:** every record belongs to a vessel, so a future boat can be added without a redesign; only one boat at launch.
+  - **Test setup and a simulated boat:** a simulator that replays recorded Signal K data so alarms, passage building, commands and cameras can be tested without the boat; it reports as a separate, always-Private simulated vessel whose alarms are marked [SIM].
+- **Why:** Production only (2026-12-07, Navin: the code is young and a second set of resources is not worth it yet); every push to `main` that passes CI deploys; Bicep changes deploy only after Navin approves; nothing blocks adding a test environment later (names derive from an `environment` parameter); local development uses a local store, never production data.
+  - Rejected a test environment from the start.
+- **Design:** [vessels](architecture/boat/vessels.md).
+- **Code:** `Libs/NashaLib/Common/Domain/Vessels.cs`.
+
+### Owner settings
+
+- **Status:** Built (2026-12-15).
+- **Who sees it:** Owner (Admin area).
+- **What:** **Admin screens:** invite users, change roles, register and revoke boat devices, manage privacy zones, and edit the Owner's settings.
+  - Settings live in the `logbook` Cosmos container, one document per area, saved immediately per row, validated by the options validators, audited and ETag-checked. Every setting is in a catalog with its default and a design reference; the settings reference document is generated from it.
+  - Only settings that are wired to code exist (twelve unused or display-only rows were removed on 2026-12-15).
+- **Why:** No new Azure resource, one place for every setting, per-field validation and our own audit log (2026-12-10).
+  - Azure App Configuration was checked: its Free tier is for non-production evaluation (1,000 requests a day, no SLA) and the paid tiers charge daily. Rejected: App Configuration, settings in blob files such as `current.json`, a separate Cosmos container.
+  - The CLI has no second confirmation (2026-12-13): `--apply` alone confirms; there is no `--confirm`, `--replace` or `--yes`.
+- **Design:** [settings](architecture/settings/settings.md), generated [settings reference](guides/settings-reference.md).
+- **Code:** `Libs/NashaLib/Settings/`, `Libs/NashaApi/Settings/`, `Webs/NashaSite/src/components/admin/`.
+
+### Monitoring and diagnostics
+
+- **Status:** Partial (2026-12-15). Built: logs, timing, dependency telemetry, rate limits, health badge, budget alerts. Deferred: the outside availability test. Open: poller health, archive lag and ingest errors, and a runbook line for a source that stops.
+- **Who sees it:** Owner (portal and CLI); the public sees the health badge.
+- **What:** **Monitoring of the site itself:** a status page, alerts on server errors, rate limits on public pages.
+  - **Billing protection and spending alerts:** an Azure budget with alerts at set amounts (for example $25, $50 and $100 a month), alerts on billing problems such as a card expiring, and a backup way to pay; if Azure suspends the subscription **the alarms stop working**.
+  - Failures are diagnosed from the logs: a trace reference in every error, structured server lines, and a first-party endpoint the browser reports its own failures to. Every API call is timed and Cosmos and Blob calls are Application Insights dependencies.
+  - Logbook reads time out and retry once on the site; the server states its own timeouts. The footer health badge re-checks `/api/health` periodically from the browser, which also keeps the Functions HTTP instance warm.
+- **Why:** The health badge as keep-warm (2026-12-09, Navin: cold starts after short idle gaps made the first call slow); rejected a timer function (wakes the wrong instance on Flex), always-ready instances (baseline cost), an outside synthetic ping (a new service, and it pings when nobody browses).
+  - Timeouts (2026-12-10): rejected a custom retry library, retrying writes (a repeated POST could create a second note), lowering the function timeout below the Cosmos limits.
+  - Dependency timing (2026-12-09): the documented Application Insights integration, rejected OpenTelemetry mode (it switches the whole telemetry model), hand instrumentation, a custom timing table. Diagnosis (2026-12-09): rejected the Application Insights JavaScript SDK (adds an origin and storage and loosens what is sent), an anonymous endpoint, logging free-text messages from the page, showing the full trace id.
+- **Design:** [observability](architecture/common/observability.md), [rate-limiting](architecture/common/rate-limiting.md), [observability, operations](architecture/common/observability.md#8-operations-diagnosing-a-failure-and-reading-timing).
+- **Code:** `Libs/NashaApi/Common/Diagnostics/`, `Libs/NashaApi/Diagnostics/`, `Infra/modules/{monitoring,budget,availabilityTest,actionGroup}.bicep`.
+
+### Time and dates
+
+- **Status:** Built (2026-12-15).
+- **Who sees it:** everyone (the display).
+- **What:** **All times are stored in UTC** and shown in the **boat's** local time zone, which changes as the boat cruises.
+  - Stored dates are UTC epoch milliseconds (a JSON integer) and readers accept nothing else; the API sends ISO. Code uses `DateTimeOffset` throughout.
+  - The boat's time zone is derived from the last GPS fix a process run handled and stored by the system, read-only on the Settings page. Local midnights (for nights) come from the stored zone of the Leg or Stay.
+- **Why:** Epoch milliseconds only (2026-12-10): everything stored is already epoch milliseconds, so a reader that also accepts ISO costs code (two branches in every reader, two parameters in the Cosmos due-date query) and ambiguity; rejected readers that accept both.
+  - Derived zone (2026-12-15): the boat moves, so a zone typed in once is wrong after the first long passage; rejected a lookup on every read, a lookup per GPS fix, keeping the Owner's dropdown beside the system value (two writers for one value).
+- **Design:** [time-and-dates](architecture/common/time-and-dates.md).
+- **Code:** `Libs/NashaLib/Common/Storage/StoredInstant.cs`, `Libs/NashaLib/Tracking/BoatTimeZoneDeriver.cs`.
+
+### Domain and email
+
+- **Status:** Partial (2026-12-15). Built: the domains, DNS, HTTPS, sending domain. Not built: a mailbox, the contact form.
+- **Who sees it:** Public.
+- **What:** **Domain: `sailingnasha.com`**, registered through Azure (an App Service Domain) in `sub-paid`, with its DNS in **Azure DNS** so the records are managed as code.
+  - Keep **auto-renew on** and alert well before it expires: its renewal bills to the same subscription, so a billing problem could also let the domain lapse.
+  - HTTPS on the main domain and `www`; email sending set up for the domain (SPF, DKIM, DMARC) so mail from the site is not marked as spam; subdomains if needed (for example `api.` or `boat.` for check-ins).
+  - `svnasha.com` serves the same site from the same static web app, with no redirect; the canonical host stays `www.sailingnasha.com`. **Mailbox at sailingnasha.com** (Microsoft 365, Google Workspace or forwarding), for example `crew@` or `hello@`, comes later.
+  - Until then **site emails are sent from a no-reply address** and replies and contact go through a **contact form** that forwards to Navin's existing email; the sending DNS records are set up so adding a mailbox later does not break them.
+- **Why:** The domain is in `sub-paid` because Navin already owns it and there is no email on it yet (2026-12-07): sending only at launch, mailbox later. A second host (2026-12-15): both names are the boat's and visitors who type either get the site without a hop; rejected a redirect (not wanted) and a second static web app.
+- **Design:** [domain-and-email](architecture/site/domain-and-email.md), [site-plumbing](architecture/site/site-plumbing.md#1-canonical-addresses), runbook [deploy](guides/deploy.md).
+- **Code:** `Infra/modules/{dns*,email*,staticSite*}.bicep`.
+
+### Accessibility and speed
+
+- **Status:** Built (2026-12-15).
+- **Who sees it:** everyone.
+- **What:** Pages work well on phones. **WCAG 2.2 AA:** photos have descriptions; videos have captions; everything works with a keyboard alone; timelapse and background video calm down for people who reduce motion; text colours meet contrast rules, which **matters for teal on white**.
+  - **Speed:** images in modern formats (AVIF/WebP) at sizes to fit each screen, served through a CDN; pages load quickly on a slow or satellite connection, and the timelapse loads quickly too.
+- **Why:** The boat's connection is often slow, and the site must be usable by everyone.
+- **Design:** [accessibility-and-performance](architecture/site/accessibility-and-performance.md), [site-design](architecture/site/site-design.md#2-colour-tokens).
+- **Code:** `Webs/NashaSite/`, `Webs/NashaSite/dist-tests/`, `Webs/NashaSite/e2e/`.
+
+### Hosting and cost
+
+- **Status:** Built (2026-12-15).
+- **Who sees it:** Owner.
+- **What:** Hosted entirely on **Microsoft Azure**, target **about $10 to $35 a month**. Static Web Apps (Standard) with Entra External ID, Azure Functions (Flex Consumption, C# on .NET 11 isolated), Cosmos DB (free tier), Blob Storage, Key Vault, Application Insights and Azure Monitor, Bicep and GitHub Actions; the boat link is direct HTTPS check-ins with Entra tokens, no IoT Hub.
+  - All SV Nasha resources are in one resource group, `svnasha-rg`, in subscription `sub-free`, named `svnasha-<type>`; only the domain and its DNS are in `sub-paid`. The whole setup is defined as code in the repo and can be rebuilt from scratch.
+  - Scale assumption: a small personal site, a few visitors a day, for its whole life; the Functions app is capped at one instance.
+- **Why:** Azure (2026-12-06): low cost and Navin's preference. Everything in `sub-free` (2026-12-07, Navin's choice; rejected production in `sub-paid`); the subscription question is closed.
+  - Keep the spending limit (2026-12-07): Navin's usage has been about $30 a month or less for 4 years; rejected removing it. One resource group (2026-12-07); rejected separate groups for production, test and spikes and `<type>-sailing-nasha` names.
+  - One instance (2026-12-07); rejected Flex's default of 100. C# on .NET 11 (2026-12-07): Navin's main language, the most mature Durable Functions, supported until 14 Nov 2028; rejected a TypeScript back end and .NET 10.
+  - Node 24 LTS for the front end and tools (2026-12-07): Node 20 is past end of life and Node 26 is only a preview on Flex; rejected Node 22 and 26.
+  - Astro with React islands (2026-12-07): fast, search-friendly static pages plus React for the signed-in app; rejected Next.js and SvelteKit.
+- **Design:** [tech-stack](architecture/tech-stack.md), [security §4](architecture/common/security.md#4-environments-and-data-separation), runbook [deploy](guides/deploy.md).
+- **Code:** `Infra/`, `.github/workflows/ci.yml`.
+
+### Ways of working
+
+- **Status:** Built (2026-12-15).
+- **Who sees it:** developers and agents.
+- **What:** The repository layout follows `paisa` (`Apps/NashaApp` CLI and `Apps/NashaWeb` local host, `Libs/NashaLib` and `Libs/NashaApi`, `Webs/NashaFn` and `Webs/NashaSite`, `Tests/`, `Infra/`, `Build/`); code is organised by feature, not by technical layer (`Logbook/`, `Tracking/`, `People/`, `Boat/`, `Common/`, with `Domain/`, `Storage/`, `Sources/<System>/`, `Commands/` inside).
+  - Safety logic is written as plain state machines in `NashaLib/Domain`; the local development host must never act on production data. `<Nullable>enable</Nullable>` across the .NET projects. `NashaApp` parses its command line with `System.CommandLine`.
+  - Local can keep its data in a SQLite file (`Nasha:Storage:Provider`, Local only). One private, git-ignored working folder, `.nasha-data/`. Docs live in `docs/` with an index. MCP connectors: Microsoft Learn and Playwright in `.mcp.json`; the Azure MCP server read-only.
+  - Commit directly to `main` until the code matures. Use standard libraries, packages and platform offerings before building our own. Phase order: the logbook before the boat link and alarms.
+- **Why:** Repo layout (2026-12-07): Navin's established layout; the same API runs in Azure and locally without the Functions runtime; rejected the `src/apps/packages` layout.
+  - Nullable (2026-12-07): safety-critical code should be testable locally and without Azure; rejected Nullable off and safety logic inside Durable orchestrations. By feature (2026-12-10, Navin: easy to understand, with alarms, cameras, blog and crew still to come a feature had spread over 11 to 16 folders).
+  - Commit to `main` (2026-12-07): solo project in its early stage; rejected a branch per change. `System.CommandLine` (2026-12-07, Navin: we don't want to own a parser in a safety-related CLI); rejected a rewrite or a copy of paisa's parser.
+  - SQLite locally (2026-12-09, Navin: test every feature on his Mac with data that survives restarts); rejected the Cosmos emulator (needs Docker, unsupported in the sandbox), JSON files, EF Core. Docs in a folder (2026-12-07): many documents are expected.
+  - MCP (2026-12-07): current Azure docs, browser checks, inspecting Azure. Pre-production, data is rebuilt after every major decision: no guards for old or newer versions.
+  - Logbook before the boat link (2026-12-07): Navin wants projects and maintenance tracked early; rejected alarms before the logbook.
+- **Design:** [tech-stack](architecture/tech-stack.md), [code-layout](guides/code-layout.md), [dev-setup](guides/dev-setup.md).
+- **Code:** the whole repository.
+
+---
+
+## Planned later
+
+### Recipes
+
+- **Status:** Planned (2026-12-15).
+- **Who sees it:** by area (Public when published).
+- **What:** **Recipes (galley cooking),** a new kind of content alongside blog posts, using the same editor, area visibility, categories, search, RSS and email sign-up.
+  - Each recipe has a short story or intro, ingredients with quantities, **servings that can be scaled**, steps, photos, preparation and cooking time.
+    - **galley tags** (one-pot, no-oven, induction or propane, passage-friendly, made from provisions, made from the day's catch); a **YouTube cooking video** (a link, or an embed from `youtube-nocookie.com` that loads only when someone presses play); a print-friendly version.
+    - **structured recipe data** (schema.org `Recipe`) for rich search results; later, **add the ingredients to the shopping list**.
+  - Optional: show the YouTube channel's latest videos automatically through the YouTube Data API.
+- **Why:** Galley cooking is part of the boat's story.
+- **Design:** none yet.
+- **Code:** none.
+
+### AI assistant connector
+
+- **Status:** Planned (2026-12-15).
+- **Who sees it:** the Owner connects assistants.
+- **What:** An **MCP server** so assistants such as Claude can read the boat's data, logs and maintenance records (summaries, explaining alarms, flagging unusual readings overnight, logging boatyard invoices from photos).
+  - Safety rules: **read-only by default**, each kind of change switched on separately per connected app.
+    - assistants can **never send commands to the boat**; they can **never** turn off or weaken safety alarms (anchor, geofence, gone silent, bilge), change who receives alerts, or change visibility to Public.
+    - changes are rate-limited, recorded in the audit log and can be undone; access can be revoked and expires if unused.
+- **Why:** The same Entra token mechanism that serves the boat serves this connector ([boat check-in](#boat-check-in)).
+- **Design:** none yet.
+- **Code:** none.
+
+### Other later phases
+
+- **Status:** Planned (2026-12-15). No code; write one design document each when picked up.
+- **What:**
+  - **Spare parts and consumables** with locations aboard (hull, cabin, locker) and minimum quantities, feeding a **shopping list**.
+  - **Fuel and expense log:** fuel bought, price and engine hours give fuel use per hour; expenses grouped (moorage, fuel, maintenance, insurance) with yearly totals and receipts.
+  - **Tank monitoring:** fuel, water and holding tank; alarm at 80% holding tank with pump-out reminders; warn when entering a No Discharge Zone (for example the Florida Keys National Marine Sanctuary or Puget Sound).
+  - **Tides, currents and weather** near the boat, from NOAA, and from local agencies abroad (for example Environment Canada), on the crew page, to time passages through inlets.
+  - **Border crossings:** a crew list and a log of each crossing for every international trip (Bahamas, Caribbean, Canada) and for re-entering the US.
+  - **Checklists:** departure, arrival, anchoring, leaving the boat unattended, winterizing; a **guest guide** (safety briefing, heads, gas shut-off, man overboard).
+  - **Damp and heat monitoring:** cabin humidity and temperature, heater, dehumidifier and air-conditioning status, mould-risk alerts.
+  - **Contractors:** rigger, diesel mechanic, canvas maker and others, with contact details and links to their work.
+  - An **offline mode**, QR codes on equipment linking to its documentation, and a custom phone app.
+  - **Performance polars** (speed for each wind speed and angle) from logged passages.
+  - **PredictWind integration:** import tracks and position from a PredictWind tracking link.
+  - **Itinerary and calendar:** planned trips and maintenance due dates, with an iCal feed phones can subscribe to, shared at the Crew or Public level following the location rules.
+
+---
+
+## Dropped
+
+### Named-storm watch
+
+- **Status:** Dropped (2026-12-15). Storm watch is not going on the website.
+- **What it was:** follow National Hurricane Center forecasts, alert when the boat's position or a planned destination falls inside a storm's forecast cone or wind-probability area, and link to the boat's hurricane plan (where to go, haul-out or tie-down arrangements, the insurer's rules).
+- **Why it was wanted (2026-12-06):** the boat is in Florida; rejected making it a later phase. Navin has since decided it is not wanted on the website; the settings row `Nasha:Alerts:StormWatch` is removed with it. The hurricane-season conditions of the insurance remain part of [maintenance and safety expiry](#maintenance-and-safety-expiry).
+
+### Units per user
+
+- **Status:** Dropped (Navin, 2026-12-11). Units are no longer each user's choice; the site shows one fixed set. The old requirement id is not reused.
+
+---
+
+## Open questions
+
+1. **Public location:** how long after departure an anchorage becomes public is the Owner's delay setting; the old default idea was 24 hours.
+2. Is the code on **GitHub**, and which **Azure region**? Built: East US 2, near where the boat is now.
+3. **Shannon's vector design files** (brand and themes).
+4. **Native-speaker check** of the Arabic meaning (landing page).
+5. Confirm with Pushover whether emergency priority breaks through **silent mode on iPhone** (Critical Alerts), and check its message limits.
+6. Check current **Entra External ID** pricing and sign-in options.
+7. Who is the **third escalation contact** and the **float-plan Lookout**?
+8. **Map provider** for maps and the timelapse (decided: MapLibre with a PMTiles basemap; nautical chart overlays such as OpenSeaMap or NOAA charts are still to compare).
+9. **Email service** for sign-ups and alerts: Azure Communication Services Email is in use for sending; alternatives not needed yet.
+10. **Video service** for the cameras: Public is YouTube Live; Crew and Private need our own media server on Azure (Container Apps or a small virtual machine) or a managed service such as Cloudflare Stream or Mux (a managed service would break "Azure only").
+    - Also needed: how many cameras, the Starlink data plan, and whether the YouTube channel is set up for live streaming (it must be verified, and the first live stream may need a waiting period); the channel address is also needed for recipes.
+11. Who receives the **off-Azure backups**, and where are they stored?

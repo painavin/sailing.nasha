@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      PUT /api/tracking/passages/{segmentId}/visibility (S5): the Owner hides one passage (a Leg) or one Stay from the public or shows it
+ *      PUT /api/tracking/passages/{segmentId}/visibility (docs/architecture/tracking/gps-fix-privacy.md section 9): the Owner hides one passage (a Leg) or one Stay from the public or shows it
  *      again by setting the flag on the stored Leg or Stay (each has its own). Owner only, checked first on every call. Idempotent; audited (field names only).
  *      The public answer is computed at request time, so a hide shows within the cache windows.
  *
@@ -85,7 +85,7 @@ public sealed class PassageVisibilityApi(
             return Error.NotFound(NotFoundMessage);
         }
 
-        // X4: the entry is written first, so a change is never unaudited; a repeat is audited too (Owner only, rare). Field names only: no id and no time.
+        // Design: docs/architecture/common/security.md section 1: the entry is written first, so a change is never unaudited; a repeat is audited too (Owner only, rare). Field names only: no id and no time.
         string actor = principal.User?.Value ?? throw new InvalidOperationException("A passage visibility change reached the service without a signed-in actor.");
         await auditLog.AppendAsync(
             new AuditEntry(timeProvider.GetUtcNow(), actor, Vessels.Nasha, AuditActions.TrackingPassageVisibility, Segment.DocumentType, $"{Segment.DocumentType}s:{Vessels.Nasha}", [visible ? "shown" : "hidden"]),

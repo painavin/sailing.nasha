@@ -1,4 +1,4 @@
-// Decision #75: copies the camera's EXIF (GPS included) into the re-encoded JPEG of a logbook note photo. Rebuilds the
+// Design: docs/architecture/logbook/photos-and-attachments.md section 5: copies the camera's EXIF (GPS included) into the re-encoded JPEG of a logbook note photo. Rebuilds the
 // TIFF block from the original so every offset is right, sets Orientation to 1 and the pixel sizes to the new ones, and
 // drops the thumbnail and MakerNote. It only copies bytes; nothing is sent anywhere by this file.
 

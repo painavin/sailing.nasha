@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      The pure rules of the single-pane list (decision #46): each view's filter, the tile views matching the
+ *      The pure rules of the single-pane list (docs/architecture/logbook/logbook.md section 6): each view's filter, the tile views matching the
  *      dashboard's panels, and the open-first order with its paging.
  *
  * Author

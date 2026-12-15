@@ -5,8 +5,8 @@
  *
  * Abstract
  *
- *      Who can be assigned tasks and how people are named in the logbook (decision #43): read from the people list
- *      once per request, keyed by an opaque person key so object ids never leave the server (architecture §4, §8).
+ *      Who can be assigned tasks and how people are named in the logbook (docs/architecture/people/people.md section 1): read from the people list
+ *      once per request, keyed by an opaque person key so object ids never leave the server (docs/architecture/common/security.md section 1 and docs/architecture/people/people.md section 1).
  *
  * Author
  *
@@ -33,7 +33,7 @@ public static class PersonKeys
 
     private const int KeyBytes = 12;
 
-    // SHA-256 is one-way, so the key can't be turned back into the object id; there is no secret to keep (§8).
+    // SHA-256 is one-way, so the key can't be turned back into the object id; there is no secret to keep (docs/architecture/people/people.md section 1).
     public static string For(IdentityKey objectId)
     {
         ArgumentNullException.ThrowIfNull(objectId);
@@ -96,7 +96,7 @@ public sealed class LogbookPeople
             string name = string.IsNullOrWhiteSpace(person.DisplayName) ? UnnamedMember : person.DisplayName;
             names[id.Value] = name;
 
-            // Decision #63: a former person keeps their name on their history but is never offered for new work.
+            // Design: docs/architecture/people/people.md section 3: a former person keeps their name on their history but is never offered for new work.
             if (person.LeftAt is not null)
             {
                 former.Add(id.Value);
@@ -123,7 +123,7 @@ public sealed class LogbookPeople
 
     public IdentityKey? AssignableObjectId(string? key) => key is not null ? _assignableByKey.GetValueOrDefault(key) : null;
 
-    // True for someone retired from the people list (decision #63); false for anyone else, listed or not.
+    // True for someone retired from the people list (docs/architecture/people/people.md section 3); false for anyone else, listed or not.
     public bool IsFormer(string? objectId) => IdentityKey.TryParse(objectId, out IdentityKey? id) && _formerObjectIds.Contains(id.Value);
 
     // Anyone the directory lists, assignable or not; null once they're gone from it.

@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      The logbook routes in NashaWeb (decision #37). Thin: read the principal, call LogbookApi, turn the
+ *      The logbook routes in NashaWeb (docs/architecture/logbook/logbook.md section 1). Thin: read the principal, call LogbookApi, turn the
  *      Result into a typed HTTP result, so the OpenAPI document shows the real request and response shapes.
  *
  * Author
@@ -179,7 +179,7 @@ public static class LogbookEndpoints
         return logbook;
     }
 
-    // Architecture §8's order: vessel and roles before binding, so a refused caller gets 401/403 and their body is never read.
+    // Architecture docs/architecture/logbook/logbook.md section 3: vessel and roles before binding, so a refused caller gets 401/403 and their body is never read.
     // By route template, not endpoint metadata: routing's 415 for a non-JSON body matches no logbook endpoint.
     public static WebApplication UseLogbookAccess(this WebApplication app)
     {

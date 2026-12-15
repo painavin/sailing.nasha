@@ -6,7 +6,7 @@
  * Abstract
  *
  *      The single door every source goes through: validate, skip what is stored, write, keep the raw payload, audit
- *      (decision #84).
+ *      (docs/architecture/tracking/position-data.md section 9).
  *
  * Author
  *

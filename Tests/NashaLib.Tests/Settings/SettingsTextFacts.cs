@@ -1,5 +1,5 @@
 // Developer references (decision numbers, requirement ids, "see the guide") are for the code and the docs, never for the page:
-// nothing the API returns for a setting, and no message that can reach the page, may carry one (decision #88).
+// nothing the API returns for a setting, and no message that can reach the page, may carry one (docs/architecture/settings/settings.md section 4).
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -28,7 +28,7 @@ public sealed partial class SettingsTextFacts
 {
     private static readonly IReadOnlySet<Role> _owner = new HashSet<Role> { Role.Owner };
 
-    // "decision #55", "decisions 4", a requirement id such as S7, Q9, T6 or LP13, "docs/", "see the guide".
+    // The words "decision" or "decisions" followed by a number, a requirement id (a capital letter or two followed by digits), "docs/", "see the guide".
     [GeneratedRegex(@"(?i:decisions?\s*#?\s*\d|\bdocs?/|see the (guide|doc|plan)|\bguide\b)|\b[A-Z]{1,2}\d{1,2}\b", RegexOptions.CultureInvariant)]
     private static partial Regex Reference();
 

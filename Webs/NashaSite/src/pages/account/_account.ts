@@ -3,7 +3,7 @@
 export const AUTH_ME_PATH = '/.auth/me';
 export const API_ME_PATH = '/api/me';
 
-// Decisions #34 and #35: one provider, External ID with an email code; roles are Entra app roles.
+// Design: docs/architecture/people/people.md section 5: one provider, External ID with an email code; roles are Entra app roles.
 export const SIGN_IN_PATH = '/.auth/login/entra?post_login_redirect_uri=/account/%3Ffrom%3Dsignin';
 
 const BUILT_IN_ROLES = new Set(['anonymous', 'authenticated']);
@@ -120,7 +120,7 @@ function asEmail(value: string): string | null {
   return EMAIL_SHAPE.test(trimmed) ? trimmed : null;
 }
 
-// The person's own address, from /.auth/me only (decisions #43/#47: no API response carries one).
+// The person's own address, from /.auth/me only (docs/architecture/people/people.md section 1 and docs/architecture/common/observability.md section 1: no API response carries one).
 // userDetails can be a GUID sign-in name at the tenant's .onmicrosoft.com domain, which isn't theirs to see.
 export function pickEmail(principal: ClientPrincipal): string | null {
   for (const item of principal.claims) {
@@ -151,7 +151,7 @@ const ROLE_LABELS: Record<string, string> = {
   guest: 'Guest',
 };
 
-// Decision #61: signed in with no app role. 'guest' comes from the server; none at all counts too.
+// Design: docs/architecture/people/people.md section 5: signed in with no app role. 'guest' comes from the server; none at all counts too.
 export function isGuest(roles: readonly string[]): boolean {
   return roles.every((role) => role === 'guest');
 }

@@ -1,4 +1,4 @@
-// Dates in the boat's time zone (Q3): the API stores UTC, the logbook reads as it does aboard.
+// Dates in the boat's time zone (docs/architecture/common/time-and-dates.md section 1): the API stores UTC, the logbook reads as it does aboard.
 
 // The settings response has no time zone yet, so the boat's current one (Florida) stands in.
 export const BOAT_TIME_ZONE_FALLBACK = 'America/New_York';

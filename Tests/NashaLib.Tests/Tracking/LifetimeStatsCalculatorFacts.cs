@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      The lifetime-stats calculator (L9, S3): the miles are the sum of the stored closed Leg segments that lie wholly between the
+ *      The lifetime-stats calculator (docs/architecture/tracking/gps-fix-serving.md section 6 and docs/architecture/tracking/gps-fix-privacy.md section 5): the miles are the sum of the stored closed Leg segments that lie wholly between the
  *      start and the cutoff (both ends inclusive), Stays and the open segment count nothing, each Leg is one passage, and the countries are the distinct stored ones of the Stays and the Leg ends.
  *      Positions are synthetic.
  *

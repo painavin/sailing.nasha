@@ -6,7 +6,7 @@
  * Abstract
  *
  *      "users create" (EXPERIMENTAL): creates a person without the sign-up window, in the shape of someone who signed up by
- *      code, copying the UPN pattern from an existing code account. Unproven; it may yield a password account (decision #55).
+ *      code, copying the UPN pattern from an existing code account. Unproven; it may yield a password account (docs/architecture/people/people.md section 2).
  *
  * Author
  *
@@ -83,7 +83,7 @@ internal sealed class UsersCreateCommand(UsersSession session, INashaConsole con
         {
             return Task.FromResult<Result>(Error.Validation(
                 "users create is EXPERIMENTAL and unproven (it may make a password account that keeps asking for a password). "
-                + "Use the sign-up window instead (users open-window, see the users runbook), or pass --experimental to try it."));
+                + "Use the sign-up window instead (users open-window, see docs/architecture/people/people.md section 4), or pass --experimental to try it."));
         }
 
         Result<(string Email, string Role)> person = UsersCommands.ParsePerson(options.Email, options.Role);

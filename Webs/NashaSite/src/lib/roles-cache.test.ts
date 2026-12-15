@@ -253,7 +253,7 @@ describe('rolesBootScript', () => {
     expect(runBootScript({ stored: null }).hinted).toBe(false);
   });
 
-  it('fills the placeholder chip from the remembered name, before first paint (decision #79)', () => {
+  it('fills the placeholder chip from the remembered name, before first paint', () => {
     const drawn = runBootScript({
       stored: entry(['owner'], NOW, { name: 'Navin Pai', initial: 'N' }),
     });
@@ -283,7 +283,7 @@ describe('rolesBootScript', () => {
     expect(admin.hidden).toBe(true);
   });
 
-  it('shows neither for a guest (decision #61)', () => {
+  it('shows neither for a guest', () => {
     const { logbook, admin } = runBootScript({ stored: entry(['guest'], NOW) });
 
     expect(logbook.hidden).toBe(true);
@@ -341,7 +341,7 @@ describe('rolesBootScript', () => {
   });
 });
 
-describe('the remembered name (decision #79)', () => {
+describe('the remembered name', () => {
   it('is stored with the roles and read back while fresh', () => {
     const storage = memoryStorage();
     writeRolesCache(storage, ['owner'], NOW, { name: 'Navin Pai', initial: 'N' });

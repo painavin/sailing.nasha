@@ -7,7 +7,7 @@ import {
   waitForAccount,
 } from './support';
 
-// Decision #65: a Guest lands on the home page right after signing in. /.auth/me and /api/me are stubbed,
+// Design: docs/architecture/people/people.md section 3: a Guest lands on the home page right after signing in. /.auth/me and /api/me are stubbed,
 // so this runs on any server; the SWA 403 redirect for a Guest at /logbook is in swa-config.test.ts.
 const NOTE = 'Guest: private areas need a role from Navin.';
 

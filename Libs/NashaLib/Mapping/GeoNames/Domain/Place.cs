@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      A GeoNames place, and the great-circle distance between two points (#90).
+ *      A GeoNames place, and the great-circle distance between two points (docs/architecture/tracking/gps-fix-serving.md section 2).
  *
  * Author
  *

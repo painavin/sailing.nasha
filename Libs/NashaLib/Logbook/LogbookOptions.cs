@@ -5,8 +5,8 @@
  *
  * Abstract
  *
- *      Settings for project tracking (decision #37): the project categories, which app roles make someone
- *      assignable (the people themselves come from Entra, decision #43), and the boat's time zone (Q3).
+ *      Settings for project tracking (docs/architecture/logbook/logbook.md section 1): the project categories, which app roles make someone
+ *      assignable (the people themselves come from Entra, docs/architecture/people/people.md section 1), and the boat's time zone (docs/architecture/common/time-and-dates.md section 1).
  *      Bound from Nasha:Logbook and validated at startup.
  *
  * Author
@@ -33,14 +33,14 @@ public sealed class LogbookOptions
     // The category the one-off sheet import gives every project (`NashaApp import projects`).
     public const string ImportedCategory = "Imported";
 
-    // PLACEHOLDER categories for Navin to edit (decision #37).
+    // PLACEHOLDER categories for Navin to edit (docs/architecture/logbook/logbook.md section 1).
     public static readonly IReadOnlyList<string> DefaultCategories =
         ["Electrical", "Plumbing", "Rigging", "Engines", "Electronics", "Hull", "Interior", "Safety", "Housekeeping", "Exterior", "Miscellaneous", ImportedCategory];
 
-    // App role values (RoleRules site names): whoever holds one can be assigned tasks (decision #43).
+    // App role values (RoleRules site names): whoever holds one can be assigned tasks (docs/architecture/people/people.md section 1).
     public static readonly IReadOnlyList<string> DefaultAssignableRoles = ["owner", "editor", "crew"];
 
-    // Q3: the site shows crew dates in the boat's zone. Used until the system has derived one from a GPS fix (decision #139).
+    // Design: docs/architecture/common/time-and-dates.md section 1: the site shows crew dates in the boat's zone. Used until the system has derived one from a GPS fix (docs/architecture/common/time-and-dates.md section 3).
     public const string DefaultBoatTimeZone = "America/New_York";
 
     // Configuration replaces a default list rather than adding to it, so an empty bound list means "use the defaults".
@@ -54,10 +54,10 @@ public sealed class LogbookOptions
 
     public IReadOnlyList<string> EffectiveAssignableRoles => AssignableRoles.Count > 0 ? AssignableRoles : DefaultAssignableRoles;
 
-    // An IANA time zone id, set by the system from the last GPS fix a process run handled (decision #139).
+    // An IANA time zone id, set by the system from the last GPS fix a process run handled (docs/architecture/common/time-and-dates.md section 3).
     public string BoatTimeZone { get; set; } = DefaultBoatTimeZone;
 
-    // The projects page's section sizes (decision #46; the values are owned by architecture §8).
+    // The projects page's section sizes (docs/architecture/logbook/logbook.md section 6; the values are owned by docs/architecture/logbook/logbook.md section 9).
     public int PlannedPageSize { get; set; } = DefaultPageSize;
 
     public int CompletedPageSize { get; set; } = DefaultPageSize;
@@ -92,7 +92,7 @@ public sealed class LogbookOptions
         _ => OpenSectionLimit,
     };
 
-    // The same for a view of the single pane (decision #46); a tile of open work carries every project up to the limit.
+    // The same for a view of the single pane (docs/architecture/logbook/logbook.md section 6); a tile of open work carries every project up to the limit.
     public int PageSizeFor(ProjectView view) => view switch
     {
         ProjectView.Open or ProjectView.All or ProjectView.Planned => PlannedPageSize,

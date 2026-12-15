@@ -99,7 +99,7 @@ async function settledMapView(page: Page): Promise<string> {
 }
 
 // One stored Leg in the segments answer, from a passage() feature: the crew view reads Legs and Stays from one call.
-// publicVisible is what the server sends the Owner only (S5); leave it out for any other role.
+// publicVisible is what the server sends the Owner only (docs/architecture/tracking/gps-fix-privacy.md section 9); leave it out for any other role.
 function legSegment(feature: ReturnType<typeof passage>, publicVisible?: boolean) {
   return {
     id: feature.id,
@@ -442,7 +442,7 @@ test.describe('Where we are: crew and public share one layout', () => {
     const api = requests.filter((path) => path.startsWith('/api/'));
     expect(api).toContain('/api/public/passages');
     expect(api.filter((path) => /\/api\/(tracking|vessels)\//.test(path))).toEqual([]);
-    // S5: the public never gets the Owner's hide/show eye.
+    // Design: docs/architecture/tracking/gps-fix-privacy.md section 9: the public never gets the Owner's hide/show eye.
     await expect(page.getByRole('button', { name: /Hide it|Show it/ })).toHaveCount(0);
   });
 
@@ -885,7 +885,7 @@ test.describe('Where we are: crew and public share one layout', () => {
     }
   });
 
-  // S5: only the Owner is sent publicVisible, and only the Owner gets the eye. The PUT is stubbed: CI has no API.
+  // Design: docs/architecture/tracking/gps-fix-privacy.md section 9: only the Owner is sent publicVisible, and only the Owner gets the eye. The PUT is stubbed: CI has no API.
   const HIDE = 'Not hidden. The public sees it only when the privacy rules allow. Hide it.';
   const SHOW = 'Hidden from the public. Show it.';
   const VISIBILITY_URL = '**/api/tracking/passages/*/visibility';

@@ -5,9 +5,9 @@
  *
  * Abstract
  *
- *      How the projects page splits and pages the project list (decision #46): the five sections, the filter and
+ *      How the projects page splits and pages the project list (docs/architecture/logbook/logbook.md section 6): the five sections, the filter and
  *      order each one (and each dashboard panel) uses, and the pure keyset paging both stores share.
- *      Section sizes and limits live in LogbookOptions; the rules are in architecture §8.
+ *      Section sizes and limits live in LogbookOptions; the rules are in docs/architecture/logbook/logbook.md section 9.
  *
  * Author
  *
@@ -21,7 +21,7 @@ using System.Text.Json.Serialization;
 
 namespace NashaLib.Logbook;
 
-// Every project is in exactly one section, so the page never shows one twice and the counts add up (decision #46).
+// Every project is in exactly one section, so the page never shows one twice and the counts add up (docs/architecture/logbook/logbook.md section 6).
 [JsonConverter(typeof(JsonStringEnumConverter<ProjectSection>))]
 public enum ProjectSection
 {
@@ -41,7 +41,7 @@ public enum ProjectOrder
     // CompletedDate, else the last update.
     CompletedDesc = 2,
 
-    // The single-pane list (decision #46): Blocked, Active, Planned High, Planned Normal, Planned Low, then closed work;
+    // The single-pane list (docs/architecture/logbook/logbook.md section 6): Blocked, Active, Planned High, Planned Normal, Planned Low, then closed work;
     // inside each group, newest update first (closed work by completion date).
     OpenFirst = 3,
 }

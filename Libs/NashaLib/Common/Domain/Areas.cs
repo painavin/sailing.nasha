@@ -5,8 +5,8 @@
  *
  * Abstract
  *
- *      Visibility by area and role (A5, decision #36): each area has a fixed list of roles that may read
- *      and edit it. The area table is in docs/architecture/architecture.md §4.
+ *      Visibility by area and role (docs/architecture/common/security.md section 1): each area has a fixed list of roles that may read
+ *      and edit it. The area table is in docs/architecture/common/security.md section 1.
  *
  * Author
  *

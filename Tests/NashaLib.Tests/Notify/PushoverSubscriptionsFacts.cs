@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      Subscribing to and leaving Pushover alarms (N1, open item 40): the address the person is sent to, and every way a return can be
+ *      Subscribing to and leaving Pushover alarms (docs/architecture/notify/alarm-delivery.md section 6, open item 40): the address the person is sent to, and every way a return can be
  *      refused (forged, someone else's, replayed, expired, the wrong kind, a bad key, a key Pushover rejects) with no change at all.
  *
  * Author

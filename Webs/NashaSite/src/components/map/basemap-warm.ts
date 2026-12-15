@@ -1,6 +1,6 @@
-// Starts the basemap early for crew (docs/guides/basemap.md "Warming"): as soon as the page shows the crew cards, ask
+// Starts the basemap early for crew (docs/architecture/mapping/basemap-and-places.md "Warming"): as soon as the page shows the crew cards, ask
 // for the token and begin the connection and the PMTiles header read, instead of waiting for the map island to
-// hydrate. A signed-out visitor never gets here: nothing runs while the crew wrapper is hidden (S6).
+// hydrate. A signed-out visitor never gets here: nothing runs while the crew wrapper is hidden (docs/architecture/tracking/gps-fix-serving.md section 2).
 import type { Client } from 'openapi-fetch';
 import { createApiClient } from '../../api/client';
 import { createRequestScope } from '../../api/resilient-fetch';

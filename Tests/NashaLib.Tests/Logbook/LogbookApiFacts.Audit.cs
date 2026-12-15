@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      LogbookApi audit facts: an entry on every write and a failed append as a 500 (X4; part of LogbookApiFacts).
+ *      LogbookApi audit facts: an entry on every write and a failed append as a 500 (docs/architecture/common/security.md section 1; part of LogbookApiFacts).
  *
  * Author
  *
@@ -32,7 +32,7 @@ namespace NashaLib.Tests;
 
 public partial class LogbookApiFacts
 {
-    // ---- Audit (X4, decision #38) ----
+    // ---- Audit (docs/architecture/common/security.md section 1 and docs/architecture/common/storage.md section 2) ----
 
     [Fact]
     public async Task EveryWriteIsAuditedWithItsActionActorAndTarget()
@@ -92,7 +92,7 @@ public partial class LogbookApiFacts
             Assert.Single(fixture.Audit.Entries).ChangedFields);
     }
 
-    // X4: names of what changed, never the values: no titles, note text, money or object ids of others.
+    // Design: docs/architecture/common/security.md section 1: names of what changed, never the values: no titles, note text, money or object ids of others.
     [Fact]
     public async Task AuditEntriesCarryFieldNamesNeverValues()
     {
@@ -155,14 +155,14 @@ public partial class LogbookApiFacts
 
         await Assert.ThrowsAsync<InvalidOperationException>(() => Write(fixture, seed, write)(None));
 
-        // The step line (decision #73) is Information; the failed append is the one error.
+        // The step line (docs/architecture/common/observability.md section 1) is Information; the failed append is the one error.
         FakeLogRecord record = Assert.Single(fixture.Logger.Collector.GetSnapshot(), candidate => candidate.Level >= LogLevel.Warning);
         Assert.Equal(LogLevel.Error, record.Level);
         Assert.NotNull(record.Exception);
         Assert.DoesNotContain("Secret", record.Message, StringComparison.Ordinal);
     }
 
-    // X4: a caller who disconnects after the store write (their token cancelled) still leaves the write audited.
+    // Design: docs/architecture/common/security.md section 1: a caller who disconnects after the store write (their token cancelled) still leaves the write audited.
     [Theory]
     [MemberData(nameof(EveryWrite))]
     public async Task ACancelledRequestAfterTheWriteIsStillAudited(string write)

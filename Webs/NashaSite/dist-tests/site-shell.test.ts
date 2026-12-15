@@ -1,5 +1,5 @@
-// The site shell on every built page (decision #41): the shared header, the tabs, the account control,
-// and nothing signed-in, personal or precise built into a static page (CLAUDE.md, S2, A5).
+// The site shell on every built page (docs/architecture/site/site-design.md section 8): the shared header, the tabs, the account control,
+// and nothing signed-in, personal or precise built into a static page (CLAUDE.md, docs/architecture/tracking/gps-fix-privacy.md section 1 and docs/architecture/common/security.md section 1).
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import { ROLES_CACHE_KEY, rolesBootScript } from '../src/lib/roles-cache';
@@ -39,7 +39,7 @@ describe('site pages', () => {
     );
 
     expect(new Set(titles).size).toBe(pages.length);
-    // The site's default sentence is also the Where we are description (decision #138), so exactly those two pages share one.
+    // The site's default sentence is also the Where we are description (docs/architecture/site/public-site-values.md section 1), so exactly those two pages share one.
     const shared = descriptions.filter((description) => description === SITE_DESCRIPTION);
     expect(shared).toHaveLength(2);
     expect(new Set(descriptions).size).toBe(pages.length - 1);
@@ -87,7 +87,7 @@ describe.each(pages.map((page) => [servedPath(page.name), page.html]))('%s', (pa
     }
   });
 
-  it('runs the tab-roles boot script after the tabs and inside the CSP (decision #50)', () => {
+  it('runs the tab-roles boot script after the tabs and inside the CSP', () => {
     const hash = `'sha256-${createHash('sha256').update(rolesBootScript).digest('base64')}'`;
     const policy = /<meta http-equiv="content-security-policy" content="([^"]*)"/i.exec(html)?.[1];
 
@@ -124,7 +124,7 @@ describe.each(pages.map((page) => [servedPath(page.name), page.html]))('%s', (pa
     expect(html).not.toMatch(/[\w.+-]+@[\w-]+\.[a-z]{2,}/i);
   });
 
-  // S2: the public sees a region only, so no text reads like a latitude or longitude to 4+ decimals.
+  // Design: docs/architecture/tracking/gps-fix-privacy.md section 1: the public sees a region only, so no text reads like a latitude or longitude to 4+ decimals.
   it('has no precise coordinates in its text', () => {
     const visible = html.replace(/<(script|style)\b[\s\S]*?<\/\1>/g, ' ').replace(/<[^>]*>/g, ' ');
 

@@ -10,7 +10,7 @@ interface Props {
   readonly empty?: string;
 }
 
-// The changeable region texts on static pages (decision #138): never a built-in value, so no stale text and no flash of an old one.
+// The changeable region texts on static pages (docs/architecture/site/public-site-values.md section 1): never a built-in value, so no stale text and no flash of an old one.
 export default function PublicText({ field, prefix = '', suffix = '', empty = '' }: Props) {
   const { known, values } = usePublicSite();
   const text = values[field];

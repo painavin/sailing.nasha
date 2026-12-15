@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      "NashaApp logbook migrate-statuses" (decision #54): rewrites every project stored as InProgress or Testing as Active.
+ *      "NashaApp logbook migrate-statuses" (docs/architecture/logbook/logbook.md section 6): rewrites every project stored as InProgress or Testing as Active.
  *      A dry run unless --apply; safe to run twice. The typed reads no longer accept those names, so this works on the raw documents.
  *
  * Author
@@ -134,7 +134,7 @@ internal sealed class MigrateStatusesCommand(
             return Error.Conflict($"Project {projectId} changed or vanished during the migration ({replaced.Status}); run it again.");
         }
 
-        // X4: one entry per project; a failed append throws and stops the run.
+        // Design: docs/architecture/common/security.md section 1: one entry per project; a failed append throws and stops the run.
         await auditLog.AppendAsync(
             new AuditEntry(now, ImportActor.Id, vesselId, AuditActions.ProjectUpdate, "project", projectId, ["status"]), cancellationToken);
         return Result.Success();

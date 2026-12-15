@@ -1,4 +1,4 @@
-// The logbook search box (P7) in the "All projects" card header, against a stubbed /api: what it asks, what it
+// The logbook search box (docs/architecture/logbook/logbook.md section 7) in the "All projects" card header, against a stubbed /api: what it asks, what it
 // shows for a result, no result, a cut-off list and "too many searches", and that clearing brings the list back.
 import type { Locator, Page, Route } from '@playwright/test';
 import {

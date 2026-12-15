@@ -259,7 +259,7 @@ describe('preparePhoto metadata', () => {
   });
 });
 
-// Decision #75 guard: S7 still strips every Public or Crew photo, so only the logbook note path may ask to keep.
+// docs/architecture/logbook/photos-and-attachments.md section 5 guard: docs/architecture/logbook/photos-and-attachments.md section 5 still strips every Public or Crew photo, so only the logbook note path may ask to keep.
 describe('the keep-EXIF switch is for note photos only', () => {
   const root = join(__dirname, '..', '..', '..');
   const sources = (dir: string): string[] =>

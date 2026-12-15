@@ -1,6 +1,6 @@
 // The last roles the header saw, kept in sessionStorage so the next page draws the right tabs at first
-// paint (decision #50). It only decides which tabs are DRAWN: the route rules and NashaApi enforce
-// access on every request (A5, decision #36), and a forged entry reveals nothing the server serves.
+// paint (docs/architecture/site/site-design.md section 7.3). It only decides which tabs are DRAWN: the route rules and NashaApi enforce
+// access on every request (docs/architecture/common/security.md section 1), and a forged entry reveals nothing the server serves.
 import { HIDE_FOR_ATTRIBUTE, ROLE_GATED_SELECTOR, ROLES_ATTRIBUTE } from './site-tabs';
 
 export const ROLES_CACHE_KEY = 'nasha.roles';
@@ -8,12 +8,12 @@ export const ROLES_CACHE_KEY = 'nasha.roles';
 // signing out (or learning the person is signed out) can never leave one for the next person.
 export const LOGBOOK_SNAPSHOT_KEY = 'nasha.logbook.snapshot';
 export const LOGBOOK_SETTINGS_KEY = 'nasha.logbook.settings';
-// The one place this lifetime is stated; docs/architecture/site-design.md §7.3 names it.
+// The one place this lifetime is stated; docs/architecture/site/site-design.md §7.3 names it.
 export const ROLES_CACHE_TTL_MS = 30 * 60 * 1000;
 // A saved time this far ahead of the clock is treated as corrupt, not as fresh for longer.
 const CLOCK_SKEW_MS = 60 * 1000;
 
-// The site roles (Entra app roles) and 'guest', the implicit no-role identity (decision #61).
+// The site roles (Entra app roles) and 'guest', the implicit no-role identity (docs/architecture/people/people.md section 5).
 // A cache naming anything else is ignored whole.
 export const KNOWN_ROLES: readonly string[] = ['crew', 'lookout', 'editor', 'owner', 'guest'];
 
@@ -29,7 +29,7 @@ export const PLACEHOLDER_ATTRIBUTE = 'data-account-placeholder';
 export const WHO_NAME_MAX = 100;
 export const WHO_INITIAL_MAX = 8;
 
-// What the header chip shows; the person's own name, kept only in this tab's sessionStorage (decision #79).
+// What the header chip shows; the person's own name, kept only in this tab's sessionStorage (docs/architecture/site/site-design.md section 7.3).
 export interface RememberedWho {
   readonly name: string;
   readonly initial: string;
@@ -119,7 +119,7 @@ export function readRolesCache(storage: RolesCacheStorage | null, now: number): 
   }
 }
 
-// Stores role names, a time and (decision #79) the name and initial the header shows; never an email or id.
+// Stores role names, a time and (docs/architecture/site/site-design.md section 7.3) the name and initial the header shows; never an email or id.
 // A failure is fine, the cache is optional.
 export function writeRolesCache(
   storage: RolesCacheStorage | null,

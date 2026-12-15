@@ -191,7 +191,7 @@ public sealed class IncrementalPassageLogFacts
     [Fact]
     public async Task ADepartureCutSevenToTenMinutesInMayLeaveTheStayEndAndLegStartLateUntilARebuild()
     {
-        // Known limit (decision #118): the hysteresis moves the start back once confirmed, so a live run whose data ends within MovingSpan of it can be a few minutes late.
+        // Known limit (docs/architecture/tracking/gps-fix-processing.md section 3.5): the hysteresis moves the start back once confirmed, so a live run whose data ends within MovingSpan of it can be a few minutes late.
         List<GpsFix> all = Departure(40);
         PassageLogRig reference = new();
         await reference.WriteAsync(all);

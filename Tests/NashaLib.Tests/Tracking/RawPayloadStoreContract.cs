@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      What every raw payload store keeps (decision #84), run on InMemory, Local and the Blob store over a fake container:
+ *      What every raw payload store keeps (docs/architecture/tracking/position-data.md section 9), run on InMemory, Local and the Blob store over a fake container:
  *      content-hash names, one blob per content, gzip round trip, never overwritten, bad names refused. The Blob store has
  *      no emulator here; its fake models If-None-Match, so the real SDK call is checked only after deployment.
  *

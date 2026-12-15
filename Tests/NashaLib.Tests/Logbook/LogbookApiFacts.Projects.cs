@@ -52,7 +52,7 @@ public partial class LogbookApiFacts
         Assert.Equal(F.EditorId.ToString("D"), stored.Value.Stamp.UpdatedBy);
     }
 
-    // Q3: whatever offset the site sends, the instant is kept and stored in UTC.
+    // Design: docs/architecture/common/time-and-dates.md section 1: whatever offset the site sends, the instant is kept and stored in UTC.
     [Fact]
     public async Task DatesAreStoredInUtc()
     {
@@ -158,7 +158,7 @@ public partial class LogbookApiFacts
         Assert.Empty(fixture.Audit.Entries);
     }
 
-    // X7: a project of the real boat isn't reachable through the simulator's vessel id.
+    // Design: docs/architecture/boat/vessels.md section 1: a project of the real boat isn't reachable through the simulator's vessel id.
     [Fact]
     public async Task VesselsAreKeptApart()
     {

@@ -1,4 +1,4 @@
-// A note's photos, PDFs and links as shown in the notes log (decisions #57, #58 and #60): photos in a grid below the text, then
+// A note's photos, PDFs and links as shown in the notes log (docs/architecture/logbook/photos-and-attachments.md sections 3, 1 and 2): photos in a grid below the text, then
 // PDFs, then links; the first dozen, the rest behind "Show all". Files are private: each thumbnail and PDF row asks the API
 // for a short-lived read link when it comes into view. Capture data arrives only for Owner and Editors, so it is shown whenever
 // it is there and never hinted at when it isn't.

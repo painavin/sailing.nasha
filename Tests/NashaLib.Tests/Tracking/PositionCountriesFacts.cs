@@ -1,4 +1,4 @@
-// The country and the place name of a Stay (decision #133, narrowing #131): what the processor stores for a Stay from its centre, none for a Leg, and the rules an ordinary run and a Rebuild keep. Positions are made up.
+// The country and the place name of a Stay (docs/architecture/mapping/basemap-and-places.md#kinds, narrowing #131): what the processor stores for a Stay from its centre, none for a Leg, and the rules an ordinary run and a Rebuild keep. Positions are made up.
 using System;
 using System.Collections.Generic;
 using System.Linq;

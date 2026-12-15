@@ -1,4 +1,4 @@
-// Facts about the splitter's trace hooks (D1): the observer changes nothing, and each event says what the loops decided. Made-up positions only.
+// Facts about the splitter's trace hooks (docs/architecture/tracking/gps-fix-processing.md section 5.3): the observer changes nothing, and each event says what the loops decided. Made-up positions only.
 using System;
 using System.Collections.Generic;
 using System.Linq;

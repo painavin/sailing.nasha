@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      The audit log (X4, decision #38): append only. In Azure it is the write-once `audit` blob container;
+ *      The audit log (docs/architecture/common/security.md section 1 and docs/architecture/common/storage.md section 2): append only. In Azure it is the write-once `audit` blob container;
  *      locally, a list. Callers append after a successful write, and a failed append fails the request.
  *
  * Author
@@ -34,7 +34,7 @@ public sealed record AuditEntry(
     string TargetId,
     IReadOnlyList<string> ChangedFields)
 {
-    // Throws: an entry outside these is a bug in its caller, and the request must fail with it (X4).
+    // Throws: an entry outside these is a bug in its caller, and the request must fail with it (docs/architecture/common/security.md section 1).
     public void EnsureValid()
     {
         if (!Vessels.IsKnown(VesselId))
@@ -48,12 +48,12 @@ public sealed record AuditEntry(
             || ChangedFields.Any(field => string.IsNullOrEmpty(field) || field.Length > AuditLimits.MaxFieldNameLength))
         {
             throw new ArgumentException(
-                $"Audit entry for {TargetType} {TargetId} is over the limits in {nameof(AuditLimits)} (architecture §3.2).");
+                $"Audit entry for {TargetType} {TargetId} is over the limits in {nameof(AuditLimits)} (docs/architecture/common/storage.md section 2).");
         }
     }
 }
 
-// Values in architecture §3.2; they keep one entry well inside an append block.
+// Values in docs/architecture/common/storage.md section 2; they keep one entry well inside an append block.
 public static class AuditLimits
 {
     [FixedLimit(FixedLimitArea.Audit, "Longest target id in an audit entry", "characters")]
@@ -86,7 +86,7 @@ public static class AuditActions
 
     public const string NoteDelete = "note.delete";
 
-    // Photos and PDFs (decision #58): the slot is issued or renewed, the file is checked and marked Ready, the file is removed.
+    // Photos and PDFs (docs/architecture/logbook/photos-and-attachments.md section 1): the slot is issued or renewed, the file is checked and marked Ready, the file is removed.
     public const string NoteAttachmentAdd = "note.attachment.add";
 
     public const string NoteAttachmentRenew = "note.attachment.renew";
@@ -95,32 +95,29 @@ public static class AuditActions
 
     public const string NoteAttachmentRemove = "note.attachment.remove";
 
-    // A person document deleted by logbook reassign-person --retire-from (decision #62).
+    // A person document deleted by logbook reassign-person --retire-from (docs/architecture/people/people.md section 3).
     public const string PersonRetire = "person.retire";
 
-    // A person document deleted by logbook reassign-person --merge: the same human's two sign-ins joined (decision #76).
+    // A person document deleted by logbook reassign-person --merge: the same human's two sign-ins joined (docs/architecture/people/people.md section 3).
     public const string PersonMerge = "person.merge";
 
-    // Media blobs with no note or no attachment, deleted by logbook clean-orphans (decision #72); one entry per run, counts only.
+    // Media blobs with no note or no attachment, deleted by logbook clean-orphans (docs/architecture/logbook/photos-and-attachments.md section 1); one entry per run, counts only.
     public const string MediaOrphansRemove = "media.orphans.remove";
 
-    // Stored ISO dates rewritten as epoch milliseconds by logbook migrate-dates (decision #83); one entry per vessel per run, counts only.
-    public const string LogbookDatesMigrate = "logbook.dates.migrate";
-
-    // GPS fixes written by tracking import-garmin (decision #82); one entry per run, counts only.
+    // GPS fixes written by tracking import-garmin (docs/architecture/tracking/position-data.md section 3); one entry per run, counts only.
     public const string TelemetryImport = "telemetry.import";
 
-    // GPS fixes written by a push or a poll through the ingest core (decision #84); one entry per request that wrote, counts only.
+    // GPS fixes written by a push or a poll through the ingest core (docs/architecture/tracking/position-data.md section 9); one entry per request that wrote, counts only.
     public const string TelemetryIngest = "telemetry.ingest";
 
-    // The derived lifetime-stats record rewritten by tracking stats (L9); counts only, never a position.
+    // The derived lifetime-stats record rewritten by tracking stats (docs/architecture/tracking/gps-fix-serving.md section 6); counts only, never a position.
     public const string StatsLifetimeCompute = "stats.lifetime.compute";
 
     // One entry per processing run (the queue or the Process button), a stronger one for a rebuild, one for a lease takeover, and one when
     // a processing request couldn't be queued (D8); field names only, never a position.
     public const string TrackingProcessRun = "tracking.process.run";
 
-    // The Owner hid a passage from the public or showed it again (S5); one entry per real change, the field name says which, no id or time.
+    // The Owner hid a passage from the public or showed it again (docs/architecture/tracking/gps-fix-privacy.md section 9); one entry per real change, the field name says which, no id or time.
     public const string TrackingPassageVisibility = "tracking.passage.visibility";
 
     // The Owner set the kind of a Stay (open item #75); the field name says which, no id, time or value.
@@ -135,7 +132,7 @@ public static class AuditActions
     // The derived segments (legs and stays) rewritten by tracking process (D0); field names only, never a position.
     public const string TrackingSegmentsCompute = "tracking.segments.compute";
 
-    // An owner setting saved or reset on the settings page (decision #88); the entry names the setting, never the value.
+    // An owner setting saved or reset on the settings page (docs/architecture/settings/settings.md section 4); the entry names the setting, never the value.
     public const string SettingUpdate = "setting.update";
 
     public const string SettingReset = "setting.reset";
@@ -145,7 +142,7 @@ public static class AuditActions
 
     public const string SettingAlarmReset = "setting.alarm.reset";
 
-    // Privacy zones: the fields name "zone added", "zone removed" or "zone changed" with the zone's name, never a coordinate (S4).
+    // Privacy zones: the fields name "zone added", "zone removed" or "zone changed" with the zone's name, never a coordinate (docs/architecture/tracking/gps-fix-privacy.md section 6).
     public const string SettingZoneUpdate = "setting.zone.update";
 
     // Written BEFORE a settings change is stored: if it can't be written the change isn't made. "setting.aborted" says an intent
@@ -154,7 +151,7 @@ public static class AuditActions
 
     public const string SettingAborted = "setting.aborted";
 
-    // Alarm channels (N1): who subscribed to or left Pushover alarms, whose stored key was cleared, an alert email set or cleared, and the
+    // Alarm channels (docs/architecture/notify/alarm-delivery.md section 6): who subscribed to or left Pushover alarms, whose stored key was cleared, an alert email set or cleared, and the
     // application token replaced. The entry carries the person's name only, never a key, a token or an email.
     public const string AlertPushoverSubscribed = "alerts.pushover.subscribed";
 

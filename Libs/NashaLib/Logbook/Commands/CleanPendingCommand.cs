@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      "NashaApp logbook clean-pending": removes photos and PDFs whose upload was asked for but never completed (decision #58):
+ *      "NashaApp logbook clean-pending": removes photos and PDFs whose upload was asked for but never completed (docs/architecture/logbook/photos-and-attachments.md section 1):
  *      the attachment on the note and whatever blob was left. Only files Pending for longer than MediaOptions.StalePendingHours
  *      go. A dry run unless --apply; safe to run twice. No timer does this: Navin runs it.
  *
@@ -162,7 +162,7 @@ internal sealed class CleanPendingCommand(
             List<NoteAttachment> stale = StaleFiles(stored.Value.Value, cutoff);
             HashSet<string> staleIds = stale.Select(file => file.Id).ToHashSet(StringComparer.Ordinal);
             List<NoteAttachment> remaining = stored.Value.Value.Attachments.Where(file => !staleIds.Contains(file.Id)).ToList();
-            // Decision #68: a text-less note whose only files never arrived goes with them, not left empty.
+            // Design: docs/architecture/logbook/logbook.md section 4: a text-less note whose only files never arrived goes with them, not left empty.
             ProjectNote left = stored.Value.Value with { Attachments = remaining };
             Result replaced = LogbookRules.IsEmpty(left)
                 ? await store.DeleteNoteAsync(vesselId, entry.ProjectId, entry.Note.Id, stored.Value.ETag, cancellationToken)
@@ -182,7 +182,7 @@ internal sealed class CleanPendingCommand(
                 await media.DeleteAsync(NoteMedia.BlobName(vesselId, entry.Note.Id, file.Id), cancellationToken);
             }
 
-            // X4: one entry per note; a failed append throws and stops the run.
+            // Design: docs/architecture/common/security.md section 1: one entry per note; a failed append throws and stops the run.
             await auditLog.AppendAsync(
                 new AuditEntry(now, ImportActor.Id, vesselId, AuditActions.NoteAttachmentRemove, "note", entry.Note.Id, ["attachments"]),
                 cancellationToken);

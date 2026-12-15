@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      The role matrix for every logbook operation (A5, decision #36): the vessel first (unknown 404, sim needs
+ *      The role matrix for every logbook operation (docs/architecture/common/security.md section 1): the vessel first (unknown 404, sim needs
  *      Editor), then the Logbook area (Crew read, Editor write). A refused call changes nothing and audits nothing.
  *
  * Author
@@ -257,7 +257,7 @@ public class LogbookApiRoleFacts
         Assert.Equal(covered, operations);
     }
 
-    // Decision #36: Money is never wider than Logbook, so the money checks only ever narrow a caller's view.
+    // Design: docs/architecture/common/security.md section 1: Money is never wider than Logbook, so the money checks only ever narrow a caller's view.
     [Fact]
     public void EveryRoleThatCanSeeMoneyCanReadTheLogbook()
     {

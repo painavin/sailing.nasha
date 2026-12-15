@@ -1,4 +1,4 @@
-// Display preferences for this browser only (decision #88): they are not boat settings and are never sent to the server.
+// Display preferences for this browser only (docs/architecture/settings/settings.md section 4): they are not boat settings and are never sent to the server.
 export const PREFS_KEY = 'nasha-admin-prefs';
 
 export interface AdminPrefs {

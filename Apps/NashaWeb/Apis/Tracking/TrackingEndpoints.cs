@@ -102,7 +102,7 @@ public static class TrackingEndpoints
             }
         }).WithName("ProcessPositions").Accepts<ProcessPositionsRequest>("application/json").ProducesProblem(StatusCodes.Status413PayloadTooLarge);
 
-        // S5: Owner only; the role is checked before the body is read, and the read is bounded.
+        // Design: docs/architecture/tracking/gps-fix-privacy.md section 9: Owner only; the role is checked before the body is read, and the read is bounded.
         tracking.MapPut(PassageVisibilityRoutes.Visibility, async (
             string segmentId,
             HttpContext http,
@@ -132,7 +132,7 @@ public static class TrackingEndpoints
             }
         }).WithName("SetPassageVisibility").Accepts<PassageVisibilityRequest>("application/json").ProducesProblem(StatusCodes.Status413PayloadTooLarge);
 
-        // S3, open item #75: Owner only; the role is checked before the body is read, and the read is bounded.
+        // docs/architecture/tracking/gps-fix-privacy.md section 5, open item #75: Owner only; the role is checked before the body is read, and the read is bounded.
         tracking.MapPut(StayKindRoutes.Kind, async (
             string segmentId,
             HttpContext http,

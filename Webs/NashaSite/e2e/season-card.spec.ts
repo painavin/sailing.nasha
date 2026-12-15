@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, expectNoBlockingAxeViolations, stubSignIn, test } from './support';
 
-// S1: the general plans text comes from GET /api/public/site and is kept in localStorage. CI has no API, so each test stubs it.
+// Design: docs/architecture/boat/boat-data.md section 1: the general plans text comes from GET /api/public/site and is kept in localStorage. CI has no API, so each test stubs it.
 const KEY = 'nasha.publicSite';
 const OLD = 'Cached: waiting on weather.';
 const NEW = 'Heading south when the weather allows.';

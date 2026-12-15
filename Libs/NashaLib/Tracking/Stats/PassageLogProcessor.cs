@@ -5,11 +5,11 @@
  *
  * Abstract
  *
- *      Runs the leg and stay splitter and stores the Legs and Stays (D0, D1). Two ways: Process positions handles what is unprocessed (any
+ *      Runs the leg and stay splitter and stores the Legs and Stays (D0, docs/architecture/tracking/gps-fix-processing.md section 5.3). Two ways: Process positions handles what is unprocessed (any
  *      GPS fix newer than the newest segment), in chunks, restarting at the latest resolved segment (MovingSpan behind the stored data); Rebuild reads every GPS fix. The same result as a
- *      Rebuild, whichever way. A dry run unless asked to apply; an apply writes one audit entry (X4) of field names. Safe to run twice: the same GPS fixes
+ *      Rebuild, whichever way. A dry run unless asked to apply; an apply writes one audit entry (docs/architecture/common/security.md section 1) of field names. Safe to run twice: the same GPS fixes
  *      change nothing. A rule change is applied by a Rebuild. The Owner's
- *      public flag of a Leg or Stay (S5) and the Owner's Stay kind (open item #75) survive a run and a rebuild by id (StayChoices); a hidden Leg whose id is gone becomes visible by default,
+ *      public flag of a Leg or Stay (docs/architecture/tracking/gps-fix-privacy.md section 9) and the Owner's Stay kind (open item #75) survive a run and a rebuild by id (StayChoices); a hidden Leg whose id is gone becomes visible by default,
  *      so an apply that would do that needs ConfirmHiddenLoss.
  *      Output and audit carry counts, never a position. The CLI verb and, later, a timer call this.
  *
@@ -51,10 +51,10 @@ public sealed class SegmentRunRequest(string vesselId)
     // How far past the newest segment one chunk reads; null takes the processor's. A dry run reads the whole range in one.
     public TimeSpan? ChunkSpan { get; init; }
 
-    // S5: a rebuild that leaves hidden passages without a Leg of the same id is refused unless this is set (an overlapping new Leg is hidden anyway).
+    // Design: docs/architecture/tracking/gps-fix-privacy.md section 9: a rebuild that leaves hidden passages without a Leg of the same id is refused unless this is set (an overlapping new Leg is hidden anyway).
     public bool ConfirmHiddenLoss { get; init; }
 
-    // A hand run (X4): who ran it and from where ("cli"). The one audit entry then names that person and carries `source:cli` (and `rebuild`); null keeps the processor's own actor and no marker.
+    // A hand run (docs/architecture/common/security.md section 1): who ran it and from where ("cli"). The one audit entry then names that person and carries `source:cli` (and `rebuild`); null keeps the processor's own actor and no marker.
     public string? Actor { get; init; }
 
     public string? Source { get; init; }
@@ -73,12 +73,12 @@ public sealed record SegmentsRun(
 
     public TimeSpan Shortest { get; init; }
 
-    // S5: hidden Legs the run keeps hidden (same id after it), and hidden Legs whose id is gone, which are visible by default again.
+    // Design: docs/architecture/tracking/gps-fix-privacy.md section 9: hidden Legs the run keeps hidden (same id after it), and hidden Legs whose id is gone, which are visible by default again.
     public int HiddenKept { get; init; }
 
     public int HiddenLost { get; init; }
 
-    // S5: Legs the run hides because their time range overlaps a Leg that was hidden before it (a split, a shifted start or a merge).
+    // Design: docs/architecture/tracking/gps-fix-privacy.md section 9: Legs the run hides because their time range overlaps a Leg that was hidden before it (a split, a shifted start or a merge).
     public int HiddenByOverlap { get; init; }
 
     // Open item #75: the same three for the Stay's own flag and for a kind the Owner set (an unreadable stored kind counts as lost).
@@ -374,7 +374,7 @@ public sealed class PassageLogProcessor(
             : ((RestartPoint?)null, context, (Segment?)null);
     }
 
-    // S2: the splitter stays pure, so a Stay's country and place name are set here, async, from its centre. The country is coarse location, never public; the place is public only with the Stay.
+    // Design: docs/architecture/tracking/gps-fix-privacy.md section 1: the splitter stays pure, so a Stay's country and place name are set here, async, from its centre. The country is coarse location, never public; the place is public only with the Stay.
     // A Leg gets neither: its ends can lie inside a privacy zone the public view trims.
     private async Task<LegStaySplit> WithLookupsAsync(LegStaySplit split, CancellationToken cancellationToken)
     {
@@ -434,7 +434,7 @@ public sealed class PassageLogProcessor(
         StayChoices stayChoices = StayChoices.None;
         if (request.Rebuild)
         {
-            // S5: the ids and flags are read first and tolerantly (an old-shape document still lists), because the purge below removes every segment.
+            // Design: docs/architecture/tracking/gps-fix-privacy.md section 9: the ids and flags are read first and tolerantly (an old-shape document still lists), because the purge below removes every segment.
             Result<IReadOnlyList<StoredLegVisibility>> flags = await segmentStore.ListVisibilityAsync(vesselId, cancellationToken);
             if (flags.IsFailure)
             {
@@ -482,7 +482,7 @@ public sealed class PassageLogProcessor(
             hiddenSpans.AddRange(chunk.Context.Where(segment => segment.Kind == SegmentKind.Leg && !segment.PublicVisible).Select(segment => (segment.Start, segment.End)));
         }
 
-        // From the purge on, a Rebuild is not cancellable: the Owner's flags and kinds are only in memory until the upsert, so a cancel in between would lose them (S5).
+        // From the purge on, a Rebuild is not cancellable: the Owner's flags and kinds are only in memory until the upsert, so a cancel in between would lose them (docs/architecture/tracking/gps-fix-privacy.md section 9).
         CancellationToken writeToken = request.Rebuild && request.Apply ? CancellationToken.None : cancellationToken;
         // A rebuild replaces every segment, so the old ones go first without being read: one in an old stored shape could not be read.
         int purgedCount = 0;
@@ -498,7 +498,7 @@ public sealed class PassageLogProcessor(
             storedCount = purgedCount;
         }
 
-        // S5: a Leg that overlaps a Leg hidden before this run is hidden too (hidden wins), so a split, a shifted start or a merge never publishes it.
+        // Design: docs/architecture/tracking/gps-fix-privacy.md section 9: a Leg that overlaps a Leg hidden before this run is hidden too (hidden wins), so a split, a shifted start or a merge never publishes it.
         List<string> forceHidden = [];
         int byOverlap = 0;
         toWrite = [.. toWrite.Select(segment =>
@@ -580,7 +580,7 @@ public sealed class PassageLogProcessor(
             return removed.Error;
         }
 
-        // X4: field names only. A failed append throws, so the caller never sees a quiet success.
+        // Design: docs/architecture/common/security.md section 1: field names only. A failed append throws, so the caller never sees a quiet success.
         List<string> changed = new();
         if (request.Source is { } source)
         {

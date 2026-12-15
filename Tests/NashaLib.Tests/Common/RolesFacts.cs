@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      Role rules: which roles include which, and the exact app role names (decision #35).
+ *      Role rules: which roles include which, and the exact app role names (docs/architecture/people/people.md section 5).
  *
  * Author
  *
@@ -42,7 +42,7 @@ public class RolesFacts
         Assert.Equal(satisfied, RoleRules.Satisfies(new HashSet<Role> { held }, required));
     }
 
-    // Decision #61: Guest holds exactly the public's rights, so it satisfies Public and nothing else.
+    // Design: docs/architecture/people/people.md section 5: Guest holds exactly the public's rights, so it satisfies Public and nothing else.
     [Fact]
     public void GuestSatisfiesOnlyPublic()
     {

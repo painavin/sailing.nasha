@@ -1,7 +1,7 @@
-// The two timelapse calls over the generated client (decision #37), mapped to the map's own types. Anyone may call them:
+// The two timelapse calls over the generated client (docs/architecture/logbook/logbook.md section 1), mapped to the map's own types. Anyone may call them:
 // the server picks the source from the caller's role (the delayed public passages, or the exact Legs for crew), so this
 // file has no role logic and no way to ask for a source. Crew answers are exact positions, fetched after sign-in and never
-// built into a page (S6).
+// built into a page (docs/architecture/tracking/gps-fix-serving.md section 2).
 import type { Client } from 'openapi-fetch';
 import type { paths } from '../../api/schema';
 import { settle, type ApiResult } from '../logbook/data/logbook-api';

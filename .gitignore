@@ -69,10 +69,10 @@ secrets/
 .DS_Store
 ._*
 
-# Agent progress files (docs/plan/parallel-work.md) live under .claude/progress/, ignored above
+# Agent progress files (docs/instructions/parallel-work.md) live under .claude/progress/, ignored above
 .aider*
 
-# Private data and large files that must never be committed: tracks, local databases (.nasha-data/localdb, decision #121), map files, the private working folder
+# Private data and large files that must never be committed: tracks, local databases (.nasha-data/localdb, docs/architecture/tech-stack.md section 8), map files, the private working folder
 .nasha-data/
 *.pmtiles
 *.db

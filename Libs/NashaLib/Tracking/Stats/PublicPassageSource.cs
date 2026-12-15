@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      The one door the anonymous passages API uses (S3, S4, S5, S9). At request time it reads the stored Leg segments (with the
+ *      The one door the anonymous passages API uses (docs/architecture/tracking/gps-fix-privacy.md sections 5, 6 and 9 and docs/architecture/tracking/timelapse.md section 1). At request time it reads the stored Leg segments (with the
  *      Owner's public flag), each Leg's cleaned line, the newest GPS fixes and the settings, runs the pure PublicPassagesBuilder and
  *      returns only its output type, so no segment or GPS fix leaves it. Anything unreadable, or a setting that is missing or
  *      invalid, gives an empty answer or an error, never an unchecked one. Logs carry fixed text only.
@@ -72,7 +72,7 @@ public sealed partial class PublicPassageSource(
         PublicTrackingOptions options = publicOptions.CurrentValue;
         if (!options.RulesOff && options.PrivacyZones.Count == 0)
         {
-            // S4: with no zone the home berth would be published, so nothing is.
+            // Design: docs/architecture/tracking/gps-fix-privacy.md section 6: with no zone the home berth would be published, so nothing is.
             LogNoZones(_logger);
             return PublicPassageSet.Empty(false);
         }

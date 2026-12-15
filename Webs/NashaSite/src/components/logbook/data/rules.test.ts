@@ -48,7 +48,7 @@ describe('people come from the settings, never the code', () => {
   });
 });
 
-describe('the boat’s time zone (Q3)', () => {
+describe('the boat’s time zone', () => {
   it('comes from the settings when the API sends a real zone', () => {
     expect(boatTimeZoneOf({ ...owner, boatTimeZone: 'Atlantic/Azores' })).toBe('Atlantic/Azores');
   });
@@ -68,7 +68,7 @@ describe('the boat’s time zone (Q3)', () => {
   });
 });
 
-describe('money attachments (decisions #36, #40)', () => {
+describe('money attachments', () => {
   const withReceipt = watermakerNotes[0];
 
   it('drops receipts and invoices for Crew even when the API sent them', () => {

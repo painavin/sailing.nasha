@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      The closed set of place kinds, and the one table that maps a GeoNames feature class and code to a kind (#90).
+ *      The closed set of place kinds, and the one table that maps a GeoNames feature class and code to a kind (docs/architecture/tracking/gps-fix-serving.md section 2).
  *
  * Author
  *
@@ -34,7 +34,7 @@ public enum PlaceKind
 // A label only: every row stays in the index with its own class and code, so a reader may pick any code.
 public static class PlaceKinds
 {
-    // Keys are "<class>.<code>"; the guide (place-index.md) lists them.
+    // Keys are "<class>.<code>"; the design (docs/architecture/mapping/basemap-and-places.md#kinds) lists them.
     private static readonly FrozenDictionary<string, PlaceKind> _byCode = new Dictionary<string, PlaceKind>(StringComparer.Ordinal)
     {
         // Marina: a harbour facility for small boats.

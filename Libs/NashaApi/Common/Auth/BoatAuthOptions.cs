@@ -6,7 +6,7 @@
  * Abstract
  *
  *      The "Nasha:Boat" section: which Entra tenant, API and device client IDs a boat token must
- *      name (T3, decision #32), and its startup validation.
+ *      name (docs/architecture/boat/boat-checkin.md section 2), and its startup validation.
  *
  * Author
  *

@@ -74,7 +74,7 @@ describe('AccountView', () => {
   });
 });
 
-describe('the Guest note in the menu (decision #65)', () => {
+describe('the Guest note in the menu', () => {
   const guest: AccountState = { ...crew, roleLabel: 'Guest', roles: ['guest'] };
 
   it('tells a Guest politely, in text, that private areas need a role', () => {

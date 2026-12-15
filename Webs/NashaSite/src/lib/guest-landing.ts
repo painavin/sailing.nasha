@@ -1,4 +1,4 @@
-// Where a signed-in Guest lands (decision #65): on the home page, right after signing in. Nothing here is
+// Where a signed-in Guest lands (docs/architecture/people/people.md section 3): on the home page, right after signing in. Nothing here is
 // access control; a Guest has the public's rights, so the redirect only picks a friendlier first page.
 import { isGuest } from '../pages/account/_account';
 import type { RolesCacheStorage } from './roles-cache';

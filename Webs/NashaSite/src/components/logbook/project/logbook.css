@@ -1,6 +1,6 @@
 /*
- * Logbook pages (prototype D, decision #41). The colours are the site's tokens from global.css,
- * owned by docs/architecture/site-design.md §2; the status chips' contrast is in its logbook section.
+ * Logbook pages (prototype D, docs/architecture/site/site-design.md section 8). The colours are the site's tokens from global.css,
+ * owned by docs/architecture/site/site-design.md §2; the status chips' contrast is in its logbook section.
  */
 
 .lb-root {
@@ -551,7 +551,7 @@
   }
 }
 
-/* ---- load more under the one list (decision #46) ---- */
+/* ---- load more under the one list (docs/architecture/logbook/logbook.md section 6) ---- */
 .lb-more {
   display: flex;
   flex-wrap: wrap;
@@ -656,7 +656,7 @@
   cursor: default;
   color: var(--nasha-ink-muted);
 }
-/* ---- search box (P7): centred between the title and New project, its own row on a phone ---- */
+/* ---- search box (docs/architecture/logbook/logbook.md section 7): centred between the title and New project, its own row on a phone ---- */
 .lb-search {
   display: flex;
   flex: 0 1 28rem;
@@ -1545,7 +1545,7 @@
   }
 }
 
-/* Note cost (decision #51): a short field under the note text, and the cost shown as a money tag. */
+/* Note cost (docs/architecture/site/site-design.md section 8): a short field under the note text, and the cost shown as a money tag. */
 .lb-costfield {
   max-width: 14rem;
 }
@@ -1553,7 +1553,7 @@
   margin: 0;
 }
 
-/* Links on a note (decision #57). */
+/* Links on a note (docs/architecture/logbook/photos-and-attachments.md section 3). */
 .lb-links {
   list-style: none;
   margin: 0;
@@ -1585,7 +1585,7 @@
   border: 0;
 }
 
-/* Attachments on a note (decisions #58 and #60): the Attach control and its list in the form, the photo grid and rows in the log. */
+/* Attachments on a note (docs/architecture/logbook/photos-and-attachments.md sections 1 and 2): the Attach control and its list in the form, the photo grid and rows in the log. */
 .lb-attach-wrap {
   position: relative;
   margin-left: auto;

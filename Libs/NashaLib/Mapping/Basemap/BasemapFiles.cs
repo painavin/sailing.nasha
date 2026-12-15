@@ -30,7 +30,7 @@ public sealed partial class BasemapFiles(IOptions<BasemapOptions> options, IOpti
 {
     public const string Prefix = "/basemap";
 
-    public const string DocPath = "docs/guides/basemap.md";
+    public const string DocPath = "docs/architecture/mapping/basemap-and-places.md";
 
     // A font stack is font names joined by commas: letters, digits, space, hyphen; never a separator or a dot.
     [GeneratedRegex(@"^[A-Za-z0-9][A-Za-z0-9 ,_\-]{0,119}$")]
@@ -54,7 +54,7 @@ public sealed partial class BasemapFiles(IOptions<BasemapOptions> options, IOpti
         string path = places.Value.ResolvedFile;
         return System.IO.File.Exists(path)
             ? new BasemapFile(path, "application/octet-stream")
-            : Error.NotFound($"GeoNames file not found. Looked in {path}. See docs/guides/place-index.md.");
+            : Error.NotFound($"GeoNames file not found. Looked in {path}. See docs/architecture/mapping/basemap-and-places.md.");
     }
 
     // The Seamap seamark tiles for the Owner's analyzer map (Local only).

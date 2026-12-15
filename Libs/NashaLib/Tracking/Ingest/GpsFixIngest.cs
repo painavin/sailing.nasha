@@ -5,8 +5,8 @@
  *
  * Abstract
  *
- *      The one ingest core (decision #84): every door (import, check-in, poller, simulator) hands it parsed GPS fixes and gets
- *      the same validation, dedupe, chunked write, raw payload and audit rules (T4, T5, X4). Out-of-order, late and repeated
+ *      The one ingest core (docs/architecture/tracking/position-data.md section 9): every door (import, check-in, poller, simulator) hands it parsed GPS fixes and gets
+ *      the same validation, dedupe, chunked write, raw payload and audit rules (docs/architecture/tracking/position-data.md sections 1 and 9 and docs/architecture/common/security.md section 1). Out-of-order, late and repeated
  *      delivery is harmless: ids are deterministic, time is the GPS fix's own, and a repeat writes nothing.
  *
  * Author
@@ -31,7 +31,7 @@ namespace NashaLib.Tracking;
 public sealed partial class GpsFixIngest(
     IGpsFixStore store, IRawPayloadStore rawStore, IAuditLog auditLog, TimeProvider timeProvider, IProcessRequests? processRequests = null, ISegmentStore? segmentStore = null) : IGpsFixIngest
 {
-    // GPS fixes per store call; the Cosmos store groups them by partition and batches itself. Documented in position-data.md.
+    // GPS fixes per store call; the Cosmos store groups them by partition and batches itself. Documented in tracking/position-data.md.
     [FixedLimit(FixedLimitArea.Processing, "GPS fixes written to the store in one call", "GPS fixes")]
     public const int ChunkSize = 2000;
 
@@ -261,7 +261,7 @@ public sealed partial class GpsFixIngest(
         return stored.IsFailure ? stored.Error : (StoredRawPayload?)stored.Value;
     }
 
-    // X4: one entry per request that wrote, counts only; a failed append throws so the caller sees it.
+    // Design: docs/architecture/common/security.md section 1: one entry per request that wrote, counts only; a failed append throws so the caller sees it.
     internal async Task AppendAuditAsync(GpsFixIngestRequest request, int written, int late, DateTimeOffset now, CancellationToken cancellationToken)
     {
         if (written == 0)

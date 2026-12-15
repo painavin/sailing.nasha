@@ -1,8 +1,8 @@
 # Fonts
 
-**Status:** DRAFT · last updated 2026-12-08
+> Last updated: 2026-12-08
 
-Self-hosted fonts for the meanings of "Nasha" on the landing page (L4, L12). They're trimmed to the characters the words use (L12, Q14) and served from our own site: no font CDN, so no third party sees visitors (Q16). The `@font-face` rules are in [`src/styles/fonts.css`](../../src/styles/fonts.css), the words in [`src/content/meanings.ts`](../../src/content/meanings.ts), and the component is [`src/components/Meanings.astro`](../../src/components/Meanings.astro).
+Self-hosted fonts for the meanings of "Nasha" on the landing page. They're trimmed to the characters the words use and served from our own site: no font CDN, so no third party sees visitors. The `@font-face` rules are in [`src/styles/fonts.css`](../../src/styles/fonts.css), the words in [`src/content/meanings.ts`](../../src/content/meanings.ts), and the component is [`src/components/Meanings.astro`](../../src/components/Meanings.astro).
 
 ## Files
 

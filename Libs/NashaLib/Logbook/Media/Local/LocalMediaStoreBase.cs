@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      The Local media stores' shared half (decision #58): links are relative `/api/local-media/<blob>` urls signed with an
+ *      The Local media stores' shared half (docs/architecture/logbook/photos-and-attachments.md section 1): links are relative `/api/local-media/<blob>` urls signed with an
  *      HMAC over the verb, blob, expiry, type and name, so the upload flow behaves like Azure's SAS without Azure.
  *      The key is made fresh for each process, so links die with it. Never registered in Test or Prod.
  *

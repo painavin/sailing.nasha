@@ -78,7 +78,7 @@ internal sealed class InMemorySegmentStore : ISegmentStore
                     updated++;
                 }
 
-                // S5, #75: the splitter owns neither the public flag nor an Owner's Stay kind; a stored segment keeps its own.
+                // docs/architecture/tracking/gps-fix-privacy.md section 9, #75: the splitter owns neither the public flag nor an Owner's Stay kind; a stored segment keeps its own.
                 _segments[key] = stored is null ? segment : SegmentChecks.KeepOwnerChoices(segment, stored);
             }
         }

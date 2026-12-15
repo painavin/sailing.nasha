@@ -1,4 +1,4 @@
-// A Stay's time runs to the first GPS fix after a sat-still gap, and that GPS fix is not a member (decision #129).
+// A Stay's time runs to the first GPS fix after a sat-still gap, and that GPS fix is not a member (docs/architecture/tracking/gps-fix-processing.md section 5.3).
 // Positions are synthetic; the zone is fixed to UTC by a fake lookup, and tracks start at 12:00 so a 17 h silence spans midnight.
 using System;
 using System.Collections.Generic;

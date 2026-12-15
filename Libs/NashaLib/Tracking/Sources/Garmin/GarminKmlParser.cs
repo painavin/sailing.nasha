@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      Garmin MapShare KML to GPS fixes (docs/architecture/position-data.md §5). Streams the file, keeps only a
+ *      Garmin MapShare KML to GPS fixes (docs/architecture/tracking/position-data.md §5). Streams the file, keeps only a
  *      valid GPS fix with a finite in-range position, converts to SI units, and counts every placemark it leaves out
  *      with a reason. The device id and message text are never read into the result.
  *

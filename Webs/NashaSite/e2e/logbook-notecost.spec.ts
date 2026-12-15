@@ -1,4 +1,4 @@
-// A note's cost and the project's "Spent so far" (decision #52), against a small stateful stub of the notes API.
+// A note's cost and the project's "Spent so far" (docs/architecture/logbook/logbook.md section 5), against a small stateful stub of the notes API.
 import type { Page, Route } from '@playwright/test';
 import {
   SAMPLE_NOW,

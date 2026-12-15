@@ -9,7 +9,7 @@
 # 2. The same forged header sent through www must not be believed: /api/me must not report owner.
 # 3. Signed-out sign-in redirects must not be cacheable: a cached 302 replayed after sign-in looped it
 #    (trial 2, test 8a). Static Web Apps gives its own redirects the globalHeaders Cache-Control.
-# CI runs it after every API deploy; run it by hand after every Infra deploy (docs/runbooks/deploy.md).
+# CI runs it after every API deploy; run it by hand after every Infra deploy (docs/guides/deploy.md).
 # Calls production, so `scripts/check.sh live` runs it only when asked.
 set -euo pipefail
 

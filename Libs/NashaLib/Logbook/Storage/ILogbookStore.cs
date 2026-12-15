@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      Storage for projects, tasks and project notes (P1, P2), per vessel (X7). Writes are optimistic: replace and delete
+ *      Storage for projects, tasks and project notes (docs/architecture/logbook/logbook.md section 1), per vessel (docs/architecture/boat/vessels.md section 1). Writes are optimistic: replace and delete
  *      take the ETag the caller read, and a mismatch is a Conflict, so two people editing never overwrite.
  *
  * Author
@@ -37,7 +37,7 @@ public sealed record ProjectPageRequest(ProjectFilter Filter, ProjectOrder Order
 }
 
 // What a project list item shows of a project's notes. The Money counts are receipts and invoices, which Crew don't see.
-// Cost is the sum of the notes' costs, null when no note has one (decision #52); it is Money-area data.
+// Cost is the sum of the notes' costs, null when no note has one (docs/architecture/logbook/logbook.md section 5); it is Money-area data.
 public sealed record NoteTally(int Notes, int Photos, int Documents, int MoneyPhotos, int MoneyDocuments)
 {
     public static NoteTally None { get; } = new(0, 0, 0, 0, 0);
@@ -48,7 +48,7 @@ public sealed record NoteTally(int Notes, int Photos, int Documents, int MoneyPh
     {
         ArgumentNullException.ThrowIfNull(attachments);
 
-        // A Pending upload isn't a photo or a document yet (decision #58); links aren't counted either.
+        // A Pending upload isn't a photo or a document yet (docs/architecture/logbook/photos-and-attachments.md section 1); links aren't counted either.
         List<NoteAttachment> all = attachments.Where(attachment => attachment.Status == NoteAttachmentStatus.Ready).ToList();
         return new NoteTally(
             notes,
@@ -92,7 +92,7 @@ public interface ILogbookStore
     // Every project matching the filter, by id; a bound on the filter is the caller's to keep (the dashboard asks only for open ones).
     Task<IReadOnlyList<Versioned<Project>>> ListProjectsAsync(string vesselId, ProjectFilter filter, CancellationToken cancellationToken);
 
-    // One page of the filter's projects in the order given (decision #46), with an accurate total from a count, not from the page.
+    // One page of the filter's projects in the order given (docs/architecture/logbook/logbook.md section 6), with an accurate total from a count, not from the page.
     Task<ProjectPage> QueryProjectsAsync(string vesselId, ProjectPageRequest request, CancellationToken cancellationToken);
 
     Task<int> CountProjectsAsync(string vesselId, ProjectFilter filter, CancellationToken cancellationToken);
@@ -109,7 +109,7 @@ public interface ILogbookStore
     Task<IReadOnlyDictionary<string, NoteTally>> TallyNotesAsync(
         string vesselId, IReadOnlyCollection<string> projectIds, CancellationToken cancellationToken);
 
-    // Everything search reads in one go (decision #117): the live projects, every task, and each note's text, attachments and cost,
+    // Everything search reads in one go (docs/architecture/logbook/logbook.md section 7): the live projects, every task, and each note's text, attachments and cost,
     // for the vessel. Tasks and notes of a project being deleted are left out. The caller's match rule (LogbookSearch) decides what is used.
     Task<LogbookSearchData> ReadSearchDataAsync(string vesselId, CancellationToken cancellationToken);
 

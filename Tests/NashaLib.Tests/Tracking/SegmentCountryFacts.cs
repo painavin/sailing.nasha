@@ -1,4 +1,4 @@
-// The country of a Stay (decision #133, narrowing #131): stored on Stays only, tolerant to read, kept by an ordinary run, set only by the processor and never public. A Leg has none. Positions are made up.
+// The country of a Stay (docs/architecture/mapping/basemap-and-places.md#kinds, narrowing #131): stored on Stays only, tolerant to read, kept by an ordinary run, set only by the processor and never public. A Leg has none. Positions are made up.
 using System;
 using System.Collections.Generic;
 using System.Linq;

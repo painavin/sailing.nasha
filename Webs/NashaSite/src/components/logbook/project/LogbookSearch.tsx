@@ -1,4 +1,4 @@
-// The search box in the "All projects" card header, and the line under it that says what the search found (P7).
+// The search box in the "All projects" card header, and the line under it that says what the search found (docs/architecture/logbook/logbook.md section 7).
 import { useRef } from 'react';
 import { SEARCH_MAX_LENGTH, resultsLine } from '../data/search';
 import type { LogbookSearch, SearchState } from './use-logbook-search';

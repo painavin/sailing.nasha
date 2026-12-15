@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      The test alarm calls (N11): start one, and read the running one and the last results. Owner only, checked first on every
+ *      The test alarm calls (docs/architecture/notify/alarm-delivery.md section 10): start one, and read the running one and the last results. Owner only, checked first on every
  *      call so a host can run it before reading a body. Sending needs an explicit confirm because it rings real phones. Answers
  *      carry first names and outcomes only: never a Pushover key, an email address, a receipt or acknowledged_by.
  *
@@ -155,7 +155,7 @@ public sealed class TestAlarmApi(TestAlarmService service, RoleGuard roleGuard)
         return ToView(new TestAlarmRun(asState, string.Empty) { EmailOnlyNames = summary.EmailOnlyNames });
     }
 
-    // N1: said in words, but never part of the outcome.
+    // Design: docs/architecture/notify/alarm-delivery.md section 6: said in words, but never part of the outcome.
     private static string EmailOnlyWords(IReadOnlyList<string> names) =>
         names.Count == 0 ? string.Empty : $" Email only, not rung: {string.Join(", ", names)}.";
 
@@ -168,7 +168,7 @@ public sealed class TestAlarmApi(TestAlarmService service, RoleGuard roleGuard)
         string[] silent = [.. state.People.Where(person => person.State is not (AlarmPersonState.Acknowledged or AlarmPersonState.Failed)).Select(person => person.Label)];
         string[] notRung = [.. state.People.Where(person => person.State == AlarmPersonState.Failed).Select(person => person.Label)];
 
-        // Someone listed who was never rung is said in words, whatever the rest did (N11).
+        // Someone listed who was never rung is said in words, whatever the rest did (docs/architecture/notify/alarm-delivery.md section 10).
         string notRungWords = notRung.Length == 0 ? string.Empty : $" Not rung: {string.Join(", ", notRung)}.";
         return state.Outcome switch
         {

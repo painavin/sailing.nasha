@@ -1,4 +1,4 @@
-// The basemap's short-lived read token (docs/guides/basemap.md). The token only keeps the raw blob URL from casual
+// The basemap's short-lived read token (docs/architecture/mapping/basemap-and-places.md). The token only keeps the raw blob URL from casual
 // hot-linking; it is fetched from the API when the page needs the map and is never built into a page.
 import type { Client } from 'openapi-fetch';
 import { FetchSource, type RangeResponse, type Source } from 'pmtiles';

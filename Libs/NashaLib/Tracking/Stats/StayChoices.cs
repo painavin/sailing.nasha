@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      What a processing run keeps of the Owner's choices on Stays (S3, S5, open item #75): the Stay's own public flag and the kind
+ *      What a processing run keeps of the Owner's choices on Stays (docs/architecture/tracking/gps-fix-privacy.md sections 5 and 9, open item #75): the Stay's own public flag and the kind
  *      the Owner set. Both survive a run and a rebuild by Stay id; a new Stay overlapping a Stay the Owner hid, or one whose kind
  *      the Owner set, takes that choice (hidden wins; the largest overlap wins for a kind). A hidden Leg never hides a Stay. Pure.
  *

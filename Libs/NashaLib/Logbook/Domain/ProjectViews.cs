@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      The views of the single-pane projects list (decision #46): the set of projects a count tile or the Show
+ *      The views of the single-pane projects list (docs/architecture/logbook/logbook.md section 6): the set of projects a count tile or the Show
  *      select picks, with the filter and order each one uses. A view is a filter, not a partition: unlike the
  *      sections, one project can be in several (a Blocked High project is in Blocked and High priority).
  *      The tile views use the dashboard panels' filters, so a tile's count and its list's total are the same number.
@@ -40,7 +40,7 @@ public enum ProjectView
     // Open projects with a task past its due date; not a store filter.
     Overdue = 7,
 
-    // A single status that is a tile (decision #46). 8 and 9 were the retired InProgress and Testing views (decision #54).
+    // A single status that is a tile (docs/architecture/logbook/logbook.md section 6). 8 and 9 were the retired InProgress and Testing views (docs/architecture/logbook/logbook.md section 6).
     Cancelled = 10,
 }
 
