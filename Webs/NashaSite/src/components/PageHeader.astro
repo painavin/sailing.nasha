@@ -1,5 +1,6 @@
 ---
 // The top of every tab page except Home, which has the hero: the eyebrow, the page's one <h1>, a lead.
+// The title and lead can be filled by a slot (an island that shows a public site text); the prop is the text without it.
 interface Props {
   eyebrow: string;
   title: string;
@@ -10,5 +11,11 @@ const { eyebrow, title, lead } = Astro.props;
 ---
 
 <p class="eyebrow text-accent">{eyebrow}</p>
-<h1 class="display mt-2.5 text-[clamp(2.5rem,6vw,3.75rem)]">{title}</h1>
-{lead && <p class="mt-4 max-w-prose text-lg leading-relaxed text-ink-muted">{lead}</p>}
+<h1 class="display mt-2.5 text-[clamp(2.5rem,6vw,3.75rem)]">
+  <slot name="title">{title}</slot>
+</h1>
+{(lead || Astro.slots.has('lead')) && (
+  <p class="mt-4 max-w-prose text-lg leading-relaxed text-ink-muted">
+    <slot name="lead">{lead}</slot>
+  </p>
+)}

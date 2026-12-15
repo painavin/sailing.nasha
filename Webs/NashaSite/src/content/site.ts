@@ -38,10 +38,8 @@ export const site = {
   boat: 'Lagoon 42',
   year: 2020,
   hailingPort: 'Seattle, WA',
-  // S2: a broad region only, never a place.
-  cruisingRegion: 'Florida',
   description:
-    'SV Nasha is a 2020 Lagoon 42 sailing catamaran. Hailing port Seattle, WA; cruising Florida.',
+    'A 2020 Lagoon 42 catamaran, crewed by Navin, Shannon and two ship’s cats. Her hailing port is Seattle.',
 } as const;
 
 export const heroPhoto: Photo = {

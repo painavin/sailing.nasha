@@ -57,7 +57,7 @@ public interface IRegionNames
     // The first-level area name (admin1) of the nearest GeoNames place that has one, or null; the caller falls back to the country name.
     Task<string?> RegionAtAsync(double latitude, double longitude, CancellationToken cancellationToken);
 
-    // The public region text: the region name, else the country's English name, else null.
+    // The public region text: the state name for a US place, the country's English name for everywhere else, else null.
     Task<string?> RegionTextAtAsync(double latitude, double longitude, CancellationToken cancellationToken);
 }
 

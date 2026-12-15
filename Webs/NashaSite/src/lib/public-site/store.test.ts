@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
+  CRUISING_REGION_MAX,
   FALLBACK,
   GENERAL_PLANS_MAX,
   PUBLIC_SITE_KEY,
   PUBLIC_SITE_MAX_AGE_MS,
   PUBLIC_SITE_MIN_REFRESH_MS,
   PUBLIC_SITE_SCHEMA,
+  REGION_MAX,
   createPublicSiteStore,
   parseAnswer,
   parseStored,
@@ -20,6 +22,8 @@ const NOW = 1_800_000_000_000;
 function values(text: string, over: Partial<PublicSiteValues> = {}): PublicSiteValues {
   return {
     generalPlans: text,
+    cruisingRegion: '',
+    region: '',
     geoNamesPublic: false,
     geoNamesPrivate: false,
     seamapPublic: false,
@@ -143,11 +147,45 @@ describe('parseAnswer', () => {
     });
   });
 
-  it('tolerates the computed region and ignores it', () => {
-    expect(parseAnswer({ generalPlans: '', region: 'Somewhere', version: 'v' })).toEqual({
+  it('reads the cruising region and the computed region as text, verbatim', () => {
+    expect(
+      parseAnswer({
+        generalPlans: '',
+        cruisingRegion: 'Florida and Bahamas',
+        region: 'Region A',
+        version: 'v',
+      }),
+    ).toEqual({
       version: 'v',
-      values: values(''),
+      values: values('', { cruisingRegion: 'Florida and Bahamas', region: 'Region A' }),
     });
+  });
+
+  it('reads a region text that is missing, not text or too long as none', () => {
+    expect(parseAnswer({ generalPlans: '', version: 'v' })?.values).toEqual(FALLBACK);
+    expect(
+      parseAnswer({ generalPlans: '', cruisingRegion: 5, region: null, version: 'v' })?.values,
+    ).toEqual(FALLBACK);
+    expect(
+      parseAnswer({
+        generalPlans: '',
+        cruisingRegion: 'x'.repeat(CRUISING_REGION_MAX + 1),
+        region: 'x'.repeat(REGION_MAX + 1),
+        version: 'v',
+      })?.values,
+    ).toEqual(FALLBACK);
+    expect(
+      parseAnswer({
+        generalPlans: '',
+        cruisingRegion: 'x'.repeat(CRUISING_REGION_MAX),
+        version: 'v',
+      })?.values.cruisingRegion,
+    ).toHaveLength(CRUISING_REGION_MAX);
+  });
+
+  it('starts with no cruising region and no region before any answer', () => {
+    expect(FALLBACK.cruisingRegion).toBe('');
+    expect(FALLBACK.region).toBe('');
   });
 
   it('reads the four map switches as booleans and treats anything else as off', () => {
@@ -162,6 +200,21 @@ describe('parseAnswer', () => {
       })?.values,
     ).toEqual(values('', { geoNamesPublic: true, seamapPrivate: true }));
     expect(parseAnswer({ generalPlans: '', version: 'v' })?.values).toEqual(FALLBACK);
+  });
+});
+
+describe('a changed cruising region', () => {
+  it('reaches the snapshot and is notified even when the plans text is the same', async () => {
+    const changed = { version: 'v2', values: values('same', { cruisingRegion: 'Region B' }) };
+    const { store, clock } = setup(stored('same'), () => Promise.resolve(changed));
+    const listener = vi.fn();
+    store.subscribe(listener);
+    clock.now += PUBLIC_SITE_MIN_REFRESH_MS + 1;
+
+    await store.refresh();
+
+    expect(store.getSnapshot().values.cruisingRegion).toBe('Region B');
+    expect(listener).toHaveBeenCalled();
   });
 });
 

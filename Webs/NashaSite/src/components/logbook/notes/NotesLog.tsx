@@ -16,6 +16,7 @@ import { Icon } from '../project/Icons';
 import { LinkedText } from './LinkedText';
 import { NoteAttachments } from './NoteAttachments';
 import { AttachList, AttachMenu, useAttachItems } from '../attach/AttachPanel';
+import { mediaLimitsOf } from '../attach/limits';
 import {
   existingItems,
   filesToRemove,
@@ -532,6 +533,7 @@ function Compose(props: NotesProps & { onDone: (noteId: string | null) => void }
             idPrefix="lb-note-attach"
             dispatch={dispatch}
             count={countOf(items)}
+            limits={mediaLimitsOf(props.settings)}
             disabled={locked || busy}
             buttonRef={attachRef}
           />
@@ -706,6 +708,7 @@ function EditNote(props: NoteActionProps & { onDone: (saved: boolean) => void })
           idPrefix={`${id}-attach`}
           dispatch={dispatch}
           count={countOf(items)}
+          limits={mediaLimitsOf(props.settings)}
           disabled={saved || busy}
           buttonRef={attachRef}
         />

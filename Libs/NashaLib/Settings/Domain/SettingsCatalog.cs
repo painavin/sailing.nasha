@@ -79,12 +79,14 @@ public static class SettingsCatalog
         MediaOptions.SectionName + ":StalePendingHours",
         MediaOptions.SectionName + ":MaxPhotoBytes",
         MediaOptions.SectionName + ":MaxPdfMiB",
+        MediaOptions.SectionName + ":PhotoLongEdgePx",
         "Nasha:Basemap:TokenLifetimeMinutes",
         "Nasha:Basemap:RenewalMarginMinutes",
         "Nasha:Basemap:RateLimitPerMinute",
         LogbookOptions.SectionName + ":LatestNotes",
         SiteOptions.SectionName + ":PublicRateLimitPerMinute",
         "Nasha:General:GeneralPlans",
+        "Nasha:General:CruisingRegion",
         SettingKeys.BasemapGeoNamesPublic,
         SettingKeys.BasemapGeoNamesPrivate,
         SettingKeys.BasemapSeamapPublic,
@@ -137,12 +139,14 @@ public static class SettingsCatalog
         [MediaOptions.SectionName + ":StalePendingHours"] = "CleanPendingCommand",
         [MediaOptions.SectionName + ":MaxPhotoBytes"] = "LogbookApi",
         [MediaOptions.SectionName + ":MaxPdfMiB"] = "LogbookApi",
+        [MediaOptions.SectionName + ":PhotoLongEdgePx"] = "LogbookApi",
         ["Nasha:Basemap:TokenLifetimeMinutes"] = "BasemapApi",
         ["Nasha:Basemap:RenewalMarginMinutes"] = "BasemapApi",
         ["Nasha:Basemap:RateLimitPerMinute"] = "BasemapApi",
         [SiteOptions.SectionName + ":PublicRateLimitPerMinute"] = "StatsApi",
         ["Nasha:Tracking:ProcessNow"] = "ProcessApi",
         ["Nasha:General:GeneralPlans"] = "PublicSiteApi",
+        ["Nasha:General:CruisingRegion"] = "PublicSiteApi",
         [SettingKeys.AlertRecipients] = "AlertRecipients",
         [SettingKeys.AlertEscalateMinutes] = "TestAlarmService",
         ["Nasha:Alerts:SendTest"] = "TestAlarmApi",
@@ -165,8 +169,6 @@ public static class SettingsCatalog
     private static IReadOnlyList<SettingDefinition> Build() =>
     [
         // ---- General
-        Text("Nasha:General:BoatName", General, "The boat", "Boat name", "Shown in the header, the page titles and link previews.", "SV Nasha", "content/site.ts", provisional: false, maxLength: 60),
-        Text("Nasha:General:HailingPort", General, "The boat", "Hailing port", "Where she is registered. Not where she is now.", "Seattle, WA", "requirements §1", provisional: false, maxLength: 60),
         TimeZone(LogbookOptions.SectionName + ":BoatTimeZone", General, "The boat", "Boat time zone", "Times on the site are shown in this zone. A stay needs a midnight in the zone where it is; this zone is used for that only when no zone can be found from the position. Stored times stay in UTC.", LogbookOptions.DefaultBoatTimeZone, "LogbookOptions.BoatTimeZone; D1; Q3", keywords: ["clock", "timezone", "utc"]),
         Text("Nasha:General:CruisingRegion", General, "Season card", "Cruising region", "One region name, never a place. Published the moment you save.", "Florida", "S1, S2", provisional: false, publishes: true, maxLength: 40, pattern: "^[^0-9]+$", patternMessage: "A region name has no numbers in it, so it can never be a position.", keywords: ["where", "public", "season"]),
         Text("Nasha:General:GeneralPlans", General, "Season card", "General plans", "A sentence or two about the season, shown as plain text on the Where we are page. Visitors see a new text within a few minutes of saving; every save is audited like any setting. Leave it empty to show nothing.", "", "PublicSiteApi; S1, S3", provisional: false, publishes: true, allowEmpty: true, maxLength: 280),
@@ -242,7 +244,7 @@ public static class SettingsCatalog
         Duration(MediaOptions.SectionName + ":StalePendingHours", Media, "Uploads", "Clean up unfinished uploads after", "A started upload older than this is removed.", 24, "hours", 1, 168, "MediaOptions.StalePendingHours", provisional: false),
         Int(MediaOptions.SectionName + ":MaxPhotoBytes", Media, "Limits", "Largest photo", "The largest photo the server accepts for a new upload. Photos already attached stay valid. The browser shrinks every photo under this before it goes up.", 1_000_000, "bytes", 200_000, 5_000_000, "MediaOptions.MaxPhotoBytes", provisional: false),
         Int(MediaOptions.SectionName + ":MaxPdfMiB", Media, "Limits", "Largest PDF", "The largest PDF the server accepts for a new upload. PDFs already attached stay valid. Manuals can run to tens of MiB.", 50, "MiB", 5, 200, "MediaOptions.MaxPdfMiB", provisional: false),
-        Int("Nasha:Media:PhotoLongEdgePx", Media, "Limits", "Photo long edge", "Photos are scaled so their longest side is this many pixels.", 2048, "px", 1024, 4096, "site-design §8; decision #60", provisional: false),
+        Int(MediaOptions.SectionName + ":PhotoLongEdgePx", Media, "Limits", "Photo long edge", "The first size the browser tries when it shrinks a photo: its longest side is scaled to this many pixels, and it steps down to smaller sizes until the photo is under the largest photo. The browser reads it when a note form opens. The server does no image processing and does not check it.", LogbookLimits.DefaultPhotoLongEdgePx, "px", LogbookLimits.MinPhotoLongEdgePx, LogbookLimits.CeilingPhotoLongEdgePx, "MediaOptions.PhotoLongEdgePx; decision #58, #60", provisional: false),
         Fact("Nasha:Media:PhotoLocation", Media, "Privacy", "Location in stored photos", "Every photo is re-encoded in the browser, so no location is kept.", "Always removed", "S7; decision #58"),
 
         // ---- People and access

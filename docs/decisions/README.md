@@ -121,6 +121,7 @@
 | 135 | 2026-12-14 | [Points and headlands are a place kind: `point` (T.PT, T.PTS, T.CAPE), ranked after island and before town, 3,000 m.](#decision-135) | Decided |
 | 136 | 2026-12-14 | [A fourth Stay kind, Laid up, is detected from the Stay's nights, hidden until the Owner shows it, and counts in no night counter.](#decision-136) | Decided |
 | 137 | 2026-12-14 | [No rule, detector, formula or source version is tracked anywhere; after a change that destabilises derived data a Rebuild is always run.](#decision-137) | Decided |
+| 138 | 2026-12-14 | [The cruising region is an Owner setting served by the public site answer; the Where we are heading uses the computed region of the last public GPS fix.](#decision-138) | Decided |
 
 Each decision below has the same layout: the decision, then **Why**, **Rejected options** and **Status**.
 To add one, append a row to the index table above and a new `### N.` section, with an `<a id="decision-N"></a>` line before it, at the bottom of the file.
@@ -2195,4 +2196,16 @@ Navin's decision of 2026-12-12 (his option 1). Built like nights on passage ([#1
 - **What a change asks for.** After any change that destabilises derived data (the rules, the thresholds, the Stay kinds, a formula, or the source of a derived number) a Rebuild is always run. An ordinary run builds only what is new from the current rules; only a Rebuild re-derives everything.
 - **Why:** Pre-production, the data is rebuilt after every major decision, and a version stamp has no reader: nothing refuses, marks or branches on it, so it only adds state to keep in step.
 - **Rejected options:** a rule-version field on each record (more state, and nothing reads it); an all-or-nothing version guard (it left the public answer empty until a Rebuild ran); a stale marker per segment (it needs a reader and a way to clear it, for data a Rebuild replaces anyway).
+- **Status:** Decided
+
+<a id="decision-138"></a>
+
+### 138. The cruising region is an Owner setting served by the public site answer; the Where we are heading uses the computed region of the last public GPS fix.
+
+*2026-12-14*
+
+- **Decided (Navin, 2026-12-14).** The cruising region (`Nasha:General:CruisingRegion`, Settings, General, Season card) is an Owner setting. It is served as `cruisingRegion` by the anonymous public site answer (`GET /api/public/site`, [decision #104](#decision-104)) and shown verbatim on the landing page, the boat intro, the Explore card and the Where we are season card. Pages are built static, so each text comes from the browser's fetch of that answer; until it arrives, or when it fails or is empty, the page shows its empty form (no cruising clause, "Being planned.", or "Where we are").
+- **The Where we are heading** uses the computed `region` of the last public GPS fix ([decision #46](#decision-46)), never the setting. The region text is the state name for a US place and the country name everywhere else; the first-level name is not used outside the United States, because it can be a district or an island group.
+- **Why:** The Owner wants to say what the season is ("Florida and Bahamas") without it being tied to the last public GPS fix, while the heading stays tied to where the public data actually is.
+- **Rejected options:** the setting as the heading (it would say a region the public track does not show); a built-in constant on the site (it was never the Owner's text and went stale).
 - **Status:** Decided

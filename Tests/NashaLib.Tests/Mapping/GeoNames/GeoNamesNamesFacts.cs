@@ -165,12 +165,29 @@ public sealed class GeoNamesNamesFacts
     }
 
     [Fact]
-    public async Task TheRegionTextIsTheRegionElseTheCountryNameElseNull()
+    public async Task TheRegionTextIsTheStateForAUsPlaceElseTheCountryNameElseNull()
     {
         Assert.Equal("Region A", await Lookup(new FakePlace(1, North(100), Lon, "US") { Region = "Region A" }).RegionTextAtAsync(Lat, Lon, CancellationToken.None));
         Assert.Equal("United States", await Lookup(new FakePlace(1, North(100), Lon, "US")).RegionTextAtAsync(Lat, Lon, CancellationToken.None));
         Assert.Null(await Lookup(new FakePlace(1, North(100), Lon, "ZZ")).RegionTextAtAsync(Lat, Lon, CancellationToken.None));
         Assert.Null(await Lookup().RegionTextAtAsync(Lat, Lon, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task OutsideTheUnitedStatesTheRegionTextIsTheCountryNameNeverTheFirstLevelName()
+    {
+        Assert.Equal("British Virgin Islands", await Lookup(new FakePlace(1, North(100), Lon, "VG") { Region = "Island Group A" }).RegionTextAtAsync(Lat, Lon, CancellationToken.None));
+        Assert.Equal("Bahamas", await Lookup(new FakePlace(1, North(100), Lon, "BS") { Region = "District B" }).RegionTextAtAsync(Lat, Lon, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task ACountryFromTheNearestPlaceDecidesAndAUsStateComesOnlyFromAUsPlace()
+    {
+        // The nearest place is not in the United States, so a farther US state is never named.
+        Assert.Equal("Bahamas", await Lookup(new FakePlace(1, North(100), Lon, "BS"), new FakePlace(2, North(2_000), Lon, "US") { Region = "Region A" }).RegionTextAtAsync(Lat, Lon, CancellationToken.None));
+        // A US place with no state takes the state of another US place within range, never one of another country.
+        Assert.Equal("Region A", await Lookup(new FakePlace(1, North(100), Lon, "US"), new FakePlace(2, North(2_000), Lon, "US") { Region = "Region A" }).RegionTextAtAsync(Lat, Lon, CancellationToken.None));
+        Assert.Equal("United States", await Lookup(new FakePlace(1, North(100), Lon, "US"), new FakePlace(2, North(2_000), Lon, "BS") { Region = "District B" }).RegionTextAtAsync(Lat, Lon, CancellationToken.None));
     }
 
     [Fact]

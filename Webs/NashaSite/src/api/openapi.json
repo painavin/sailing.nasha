@@ -4875,7 +4875,8 @@
           "taskStatuses",
           "canEdit",
           "canSeeMoney",
-          "boatTimeZone"
+          "boatTimeZone",
+          "media"
         ],
         "type": "object",
         "properties": {
@@ -4918,6 +4919,9 @@
           "boatTimeZone": {
             "type": "string"
           },
+          "media": {
+            "$ref": "#/components/schemas/MediaLimitsResponse"
+          },
           "currentAssignee": {
             "oneOf": [
               {
@@ -4927,6 +4931,40 @@
                 "$ref": "#/components/schemas/LogbookAssigneeResponse"
               }
             ]
+          }
+        }
+      },
+      "MediaLimitsResponse": {
+        "required": [
+          "maxPhotoBytes",
+          "maxPdfBytes",
+          "photoLongEdgePx"
+        ],
+        "type": "object",
+        "properties": {
+          "maxPhotoBytes": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "maxPdfBytes": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int64"
+          },
+          "photoLongEdgePx": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -6315,6 +6353,7 @@
       "PublicSiteResponse": {
         "required": [
           "generalPlans",
+          "cruisingRegion",
           "region",
           "geoNamesPublic",
           "geoNamesPrivate",
@@ -6325,6 +6364,9 @@
         "type": "object",
         "properties": {
           "generalPlans": {
+            "type": "string"
+          },
+          "cruisingRegion": {
             "type": "string"
           },
           "region": {

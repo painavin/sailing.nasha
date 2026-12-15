@@ -7,17 +7,17 @@
 Every setting of the site and its default value. The catalog is the only source of defaults; link here (for example `settings-reference.md#nasha-public-holdbacknm`) instead of restating one.
 An anchor is the key in lower case with every character that is not a letter or a digit replaced by `-`.
 
-**120 settings:** 49 wired, 52 coming soon, 19 shown only (facts and links).
+**118 settings:** 51 wired, 48 coming soon, 19 shown only (facts and links).
 
 ## Contents
 
 | Area | Settings | Wired |
 |---|---|---|
-| [General](#area-general) | 11 | 2 |
+| [General](#area-general) | 9 | 3 |
 | [Public and privacy](#area-public) | 18 | 3 |
 | [Map and tracking](#area-map) | 27 | 23 |
 | [Projects](#area-projects) | 8 | 6 |
-| [Media](#area-media) | 8 | 6 |
+| [Media](#area-media) | 8 | 7 |
 | [People and access](#area-people) | 6 | 0 |
 | [Alerts and devices](#area-alerts) | 22 | 4 |
 | [Advanced](#area-advanced) | 11 | 5 |
@@ -44,15 +44,13 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 
 | Setting | Key | Kind | Default | Range or choices | Unit | Status | Who may edit | What it does | Used by | Notes | Source |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| <a id="nasha-general-boatname"></a>Boat name | `Nasha:General:BoatName` | Value | SV Nasha | 1 to 60 characters | - | Coming soon | Owner | Shown in the header, the page titles and link previews. | none yet | - | content/site.ts |
-| <a id="nasha-general-hailingport"></a>Hailing port | `Nasha:General:HailingPort` | Value | Seattle, WA | 1 to 60 characters | - | Coming soon | Owner | Where she is registered. Not where she is now. | none yet | - | requirements §1 |
 | <a id="nasha-logbook-boattimezone"></a>Boat time zone | `Nasha:Logbook:BoatTimeZone` | Value | America/New_York | a time zone from the shared list "time-zones" | - | Wired | Owner | Times on the site are shown in this zone. A stay needs a midnight in the zone where it is; this zone is used for that only when no zone can be found from the position. Stored times stay in UTC. | LogbookApi | - | LogbookOptions.BoatTimeZone; D1; Q3 |
 
 ### Season card
 
 | Setting | Key | Kind | Default | Range or choices | Unit | Status | Who may edit | What it does | Used by | Notes | Source |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| <a id="nasha-general-cruisingregion"></a>Cruising region | `Nasha:General:CruisingRegion` | Value | Florida | 1 to 40 characters; pattern `^[^0-9]+$` | - | Coming soon | Owner | One region name, never a place. Published the moment you save. | none yet | publishes at once | S1, S2 |
+| <a id="nasha-general-cruisingregion"></a>Cruising region | `Nasha:General:CruisingRegion` | Value | Florida | 1 to 40 characters; pattern `^[^0-9]+$` | - | Wired | Owner | One region name, never a place. Published the moment you save. | PublicSiteApi | publishes at once | S1, S2 |
 | <a id="nasha-general-generalplans"></a>General plans | `Nasha:General:GeneralPlans` | Value | (empty) | up to 280 characters | - | Wired | Owner | A sentence or two about the season, shown as plain text on the Where we are page. Visitors see a new text within a few minutes of saving; every save is audited like any setting. Leave it empty to show nothing. | PublicSiteApi | publishes at once | PublicSiteApi; S1, S3 |
 
 ### Site
@@ -230,7 +228,7 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | <a id="nasha-media-maxphotobytes"></a>Largest photo | `Nasha:Media:MaxPhotoBytes` | Value | 1000000 bytes | 200000 to 5000000 | bytes | Wired | Owner | The largest photo the server accepts for a new upload. Photos already attached stay valid. The browser shrinks every photo under this before it goes up. | LogbookApi | - | MediaOptions.MaxPhotoBytes |
 | <a id="nasha-media-maxpdfmib"></a>Largest PDF | `Nasha:Media:MaxPdfMiB` | Value | 50 MiB | 5 to 200 | MiB | Wired | Owner | The largest PDF the server accepts for a new upload. PDFs already attached stay valid. Manuals can run to tens of MiB. | LogbookApi | - | MediaOptions.MaxPdfMiB |
-| <a id="nasha-media-photolongedgepx"></a>Photo long edge | `Nasha:Media:PhotoLongEdgePx` | Value | 2048 px | 1024 to 4096 | px | Coming soon | Owner | Photos are scaled so their longest side is this many pixels. | none yet | - | site-design §8; decision #60 |
+| <a id="nasha-media-photolongedgepx"></a>Photo long edge | `Nasha:Media:PhotoLongEdgePx` | Value | 2048 px | 1024 to 4096 | px | Wired | Owner | The first size the browser tries when it shrinks a photo: its longest side is scaled to this many pixels, and it steps down to smaller sizes until the photo is under the largest photo. The browser reads it when a note form opens. The server does no image processing and does not check it. | LogbookApi | - | MediaOptions.PhotoLongEdgePx; decision #58, #60 |
 
 ### Privacy
 

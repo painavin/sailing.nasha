@@ -4,13 +4,8 @@ import { gps, parse } from 'exifr';
 import sharp from 'sharp';
 import { describe, expect, it } from 'vitest';
 import { ExifError, buildExifSegment, spliceExif } from './photo-exif';
-import {
-  NOTE_PHOTO_METADATA,
-  PHOTO,
-  preparePhoto,
-  type DecodedPhoto,
-  type PhotoCodec,
-} from './photo';
+import { NOTE_PHOTO_METADATA, preparePhoto, type DecodedPhoto, type PhotoCodec } from './photo';
+import { DEFAULT_MEDIA_LIMITS } from './limits';
 import { EXIF_KEPT_FAILED } from './photo-messages';
 
 const MAKER_NOTE = [0xde, 0xad, 0xbe, 0xef, 0xca, 0xfe, 0xba, 0xbe];
@@ -217,7 +212,7 @@ describe('preparePhoto metadata', () => {
     const bytes = new Uint8Array(await prepared.blob.arrayBuffer());
     expect(prepared.metadataKept).toBe(true);
     expect(prepared.note).toBeNull();
-    expect(prepared.blob.size).toBeLessThan(PHOTO.maxBytes);
+    expect(prepared.blob.size).toBeLessThan(DEFAULT_MEDIA_LIMITS.maxPhotoBytes);
     expect((await gps(bytes)).latitude).toBeCloseTo(24.55, 3);
     const found = await readBack(bytes);
     expect(found.ifd0?.Orientation).toBe(1);

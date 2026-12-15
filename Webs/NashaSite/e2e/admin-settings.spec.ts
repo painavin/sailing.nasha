@@ -350,7 +350,7 @@ test.describe('settings page, desktop', () => {
   }) => {
     await open(page);
     await nav(page).getByRole('button', { name: 'General', exact: true }).click();
-    const row = page.locator('#settings-row-Nasha-General-HailingPort');
+    const row = page.locator('#settings-row-Nasha-General-ContactForwardTo');
     await expect(row.getByText('Coming soon')).toBeVisible();
     await expect(row.getByRole('textbox')).toBeDisabled();
   });

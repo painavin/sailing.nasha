@@ -1,14 +1,15 @@
 ---
 import { Picture } from 'astro:assets';
 import PageHeader from '../PageHeader.astro';
+import PublicText from '../PublicText';
 import { aboutPhoto, site } from '../../content/site';
 
-// L11, F6: the top of The boat page, with its <h1>. S2: the cruising area is a region name, never a place.
+// L11, F6: the top of The boat page, with its <h1>. S2: the cruising area is the Owner's region text from the public site values, in the browser.
 const facts = [
   { term: 'Boat', detail: `${site.boat} sailing catamaran` },
   { term: 'Built', detail: String(site.year) },
   { term: 'Hailing port', detail: site.hailingPort },
-  { term: 'Cruising', detail: site.cruisingRegion },
+  { term: 'Cruising', detail: null },
 ];
 ---
 
@@ -31,13 +32,28 @@ const facts = [
     <PageHeader
       eyebrow="The boat"
       title={`Nasha, a ${site.boat}`}
-      lead={`Nasha is a ${String(site.year)} ${site.boat}. Her hailing port is Seattle, and she’s spending this season in ${site.cruisingRegion}.`}
-    />
+      lead={`Nasha is a ${String(site.year)} ${site.boat}. Her hailing port is Seattle.`}
+    >
+      <Fragment slot="lead">
+        {`Nasha is a ${String(site.year)} ${site.boat}. Her hailing port is Seattle`}
+        <PublicText
+          field="cruisingRegion"
+          prefix=", and she’s spending this season in "
+          suffix="."
+          empty="."
+          client:load
+        />
+      </Fragment>
+    </PageHeader>
     <dl class="mt-10 grid grid-cols-2 gap-x-8 gap-y-6 border-t border-line pt-8">
       {facts.map((fact) => (
         <div>
           <dt class="eyebrow text-ink-muted">{fact.term}</dt>
-          <dd class="display mt-1 text-2xl">{fact.detail}</dd>
+          <dd class="display mt-1 text-2xl">
+            {fact.detail ?? (
+              <PublicText field="cruisingRegion" empty="Being planned." client:load />
+            )}
+          </dd>
         </div>
       ))}
     </dl>

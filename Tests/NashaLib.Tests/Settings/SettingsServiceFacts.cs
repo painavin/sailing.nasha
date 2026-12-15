@@ -136,7 +136,7 @@ public sealed class SettingsServiceFacts
         Result<SettingState> tooBig = await _service.SaveAsync(Edit(SettingKeys.PublicDelayMinutes, SettingsCodec.DefaultETag), JsonValue.Create(4321), CancellationToken.None);
         Assert.Equal(ErrorKind.Validation, tooBig.Error!.Kind);
 
-        Result<SettingState> soon = await _service.SaveAsync(Edit("Nasha:General:BoatName", SettingsCodec.DefaultETag), JsonValue.Create("Other"), CancellationToken.None);
+        Result<SettingState> soon = await _service.SaveAsync(Edit("Nasha:General:ContactForwardTo", SettingsCodec.DefaultETag), JsonValue.Create("Other"), CancellationToken.None);
         Assert.Equal(ErrorKind.Validation, soon.Error!.Kind);
         Assert.Contains("coming soon", soon.Error.Message, StringComparison.OrdinalIgnoreCase);
 
