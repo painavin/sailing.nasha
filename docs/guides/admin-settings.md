@@ -240,7 +240,7 @@ What Navin decided (decision [#88](../decisions/README.md), 2026-12-10), and wha
 
 - **The look.** The page works like the macOS System Settings and Windows 11 Settings apps: a sidebar of categories with a search box, grouped rows (label, one-line description, control), and a save per row.
 - **Every setting we have thought of is on the page, even when the backend is not built.** An unwired setting is greyed out with a "Coming soon" badge, and search finds all of them.
-- **Saves are immediate, per row.** Public text publishes without a Publish step: the general plans text is saved, audited like any setting write, and served to visitors within the cache windows of [public site values](../architecture/public-site-values.md); the cruising region is still the fixed copy in `content/site.ts` until item #70 wires it.
+- **Saves are immediate, per row.** Public text publishes without a Publish step: the general plans text is saved, audited like any setting write, and served to visitors within the cache windows of [public site values](../architecture/public-site-values.md); the cruising region is served the same way (`cruisingRegion`) and shown verbatim on the landing page and the season card ([decision #138](../decisions/README.md#decision-138)).
 - **Prototype C was chosen** after layout prototypes A (macOS style) and B (Windows style) were built and compared. The real page is built to C and the prototype pages are deleted. C means:
   - A's left navigation and search.
   - A **Home** entry at the top of the navigation, with B's category tiles and recently changed list.
@@ -256,7 +256,7 @@ What Navin decided (decision [#88](../decisions/README.md), 2026-12-10), and wha
 
 | Group | Category | Holds |
 |---|---|---|
-| The boat | General | Boat name, hailing port, boat time zone, cruising region and general plans (the season card), and site switches: default theme, visitor analytics, the contact form address, email sign-up and RSS, holding posts until after departure, the recipes section |
+| The boat | General | Boat time zone, cruising region and general plans (the season card), and site switches: default theme, visitor analytics, the contact form address, email sign-up and RSS, holding posts until after departure, the recipes section |
 | | Public and privacy | The public delay (S3), keeping clear of the boat's current position, the public location override (S5), privacy zones (S4), the public passages list (per-passage visibility: this row stays "Coming soon"; the Owner hides one passage with the eye on its card instead, [GPS fix processing §6.9](../architecture/gps-fix-processing.md#69-hiding-a-passage-s5)), the AIS reminder (S11), share-link defaults (S10), public camera rules, and the fact that photo locations are always removed |
 | | Map and tracking | The basemap file in use and its refresh, the default map view, the passage detector (legs, stays, tracks), position processing and its timing, the lifetime stats start, and timelapse overlays |
 | The logbook | Projects | Project categories, who can be assigned tasks, page sizes and limits, and due-date reminders |
@@ -269,7 +269,7 @@ What Navin decided (decision [#88](../decisions/README.md), 2026-12-10), and wha
 ### How the page works
 
 Nothing about the boat is in the built page: everything loads from `GET /api/settings` after sign-in (the changes list follows once that has answered, so the page load stays within three calls in flight).
-Settings the site holds its own copy of (the boat name, hailing port, cruising region and similar) stay "Coming soon" until the site reads them from an anonymous endpoint with a fixed list of keys, never `GET /api/settings`.
+Settings the site holds its own copy of (for example the contact form address) stay "Coming soon" until the site reads them from an anonymous endpoint with a fixed list of keys, never `GET /api/settings`.
 
 - **Layout.** A sidebar (search field, a Home entry, grouped categories with an icon tile each, Up/Down/Home/End move and select, Escape clears the search) and a right pane.
   - On desktop the box is exactly the height under the sticky header (`100dvh - var(--header-h) - 2rem`); only the category list and the pane scroll, each inside itself, and the normal site footer follows below the box: the document scrolls to reveal it, and scrolling inside the sidebar or the pane never moves the document (`overscroll-behavior: contain`).

@@ -460,7 +460,7 @@ public sealed class PublicPassageSourceFacts
         Assert.Equal(["Geometry", "Id", "Properties", "Type"], PropertiesOf<PublicPassageFeatureResponse>());
         Assert.Equal(["Coordinates", "Type"], PropertiesOf<PublicPassageGeometryResponse>());
         Assert.Equal(["DistanceNm", "EndedAt", "StartedAt", "Times", "Title"], PropertiesOf<PublicPassagePropertiesResponse>());
-        Assert.Equal(["GeneralPlans", "GeoNamesPrivate", "GeoNamesPublic", "Region", "SeamapPrivate", "SeamapPublic", "Version"], PropertiesOf<PublicSiteResponse>());
+        Assert.Equal(["CruisingRegion", "GeneralPlans", "GeoNamesPrivate", "GeoNamesPublic", "Region", "SeamapPrivate", "SeamapPublic", "Version"], PropertiesOf<PublicSiteResponse>());
         Assert.DoesNotContain(
             typeof(PublicPassageSet).Assembly.GetTypes().Concat(typeof(PublicPassagesApi).Assembly.GetTypes()).Where(type => type.Name.StartsWith("Public", StringComparison.Ordinal)).SelectMany(type => type.GetProperties()),
             property => property.Name.Contains("TimeZone", StringComparison.Ordinal) || property.Name.Contains("Country", StringComparison.Ordinal) || property.Name.Contains("PlaceSource", StringComparison.Ordinal));

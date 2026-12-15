@@ -9,10 +9,9 @@ import {
   type UploadRequest,
   type UploadResume,
 } from './media-upload';
+import { DEFAULT_MEDIA_LIMITS } from './limits';
 import type { PhotoCapture } from './photo';
 
-// Architecture §8 owns both values (LogbookLimits.MaxAttachmentBytes).
-export const PDF_MAX_BYTES = 50 * 1024 * 1024;
 export const ATTACHMENTS_PER_NOTE = LINK_LIMITS.perNote;
 
 export type AttachKind = 'photo' | 'pdf' | 'link';
@@ -80,7 +79,10 @@ export const linkItem = (url = '', title = '', autoFocus = false): AttachItem =>
   autoFocus,
 });
 
-export const pdfItem = (file: File): AttachItem => {
+export const pdfItem = (
+  file: File,
+  maxPdfBytes: number = DEFAULT_MEDIA_LIMITS.maxPdfBytes,
+): AttachItem => {
   const item = { ...blank('pdf'), fileName: file.name, sizeBytes: file.size, data: file };
   if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') {
     return {
@@ -90,12 +92,12 @@ export const pdfItem = (file: File): AttachItem => {
       message: 'Only PDF documents can be attached here.',
     };
   }
-  if (file.size > PDF_MAX_BYTES) {
+  if (file.size > maxPdfBytes) {
     return {
       ...item,
       phase: 'unreadable',
       data: null,
-      message: `This PDF is over ${String(PDF_MAX_BYTES / 1024 / 1024)} MB.`,
+      message: `This PDF is over ${String(Math.round((maxPdfBytes / 1024 / 1024) * 10) / 10)} MB.`,
     };
   }
   return file.size === 0

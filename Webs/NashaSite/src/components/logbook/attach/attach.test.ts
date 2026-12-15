@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
   ATTACHMENTS_PER_NOTE,
-  PDF_MAX_BYTES,
   attachReducer,
   countOf,
   existingItems,
@@ -19,6 +18,7 @@ import {
   type AttachItem,
 } from './attach';
 import type { Attachment } from '../data/logbook-api';
+import { DEFAULT_MEDIA_LIMITS } from './limits';
 import type { UploadOutcome } from './media-upload';
 
 const pdf = (name = 'manual.pdf', size = 1000) =>
@@ -80,14 +80,24 @@ describe('what a file may be', () => {
     expect(pdfItem(new File([], 'empty.pdf')).message).toMatch(/empty/);
     const big = pdfItem({
       name: 'big.pdf',
-      size: PDF_MAX_BYTES + 1,
+      size: DEFAULT_MEDIA_LIMITS.maxPdfBytes + 1,
       type: 'application/pdf',
     } as File);
     expect(big.phase).toBe('unreadable');
     expect(big.message).toMatch(/over 50 MB/);
     expect(
-      pdfItem({ name: 'edge.pdf', size: PDF_MAX_BYTES, type: 'application/pdf' } as File).phase,
+      pdfItem({
+        name: 'edge.pdf',
+        size: DEFAULT_MEDIA_LIMITS.maxPdfBytes,
+        type: 'application/pdf',
+      } as File).phase,
     ).toBe('ready');
+  });
+
+  it('checks a PDF against the served limit, in words', () => {
+    const file = { name: 'a.pdf', size: 21 * 1024 * 1024, type: 'application/pdf' } as File;
+    expect(pdfItem(file, 20 * 1024 * 1024).message).toMatch(/over 20 MB/);
+    expect(pdfItem(file, 25 * 1024 * 1024).phase).toBe('ready');
   });
 
   it('accepts a PDF by its name when the browser gave no type', () => {

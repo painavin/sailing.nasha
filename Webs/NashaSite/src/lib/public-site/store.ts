@@ -5,7 +5,7 @@ import { api } from '../../api/client';
 
 export const PUBLIC_SITE_KEY = 'nasha.publicSite';
 // Bump when the stored shape changes: an entry of another version is ignored.
-export const PUBLIC_SITE_SCHEMA = 1;
+export const PUBLIC_SITE_SCHEMA = 2;
 // The one place this window is stated (docs/architecture/public-site-values.md): a cached answer fetched less
 // than this long ago is not asked for again.
 export const PUBLIC_SITE_MIN_REFRESH_MS = 60 * 1000;
@@ -13,11 +13,19 @@ export const PUBLIC_SITE_MIN_REFRESH_MS = 60 * 1000;
 export const PUBLIC_SITE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
 // Same as the catalog's limit for the general plans text; a longer value is not ours and is dropped.
 export const GENERAL_PLANS_MAX = 280;
+// Same as the catalog's limit for the cruising region text.
+export const CRUISING_REGION_MAX = 40;
+// The computed region is a state or a country name; a longer one is not ours and reads as none.
+export const REGION_MAX = 80;
 const VERSION_MAX = 64;
 
 // The four map switches are display switches only (docs/architecture/public-site-values.md): off unless the server says true.
 export interface PublicSiteValues {
   readonly generalPlans: string;
+  /** The Owner's cruising region text, verbatim; empty when never saved. */
+  readonly cruisingRegion: string;
+  /** Computed by the server from the last public GPS fix (state for the US, else country); empty when none. */
+  readonly region: string;
   readonly geoNamesPublic: boolean;
   readonly geoNamesPrivate: boolean;
   readonly seamapPublic: boolean;
@@ -33,6 +41,8 @@ export interface PublicSiteSnapshot {
 // Neutral by design: no plans text at all, never the old sample sentence, and every map layer off.
 export const FALLBACK: PublicSiteValues = {
   generalPlans: '',
+  cruisingRegion: '',
+  region: '',
   geoNamesPublic: false,
   geoNamesPrivate: false,
   seamapPublic: false,
@@ -89,11 +99,13 @@ export function parseAnswer(value: unknown): PublicSiteAnswer | null {
   ) {
     return null;
   }
-  // The answer's computed region is not used yet, so it is not read; a switch that is missing or not a boolean is off.
+  // A region text that is missing, not text or too long reads as none; a switch that is missing or not a boolean is off.
   return {
     version,
     values: {
       generalPlans,
+      cruisingRegion: boundedText(value.cruisingRegion, CRUISING_REGION_MAX),
+      region: boundedText(value.region, REGION_MAX),
       geoNamesPublic: value.geoNamesPublic === true,
       geoNamesPrivate: value.geoNamesPrivate === true,
       seamapPublic: value.seamapPublic === true,
@@ -102,9 +114,15 @@ export function parseAnswer(value: unknown): PublicSiteAnswer | null {
   };
 }
 
+function boundedText(value: unknown, max: number): string {
+  return typeof value === 'string' && value.length <= max ? value : '';
+}
+
 function sameValues(a: PublicSiteValues, b: PublicSiteValues): boolean {
   return (
     a.generalPlans === b.generalPlans &&
+    a.cruisingRegion === b.cruisingRegion &&
+    a.region === b.region &&
     a.geoNamesPublic === b.geoNamesPublic &&
     a.geoNamesPrivate === b.geoNamesPrivate &&
     a.seamapPublic === b.seamapPublic &&

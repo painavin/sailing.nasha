@@ -216,6 +216,13 @@ public static class LogbookLimits
 
     public const int CeilingMaxPdfMiB = 200;
 
+    // The photo long edge setting: the top rung of the browser's shrink ladder (served to the browser, not checked by the server).
+    public const int DefaultPhotoLongEdgePx = 2048;
+
+    public const int MinPhotoLongEdgePx = 1024;
+
+    public const int CeilingPhotoLongEdgePx = 4096;
+
     // Estimated stored size of one attachment apart from its text, and the budget for a note's attachments, so a note stays under Cosmos's 2 MB item limit.
     [FixedLimit(FixedLimitArea.Logbook, "Stored size assumed for one attachment apart from its text", "bytes")]
     public const int AttachmentOverheadBytes = 512;

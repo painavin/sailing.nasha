@@ -44,6 +44,9 @@ public sealed class MediaOptions
 
     public int MaxPdfMiB { get; set; } = LogbookLimits.DefaultMaxPdfMiB;
 
+    // Served to the browser as the top rung of its shrink ladder; the server does no image processing (decision #58).
+    public int PhotoLongEdgePx { get; set; } = LogbookLimits.DefaultPhotoLongEdgePx;
+
     public MediaLimits Limits => new(MaxPhotoBytes, MaxPdfMiB * 1024L * 1024);
 
     public TimeSpan UploadUrlLifetime => TimeSpan.FromMinutes(UploadUrlMinutes);
@@ -66,6 +69,7 @@ public sealed class MediaOptionsValidator : IValidateOptions<MediaOptions>
         AddRange(failures, nameof(MediaOptions.StalePendingHours), options.StalePendingHours, 1, 168);
         AddRange(failures, nameof(MediaOptions.MaxPhotoBytes), options.MaxPhotoBytes, LogbookLimits.MinMaxPhotoBytes, LogbookLimits.CeilingMaxPhotoBytes);
         AddRange(failures, nameof(MediaOptions.MaxPdfMiB), options.MaxPdfMiB, LogbookLimits.MinMaxPdfMiB, LogbookLimits.CeilingMaxPdfMiB);
+        AddRange(failures, nameof(MediaOptions.PhotoLongEdgePx), options.PhotoLongEdgePx, LogbookLimits.MinPhotoLongEdgePx, LogbookLimits.CeilingPhotoLongEdgePx);
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
     }
 

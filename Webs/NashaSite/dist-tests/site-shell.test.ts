@@ -8,6 +8,8 @@ import { builtPages, servedPath } from './dist-pages';
 
 const pages = builtPages();
 const TAB_PAGES = ['/', '/journal/', '/where-we-are/', '/stats/', '/the-boat/', '/our-story/'];
+const SITE_DESCRIPTION =
+  'A 2020 Lagoon 42 catamaran, crewed by Navin, Shannon and two ship’s cats. Her hailing port is Seattle.';
 const PUBLIC_TABS = SITE_TABS.filter((tab) => tab.roles === undefined);
 const PRIVATE_TABS = SITE_TABS.filter((tab) => tab.roles !== undefined);
 
@@ -37,7 +39,20 @@ describe('site pages', () => {
     );
 
     expect(new Set(titles).size).toBe(pages.length);
-    expect(new Set(descriptions).size).toBe(pages.length);
+    // The site's default sentence is also the Where we are description (decision #138), so exactly those two pages share one.
+    const shared = descriptions.filter((description) => description === SITE_DESCRIPTION);
+    expect(shared).toHaveLength(2);
+    expect(new Set(descriptions).size).toBe(pages.length - 1);
+  });
+
+  it('describes the boat on the home and Where we are pages without a cruising region', () => {
+    const where = pages.find((page) => servedPath(page.name) === '/where-we-are/');
+    const home = pages.find((page) => servedPath(page.name) === '/');
+
+    for (const page of [where, home]) {
+      expect(page?.html).toContain(`<meta name="description" content="${SITE_DESCRIPTION}"`);
+    }
+    expect(SITE_DESCRIPTION).not.toMatch(/florida|cruising/i);
   });
 });
 

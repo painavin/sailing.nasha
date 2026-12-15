@@ -41,7 +41,7 @@ public static class PublicSiteRoutes
 
 // Version changes whenever any value does, so the browser can tell a change without conditional requests (a short hex hash of the values).
 // Region is computed (the public region text at the last public GPS fix), empty when there is none; the four switches are display switches only.
-public sealed record PublicSiteResponse(string GeneralPlans, string Region, bool GeoNamesPublic, bool GeoNamesPrivate, bool SeamapPublic, bool SeamapPrivate, string Version);
+public sealed record PublicSiteResponse(string GeneralPlans, string CruisingRegion, string Region, bool GeoNamesPublic, bool GeoNamesPrivate, bool SeamapPublic, bool SeamapPrivate, string Version);
 
 public sealed class PublicSiteApi(
     ISettingsReader settings,
@@ -55,6 +55,7 @@ public sealed class PublicSiteApi(
     public static readonly IReadOnlyDictionary<string, string> FieldKeys = new Dictionary<string, string>(StringComparer.Ordinal)
     {
         ["generalPlans"] = "Nasha:General:GeneralPlans",
+        ["cruisingRegion"] = "Nasha:General:CruisingRegion",
         ["geoNamesPublic"] = SettingKeys.BasemapGeoNamesPublic,
         ["geoNamesPrivate"] = SettingKeys.BasemapGeoNamesPrivate,
         ["seamapPublic"] = SettingKeys.BasemapSeamapPublic,
@@ -139,17 +140,18 @@ public sealed class PublicSiteApi(
         return last is null ? string.Empty : SegmentPlaces.OrNull(await regions.RegionTextAtAsync(last.Latitude, last.Longitude, cancellationToken)) ?? string.Empty;
     }
 
-    // The catalog default is empty, so a text never saved and an empty saved text both answer empty; a switch never saved is off.
+    // The general plans default is empty, so a text never saved and an empty saved text both answer empty; the cruising region is the Owner's text as saved, else its catalog default; a switch never saved is off.
     private static PublicSiteResponse ToResponse(SettingsSnapshot snapshot, string region)
     {
         string generalPlans = snapshot.Get<string>(FieldKeys["generalPlans"]) ?? string.Empty;
+        string cruisingRegion = snapshot.Get<string>(FieldKeys["cruisingRegion"]) ?? string.Empty;
         bool geoNamesPublic = snapshot.Get<bool>(FieldKeys["geoNamesPublic"]);
         bool geoNamesPrivate = snapshot.Get<bool>(FieldKeys["geoNamesPrivate"]);
         bool seamapPublic = snapshot.Get<bool>(FieldKeys["seamapPublic"]);
         bool seamapPrivate = snapshot.Get<bool>(FieldKeys["seamapPrivate"]);
-        string values = $"generalPlans={generalPlans}\nregion={region}\ngeoNamesPublic={geoNamesPublic}\ngeoNamesPrivate={geoNamesPrivate}\nseamapPublic={seamapPublic}\nseamapPrivate={seamapPrivate}";
+        string values = $"generalPlans={generalPlans}\ncruisingRegion={cruisingRegion}\nregion={region}\ngeoNamesPublic={geoNamesPublic}\ngeoNamesPrivate={geoNamesPrivate}\nseamapPublic={seamapPublic}\nseamapPrivate={seamapPrivate}";
         string hash = Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(values)));
-        return new PublicSiteResponse(generalPlans, region, geoNamesPublic, geoNamesPrivate, seamapPublic, seamapPrivate, hash[..VersionLength]);
+        return new PublicSiteResponse(generalPlans, cruisingRegion, region, geoNamesPublic, geoNamesPrivate, seamapPublic, seamapPrivate, hash[..VersionLength]);
     }
 
     // Only a good answer is cacheable; a failure must be asked again.

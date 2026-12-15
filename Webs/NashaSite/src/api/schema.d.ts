@@ -882,7 +882,16 @@ export interface components {
             canEdit: boolean;
             canSeeMoney: boolean;
             boatTimeZone: string;
+            media: components["schemas"]["MediaLimitsResponse"];
             currentAssignee?: null | components["schemas"]["LogbookAssigneeResponse"];
+        };
+        MediaLimitsResponse: {
+            /** Format: int64 */
+            maxPhotoBytes: number | string;
+            /** Format: int64 */
+            maxPdfBytes: number | string;
+            /** Format: int32 */
+            photoLongEdgePx: number | string;
         };
         MeResponse: {
             signedIn: boolean;
@@ -1197,6 +1206,7 @@ export interface components {
         };
         PublicSiteResponse: {
             generalPlans: string;
+            cruisingRegion: string;
             region: string;
             geoNamesPublic: boolean;
             geoNamesPrivate: boolean;

@@ -32,6 +32,7 @@ export function sampleSettings(
     canEdit: role === 'owner',
     canSeeMoney: role === 'owner',
     boatTimeZone: BOAT_TIME_ZONE_FALLBACK,
+    media: { maxPhotoBytes: 1_000_000, maxPdfBytes: 50 * 1024 * 1024, photoLongEdgePx: 2048 },
     // The owner is the first person in the list; Crew aren't assignable.
     currentAssignee: role === 'owner' && people[0] !== undefined ? { ...people[0] } : null,
   };

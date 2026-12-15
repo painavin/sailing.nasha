@@ -8,10 +8,10 @@ const NEW = 'Heading south when the weather allows.';
 
 function cached(text: string, fetchedAt: number): string {
   return JSON.stringify({
-    schema: 1,
+    schema: 2,
     version: 'cached01',
     fetchedAt,
-    values: { generalPlans: text },
+    values: { generalPlans: text, cruisingRegion: '', region: '' },
   });
 }
 
@@ -26,7 +26,8 @@ async function seedCache(page: Page, text: string, fetchedAt: number): Promise<v
 
 async function stubSite(
   page: Page,
-  answer: { generalPlans: string; version: string } | 'fail',
+  answer:
+    { generalPlans: string; version: string; cruisingRegion?: string; region?: string } | 'fail',
   hold?: Promise<void>,
 ): Promise<{ calls: () => number }> {
   let calls = 0;
@@ -97,11 +98,53 @@ test.describe('Where we are: the season card general plans', () => {
     const stored = await page.evaluate((key) => window.localStorage.getItem(key), KEY);
     expect((JSON.parse(stored ?? '{}') as { values: unknown }).values).toEqual({
       generalPlans: '',
+      cruisingRegion: '',
+      region: '',
       geoNamesPublic: false,
       geoNamesPrivate: false,
       seamapPublic: false,
       seamapPrivate: false,
     });
+  });
+
+  test('the cruising region shows the Owner text verbatim, with the new caption', async ({
+    page,
+  }) => {
+    await stubSite(page, {
+      generalPlans: '',
+      cruisingRegion: 'Florida and Bahamas',
+      region: 'Region A',
+      version: 'v9',
+    });
+    await page.goto('/where-we-are/');
+    const card = page.locator('section[aria-labelledby=season-heading]');
+    await expect(card).toContainText('Florida and Bahamas');
+    await expect(card).toContainText(
+      'Our cruising region. We share the area we’re in, and sometimes the actual spot.',
+    );
+    // The heading is the computed region, never the setting.
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Somewhere in Region A');
+  });
+
+  test('an empty cruising region or a failed call shows Being planned and a plain heading', async ({
+    page,
+  }) => {
+    await stubSite(page, { generalPlans: '', cruisingRegion: '', region: '', version: 'v10' });
+    await page.goto('/where-we-are/');
+    const card = page.locator('section[aria-labelledby=season-heading]');
+    await expect(card).toContainText('Being planned.');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Where we are');
+  });
+
+  test('a first visit whose call fails shows Being planned, never a built-in region', async ({
+    page,
+  }) => {
+    await stubSite(page, 'fail');
+    await page.goto('/where-we-are/');
+    const card = page.locator('section[aria-labelledby=season-heading]');
+    await expect(card).toContainText('Being planned.');
+    await expect(card).not.toContainText('Florida');
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText('Where we are');
   });
 
   test('a 280-character string with no break never overflows the card at 375 px', async ({

@@ -10,6 +10,7 @@ import {
   type DecodedPhoto,
   type PhotoCodec,
 } from './photo';
+import { DEFAULT_MEDIA_LIMITS } from './limits';
 import { UNREADABLE_PHOTO } from './photo-messages';
 
 interface SharpPhoto extends DecodedPhoto {
@@ -139,14 +140,14 @@ describe('preparePhoto', () => {
   it('shrinks a large photo under the size limit, never past the long-edge steps', async () => {
     sharpCodec.encodes.length = 0;
     const prepared = await preparePhoto(await jpegWithExif(3000, 2000, true), sharpCodec);
-    expect(prepared.blob.size).toBeLessThan(PHOTO.maxBytes);
-    expect(Math.max(prepared.width, prepared.height)).toBeLessThanOrEqual(PHOTO.longEdges[0]);
+    expect(prepared.blob.size).toBeLessThan(DEFAULT_MEDIA_LIMITS.maxPhotoBytes);
+    expect(Math.max(prepared.width, prepared.height)).toBeLessThanOrEqual(PHOTO.lowerEdges[0]);
     expect(Math.max(prepared.width, prepared.height)).toBeGreaterThanOrEqual(
-      PHOTO.longEdges[PHOTO.longEdges.length - 1] ?? 0,
+      PHOTO.lowerEdges[PHOTO.lowerEdges.length - 1] ?? 0,
     );
     const first = sharpCodec.encodes[0];
     expect(first?.quality).toBe(PHOTO.qualities[0]);
-    expect(Math.max(first?.width ?? 0, first?.height ?? 0)).toBe(PHOTO.longEdges[0]);
+    expect(Math.max(first?.width ?? 0, first?.height ?? 0)).toBe(PHOTO.lowerEdges[0]);
   }, 60_000);
 
   it('lowers the quality before it reduces the size', async () => {
@@ -173,10 +174,39 @@ describe('preparePhoto', () => {
     expect(calls.at(-1)).toEqual({ width: 1792, quality: 0.85 });
   });
 
+  it('starts at the served long edge and steps down only through lower rungs', async () => {
+    const calls: number[] = [];
+    const codec: PhotoCodec = {
+      decode: () => Promise.resolve({ width: 6000, height: 4000 }),
+      encode: (_photo, width) => {
+        calls.push(width);
+        return Promise.resolve(new Blob([new Uint8Array(2_000_000)]));
+      },
+    };
+    await expect(
+      preparePhoto(new File([new Uint8Array([1])], 'a.jpg'), codec, {
+        limits: { maxPhotoBytes: 1_000_000, photoLongEdgePx: 3000 },
+      }),
+    ).rejects.toMatchObject({ reason: 'tooLarge' });
+    const rungs = [...new Set(calls)];
+    expect(rungs).toEqual([3000, 2048, 1792, 1536, 1280, 1024]);
+  });
+
+  it('keeps a photo under the served byte limit instead of the default', async () => {
+    const codec: PhotoCodec = {
+      decode: () => Promise.resolve({ width: 4000, height: 3000 }),
+      encode: () => Promise.resolve(new Blob([new Uint8Array(1_200_000)])),
+    };
+    const prepared = await preparePhoto(new File([new Uint8Array([1])], 'a.jpg'), codec, {
+      limits: { maxPhotoBytes: 1_500_000, photoLongEdgePx: 2048 },
+    });
+    expect(prepared.blob.size).toBe(1_200_000);
+  });
+
   it('refuses a photo that stays too large at the smallest size', async () => {
     const codec: PhotoCodec = {
       decode: () => Promise.resolve({ width: 4000, height: 3000 }),
-      encode: () => Promise.resolve(new Blob([new Uint8Array(PHOTO.maxBytes)])),
+      encode: () => Promise.resolve(new Blob([new Uint8Array(DEFAULT_MEDIA_LIMITS.maxPhotoBytes)])),
     };
     await expect(
       preparePhoto(new File([new Uint8Array([1])], 'a.jpg'), codec),

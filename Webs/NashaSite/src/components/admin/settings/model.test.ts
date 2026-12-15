@@ -78,7 +78,7 @@ const zone = (name: string, lat = 10, lon = 20, radiusNm = 25): Zone => ({
 describe('settings model', () => {
   it('marks unwired value rows Coming soon and only wired value rows editable', () => {
     const region = pick('Nasha:General:CruisingRegion');
-    const port = pick('Nasha:General:HailingPort');
+    const port = pick('Nasha:General:ContactForwardTo');
     const version = pick('Nasha:About:Version');
     expect(isComingSoon(region)).toBe(false);
     expect(isEditable(region)).toBe(true);
@@ -125,8 +125,8 @@ describe('settings model', () => {
   it('searches every setting, wired or not, and returns nothing for a blank query', () => {
     expect(searchSettings(sampleSettingList, '  ', sampleCategories)).toEqual([]);
     expect(
-      searchSettings(sampleSettingList, 'hailing', sampleCategories).map((row) => row.key),
-    ).toEqual(['Nasha:General:HailingPort']);
+      searchSettings(sampleSettingList, 'contact form', sampleCategories).map((row) => row.key),
+    ).toEqual(['Nasha:General:ContactForwardTo']);
     expect(searchSettings(sampleSettingList, 'alerts wind', sampleCategories)).toHaveLength(1);
   });
 

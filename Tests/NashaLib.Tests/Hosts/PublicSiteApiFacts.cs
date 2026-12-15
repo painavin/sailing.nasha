@@ -157,9 +157,45 @@ public class PublicSiteApiFacts
 
         JsonObject json = JsonSerializer.SerializeToNode((await Api(settings).GetAsync("203.0.113.9", None)).Value, _web)!.AsObject();
 
-        Assert.Equal(["generalPlans", "geoNamesPrivate", "geoNamesPublic", "region", "seamapPrivate", "seamapPublic", "version"], json.Select(property => property.Key).Order(StringComparer.Ordinal));
+        Assert.Equal(["cruisingRegion", "generalPlans", "geoNamesPrivate", "geoNamesPublic", "region", "seamapPrivate", "seamapPublic", "version"], json.Select(property => property.Key).Order(StringComparer.Ordinal));
         Assert.Equal(Plans, (string?)json["generalPlans"]);
         Assert.Equal(string.Empty, (string?)json["region"]);
+        // Never saved: the catalog's default, as every other setting the snapshot serves.
+        Assert.Equal(SettingsCatalog.All.Single(setting => setting.Key == "Nasha:General:CruisingRegion").Default!.GetValue<string>(), (string?)json["cruisingRegion"]);
+    }
+
+    [Fact]
+    public async Task AnEmptyCruisingRegionIsAnsweredEmptyForThePageToShowItsEmptyForm()
+    {
+        FakeSettings settings = new();
+        settings.Stored["Nasha:General:CruisingRegion"] = JsonValue.Create(string.Empty);
+
+        Assert.Equal(string.Empty, (await Api(settings).GetAsync("203.0.113.9", None)).Value.CruisingRegion);
+    }
+
+    [Fact]
+    public async Task TheCruisingRegionIsTheOwnersTextVerbatimAndChangesTheVersion()
+    {
+        FakeSettings settings = new();
+        PublicSiteApi api = Api(settings);
+        string before = (await api.GetAsync("203.0.113.9", None)).Value.Version;
+
+        settings.Stored["Nasha:General:CruisingRegion"] = JsonValue.Create("Florida and Bahamas");
+        api.Clear();
+        PublicSiteResponse after = (await api.GetAsync("203.0.113.9", None)).Value;
+
+        Assert.Equal("Florida and Bahamas", after.CruisingRegion);
+        Assert.NotEqual(before, after.Version);
+        Assert.Equal(string.Empty, after.Region);
+    }
+
+    [Fact]
+    public void TheCruisingRegionSettingPublishesAndIsWired()
+    {
+        SettingDefinition row = SettingsCatalog.All.Single(setting => setting.Key == "Nasha:General:CruisingRegion");
+
+        Assert.Equal((true, true, "PublicSiteApi"), (row.Publishes, row.Wired, row.Consumer));
+        Assert.Equal("Nasha:General:CruisingRegion", PublicSiteApi.FieldKeys["cruisingRegion"]);
     }
 
     [Fact]
@@ -377,7 +413,7 @@ public class PublicSiteApiFacts
         Assert.Equal(HttpStatusCode.OK, plain.StatusCode);
         Assert.Equal("public, max-age=60", plain.Headers.CacheControl?.ToString());
         JsonObject body = (await plain.Content.ReadFromJsonAsync<JsonObject>())!;
-        Assert.Equal(["generalPlans", "geoNamesPrivate", "geoNamesPublic", "region", "seamapPrivate", "seamapPublic", "version"], body.Select(property => property.Key).Order(StringComparer.Ordinal));
+        Assert.Equal(["cruisingRegion", "generalPlans", "geoNamesPrivate", "geoNamesPublic", "region", "seamapPrivate", "seamapPublic", "version"], body.Select(property => property.Key).Order(StringComparer.Ordinal));
         Assert.Equal(await plain.Content.ReadAsStringAsync(), await withQuery.Content.ReadAsStringAsync());
     }
 
@@ -454,7 +490,7 @@ public class PublicSiteApiFacts
 
         context.Response.Body.Position = 0;
         JsonObject body = JsonNode.Parse(await new StreamReader(context.Response.Body).ReadToEndAsync())!.AsObject();
-        Assert.Equal(["generalPlans", "geoNamesPrivate", "geoNamesPublic", "region", "seamapPrivate", "seamapPublic", "version"], body.Select(property => property.Key).Order(StringComparer.Ordinal));
+        Assert.Equal(["cruisingRegion", "generalPlans", "geoNamesPrivate", "geoNamesPublic", "region", "seamapPrivate", "seamapPublic", "version"], body.Select(property => property.Key).Order(StringComparer.Ordinal));
         Assert.Equal(Plans, (string?)body["generalPlans"]);
     }
 

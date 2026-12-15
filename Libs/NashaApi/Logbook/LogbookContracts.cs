@@ -324,6 +324,9 @@ public sealed record DashboardResponse(
 // Someone tasks can be assigned to: Key is the opaque person key tasks carry, Name their display name (decision #43).
 public sealed record LogbookAssigneeResponse(string Key, string Name);
 
+// The upload limits the browser shrinks and checks against before it sends (Nasha:Media settings); the server enforces them again.
+public sealed record MediaLimitsResponse(long MaxPhotoBytes, long MaxPdfBytes, int PhotoLongEdgePx);
+
 // What the site needs to draw forms and hide what the caller can't do; the server checks again on every call.
 // Assignees are everyone holding an assignable role, sorted by name. BoatTimeZone is an IANA id: the site shows every date in it (Q3).
 // CurrentAssignee is the caller as an assignee (key and name), or null when they aren't assignable; forms start on them.
@@ -336,6 +339,7 @@ public sealed record LogbookSettingsResponse(
     bool CanEdit,
     bool CanSeeMoney,
     string BoatTimeZone,
+    MediaLimitsResponse Media,
     LogbookAssigneeResponse? CurrentAssignee = null);
 
 public sealed record ProjectRef(string VesselId, string ProjectId);

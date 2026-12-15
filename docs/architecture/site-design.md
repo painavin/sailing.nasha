@@ -277,7 +277,7 @@ Section components are in `src/components/landing/` unless noted.
 |---|---|---|
 | Home | `Hero.astro` (the `<h1>`, the sail photo, the hull band; buttons to Our story and Where we are), `StatsBar.astro` with a link to Stats, `Explore.astro` (a card into Journal, Where we are, The boat, Our story) | L1–L3, L9, L10 |
 | Journal | `JournalComingSoon.astro`: the "first entries are on their way" state and the category cards. **No sample post cards**: the prototype showed some, but the rule here is an honest empty state | B1, B2, B6, L11 |
-| Where we are | The region (`cruisingRegion`) and general plans (the `GeneralPlans.tsx` island: the setting, fetched and cached in the browser, never built into the page; [public site values](public-site-values.md)), "How we share our position" (S2–S4 wording; the delay's value isn't repeated), the Map, Passage and Play cards (islands in the list below the table); see [where-we-are](../guides/where-we-are.md) | S1–S6 |
+| Where we are | The cruising region (`cruisingRegion`, the `PublicText` island) and general plans (the `GeneralPlans.tsx` island: the setting, fetched and cached in the browser, never built into the page; [public site values](public-site-values.md)), "How we share our position" (S2–S4 wording; the delay's value isn't repeated), the Map, Passage and Play cards (islands in the list below the table); see [where-we-are](../guides/where-we-are.md) | S1–S6 |
 | Stats | `StatsBar.astro` (heading "Lifetime"), `SeasonTimelapse.tsx` (the season timelapse island, [timelapse](timelapse.md)), `PowerToday.astro` (solar, power used, batteries) | S1, S8, S9, L8, L9 |
 | The boat | `BoatIntro.astro` (the `<h1>`, facts, the photo), the specs table and equipment list (`boatSpecs` real, `equipment` a placeholder with "Sample data"; both in `site.ts`), and "Refits and upgrades" (coming soon) | F6, L11 |
 | Our story | `NameStory.astro` (NA + SHA), `Meanings.astro`, `Crew.astro`, and "Sailing with us" (coming soon) | L3, L4, L7, L12, CR1 |
@@ -308,7 +308,7 @@ The API status badge:
 - **Words and photos live in one file**, `src/content/site.ts`: bios, photo descriptions and captions, categories, social links, specs, equipment and general plans.
   - Lines marked `PLACEHOLDER` are for Navin to rewrite.
   - A social link appears as a link once its `url` is set.
-- **Location (S2):** pages name only the region (`cruisingRegion`, "Florida"), never a place. `dist-tests/site-shell.test.ts` fails if a page's text holds a coordinate-like number. `dist-tests/no-track-data.test.ts` fails if a page says the public sees a region only or never a point, because the public map draws real positions of past passages (the privacy card and page say so).
+- **Location (S2):** pages name only the region: the Owner's `cruisingRegion` text and the computed region (state for the US, else country), never a place the Owner has not typed. `dist-tests/site-shell.test.ts` fails if a page's text holds a coordinate-like number. `dist-tests/no-track-data.test.ts` fails if a page says the public sees a region only or never a point, because the public map draws real positions of past passages (the privacy card and page say so).
 - **Motion (Q13):** one short entrance for the hero text, disabled under `prefers-reduced-motion`. Smooth scrolling is disabled the same way.
 - **Keyboard:**
   - A "Skip to content" link.
@@ -556,7 +556,7 @@ The note form (new and edit) has one **Attach** button on the Cost row (`.lb-att
 - **Photos** are decoded, shrunk and re-encoded in the browser by `photo.ts` before anything is sent.
   - Capture time and GPS are read first with `exifr` (the offset from `OffsetTimeOriginal` when present, otherwise the time is read as the browser's local time).
   - The photo is decoded with `createImageBitmap(file, { imageOrientation: 'from-image' })` so the rotation is applied.
-  - It is then scaled to a long edge of 2048 px and encoded as JPEG at quality 0.85, lowering the quality stepwise to 0.5 and then the long edge stepwise to 1024 px until it is under the server's photo limit ([architecture §8](architecture.md)).
+  - It is then scaled to a long edge of the [Photo long edge setting](../guides/settings-reference.md#nasha-media-photolongedgepx) and encoded as JPEG at quality 0.85, lowering the quality stepwise to 0.5 and then the long edge stepwise down the rungs 1792, 1536, 1280 and 1024 px (any rung at or above the setting is dropped, so the ladder strictly descends) until it is under the [Largest photo setting](../guides/settings-reference.md#nasha-media-maxphotobytes) ([architecture §8](architecture.md)).
   - The original bytes are **never** uploaded.
   - **EXIF (decision #75):**
     - The re-encode drops it, then `photo-exif.ts` writes the original EXIF block (GPS, date and time, camera make and model) back into the JPEG with Orientation 1 and the new pixel size, dropping the thumbnail and MakerNote, so the stored note photo carries its location for every Logbook role.
@@ -565,7 +565,7 @@ The note form (new and edit) has one **Attach** button on the Cost row (`.lb-att
     - A PNG or HEIC, a JPEG with no EXIF, or a failed write uploads stripped (with a calm note on the row for a failure, and a `photo.failed` `exif` report).
   - A file the browser can't decode (for example HEIC in Chrome) is refused with "This photo can't be read. Choose a JPEG."
   - The row shows a thumbnail, "Resized to N KB." followed by "Location data kept in the photo." or "Location data removed.", an optional caption (the picture's alt text; the file name when empty) and, for Editor and Owner, a **Receipt or invoice** tick (`isMoney`).
-  - `photo.ts` owns the sizes (the steps above); the byte ceiling and the 50 MiB PDF limit are the server's.
+  - `photo.ts` owns the rungs and qualities (the steps above); the byte ceilings and the top rung are the `Nasha:Media` settings, served on the logbook settings response as `media` and read by `attach/limits.ts` (`mediaLimitsOf`). Until that response arrives the form uses the settings' committed defaults (`DEFAULT_MEDIA_LIMITS`) rather than blocking attaching or guessing another number. The server enforces the two byte ceilings again on every upload and does not check the long edge.
 - **PDFs** show the name and size and the same Money tick; **links** show an address field (https only, checked as before by `links.ts`), with the title behind **Add a title**.
   A YouTube link keeps its **Play video** behaviour below.
 - **Saving** stores the note first (its links go in the note body; the API refuses files there), then sends the files **one at a time** (`attach-run.ts`; each request rewrites the note's document, so they are never parallel), each with a progress bar.

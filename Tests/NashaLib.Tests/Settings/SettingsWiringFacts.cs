@@ -62,6 +62,7 @@ public sealed class SettingsWiringFacts
         MediaOptions media = new();
         Assert.Equal((30, 3, 4 * 1024 * 1024, 24), (media.UploadUrlMinutes, media.ReadUrlMinutes, media.BlockSizeBytes, media.StalePendingHours));
         Assert.Equal((1_000_000L, 50L * 1024 * 1024), (media.Limits.MaxPhotoBytes, media.Limits.MaxDocumentBytes));
+        Assert.Equal(2048, media.PhotoLongEdgePx);
         BasemapTokenOptions token = new();
         Assert.Equal((60, 15, 60), (token.TokenLifetimeMinutes, token.RenewalMarginMinutes, token.RateLimitPerMinute));
         Assert.Equal(60, new SiteOptions().PublicRateLimitPerMinute);
@@ -85,6 +86,21 @@ public sealed class SettingsWiringFacts
     }
 
     // ---- Logbook ----
+
+    [Fact]
+    public async Task TheStoredMediaLimitsAreWhatTheSiteIsToldAndFollowASave()
+    {
+        F fixture = new();
+        using SettingsProcess process = new();
+        LogbookApi api = ApiOver(fixture, process);
+        Assert.Equal(new MediaLimitsResponse(1_000_000, 50L * 1024 * 1024, 2048), (await api.GetSettingsAsync(F.Owner, Vessels.Nasha, None)).Value.Media);
+
+        await process.SaveAsync(Key(MediaOptions.SectionName, "MaxPhotoBytes"), JsonValue.Create(2_000_000)!);
+        await process.SaveAsync(Key(MediaOptions.SectionName, "MaxPdfMiB"), JsonValue.Create(100)!);
+        await process.SaveAsync(Key(MediaOptions.SectionName, "PhotoLongEdgePx"), JsonValue.Create(3000)!);
+
+        Assert.Equal(new MediaLimitsResponse(2_000_000, 100L * 1024 * 1024, 3000), (await api.GetSettingsAsync(F.Owner, Vessels.Nasha, None)).Value.Media);
+    }
 
     [Fact]
     public async Task AStoredBoatTimeZoneIsWhatTheSiteIsTold()

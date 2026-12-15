@@ -70,6 +70,21 @@ test.describe('tab navigation', () => {
     await page.route('**/api/public/passages', (route) =>
       route.fulfill({ json: { type: 'FeatureCollection', features: [] } }),
     );
+    // The heading is the computed region of the last public GPS fix, from the public site answer (decision #138).
+    await page.route('**/api/public/site', (route) =>
+      route.fulfill({
+        json: {
+          generalPlans: '',
+          cruisingRegion: 'Florida and Bahamas',
+          region: 'Florida',
+          geoNamesPublic: false,
+          geoNamesPrivate: false,
+          seamapPublic: false,
+          seamapPrivate: false,
+          version: 'nav00001',
+        },
+      }),
+    );
     await page.goto('/where-we-are/');
 
     await expect(page.getByRole('heading', { level: 1 })).toHaveText('Somewhere in Florida');

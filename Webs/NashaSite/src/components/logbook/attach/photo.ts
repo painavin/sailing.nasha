@@ -4,6 +4,7 @@
 import { gps, parse } from 'exifr';
 import { errorNameOf, reportClientEvent } from '../../../lib/client-log';
 import { buildExifSegment, spliceExif } from './photo-exif';
+import { DEFAULT_MEDIA_LIMITS, type MediaLimits } from './limits';
 import { EXIF_KEPT_FAILED, TOO_LARGE_PHOTO, UNREADABLE_PHOTO } from './photo-messages';
 
 // Decision #73: which step lost the photo and how large it was; never its name, pixels or metadata.
@@ -20,12 +21,17 @@ function reportPhoto(
   });
 }
 
-// Sizes are the client's own; the byte ceiling is the server's `LogbookLimits.MaxPhotoBytes` (architecture §8).
+// The rungs the shrink ladder steps down through and the JPEG qualities. The byte ceiling and the top rung are the
+// settings Nasha:Media:MaxPhotoBytes and PhotoLongEdgePx (attach/limits.ts).
 export const PHOTO = {
-  maxBytes: 1_000_000,
-  longEdges: [2048, 1792, 1536, 1280, 1024],
+  lowerEdges: [2048, 1792, 1536, 1280, 1024],
   qualities: [0.85, 0.75, 0.65, 0.55, 0.5],
 } as const;
+
+// The served long edge first, then every lower rung: strictly descending, never a rung at or above the top.
+export function photoLadder(topEdge: number): number[] {
+  return [topEdge, ...PHOTO.lowerEdges.filter((edge) => edge < topEdge)];
+}
 
 export type PhotoMetadata = 'strip' | 'keep';
 
@@ -37,6 +43,8 @@ export const NOTE_PHOTO_METADATA: PhotoMetadata = 'keep';
 export interface PreparePhotoOptions {
   // Default 'strip': the uploaded JPEG carries no EXIF or GPS.
   metadata?: PhotoMetadata;
+  // Default: the settings' committed defaults.
+  limits?: Pick<MediaLimits, 'maxPhotoBytes' | 'photoLongEdgePx'>;
 }
 
 export interface PhotoCapture {
@@ -181,7 +189,8 @@ export async function preparePhoto(
       throw new PhotoError('unreadable');
     }
     let lastSize = '';
-    for (const edge of PHOTO.longEdges) {
+    const limits = options.limits ?? DEFAULT_MEDIA_LIMITS;
+    for (const edge of photoLadder(limits.photoLongEdgePx)) {
       const scale = Math.min(1, edge / longest);
       const width = Math.max(1, Math.round(photo.width * scale));
       const height = Math.max(1, Math.round(photo.height * scale));
@@ -202,7 +211,7 @@ export async function preparePhoto(
       }
       for (const quality of PHOTO.qualities) {
         const encoded = await encodeOrRefuse(codec, photo, width, height, quality);
-        if (encoded.size + (exif?.length ?? 0) >= PHOTO.maxBytes) {
+        if (encoded.size + (exif?.length ?? 0) >= limits.maxPhotoBytes) {
           continue;
         }
         let blob = encoded;

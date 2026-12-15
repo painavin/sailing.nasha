@@ -50,7 +50,14 @@ public sealed partial class LogbookApi
             AreaRules.CanEdit(roles, Area.Logbook),
             AreaRules.CanRead(roles, Area.Money),
             Settings.BoatTimeZone,
+            MediaLimitsNow(),
             CurrentAssignee(principal, people));
+    }
+
+    private MediaLimitsResponse MediaLimitsNow()
+    {
+        MediaOptions current = mediaOptions.CurrentValue;
+        return new MediaLimitsResponse(current.Limits.MaxPhotoBytes, current.Limits.MaxDocumentBytes, current.PhotoLongEdgePx);
     }
 
     // Decision #49: the caller's own person key, derived one way like every key; null when they can't be assigned.

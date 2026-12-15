@@ -14,6 +14,7 @@ import {
 } from './attach';
 import { Icon, type IconName } from '../project/Icons';
 import { formatSize } from '../project/Parts';
+import { megabytesText, type MediaLimits } from './limits';
 import { PHOTO_LOCATION_KEPT, PHOTO_LOCATION_REMOVED, UNREADABLE_PHOTO } from './photo-messages';
 
 export function useAttachItems(initial: () => AttachItem[]) {
@@ -39,14 +40,22 @@ export function useAttachItems(initial: () => AttachItem[]) {
 // Shrinks one photo and puts the result on its row; one at a time, so a dozen photos don't hold a dozen bitmaps.
 let preparing: Promise<void> = Promise.resolve();
 
-function preparePhotoItem(item: AttachItem, file: File, dispatch: Dispatch<AttachAction>) {
+function preparePhotoItem(
+  item: AttachItem,
+  file: File,
+  limits: MediaLimits,
+  dispatch: Dispatch<AttachAction>,
+) {
   const work = async () => {
     try {
       const [{ preparePhoto, NOTE_PHOTO_METADATA }, { browserCodec }] = await Promise.all([
         import('./photo'),
         import('./photo-codec'),
       ]);
-      const prepared = await preparePhoto(file, browserCodec, { metadata: NOTE_PHOTO_METADATA });
+      const prepared = await preparePhoto(file, browserCodec, {
+        metadata: NOTE_PHOTO_METADATA,
+        limits,
+      });
       dispatch({
         type: 'patch',
         key: item.key,
@@ -86,21 +95,40 @@ interface PanelProps {
   attachRef: RefObject<HTMLButtonElement | null>;
 }
 
-const MENU: { kind: 'photo' | 'pdf' | 'link'; label: string; hint: string; icon: IconName }[] = [
-  { kind: 'photo', label: 'Photo or camera', hint: 'Shrunk to under 1 MB first', icon: 'camera' },
-  { kind: 'pdf', label: 'PDF or document', hint: 'PDF, up to 50 MB', icon: 'doc' },
-  { kind: 'link', label: 'Link', hint: 'A https address; YouTube too', icon: 'link' },
-];
+function menuOf(limits: MediaLimits): {
+  kind: 'photo' | 'pdf' | 'link';
+  label: string;
+  hint: string;
+  icon: IconName;
+}[] {
+  return [
+    {
+      kind: 'photo',
+      label: 'Photo or camera',
+      hint: `Shrunk to under ${megabytesText(limits.maxPhotoBytes, 1_000_000)} first`,
+      icon: 'camera',
+    },
+    {
+      kind: 'pdf',
+      label: 'PDF or document',
+      hint: `PDF, up to ${megabytesText(limits.maxPdfBytes, 1024 * 1024)}`,
+      icon: 'doc',
+    },
+    { kind: 'link', label: 'Link', hint: 'A https address; YouTube too', icon: 'link' },
+  ];
+}
 
 export function AttachMenu({
   idPrefix,
   dispatch,
   count,
+  limits,
   disabled,
   buttonRef,
 }: {
   idPrefix: string;
   dispatch: Dispatch<AttachAction>;
+  limits: MediaLimits;
   count: number;
   disabled: boolean;
   buttonRef: RefObject<HTMLButtonElement | null>;
@@ -121,13 +149,15 @@ export function AttachMenu({
     if (chosen.length === 0) {
       return;
     }
-    const items = chosen.map((file) => (kind === 'photo' ? photoItem(file) : pdfItem(file)));
+    const items = chosen.map((file) =>
+      kind === 'photo' ? photoItem(file) : pdfItem(file, limits.maxPdfBytes),
+    );
     dispatch({ type: 'add', items });
     if (kind === 'photo') {
       items.forEach((item, itemIdx) => {
         const file = chosen[itemIdx];
         if (file !== undefined) {
-          preparePhotoItem(item, file, dispatch);
+          preparePhotoItem(item, file, limits, dispatch);
         }
       });
     }
@@ -144,7 +174,7 @@ export function AttachMenu({
       menuClassName="lb-menu"
       itemClassName="lb-menu-item"
       disabled={disabled}
-      items={MENU.map((entry) => ({
+      items={menuOf(limits).map((entry) => ({
         key: entry.kind,
         content: (
           <>

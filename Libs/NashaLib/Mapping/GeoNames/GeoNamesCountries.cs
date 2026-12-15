@@ -98,8 +98,34 @@ public sealed class GeoNamesCountries(IPmTilesProvider provider, ILogger<GeoName
         }
     }
 
-    public async Task<string?> RegionTextAtAsync(double latitude, double longitude, CancellationToken cancellationToken) =>
-        await RegionAtAsync(latitude, longitude, cancellationToken) ?? CountryNames.NameOf(await CountryAtAsync(latitude, longitude, cancellationToken));
+    // The public region text: the state name for a US place, the country name everywhere else (the first-level name is not a region elsewhere: "Saint John Island", "New Providence District").
+    public async Task<string?> RegionTextAtAsync(double latitude, double longitude, CancellationToken cancellationToken)
+    {
+        string? country = await CountryAtAsync(latitude, longitude, cancellationToken);
+        if (country != UnitedStates)
+        {
+            return CountryNames.NameOf(country);
+        }
+
+        return await UsStateAtAsync(latitude, longitude, cancellationToken) ?? CountryNames.NameOf(country);
+    }
+
+    private const string UnitedStates = "US";
+
+    private async Task<string?> UsStateAtAsync(double latitude, double longitude, CancellationToken cancellationToken)
+    {
+        try
+        {
+            PmTilesReader reader = await ReaderAsync(cancellationToken);
+            return SegmentPlaces.OrNull(await NearestAsync(
+                reader, latitude, longitude, place => place.Country == UnitedStates && SegmentPlaces.OrNull(place.Region) is not null, place => place.Region, cancellationToken));
+        }
+        catch (Exception exception) when (IsExpected(exception))
+        {
+            Warn(exception);
+            return null;
+        }
+    }
 
     // The name of the most useful place near a Stay's centre by kind priority and radius (PlaceNameRules); null in open water or when the file cannot be read.
     public async Task<string?> PlaceNameAtAsync(double latitude, double longitude, CancellationToken cancellationToken)

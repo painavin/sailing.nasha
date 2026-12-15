@@ -1,6 +1,6 @@
 ---
-// S1: the region name, the same for every audience. The general plans text comes from the public site values in the browser.
-import { site } from '../../content/site';
+// S1: the cruising region and the general plans text come from the public site values in the browser.
+import PublicText from '../PublicText';
 import GeneralPlans from './GeneralPlans';
 ---
 
@@ -8,9 +8,11 @@ import GeneralPlans from './GeneralPlans';
   <h2 id="season-heading" class="eyebrow text-ink-muted">
     This season
   </h2>
-  <p class="display mt-1.5 text-[clamp(2.4rem,6vw,3.4rem)]">{site.cruisingRegion}</p>
+  <p class="display mt-1.5 text-[clamp(2.4rem,6vw,3.4rem)]">
+    <PublicText field="cruisingRegion" empty="Being planned." client:load />
+  </p>
   <p class="mt-2 text-ink-muted">
-    Our cruising region. We share the area we’re in, never the spot.
+    Our cruising region. We share the area we’re in, and sometimes the actual spot.
   </p>
   <GeneralPlans client:load />
 </section>

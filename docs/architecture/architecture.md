@@ -95,7 +95,7 @@ Failure diagnostics (decision #73):
 
    Each timer or Durable orchestration calls a `NashaLib/Domain` state machine and performs the actions it returns.
 5. **Uploads (decision #58).** The steps are:
-   1. The browser shrinks a photo to under 1 MB and re-encodes it as JPEG (which drops all EXIF; for note photos the browser then writes the original EXIF back in, GPS included, decision #75 and [site-design §8](site-design.md)), then asks the API for an upload slot.
+   1. The browser shrinks a photo to under the [Largest photo setting](../guides/settings-reference.md#nasha-media-maxphotobytes) and re-encodes it as JPEG (which drops all EXIF; for note photos the browser then writes the original EXIF back in, GPS included, decision #75 and [site-design §8](site-design.md)), then asks the API for an upload slot.
    2. The API creates the attachment `Pending`, picks the blob name and returns a short-lived **write-only user-delegation SAS** for that one blob in the private `media` container.
    3. The browser uploads straight to `svnashastorage` in blocks, resuming after a dropped connection (F3, F7), and calls `complete`.
    4. The API then checks the blob (it exists, has the announced size, begins with the right magic number) and only then marks the attachment `Ready`; anything else deletes the blob and the attachment.
@@ -203,9 +203,9 @@ How it works, and what to do when it is stuck: [passage log](../guides/passage-l
 
 | Setting | Default | Why |
 |---|---|---|
-| `UploadUrlMinutes` | 30 | a 50 MiB PDF on a slow link still finishes, and a dropped upload resumes within it; a fresh link for a Pending file is `POST .../attachments/{id}/upload` |
+| `UploadUrlMinutes` | 30 | a PDF at the Largest PDF setting's default (50 MiB) on a slow link still finishes, and a dropped upload resumes within it; a fresh link for a Pending file is `POST .../attachments/{id}/upload` |
 | `ReadUrlMinutes` | 3 | long enough to load the file (the page asks for a fresh link a minute before it ends), short enough that a copied link dies quickly (Navin, 2026-12-10, down from 5) |
-| `BlockSizeBytes` | 4 MiB | the block size the browser stages (Put Block); a 50 MiB PDF is 13 blocks, far under the 50,000-block limit |
+| `BlockSizeBytes` | 4 MiB | the block size the browser stages (Put Block); a default-size PDF (50 MiB) is 13 blocks, far under the 50,000-block limit |
 | `StalePendingHours` | 24 | a Pending upload older than this is what `NashaApp logbook clean-pending` removes |
 | User-delegation key lifetime (`BlobMediaStore.KeyLifetime`) | 4 hours | one Entra-issued key signs many links and is replaced before it would not outlive a new link |
 
@@ -491,7 +491,7 @@ Tests: `Tests/NashaLib.Tests/Logbook/` and `Hosts/`, including:
 
 | Method | Route | Who | Returns |
 |---|---|---|---|
-| GET | `vessels/{vesselId}/logbook/settings` | Logbook readers | categories, assignees, `currentAssignee` (the caller as an assignee, or null), the status and priority lists, `canEdit` / `canSeeMoney` for drawing the page, and `boatTimeZone` |
+| GET | `vessels/{vesselId}/logbook/settings` | Logbook readers | categories, assignees, `currentAssignee` (the caller as an assignee, or null), the status and priority lists, `canEdit` / `canSeeMoney` for drawing the page, `boatTimeZone`, and `media` (`maxPhotoBytes`, `maxPdfBytes`, `photoLongEdgePx`: the three `Nasha:Media` settings the attach form shrinks and checks against, open item #73) |
 | GET | `vessels/{vesselId}/logbook/dashboard` | Logbook readers | P3 as prototype D draws it: a count (from a `COUNT` query) and the first projects for each panel, `overdueTaskCount`, the recently updated list, and `money` totals for Money readers |
 | GET | `vessels/{vesselId}/logbook/search?q=` | Logbook readers | P7: every project whose projects, tasks and notes hold all the words of `q` (decision #117, [Search](#search-p7-decision-117)): `results` (each the projects list's item plus `matchedIn`), `total` and `truncated`; `no-store`; 400 for an empty or too long query, 429 when repeated too fast |
 | GET | `basemap/token` (not under `vessels/`) | anyone, signed in or not (the public Map card needs it) | `{ baseUrl, token, expiresAt, tilesFile }`, `no-store` (see the route notes below) |
@@ -499,7 +499,7 @@ Tests: `Tests/NashaLib.Tests/Logbook/` and `Hosts/`, including:
 | GET | `tracking/latest` (optional `vessel`) | Crew, Lookout, Editor, Owner | The newest valid GPS fix (time and position) for the Where we are Live card; 404 when none; exact position (S6). See [map component](../guides/map-component.md#latest-gps-fix-crew-lookout-editor-owner) |
 | GET | `timelapse/years`, `timelapse/years/{year}` | Anyone; the role picks the source | The years (newest first) and one consolidated `MultiLineString` for a calendar year in the boat's zone: Crew, Lookout, Editor, Owner get the stored Legs, everyone else the public passages; no Stays; never HTTP-cached. See [timelapse](timelapse.md). |
 | GET | `public/passages` | Anonymous | The public passages as GeoJSON lines plus `stays` (the Stays that passed the same rules, [GPS fix processing §6.10](gps-fix-processing.md#610-stays-in-the-public-answer)) plus `privacyRulesOff` (true only while the delay is 0), computed at request time through one narrow source; success-only public cache. Rules and caches: [GPS fix processing §6](gps-fix-processing.md#6-the-public-passages-computed-at-request-time); shape: [public passages](../guides/public-passages.md) |
-| GET | `public/site` | Anonymous | The public site values: one fixed record of the settings that publish and are wired (today `generalPlans`) plus a `version` hash; fails closed, success-only public cache. Never a view of `settings`. [Public site values](public-site-values.md) |
+| GET | `public/site` | Anonymous | The public site values: one fixed record of the settings that publish and are wired (today `generalPlans` and `cruisingRegion`, with the computed `region`) plus a `version` hash; fails closed, success-only public cache. Never a view of `settings`. [Public site values](public-site-values.md) |
 | GET | `stats/lifetime` | anyone, signed in or not | The six public lifetime counters, `since` and per-counter `sources`, read from one stored derived record (see the route notes below) |
 | GET | `settings` (not under `vessels/`) | Editor, Owner (each row by its own read role) | The categories and every setting the caller may read, with effective value, default, per-setting ETag and the catalog fields; `no-store`. [Settings guide](../guides/admin-settings.md) |
 | GET | `settings/{key}` | as above | One setting |

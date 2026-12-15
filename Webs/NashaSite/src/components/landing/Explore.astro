@@ -1,6 +1,7 @@
 ---
 // Home's "Explore" cards: one into each of the other public tabs (decision #41).
 import { site } from '../../content/site';
+import PublicText from '../PublicText';
 
 const cards = [
   {
@@ -13,8 +14,8 @@ const cards = [
   {
     href: '/where-we-are/',
     tab: 'Where we are',
-    // S2: a region name, never a place.
-    title: site.cruisingRegion,
+    // S2: the Owner's region text from the public site values, in the browser.
+    title: null,
     summary: 'The region we’re cruising this season, never a pin on a map.',
     go: 'See the map',
   },
@@ -48,7 +49,9 @@ const cards = [
           class="flex h-full flex-col gap-2 rounded-[20px] border border-line bg-surface p-6 no-underline hover:border-accent"
         >
           <span class="eyebrow text-ink-muted">{card.tab}</span>
-          <h3 class="display text-[1.75rem]">{card.title}</h3>
+          <h3 class="display text-[1.75rem]">
+            {card.title ?? <PublicText field="cruisingRegion" empty="Where we are" client:load />}
+          </h3>
           <span class="text-ink-muted">{card.summary}</span>
           <span class="mt-auto pt-3 font-bold text-accent" aria-hidden="true">
             {card.go} →

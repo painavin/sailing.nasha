@@ -2,6 +2,7 @@
 import { Picture } from 'astro:assets';
 import HullRibbon from '../brand/HullRibbon.astro';
 import Wordmark from '../brand/Wordmark.astro';
+import PublicText from '../PublicText';
 import { heroPhoto, site } from '../../content/site';
 
 // L10: a still photo for now. A short video can replace it later, keeping this still as its poster.
@@ -29,7 +30,14 @@ import { heroPhoto, site } from '../../content/site';
       <p class="eyebrow mt-3 max-w-[36rem] text-right text-ink">{site.hailingPort}</p>
       <p class="mt-10 max-w-prose text-lg leading-relaxed text-ink-muted">
         {`A ${String(site.year)} ${site.boat} catamaran`}, crewed by Navin, Shannon and two ship’s
-        cats. Her hailing port is Seattle; this season she’s cruising {site.cruisingRegion}.
+        cats. Her hailing port is Seattle
+        <PublicText
+          field="cruisingRegion"
+          prefix="; this season she’s cruising "
+          suffix="."
+          empty="."
+          client:load
+        />
       </p>
       <div class="mt-8 flex flex-wrap gap-3">
         <a
