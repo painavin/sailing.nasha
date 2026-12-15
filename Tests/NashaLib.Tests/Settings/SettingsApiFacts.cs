@@ -95,38 +95,31 @@ public sealed class SettingsApiFacts
     }
 
     [Fact]
-    public async Task EachTimeZoneRowNamesTheSharedListAndCarriesNoChoicesSoTheResponseStaysSmall()
+    public async Task TheBoatTimeZoneRowIsShownAsInformationWithItsStoredValueAndNoChoices()
     {
         SettingsResponse response = (await _api.ListAsync(Owner, CancellationToken.None)).Value;
 
-        List<SettingView> rows = response.Settings.Where(view => view.Key.EndsWith(":BoatTimeZone", StringComparison.Ordinal)).ToList();
-        SettingView row = Assert.Single(rows);
-        Assert.Equal("choice", row.Type);
-        Assert.Equal(TimeZones.ListName, row.ChoiceList);
+        SettingView row = Assert.Single(response.Settings, view => view.Key.EndsWith(":BoatTimeZone", StringComparison.Ordinal));
+        Assert.Equal("fact", row.Kind);
+        Assert.Equal("text", row.Type);
         Assert.Null(row.Choices);
         Assert.Equal("America/New_York", row.Value!.GetValue<string>());
-        Assert.Null(response.Settings.Single(view => view.Key == "Nasha:General:DefaultTheme").ChoiceList);
+        Assert.DoesNotContain(typeof(SettingView).GetProperties(), property => property.Name == "ChoiceList");
     }
 
     [Fact]
-    public async Task AnOwnerSavesAListedTimeZoneAndAnUnlistedOneIsRefusedWithAPlainMessage()
+    public async Task TheBoatTimeZoneCannotBeSavedOrResetByAnOwnerAndNothingIsAudited()
     {
         string key = "Nasha:Logbook:BoatTimeZone";
-        Result<SettingView> saved = await _api.SaveAsync(Owner, key, new SaveSettingRequest(JsonValue.Create("Asia/Kolkata")), SettingsCodec.DefaultETag, CancellationToken.None);
-        Assert.True(saved.IsSuccess, saved.Error?.Message);
-        Assert.Equal("Asia/Kolkata", saved.Value.Value!.GetValue<string>());
+        SettingView view = (await _api.GetAsync(Owner, key, CancellationToken.None)).Value;
 
-        Result<SettingView> refused = await _api.SaveAsync(Owner, key, new SaveSettingRequest(JsonValue.Create("Not/AZone")), saved.Value.ETag, CancellationToken.None);
-        Assert.Equal(ErrorKind.Validation, refused.Error!.Kind);
-        Assert.Contains("list of time zones", refused.Error.Message, StringComparison.Ordinal);
-    }
+        Result<SettingView> saved = await _api.SaveAsync(Owner, key, new SaveSettingRequest(JsonValue.Create("Asia/Kolkata")), view.ETag, CancellationToken.None);
+        Result<SettingView> reset = await _api.ResetAsync(Owner, key, view.ETag, confirm: true, CancellationToken.None);
 
-    [Fact]
-    public void TheTimeZoneListIsForSignedInEditorsAndOwnersOnly()
-    {
-        Assert.Equal(TimeZones.Ids, _api.TimeZoneChoices(Owner).Value.TimeZones);
-        Assert.Equal(ErrorKind.Forbidden, _api.TimeZoneChoices(NashaPrincipal.Anonymous).Error!.Kind);
-        Assert.Equal(ErrorKind.Forbidden, _api.TimeZoneChoices(ApiHarness.SignedIn(_someone, Role.Crew)).Error!.Kind);
+        Assert.Equal(ErrorKind.Validation, saved.Error!.Kind);
+        Assert.Contains("read-only", saved.Error.Message, StringComparison.Ordinal);
+        Assert.Equal(ErrorKind.Validation, reset.Error!.Kind);
+        Assert.Empty(_audit.Entries);
     }
 
     [Fact]

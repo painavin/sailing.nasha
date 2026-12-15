@@ -15,13 +15,6 @@ export function listChanges(): Promise<ApiResult<ChangesResponse>> {
   return settle(() => api.GET('/api/settings/changes'));
 }
 
-export type TimeZoneChoices = Schemas['TimeZoneChoicesResponse'];
-
-// The one shared list behind every time zone row (about 8 KB), fetched once per page load.
-export function listTimeZones(): Promise<ApiResult<TimeZoneChoices>> {
-  return settle(() => api.GET('/api/settings/choices/time-zones'));
-}
-
 export interface PeopleQuery {
   role?: string;
   q?: string;

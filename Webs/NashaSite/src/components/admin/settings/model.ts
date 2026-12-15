@@ -11,7 +11,7 @@ export const GROUPS = ['The boat', 'The logbook', 'People and alerts', 'System']
 // The action rows that do something today.
 export const PROCESS_KEY = 'Nasha:Tracking:ProcessNow';
 
-// The Send a test alarm row, and the setting that holds the time zone its times are shown in.
+// The Send a test alarm row, and the system-written boat time zone its times are shown in.
 export const TEST_ALARM_KEY = 'Nasha:Alerts:SendTest';
 export const BOAT_TIME_ZONE_KEY = 'Nasha:Logbook:BoatTimeZone';
 

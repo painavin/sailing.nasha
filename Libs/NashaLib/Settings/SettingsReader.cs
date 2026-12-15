@@ -186,24 +186,13 @@ public sealed class SettingsReader(ISettingsStore store, TimeProvider timeProvid
     // log, never its value, and the rest of the settings still load.
     private JsonNode? TryAccept(SettingDefinition definition, JsonNode value)
     {
-        try
+        JsonNode? accepted = SettingsCodec.Accept(definition, value);
+        if (accepted is null)
         {
-            JsonNode? wire = SettingsCodec.Decode(definition, value);
-
-            // A run-time choice list can't be known here; the API checks it on save and its readers check the shape.
-            Result<JsonNode?> checkedValue = definition.ChoiceSource is null ? SettingValidator.Validate(definition, wire) : Result.Success(wire);
-            if (checkedValue.IsSuccess && (definition.MinItems == 0 || checkedValue.Value is JsonArray { Count: > 0 }))
-            {
-                return checkedValue.Value;
-            }
-        }
-        catch (Exception problem) when (problem is InvalidOperationException or FormatException or JsonException or InvalidCastException)
-        {
-            // Falls through to the skip below.
+            _logger.LogError("A stored setting was skipped because its value is not valid (setting {SettingKey}); its default applies.", definition.Key);
         }
 
-        _logger.LogError("A stored setting was skipped because its value is not valid (setting {SettingKey}); its default applies.", definition.Key);
-        return null;
+        return accepted;
     }
 
     private void SignalChange()

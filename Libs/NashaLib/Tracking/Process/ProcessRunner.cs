@@ -37,6 +37,7 @@ public sealed class ProcessRunner(
     IProcessRunStore store,
     PassageLogProcessor passageLog,
     LifetimeStatsProcessor lifetimeStats,
+    BoatTimeZoneDeriver boatTimeZone,
     IAuditLog auditLog,
     IOptionsMonitor<ProcessOptions> options,
     TimeProvider timeProvider,
@@ -329,6 +330,16 @@ public sealed class ProcessRunner(
                 {
                     // NotRun: the step is not finished, so its work stays owed and the caller queues or asks for the rest.
                     return new ProcessStepSummary(PassageLogStep, ProcessStepStatus.NotRun, StoppedMessage, counts);
+                }
+
+                // Q3: one lookup per finished run, from the last GPS fix it handled; a run with nothing new has none and writes nothing.
+                if (ran.Value is { Applied: true, NothingToProcess: false, LastGpsFix: { } lastGpsFix })
+                {
+                    Result<bool> zone = await boatTimeZone.DeriveAsync(vesselId, lastGpsFix, stepToken);
+                    if (zone.IsFailure)
+                    {
+                        return Failed(PassageLogStep, "The boat time zone could not be stored: " + zone.Error.Message);
+                    }
                 }
 
                 return new ProcessStepSummary(PassageLogStep, ProcessStepStatus.Done, ran.Value.NothingToProcess ? "Nothing to process." : "Legs and stays are up to date.", counts);

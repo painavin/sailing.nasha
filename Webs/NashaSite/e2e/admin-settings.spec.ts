@@ -6,7 +6,6 @@ import {
   sampleResponse,
   sampleRun,
   sampleSetting,
-  sampleTimeZones,
 } from '../src/components/admin/settings/fixtures';
 import { expect, expectNoBlockingAxeViolations, stubSignIn, test, waitForAccount } from './support';
 
@@ -50,9 +49,6 @@ async function stubSettings(page: Page, options: StubOptions = {}): Promise<Stub
     }
     if (url.pathname === '/api/settings/changes') {
       return route.fulfill({ json: { changes: sampleChanges } });
-    }
-    if (url.pathname === '/api/settings/choices/time-zones') {
-      return route.fulfill({ json: { timeZones: sampleTimeZones } });
     }
     const key = decodeURIComponent(url.pathname.replace('/api/settings/', ''));
     const current = response.settings.find((setting) => setting.key === key);
@@ -279,31 +275,17 @@ test.describe('settings page, desktop', () => {
     ]);
   });
 
-  test('the boat time zone is a menu of readable zones and saving sends the id', async ({
+  test('the boat time zone is shown as information, with no control to change it', async ({
     page,
   }) => {
     const stub = await open(page);
     await nav(page).getByRole('button', { name: 'General', exact: true }).click();
-    const zone = page.getByLabel('Boat time zone');
-    await expect(zone).toBeEnabled();
-    await expect(zone.getByRole('option', { name: /Kathmandu/ })).toHaveText(
-      '(UTC+05:45) Kathmandu (Asia/Kathmandu)',
-    );
-    await zone.selectOption('Asia/Kolkata');
-
-    await expect(
-      page.locator('#settings-row-Nasha-Logbook-BoatTimeZone').getByText('Saved', { exact: true }),
-    ).toBeVisible();
-    await expect
-      .poll(() => stub.puts)
-      .toEqual([
-        {
-          key: 'Nasha:Logbook:BoatTimeZone',
-          ifMatch: '"default"',
-          body: { value: 'Asia/Kolkata', confirm: false },
-        },
-      ]);
-    await expect(zone).toHaveValue('Asia/Kolkata');
+    const row = page.locator('#settings-row-Nasha-Logbook-BoatTimeZone');
+    await expect(row).toContainText('Boat time zone');
+    await expect(row).toContainText('America/New_York');
+    await expect(row.getByRole('combobox')).toHaveCount(0);
+    await expect(row.getByRole('textbox')).toHaveCount(0);
+    expect(stub.puts).toEqual([]);
   });
 
   test('someone else changing it meanwhile offers their version or mine', async ({ page }) => {
@@ -593,7 +575,9 @@ test.describe('settings page, desktop', () => {
     await nav(page).getByRole('button', { name: 'Public and privacy', exact: true }).click();
     await expectNoBlockingAxeViolations(page);
     await nav(page).getByRole('button', { name: 'General', exact: true }).click();
-    await expect(page.getByLabel('Boat time zone')).toBeEnabled();
+    await expect(page.locator('#settings-row-Nasha-Logbook-BoatTimeZone')).toContainText(
+      'America/New_York',
+    );
     await expectNoBlockingAxeViolations(page);
     await showProcessRow(page);
     await expectNoBlockingAxeViolations(page);
@@ -605,7 +589,9 @@ test.describe('settings page, desktop', () => {
     await open(page);
     await expectNoBlockingAxeViolations(page);
     await nav(page).getByRole('button', { name: 'General', exact: true }).click();
-    await expect(page.getByLabel('Boat time zone')).toBeEnabled();
+    await expect(page.locator('#settings-row-Nasha-Logbook-BoatTimeZone')).toContainText(
+      'America/New_York',
+    );
     await expectNoBlockingAxeViolations(page);
     await showProcessRow(page);
     await expectNoBlockingAxeViolations(page);
@@ -629,7 +615,9 @@ test.describe('settings page, phone', () => {
     await open(page);
     await expectNoBlockingAxeViolations(page);
     await nav(page).getByRole('button', { name: 'General', exact: true }).click();
-    await expect(page.getByLabel('Boat time zone')).toBeEnabled();
+    await expect(page.locator('#settings-row-Nasha-Logbook-BoatTimeZone')).toContainText(
+      'America/New_York',
+    );
     await expectNoBlockingAxeViolations(page);
     // A phone drills into a category; Back returns to the list.
     await page.getByRole('button', { name: 'Settings', exact: true }).click();

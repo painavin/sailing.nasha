@@ -41,11 +41,11 @@ This is the table of contents for every project document. **Add new documents he
 - Details: [public passages](guides/public-passages.md), [lifetime stats](guides/lifetime-stats.md), [passage log](guides/passage-log.md).
 
 
-**Time zone settings are a menu (2026-12-11, built in a worktree, not deployed):**
-- "Boat time zone" (the one zone setting, merged with "Time zone for nights") is now a dropdown of every zone on the planet (the IANA `zone.tab` list, 419 ids), labelled like `(UTC-05:00) New York (America/New_York)` and grouped by region, instead of free text.
-- The page fetches the list once from `GET /api/settings/choices/time-zones`.
+**The boat time zone follows the boat (2026-12-15, built on the branch `agent/derived-time-zone`, not deployed; decision [#139](decisions/README.md#decision-139)):**
+- "Boat time zone" is no longer an Owner setting with a dropdown. Each finished process run that handled new GPS fixes looks up the zone of the **last valid GPS fix it handled** (one lookup per run, however many GPS fixes it handled) and stores it in the settings store only when it differs; a run with no new GPS fix writes nothing, and a Rebuild re-derives it from the newest GPS fix. The Settings page shows it as information.
+- The dropdown, its list of zones and `GET /api/settings/choices/time-zones` are gone.
 - **Navin:** `pnpm test:e2e` was not run here (the sandbox cannot run Playwright); run the full `scripts/check.sh` before pushing.
-- [Admin settings, time zone menu](guides/admin-settings.md#time-zone-settings-a-menu-not-typing).
+- [Admin settings, the boat time zone](guides/admin-settings.md#the-boat-time-zone-follows-the-boat).
 
 **Processing after new positions (D8 trigger, 2026-12-10, built in a scratch export, not deployed):**
 - No timer: new GPS fixes set a flag and queue one message (the process delay setting).
@@ -379,7 +379,7 @@ This is the table of contents for every project document. **Add new documents he
 | [Parallel work with agents](plan/parallel-work.md) | DRAFT | How each phase is split into streams for agents working in parallel, what stays in the main session, and the rules agents follow |
 | [Execution plan](plan/plan.md) | DRAFT | Order of work: phases 0–6 with milestones, what counts as done, the Phase 0 task list, and the inputs needed from Navin by phase |
 | [Trials](plan/trials.md) | DRAFT | Only the trials not yet closed: trial 1 (boat sign-in, prepared, never run) and the never-run leftovers; closed trials are removed |
-| [Admin settings](guides/admin-settings.md) | DRAFT | The guide to the settings system (defaults: the reference below; design choices and categories included): the catalog and the wired-key rule, adding a setting, the per-area Cosmos documents, the per-setting ETag save, audit entries, `ISettingsReader` and the IOptionsMonitor source, privacy zones, the Entra read-only rows, `GET/PUT/DELETE /api/settings` and `NashaApp settings` (list, get, set, reset, export and import of the whole set as one file, docs), the privacy zone dialog, the time zone menu, the people list, the `/admin/` page |
+| [Admin settings](guides/admin-settings.md) | DRAFT | The guide to the settings system (defaults: the reference below; design choices and categories included): the catalog and the wired-key rule, adding a setting, the per-area Cosmos documents, the per-setting ETag save, audit entries, `ISettingsReader` and the IOptionsMonitor source, privacy zones, the Entra read-only rows, `GET/PUT/DELETE /api/settings` and `NashaApp settings` (list, get, set, reset, export and import of the whole set as one file, docs), the privacy zone dialog, the boat time zone that follows the boat, the people list, the `/admin/` page |
 | [Settings reference](guides/settings-reference.md) | DRAFT | **Generated** (`NashaApp settings docs`): every setting with its default, range, unit, wired or Coming soon, who may edit it, what reads it and its source; one anchor per key (`settings-reference.md#nasha-public-holdbacknm`). The only place a default is listed |
 | [Audience labels](plan/audience-labels.md) | DRAFT | Every place the site names the visitor's audience or role, with a proposal for each, for Navin to fill in before the labels are removed |
 | [Open items](plan/open-items.md) | DRAFT | The numbered list of what is still open and who each item waits on. Start every session here; anything not on the list is a tangent and goes on the list first. |

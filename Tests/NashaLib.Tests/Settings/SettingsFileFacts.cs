@@ -302,6 +302,35 @@ public sealed class SettingsFileFacts
         Assert.Equal(0, plan.NeedingConfirmation);
     }
 
+    [Fact]
+    public async Task TheSystemWrittenBoatTimeZoneIsNotExportedAndAnImportNamingItIsRefused()
+    {
+        Rig rig = new();
+        string exported = await rig.ExportTextAsync();
+
+        SettingsImportPlan plan = await rig.PlanAsync(With(exported, BoatTimeZoneDeriver.Key, JsonValue.Create("Asia/Kolkata")));
+
+        Assert.DoesNotContain("BoatTimeZone", exported, StringComparison.Ordinal);
+        Assert.Contains(plan.Problems, problem => problem.Key == BoatTimeZoneDeriver.Key);
+        Assert.True((await rig.ApplyAsync(plan)).IsFailure);
+        Assert.Empty(rig.NewEntries);
+    }
+
+    [Theory]
+    [InlineData("Nasha:General:DefaultTheme")]
+    [InlineData("Nasha:General:Recipes")]
+    [InlineData("Nasha:General:HoldPostsUntilDeparture")]
+    [InlineData("Nasha:General:EmailSignupAndRss")]
+    public async Task AnImportNamingARemovedSettingIsRefusedAsUnknown(string key)
+    {
+        Rig rig = new();
+
+        SettingsImportPlan plan = await rig.PlanAsync(With(await rig.ExportTextAsync(), key, JsonValue.Create(true), shortForm: true));
+
+        Assert.NotEmpty(plan.Problems);
+        Assert.False(SettingsCatalog.TryGet(key, out SettingDefinition? _));
+    }
+
     // ---- Refusals: each leaves the store and the audit log untouched
 
     public static TheoryData<string> BadFiles() => new()

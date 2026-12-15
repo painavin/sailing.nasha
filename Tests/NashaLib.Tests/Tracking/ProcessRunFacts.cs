@@ -97,13 +97,16 @@ internal sealed class ProcessHarness
         IGpsFixStore gpsFixes = GpsFixReads;
         SplitRulesSource segmentOptions = TestRules.Source(zone: "UTC");
         TestOptionsMonitor<LifetimeStatsOptions> stats = new(new LifetimeStatsOptions());
-        SettingsReader settings = new(new InMemorySettingsStore(), Time);
+        SettingsReader settings = new(SettingsStore, Time);
+        BoatZones = new FakeZones((_, _) => BoatZoneAnswer);
+        BoatZone = new BoatTimeZoneDeriver(SettingsStore, settings, BoatZones, Audit, Time);
         PassageLog = new PassageLogProcessor(gpsFixes, Segments, new LegStaySplitter(FakeZones.Always("UTC")), NoPositionCountries.Instance, Audit, segmentOptions, settings, Time) { ChunkSpan = chunkSpan ?? PassageLogProcessor.ReadWindow };
         LifetimeStats = new LifetimeStatsProcessor(gpsFixes, Segments, StatsStore, Audit, stats, settings, Time);
         Runner = new ProcessRunner(
             RunStore,
             PassageLog,
             LifetimeStats,
+            BoatZone,
             Audit,
             new TestOptionsMonitor<ProcessOptions>(ProcessOptions),
             Time,
@@ -123,6 +126,15 @@ internal sealed class ProcessHarness
     public ProcessOptions ProcessOptions { get; }
 
     public InMemoryGpsFixStore GpsFixes { get; } = new();
+
+    public InMemorySettingsStore SettingsStore { get; } = new();
+
+    // What the boat time zone lookup answers (null: it cannot place the position); BoatZones counts the lookups.
+    public string? BoatZoneAnswer { get; set; } = "America/Chicago";
+
+    public FakeZones BoatZones { get; }
+
+    public BoatTimeZoneDeriver BoatZone { get; }
 
     public CountingGpsFixStore GpsFixReads { get; }
 

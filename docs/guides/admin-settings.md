@@ -63,6 +63,7 @@ An unknown key in a document (written by a newer build) is left alone.
 1. Role: the setting's `EditRole`. 404 for an unknown key, 400 for a `ReadOnly`, `Fact` or "Coming soon" row.
 2. `If-Match`: the setting's own **ETag**, a short hash of its stored value (`"default"` when unset).
    - Saving one setting never stales another's ETag.
+   - The hash is of the **normalised** value (`SettingsCodec.Accept`: decoded, then run through `SettingValidator`), the same form the page shows. The list, the save check, the re-check inside the write and the returned state all use it, so a value stored in another spelling (padded text, reordered properties, a missing zone radius) still saves. A stored value that fails validation is skipped and counts as unset: the default applies and its ETag is `"default"`.
    - A stale ETag answers **412** with the current value in the problem body (`current`), so the page can offer "Reload their version" or "Overwrite with mine".
 3. Validation against the catalog (type, range, choices, pattern, list shape), then the existing `IValidateOptions<T>` validators of the options section (`ISettingsOptionsCheck`).
 4. Confirmation (`confirm: true`) where the catalog asks for it.
@@ -129,7 +130,6 @@ Reads need Editor and show only the rows the caller's role may read (every row b
 | `PUT /api/settings/{key}` | Body `{ "value": ..., "confirm": false }`, header `If-Match`; 200 with the new view, 400 (validation, "confirm" or "coming soon"), 412 (stale, with `current`) |
 | `DELETE /api/settings/{key}?confirm=` | Reset to default; header `If-Match` |
 | `GET /api/settings/changes` | The last 20 changes (key, label, time, kind, a plain summary) for the Home page |
-| `GET /api/settings/choices/time-zones` | The fixed list of time zone ids (section 9); Editor and Owner; `no-store` |
 | `GET /api/settings/people?role=&q=&take=&after=` | The people list: counts for every role and a page of names (section 9); Editor and Owner; `no-store` |
 
 **CLI.** `NashaApp settings list|get|set|reset` does the same from a terminal; `export` and `import` move all of them as one file ([section 11](#11-export-and-import-decision-101)).
@@ -180,27 +180,19 @@ Tests use made-up coordinates; the real zone is entered through the page.
 - **Privacy.** The position is shown only to the signed-in Owner on this page. It is not logged, not in a URL, title or storage, and not in any error text. With no zone yet the map shows the whole world unless the browser gives its position (step 6).
 - **The draft logic** is plain functions in `zone-draft.ts` (click, typing, slider mapping, validation) and the circle geometry is `map/zone-geo.ts`, both unit tested.
 
-### Time zone settings (a menu, not typing)
+### The boat time zone follows the boat
 
-`Nasha:Logbook:BoatTimeZone` ("Boat time zone": the zone the site shows times in; the [passage log](passage-log.md) finds local midnights in the zone where the boat is and uses this one only when no zone can be found from a position) is a **Choice** setting, built by `SettingsCatalog.TimeZone(...)`.
-Nobody types an id.
+`Nasha:Logbook:BoatTimeZone` ("Boat time zone": the zone the site shows times to the crew in; the [passage log](passage-log.md) finds local midnights in the zone where the boat is and uses this one only when no zone can be found from a position) is **written by the system**, never by a person (Q3, decision [#139](../decisions/README.md#decision-139)).
 
-- **The list** is [`TimeZones`](../../Libs/NashaLib/Settings/Domain/TimeZones.cs): the IANA tz database's `zone.tab` (release 2026f, public domain; one canonical id per country region, so Europe/Amsterdam is there) plus `UTC`, 419 ids, committed.
-  - It is fixed so the page and the server agree on every machine; `TimeZonesFacts` checks each id resolves with `TimeZoneInfo.FindSystemTimeZoneById` on the machine running the tests (CI on Linux, macOS here), that none repeats, and that the default is in it.
-  - To refresh it, regenerate from a newer `zone.tab` and run those tests.
-- **Validation:** a save is accepted only if the id is in the list, compared exactly (the platform's own lookup is case-sensitive on Linux and not on macOS, so the list is the one rule).
-  - The refusal says "must be picked from the list of time zones".
-  - The `LogbookOptions` and `SegmentOptions` validators are unchanged and still check a configured value is a real IANA id.
-  - A value stored earlier that is not in the list (an alias such as `US/Eastern`) is skipped like any invalid stored value and the default applies, with the setting key in the log.
-- **On the wire** the two rows carry `choices: null` and `choiceList: "time-zones"`; the page fetches the list once from `GET /api/settings/choices/time-zones` (about 8 KB, once per page load).
-  - Sending the ids in each row would add about 8 KB to every settings list per time zone row; a shared list in the settings response would add it to every list even when no row needs it. The route is the smaller design.
-  - It follows the other settings routes: role checked by `SettingsApi`, `no-store`, in NashaWeb and NashaFn.
-- **The menu** (`TimeZoneCtl.tsx`, `time-zones.ts`) is a native labelled `<select>` with one `<optgroup>` per region (Africa, America, Antarctica, Asia, Atlantic, Australia, Europe, Indian, Pacific, then Other for UTC).
-  - Each option reads `(UTC-05:00) New York (America/New_York)`, and the value saved is the id.
-  - Inside a region options are sorted by offset, then city.
-  - The offset is the **current** one, worked out in the browser when the menu is built, so a zone in daylight saving shows its summer offset in summer.
-  - A native menu has no search, so a keyboard user types the start of the label (the offset) or scrolls.
-- **Later the zone will come from the boat:** the menu is the manual setting until the boat reports its own zone. Nothing else changes: the settings keep the same keys and the same stored value (an IANA id).
+- **How it is derived:** [`BoatTimeZoneDeriver`](../../Libs/NashaLib/Tracking/BoatTimeZoneDeriver.cs) is called by `ProcessRunner` once, after a passage log step that finished and handled new GPS fixes.
+  - It takes the **last valid GPS fix the run handled** (`SegmentsRun.LastGpsFix`, internal so a position is never serialised) and does one `IPositionZones` lookup (the lookup the splitter uses), however many GPS fixes the run handled.
+  - It writes only when that zone differs from the stored one. The same zone, a position the lookup cannot place (open sea answers a fixed-offset `Etc/` zone, which counts as no answer) and a run with no new GPS fix (a kind change, a stats-only run, nothing new) all write nothing and keep the stored zone. A Rebuild handles every GPS fix, so it re-derives from the newest one.
+  - It runs for the real boat only, never the simulated vessel. If nothing was ever stored the default applies (`LogbookOptions.DefaultBoatTimeZone`, a code constant).
+- **Where it lives:** the row stays in the catalog (so the reader and `IOptionsMonitor<LogbookOptions>` carry it to every consumer) as a read-only, system-written row (`SettingDefinition.SystemWritten`, `ReadOnly`). The write goes through `ISettingsStore.UpdateAsync` into the General document.
+  - A save or reset through the API or the CLI is refused as read-only, an import file naming it is refused, and an export leaves it out.
+  - The audit entries (`setting.intent`, then `setting.update`, or `setting.aborted`) name the field only, with the actor `system`; never the zone or a position.
+- **On the page** the row is shown as information (its `kind` on the wire is `fact`) with the stored zone; there is no control.
+- **Privacy:** the zone says roughly where the boat is now, so it is crew-only. It is in the signed-in logbook settings response (`boatTimeZone`) and never in a public answer; the public sees UTC. A test pins that no public type has a time zone property.
 
 ### The people list (summary, groups, search, paging)
 
@@ -256,7 +248,7 @@ What Navin decided (decision [#88](../decisions/README.md), 2026-12-10), and wha
 
 | Group | Category | Holds |
 |---|---|---|
-| The boat | General | Boat time zone, cruising region and general plans (the season card), and site switches: default theme, visitor analytics, the contact form address, email sign-up and RSS, holding posts until after departure, the recipes section |
+| The boat | General | Boat time zone, cruising region and general plans (the season card), and site switches: visitor analytics and the contact form address |
 | | Public and privacy | The public delay (S3), keeping clear of the boat's current position, the public location override (S5), privacy zones (S4), the public passages list (per-passage visibility: this row stays "Coming soon"; the Owner hides one passage with the eye on its card instead, [GPS fix processing §6.9](../architecture/gps-fix-processing.md#69-hiding-a-passage-s5)), the AIS reminder (S11), share-link defaults (S10), public camera rules, and the fact that photo locations are always removed |
 | | Map and tracking | The basemap file in use and its refresh, the default map view, the passage detector (legs, stays, tracks), position processing and its timing, the lifetime stats start, and timelapse overlays |
 | The logbook | Projects | Project categories, who can be assigned tasks, page sizes and limits, and due-date reminders |

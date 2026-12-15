@@ -18,6 +18,8 @@ A developer tool for looking inside the Leg and Stay splitter ([GPS fix processi
 
 A small React 19 and TypeScript project, [`Apps/NashaWeb/Local/ui/`](../../Apps/NashaWeb/Local/ui/), with its own `package.json`, its own lockfile and its own `pnpm-workspace.yaml` (so the site's pnpm never sees it, and CI neither installs nor builds it; tests guard both). It is plain on purpose: it is for analysing the data, not for looks, and it has no WCAG polish (buttons are buttons and fields have labels, nothing more).
 
+The page's `@site` alias reaches the site's `openapi-fetch`, so `pnpm check` and `pnpm build` need `Webs/NashaSite/node_modules` to exist: run `pnpm install` in `Webs/NashaSite` first (a fresh worktree fails until you do).
+
 ```bash
 cd Apps/NashaWeb/Local/ui
 pnpm install

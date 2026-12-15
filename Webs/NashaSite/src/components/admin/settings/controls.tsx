@@ -25,7 +25,6 @@ import { DelayCtl } from './DelayCtl';
 import { ProcessPositionsCtl } from './ProcessPositionsCtl';
 import { TestAlarmCtl } from './TestAlarmCtl';
 import { PeopleListCtl } from './PeopleList';
-import { TimeZoneCtl } from './TimeZoneCtl';
 import { ZonesEditor } from './ZonesEditor';
 
 export { button, idOf };
@@ -566,11 +565,7 @@ export function Control({ setting, model }: CtlProps): ReactNode {
     case 'decimal':
       return <StepperCtl {...props} />;
     case 'choice':
-      return setting.choiceList === 'time-zones' ? (
-        <TimeZoneCtl {...props} />
-      ) : (
-        <ChoiceCtl {...props} />
-      );
+      return <ChoiceCtl {...props} />;
     case 'instant':
       return <DateCtl {...props} />;
     case 'list':

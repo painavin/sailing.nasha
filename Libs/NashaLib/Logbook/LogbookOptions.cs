@@ -40,7 +40,7 @@ public sealed class LogbookOptions
     // App role values (RoleRules site names): whoever holds one can be assigned tasks (decision #43).
     public static readonly IReadOnlyList<string> DefaultAssignableRoles = ["owner", "editor", "crew"];
 
-    // Q3: the site shows dates in the boat's zone. She is in Florida; later this comes from her position.
+    // Q3: the site shows crew dates in the boat's zone. Used until the system has derived one from a GPS fix (decision #139).
     public const string DefaultBoatTimeZone = "America/New_York";
 
     // Configuration replaces a default list rather than adding to it, so an empty bound list means "use the defaults".
@@ -54,7 +54,7 @@ public sealed class LogbookOptions
 
     public IReadOnlyList<string> EffectiveAssignableRoles => AssignableRoles.Count > 0 ? AssignableRoles : DefaultAssignableRoles;
 
-    // An IANA time zone id.
+    // An IANA time zone id, set by the system from the last GPS fix a process run handled (decision #139).
     public string BoatTimeZone { get; set; } = DefaultBoatTimeZone;
 
     // The projects page's section sizes (decision #46; the values are owned by architecture §8).

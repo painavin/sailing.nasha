@@ -25,6 +25,13 @@ using NashaLib.Common;
 
 namespace NashaFn.Apis.Http;
 
+// The Functions host takes the first route that matches, in function order, not the most specific, so GetSetting ("settings/{key}")
+// would answer settings/changes and settings/people with a 404. The key is constrained to leave them to their own functions.
+public static class SettingsFnRoutes
+{
+    public const string One = "settings/{key:regex(^(?!(changes|people)$).+$)}";
+}
+
 public sealed class ListSettings(PrincipalReader reader, SettingsApi settingsApi)
 {
     [Function(nameof(ListSettings))]
@@ -51,17 +58,6 @@ public sealed class ListSettingChanges(PrincipalReader reader, SettingsApi setti
     }
 }
 
-public sealed class ListTimeZoneChoices(PrincipalReader reader, SettingsApi settingsApi)
-{
-    [Function(nameof(ListTimeZoneChoices))]
-    public IActionResult Run([HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = SettingsRoutes.TimeZoneChoices)] HttpRequest request)
-    {
-        PerUserResponse.MarkNoStore(request.HttpContext.Response);
-        NashaPrincipal principal = reader.Read(request);
-        return LogbookHttp.ToHttp(settingsApi.TimeZoneChoices(principal), principal);
-    }
-}
-
 public sealed class ListSettingPeople(PrincipalReader reader, SettingsApi settingsApi)
 {
     [Function(nameof(ListSettingPeople))]
@@ -81,7 +77,7 @@ public sealed class GetSetting(PrincipalReader reader, SettingsApi settingsApi)
 {
     [Function(nameof(GetSetting))]
     public async Task<IActionResult> Run(
-        [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = SettingsRoutes.One)] HttpRequest request,
+        [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = SettingsFnRoutes.One)] HttpRequest request,
         string key,
         CancellationToken cancellationToken)
     {
@@ -95,7 +91,7 @@ public sealed class SaveSetting(PrincipalReader reader, SettingsApi settingsApi)
 {
     [Function(nameof(SaveSetting))]
     public async Task<IActionResult> Run(
-        [HttpTrigger(AuthorizationLevel.Anonymous, "put", Route = SettingsRoutes.One)] HttpRequest request,
+        [HttpTrigger(AuthorizationLevel.Anonymous, "put", Route = SettingsFnRoutes.One)] HttpRequest request,
         string key,
         CancellationToken cancellationToken)
     {
@@ -122,7 +118,7 @@ public sealed class ResetSetting(PrincipalReader reader, SettingsApi settingsApi
 {
     [Function(nameof(ResetSetting))]
     public async Task<IActionResult> Run(
-        [HttpTrigger(AuthorizationLevel.Anonymous, "delete", Route = SettingsRoutes.One)] HttpRequest request,
+        [HttpTrigger(AuthorizationLevel.Anonymous, "delete", Route = SettingsFnRoutes.One)] HttpRequest request,
         string key,
         CancellationToken cancellationToken)
     {

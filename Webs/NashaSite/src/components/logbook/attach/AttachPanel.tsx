@@ -15,6 +15,7 @@ import {
 import { Icon, type IconName } from '../project/Icons';
 import { formatSize } from '../project/Parts';
 import { megabytesText, type MediaLimits } from './limits';
+import { useTouchDevice } from './use-touch';
 import { PHOTO_LOCATION_KEPT, PHOTO_LOCATION_REMOVED, UNREADABLE_PHOTO } from './photo-messages';
 
 export function useAttachItems(initial: () => AttachItem[]) {
@@ -95,19 +96,23 @@ interface PanelProps {
   attachRef: RefObject<HTMLButtonElement | null>;
 }
 
-function menuOf(limits: MediaLimits): {
-  kind: 'photo' | 'pdf' | 'link';
+type MenuKind = 'photo' | 'camera' | 'pdf' | 'link';
+
+function menuOf(
+  limits: MediaLimits,
+  touch: boolean,
+): {
+  kind: MenuKind;
   label: string;
   hint: string;
   icon: IconName;
 }[] {
+  const shrunk = `Shrunk to under ${megabytesText(limits.maxPhotoBytes, 1_000_000)} first`;
   return [
-    {
-      kind: 'photo',
-      label: 'Photo or camera',
-      hint: `Shrunk to under ${megabytesText(limits.maxPhotoBytes, 1_000_000)} first`,
-      icon: 'camera',
-    },
+    ...(touch
+      ? [{ kind: 'camera' as const, label: 'Take photo', hint: shrunk, icon: 'camera' as const }]
+      : []),
+    { kind: 'photo', label: 'Choose photos', hint: shrunk, icon: 'photo' },
     {
       kind: 'pdf',
       label: 'PDF or document',
@@ -134,14 +139,16 @@ export function AttachMenu({
   buttonRef: RefObject<HTMLButtonElement | null>;
 }) {
   const photoInput = useRef<HTMLInputElement>(null);
+  const cameraInput = useRef<HTMLInputElement>(null);
   const pdfInput = useRef<HTMLInputElement>(null);
+  const touch = useTouchDevice();
 
-  const choose = (kind: 'photo' | 'pdf' | 'link') => {
+  const choose = (kind: MenuKind) => {
     if (kind === 'link') {
       dispatch({ type: 'add', items: [linkItem('', '', true)] });
       return;
     }
-    (kind === 'photo' ? photoInput : pdfInput).current?.click();
+    ({ photo: photoInput, camera: cameraInput, pdf: pdfInput })[kind].current?.click();
   };
 
   const picked = (kind: 'photo' | 'pdf', files: FileList | null) => {
@@ -174,7 +181,7 @@ export function AttachMenu({
       menuClassName="lb-menu"
       itemClassName="lb-menu-item"
       disabled={disabled}
-      items={menuOf(limits).map((entry) => ({
+      items={menuOf(limits, touch).map((entry) => ({
         key: entry.kind,
         content: (
           <>
@@ -187,7 +194,7 @@ export function AttachMenu({
         ),
       }))}
       onPick={(key) => {
-        choose(key as 'photo' | 'pdf' | 'link');
+        choose(key as MenuKind);
       }}
       buttonChildren={
         <>
@@ -201,7 +208,7 @@ export function AttachMenu({
         </>
       }
     >
-      {/* No `capture` attribute: phones then offer both the camera and the library. */}
+      {/* `multiple` makes Android use the system photo picker, which has no camera; Take photo is its own input. */}
       <input
         ref={photoInput}
         type="file"
@@ -210,6 +217,19 @@ export function AttachMenu({
         hidden
         tabIndex={-1}
         aria-label="Choose photos"
+        onChange={(event) => {
+          picked('photo', event.target.files);
+          event.target.value = '';
+        }}
+      />
+      <input
+        ref={cameraInput}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        hidden
+        tabIndex={-1}
+        aria-label="Take photo"
         onChange={(event) => {
           picked('photo', event.target.files);
           event.target.value = '';

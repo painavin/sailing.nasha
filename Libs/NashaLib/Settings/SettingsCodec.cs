@@ -49,6 +49,34 @@ public static class SettingsCodec
         return JsonValue.Create(SettingValidator.FormatInstant(StoredInstant.FromEpochMilliseconds(stored.GetValue<long>())));
     }
 
+    // The one form of a stored value that is shown, hashed and compared: decoded and normalised by the validator. Null when it is
+    // absent or invalid, so the default applies and its ETag is "default" everywhere (the reader, the page and the save check).
+    public static JsonNode? Accept(SettingDefinition definition, JsonNode? stored)
+    {
+        if (stored is null)
+        {
+            return null;
+        }
+
+        try
+        {
+            JsonNode? wire = Decode(definition, stored);
+
+            // A run-time choice list can't be known here; the API checks it on save and its readers check the shape.
+            Result<JsonNode?> checkedValue = definition.ChoiceSource is null ? SettingValidator.Validate(definition, wire) : Result.Success(wire);
+            if (checkedValue.IsSuccess && (definition.MinItems == 0 || checkedValue.Value is JsonArray { Count: > 0 }))
+            {
+                return checkedValue.Value;
+            }
+        }
+        catch (Exception problem) when (problem is InvalidOperationException or FormatException or JsonException or InvalidCastException)
+        {
+            // Falls through to the invalid result below.
+        }
+
+        return null;
+    }
+
     // A short hash of the stored value (not of the whole document), so saving one setting never stales another's ETag.
     public static string ETagOf(JsonNode? wire)
     {
