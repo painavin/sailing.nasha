@@ -116,7 +116,7 @@ function project(seed: Seed, role: 'owner' | 'crew'): Project {
     startDate: seed.start === null ? null : day(seed.start),
     completedDate: seed.done === undefined ? null : day(seed.done),
     dueDate: seed.due === undefined ? null : day(seed.due),
-    // Decision #36: the API sends money only to Editor and Owner.
+    // Design: docs/architecture/common/security.md section 1: the API sends money only to Editor and Owner.
     money:
       role === 'owner' && seed.budget !== undefined
         ? { budget: seed.budget, spent: seed.cost ?? null, currency: 'USD' }
@@ -247,7 +247,7 @@ export function sampleDetails(role: 'owner' | 'crew'): ProjectDetail[] {
       'Alex Sample',
       'Feed line run to the sea chest. The tee goes in tomorrow.',
       {
-        // Decision #52: the notes' costs add up to the project's spent total; Crew are sent none.
+        // Design: docs/architecture/logbook/logbook.md section 5: the notes' costs add up to the project's spent total; Crew are sent none.
         cost: role === 'owner' ? 4800 : null,
         attachments: [
           {
@@ -368,7 +368,7 @@ export function sampleAllNotes(role: 'owner' | 'crew'): Note[] {
   ];
 }
 
-// ---- views, as the API pages them (decision #46) ----
+// ---- views, as the API pages them (docs/architecture/logbook/logbook.md section 6) ----
 
 type ListItem = Schemas['ProjectListItemResponse'];
 
@@ -599,7 +599,7 @@ export function sampleDashboard(
           (left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt),
         ),
       ),
-      // A count only, as the server sends it (decision #46).
+      // A count only, as the server sends it (docs/architecture/logbook/logbook.md section 6).
       {
         ...panel(
           'Cancelled',

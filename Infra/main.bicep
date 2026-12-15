@@ -1,5 +1,5 @@
 // SV Nasha infrastructure entry point (subscription scope, deployed into sub-free).
-// Names follow decision #29: svnasha-<type>; a non-prod environment adds a suffix (decision #26).
+// Names follow docs/architecture/tech-stack.md section 6: svnasha-<type>; a non-prod environment adds a suffix (docs/architecture/boat/vessels.md section 3).
 targetScope = 'subscription'
 
 @description('prod gives the exact names; any other value suffixes them, so a test copy can be added later.')
@@ -24,7 +24,7 @@ param githubRepository string = 'painavin@18041711/sailing.nasha@1495111412'
 @secure()
 param alertEmail string = ''
 
-// Boat sign-in (decision #32): outputs of Infra/entra/boatIdentity.bicep. Empty leaves svnasha-fn refusing every boat.
+// Boat sign-in (docs/architecture/boat/boat-checkin.md section 2): outputs of Infra/entra/boatIdentity.bicep. Empty leaves svnasha-fn refusing every boat.
 @description('Entra tenant the boat tokens come from; empty until the boat registrations exist.')
 param boatTenantId string = ''
 
@@ -87,7 +87,7 @@ module wwwDomain 'modules/staticSiteDomain.bicep' = if (isProd) {
 }
 
 // Storage names can't have hyphens, so the suffix loses its hyphen there.
-@description('True once the audit container\'s immutability policy is locked (architecture §3.2); deploys then leave it alone.')
+@description('True once the audit container\'s immutability policy is locked (docs/architecture/common/storage.md section 2); deploys then leave it alone.')
 param auditPolicyLocked bool = false
 
 @description('Entra object id of the Owner, from NASHA_OWNER_OBJECT_ID by the bicepparam file; never commit it. Empty creates no Owner data roles.')
@@ -96,7 +96,7 @@ param ownerPrincipalId string = ''
 @description('Also let a browser on http://localhost:7180 reach the blob account (CORS). Only for a test account; never in production.')
 param allowLocalhostMediaCors bool = false
 
-@description('Blob egress (GB per day, whole storage account) that raises the egress alert; guides/basemap.md owns the reason.')
+@description('Blob egress (GB per day, whole storage account) that raises the egress alert; docs/architecture/mapping/basemap-and-places.md owns the reason.')
 param egressAlertGb int = 20
 
 module storage 'modules/storage.bicep' = {
@@ -247,7 +247,7 @@ module apexAlias 'modules/dnsApexAlias.bicep' = if (apexLive) {
 output apexStage string = environment != 'prod' ? 'none' : (apexLive ? 'live' : 'register')
 // ---- end apex ----
 
-// ---- Second domain (decision #140): the same site and API on another domain, no redirect ----
+// ---- Second domain (docs/architecture/site/domain-and-email.md section 1): the same site and API on another domain, no redirect ----
 // Same modules as sailingnasha.com, in the second domain's own Azure DNS zone (same subscription and group as the first).
 // Stages (deploy.md §5.4a): 1) set extraDomainName (www CNAME, www domain, CORS); 2) registerExtraApex=true --no-wait;
 // 3) read the new token and set extraApexValidationToken; 4) deploy normally (TXT and apex A record).
@@ -337,10 +337,10 @@ module alerts 'modules/actionGroup.bicep' = if (!empty(alertEmail)) {
   }
 }
 
-@description('The outside health check (architecture §9). Deferred: off until Navin decides, as the last item.')
+@description('The outside health check (docs/architecture/common/observability.md section 6). Deferred: off until Navin decides, as the last item.')
 param deployAvailabilityTest bool = false
 
-// Production only: it tests www, which only production owns. Location ids and the threshold: architecture §9.
+// Production only: it tests www, which only production owns. Location ids and the threshold: docs/architecture/common/observability.md section 6.
 module availability 'modules/availabilityTest.bicep' = if (isProd && deployAvailabilityTest) {
   name: 'availability-test'
   scope: rg

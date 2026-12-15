@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      Times every HTTP function: sets the Server-Timing header, logs slow and cold-start calls (decision #71).
+ *      Times every HTTP function: sets the Server-Timing header, logs slow and cold-start calls (docs/architecture/common/observability.md section 3).
  *      Runs outermost so the time includes the failure middleware and its fixed 500.
  *
  * Author

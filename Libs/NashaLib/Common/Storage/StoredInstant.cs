@@ -5,9 +5,9 @@
  *
  * Abstract
  *
- *      How a stored date is written and read (decision #83): UTC epoch milliseconds only.
+ *      How a stored date is written and read (docs/architecture/common/time-and-dates.md section 1): UTC epoch milliseconds only.
  *      Sub-millisecond ticks are dropped on write. The old fixed-width ISO text is recognised only to be refused with a
- *      message naming the document, and by `logbook migrate-dates`, which converts it.
+ *      message naming the document.
  *
  * Author
  *
@@ -23,7 +23,7 @@ namespace NashaLib.Common;
 
 internal static class StoredInstant
 {
-    // The text the stores wrote before decision #83; the migration recognises exactly this and nothing looser.
+    // The text the stores wrote before docs/architecture/common/time-and-dates.md section 1; the migration recognises exactly this and nothing looser.
     public const string IsoFormat = "yyyy-MM-dd'T'HH:mm:ss.fffffff'Z'";
 
     public static long ToEpochMilliseconds(DateTimeOffset value) => value.ToUnixTimeMilliseconds();
@@ -74,15 +74,14 @@ internal static class StoredInstant
         return TryRead(node, out DateTimeOffset value) ? value : throw NotEpoch($"document {documentId}, field {field}", node.ToJsonString());
     }
 
-    // Only for migrate-dates, which reads the old text.
+    // Reads the old fixed-width ISO text, for tests and tools that must recognise it.
     public static DateTimeOffset ParseIso(string text) =>
         DateTimeOffset.ParseExact(text, IsoFormat, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal).ToUniversalTime();
 
-    // A column is not part of a document body, so migrate-dates cannot convert it.
     public static InvalidDataException NotEpoch(string what, string value, bool column = false) =>
         new(!IsStoredIso(value.Trim('"')) ? $"A stored date in {what} is not epoch milliseconds ({value})."
-            : column ? $"A stored date in {what} is old ISO text ({value}), not epoch milliseconds; migrate-dates does not convert database columns, so rewrite it as epoch milliseconds (decision #83)."
-            : $"A stored date in {what} is old ISO text ({value}), not epoch milliseconds. Run `NashaApp logbook migrate-dates --apply` to convert it (decision #83).");
+            : column ? $"A stored date in {what} is old ISO text ({value}), not epoch milliseconds; rewrite it as epoch milliseconds."
+            : $"A stored date in {what} is old ISO text ({value}), not epoch milliseconds; rewrite or re-import the document.");
 
     public static bool TryFromMilliseconds(long milliseconds, out DateTimeOffset value)
     {

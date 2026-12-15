@@ -25,7 +25,7 @@ const config = JSON.parse(
 
 describe('staticwebapp.config.json', () => {
   // A signed-in page must never sit in any cache, whatever the global header says. The one exception is
-  // the logbook's static shell (decision #51): it holds no data, so it is revalidated, not refused, which
+  // the logbook's static shell (docs/architecture/site/site-design.md section 8): it holds no data, so it is revalidated, not refused, which
   // lets the browser's back/forward cache keep it.
   it.each(config.routes.filter((route) => route.allowedRoles && route.route !== '/logbook*'))(
     'marks the role-gated route $route as no-store',
@@ -34,13 +34,13 @@ describe('staticwebapp.config.json', () => {
     },
   );
 
-  it('revalidates the logbook shell on every visit and never lets a shared cache keep it (decision #51)', () => {
+  it('revalidates the logbook shell on every visit and never lets a shared cache keep it', () => {
     const logbook = config.routes.find((route) => route.route === '/logbook*');
     expect(logbook?.headers?.['Cache-Control']).toBe('private, no-cache');
     expect(logbook?.allowedRoles).toEqual(['crew', 'editor', 'owner']);
   });
 
-  // The settings page used to be /admin/settings/ (decision #88); the one address is /admin/. The redirect keeps the owner gate and
+  // The settings page used to be /admin/settings/ (docs/architecture/settings/settings.md section 4); the one address is /admin/. The redirect keeps the owner gate and
   // sits before /admin* so it is the rule that matches.
   it('sends the old /admin/settings address to /admin/, owner only', () => {
     const old = config.routes.findIndex((route) => route.route === '/admin/settings*');
@@ -99,7 +99,7 @@ describe('staticwebapp.config.json', () => {
     ['/alerts/*', ['crew', 'lookout', 'editor', 'owner']],
     ['/api/alerts/pushover/*', ['crew', 'lookout', 'editor', 'owner']],
     ['/api/alerts*', ['owner']],
-    // S3: only the Owner sets a Stay's kind or hides a passage; the server checks the same role (StayKindApi.CheckAccess).
+    // Design: docs/architecture/tracking/gps-fix-privacy.md section 5: only the Owner sets a Stay's kind or hides a passage; the server checks the same role (StayKindApi.CheckAccess).
     ['/api/tracking/stays/*', ['owner']],
     ['/api/tracking/passages/*', ['owner']],
   ])('gates %s to %j', (route, roles) => {
@@ -140,14 +140,14 @@ describe('staticwebapp.config.json', () => {
     expect(open.map((rule) => rule.route)).toEqual(['/account*']);
   });
 
-  // Decision #65: a signed-in person without the role (a Guest at /logbook) goes home, not to an error page,
+  // Design: docs/architecture/people/people.md section 3: a signed-in person without the role (a Guest at /logbook) goes home, not to an error page,
   // and the redirect opens no route; the 401 for a signed-out visitor still goes to sign-in.
   it('sends a signed-in person refused a route home with a redirect, not an error page', () => {
     expect(config.responseOverrides?.['403']).toEqual({ redirect: '/', statusCode: 302 });
     expect(config.responseOverrides?.['401']?.redirect).toMatch(/^\/\.auth\/login\/entra\?/);
   });
 
-  // The header sign-in link and the sign-up email carry the arrival marker to the account page (decision #65).
+  // The header sign-in link and the sign-up email carry the arrival marker to the account page (docs/architecture/people/people.md section 3).
   it('keeps /account* the only route open to every signed-in person, so the marker page loads for a Guest', () => {
     const account = config.routes.find((rule) => rule.route === '/account*');
     expect(account?.allowedRoles).toEqual(['authenticated']);
@@ -161,7 +161,7 @@ describe('staticwebapp.config.json', () => {
     expect([...ADMIN_ROLES]).toEqual(roles('/admin*'));
   });
 
-  // Decision #67: photo and PDF uploads PUT to, and previews read from, our own media container, so both CSP halves allow it.
+  // Design: docs/architecture/logbook/photos-and-attachments.md section 1: photo and PDF uploads PUT to, and previews read from, our own media container, so both CSP halves allow it.
   it('lets the page upload to and read from the media container, and nowhere else', () => {
     const csp = config.globalHeaders?.['Content-Security-Policy'] ?? '';
     const blobHost = 'https://svnashastorage.blob.core.windows.net';

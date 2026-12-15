@@ -74,7 +74,7 @@ public static class ApiEndpoints
             return TypedResults.Ok(meApi.Get(reader.Read(context.Request)));
         }).WithName("GetMe");
 
-        // Decision #73: the browser's failure reports; 204 and nothing else.
+        // Design: docs/architecture/common/observability.md section 1: the browser's failure reports; 204 and nothing else.
         api.MapPost(ClientLogApi.Route, (ClientLogRequest request, HttpContext context, PrincipalReader reader, ClientLogApi clientLogApi) =>
         {
             PerUserResponse.MarkNoStore(context.Response);

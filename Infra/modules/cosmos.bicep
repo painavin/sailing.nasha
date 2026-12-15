@@ -42,7 +42,7 @@ resource account 'Microsoft.DocumentDB/databaseAccounts@2025-04-15' = {
     disableLocalAuth: true
     disableKeyBasedMetadataWriteAccess: true
     minimalTlsVersion: 'Tls12'
-    // The 7-day continuous tier has no backup-storage charge and allows self-service restores (X3). Can't revert to periodic.
+    // The 7-day continuous tier has no backup-storage charge and allows self-service restores (docs/architecture/common/export-and-backups.md section 1). Can't revert to periodic.
     backupPolicy: {
       type: 'Continuous'
       continuousModeProperties: {
@@ -52,7 +52,7 @@ resource account 'Microsoft.DocumentDB/databaseAccounts@2025-04-15' = {
   }
 }
 
-// Manual 1000 RU/s shared by up to 25 containers; containers are defined with the data model (architecture.md).
+// Manual 1000 RU/s shared by up to 25 containers; containers are defined with the data model (docs/architecture/common/storage.md section 1).
 resource database 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases@2025-04-15' = {
   parent: account
   name: databaseName
@@ -64,7 +64,7 @@ resource database 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases@2025-04-15
   }
 }
 
-// Projects, tasks and notes now; maintenance, equipment and the ship's log later (architecture §3.1).
+// Projects, tasks and notes now; maintenance, equipment and the ship's log later (docs/architecture/common/storage.md section 1).
 // No throughput of its own: it shares the database's 1000 RU/s.
 resource logbook 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@2025-04-15' = {
   parent: database
@@ -94,7 +94,7 @@ resource logbook 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@
   }
 }
 
-// GPS fixes from every source (decision #82, docs/architecture/position-data.md). Hierarchical key vessel + UTC day of the GPS fix.
+// GPS fixes from every source (docs/architecture/tracking/position-data.md section 3, docs/architecture/tracking/position-data.md). Hierarchical key vessel + UTC day of the GPS fix.
 // Only /time and /source are indexed (the write cost matters on 1000 RU/s shared with `logbook`).
 // NO TTL, item or default: the archive tier that makes expiry safe does not exist yet, and imported history must never expire.
 resource telemetry 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@2025-04-15' = {
@@ -133,7 +133,7 @@ resource functionDataRole 'Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignme
   }
 }
 
-// The Owner's own data access for NashaApp import (decision #32 guard): the one database, never the account.
+// The Owner's own data access for NashaApp import (docs/architecture/boat/boat-checkin.md section 2 guard): the one database, never the account.
 resource ownerDataRole 'Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments@2025-04-15' = if (!empty(ownerPrincipalId)) {
   parent: account
   name: guid(account.id, ownerPrincipalId, dataContributorRoleId)

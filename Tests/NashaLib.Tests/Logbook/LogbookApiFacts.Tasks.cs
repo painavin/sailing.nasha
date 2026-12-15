@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      LogbookApi task facts, including reaching tasks and notes only through their own parent (X7; part of LogbookApiFacts).
+ *      LogbookApi task facts, including reaching tasks and notes only through their own parent (docs/architecture/boat/vessels.md section 1; part of LogbookApiFacts).
  *
  * Author
  *
@@ -30,7 +30,7 @@ namespace NashaLib.Tests;
 
 public partial class LogbookApiFacts
 {
-    // ---- Cross-parent reach (X7) ----
+    // ---- Cross-parent reach (docs/architecture/boat/vessels.md section 1) ----
 
     public static TheoryData<string, string> TaskAndNoteWritesThroughTheWrongParent()
     {

@@ -6,7 +6,7 @@
  * Abstract
  *
  *      "users assign", "users unassign" and "users set-role": a person's app role assignments on svnasha-web. The last
- *      Owner can't lose the Owner role (decision #55).
+ *      Owner can't lose the Owner role (docs/architecture/people/people.md section 2).
  *
  * Author
  *

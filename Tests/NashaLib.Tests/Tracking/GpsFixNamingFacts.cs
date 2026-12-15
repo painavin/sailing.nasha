@@ -18,10 +18,10 @@ public sealed partial class GpsFixNamingFacts
         ".git", "node_modules", "Build", "dist", ".nasha-data", ".astro", "bin", "obj", "test-results", "playwright-report", ".claude/worktrees", ".claude/progress", ".playwright-mcp", ".vscode",
     ];
 
-    // Decisions are never edited and CLAUDE.md is Navin's; the lockfile holds hashes.
+    // CLAUDE.md is Navin's; the lockfile holds hashes.
     private static readonly string[] _skipFiles =
     [
-        "docs/decisions/README.md", ".claude/CLAUDE.md", "Webs/NashaSite/pnpm-lock.yaml", "docs/plan/open-items.md", "Tests/NashaLib.Tests/Tracking/GpsFixNamingFacts.cs", "Tests/NashaLib.Tests/Tracking/GpsFixRenameFacts.cs",
+        ".claude/CLAUDE.md", "Webs/NashaSite/pnpm-lock.yaml", "docs/instructions/open-items.md", "Tests/NashaLib.Tests/Tracking/GpsFixNamingFacts.cs", "Tests/NashaLib.Tests/Tracking/GpsFixRenameFacts.cs",
     ];
 
     private static readonly string[] _extensions = [".cs", ".ts", ".tsx", ".md", ".astro", ".bicep", ".sh", ".json", ".yml", ".yaml", ".toml", ".css", ".targets"];
@@ -32,7 +32,7 @@ public sealed partial class GpsFixNamingFacts
         "fix the doc in the same change", "fix the sheet or pass", "Fix the étoile hatch", "Fix the hatch latch", "Fix \\\"the\\\" hatch", "Fix \"the\" hatch",
         "To fix what the checks report", "make the content that fixes it", "Cause and fix", "| Symptom | Fix |", "Fix the cause", "top and fix",
         "Fix it before pushing", "fix the property name", "so you can fix the wording", "a reason a person must fix", "Fix the label; no code change",
-        "Fixes, upgrades and lessons", "need fixing before", "cached fix", "clean-orphans is the fix", "the review fixes (decision", "limiter fixes its permit",
+        "Fixes, upgrades and lessons", "need fixing before", "cached fix", "clean-orphans is the fix", "the review fixes (docs/architecture/settings/settings.md section 4)", "limiter fixes its permit",
         "; fix and rerun", "Small code fix", "Small fixes:", "Static Web Apps fixes roles", "two fixes found on the way", "; fix or delete the blob",
         "list`, fix `githubRepository`", "and fix a column name", "source.fixAll.eslint", "One more fix is uncommitted", "after fixing a track",
         "confused with a bug fix", "unused `fixes` table", "unused old `fixes` table", "(`fixes`)", "TheFixNotACrash", "Failed, then fixed",

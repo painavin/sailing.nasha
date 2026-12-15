@@ -44,7 +44,7 @@ public interface IProcessRequests
     Task RequestPressAsync(string vesselId, ProcessPress press, CancellationToken cancellationToken);
 }
 
-// What the Owner's button press leaves on the run record. Rebuild is the Rebuild button; ConfirmHiddenLoss is the answer to the S5 warning.
+// What the Owner's button press leaves on the run record. Rebuild is the Rebuild button; ConfirmHiddenLoss is the answer to the docs/architecture/tracking/gps-fix-privacy.md section 9 warning.
 public sealed class ProcessPress(string actor)
 {
     public string Actor { get; } = actor ?? throw new ArgumentNullException(nameof(actor));

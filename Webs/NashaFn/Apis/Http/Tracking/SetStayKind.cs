@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      PUT /api/tracking/stays/{segmentId}/kind on the Functions host (S3, open item #75). Owner only: the role is checked before the
+ *      PUT /api/tracking/stays/{segmentId}/kind on the Functions host (docs/architecture/tracking/gps-fix-privacy.md section 5, open item #75). Owner only: the role is checked before the
  *      body is read. StayKindApi does the work.
  *
  * Author

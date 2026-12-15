@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      The audit log on Local's SQLite file (X4, decision #48): one row per entry, with its own entryId, under the
+ *      The audit log on Local's SQLite file (docs/architecture/common/security.md section 1 and docs/architecture/tech-stack.md section 8): one row per entry, with its own entryId, under the
  *      same limits as BlobAuditLog. Append only by convention; unlike the write-once blob container nothing enforces it.
  *
  * Author

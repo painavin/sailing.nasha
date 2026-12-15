@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      The ingest core (decision #84, T4, T5, X4), step by step: validation, the bounded stored-GPS-fix read, the chunked
+ *      The ingest core (docs/architecture/tracking/position-data.md sections 9 and 1 and docs/architecture/common/security.md section 1), step by step: validation, the bounded stored-GPS-fix read, the chunked
  *      write, the raw payload, the audit entry, dry runs and repeated, late and racing delivery. Synthetic data only.
  *
  * Author
@@ -212,7 +212,7 @@ public class GpsFixIngestFacts
         Assert.Empty(_audit.Entries);
     }
 
-    // Repeated, late and racing delivery (T5)
+    // Repeated, late and racing delivery (docs/architecture/tracking/position-data.md section 9)
 
     [Fact]
     public async Task TheSameRequestTwiceWritesNothingTheSecondTimeAndAuditsOnce()

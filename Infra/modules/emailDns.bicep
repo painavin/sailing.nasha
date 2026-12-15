@@ -10,7 +10,7 @@ param dmarcPolicy string
 @description('Mailbox for DMARC aggregate reports; empty leaves rua out. Supplied from an environment variable, never committed.')
 param dmarcReportAddress string = ''
 
-// One policy for the whole domain, so a later mailbox (LP16) is covered without a second record.
+// One policy for the whole domain, so a later mailbox (docs/architecture/site/domain-and-email.md section 3) is covered without a second record.
 var dmarcValue = empty(dmarcReportAddress)
   ? 'v=DMARC1; p=${dmarcPolicy}'
   : 'v=DMARC1; p=${dmarcPolicy}; rua=mailto:${dmarcReportAddress}'

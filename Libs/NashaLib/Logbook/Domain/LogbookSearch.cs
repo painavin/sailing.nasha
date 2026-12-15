@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      Search over projects, their tasks and their notes (P7, decision #117): the query rules and the match rule, with
+ *      Search over projects, their tasks and their notes (docs/architecture/logbook/logbook.md section 7): the query rules and the match rule, with
  *      no I/O. Every word must appear somewhere in the project's combined text; Money fields are never read.
  *
  * Author
@@ -24,7 +24,7 @@ using NashaLib.Settings;
 
 namespace NashaLib.Logbook;
 
-// Where a word was found. The ship's log (P6) has no stored type yet; its source is one more value here and one more chunk in TextOf.
+// Where a word was found. The ship's log (docs/features.md#ships-log) has no stored type yet; its source is one more value here and one more chunk in TextOf.
 [JsonConverter(typeof(JsonStringEnumConverter<LogbookSearchSource>))]
 public enum LogbookSearchSource
 {

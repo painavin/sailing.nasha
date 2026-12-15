@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      IEntraDirectory over Microsoft Graph with a plain HttpClient (decision #55): paging, retry on 429 and 503, JSON through
+ *      IEntraDirectory over Microsoft Graph with a plain HttpClient (docs/architecture/people/people.md section 2): paging, retry on 429 and 503, JSON through
  *      System.Text.Json. Sign-up needs the beta authenticationEventsFlows endpoint, which the v1.0 SDK doesn't have.
  *
  * Author

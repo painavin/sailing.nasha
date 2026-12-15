@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      POST .../notes/{noteId}/attachments/{attachmentId}/complete on the Functions host (decision #58): the server
+ *      POST .../notes/{noteId}/attachments/{attachmentId}/complete on the Functions host (docs/architecture/logbook/photos-and-attachments.md section 1): the server
  *      checks the uploaded file and marks it Ready. LogbookApi does the work and the role checks.
  *
  * Author

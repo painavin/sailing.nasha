@@ -39,19 +39,19 @@ public static partial class UserRules
     // Architecture §4: the roles are the Entra app role values on svnasha-web.
     public static IReadOnlyList<SiteRoleInfo> SiteRoles { get; } =
     [
-        new("owner", "Everything an Editor can do, plus the Admin area (settings, alarm recipients) (A4)."),
-        new("editor", "Edits the logbook, money, documents and public pages; includes Crew and Lookout (A3)."),
-        new("crew", "Reads the logbook and the crew documents (A2)."),
-        new("lookout", "The person ashore keeping an eye out for the boat: sees only its own pages, emergency information, float plans and the exact position, always (A8)."),
+        new("owner", "Everything an Editor can do, plus the Admin area (settings, alarm recipients)."),
+        new("editor", "Edits the logbook, money, documents and public pages; includes Crew and Lookout."),
+        new("crew", "Reads the logbook and the crew documents."),
+        new("lookout", "The person ashore keeping an eye out for the boat: sees only its own pages, emergency information, float plans and the exact position, always."),
     ];
 
-    // A recognised site role means they can make entries or be assigned work; anyone else is a Guest (decision #61).
+    // A recognised site role means they can make entries or be assigned work; anyone else is a Guest (docs/architecture/people/people.md section 5).
     public static bool HoldsSiteRole(IEnumerable<string> roles) =>
         roles.Any(role => SiteRoles.Any(site => string.Equals(site.Name, role, StringComparison.Ordinal)));
 
-    // Not assignable: the effective role of anyone signed in with no role, with the public's rights (decision #61).
+    // Not assignable: the effective role of anyone signed in with no role, with the public's rights (docs/architecture/people/people.md section 5).
     public static SiteRoleInfo GuestInfo { get; } =
-        new(RoleRules.GuestName, "Implicit, never assigned: signed in with no role. Same as the public; no private area (A1).");
+        new(RoleRules.GuestName, "Implicit, never assigned: signed in with no role. Same as the public; no private area.");
 
     public const string GuestLabel = RoleRules.GuestName;
 
@@ -73,7 +73,7 @@ public static partial class UserRules
     public static string? RefusalFor(string? role) => role?.Trim().ToLowerInvariant() switch
     {
         RoleRules.GuestName => "guest can't be assigned: it is what a person with no role is. Give them a real role instead, or none.",
-        RoleRules.RetiredShoreContactName => "shorecontact was renamed to lookout (decision #61); use --role lookout.",
+        RoleRules.RetiredShoreContactName => "shorecontact was renamed to lookout; use --role lookout.",
         _ => null,
     };
 

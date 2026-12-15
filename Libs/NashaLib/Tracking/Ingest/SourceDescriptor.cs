@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      Where a batch of GPS fixes came from: vessel, source name and kind (decision #84).
+ *      Where a batch of GPS fixes came from: vessel, source name and kind (docs/architecture/tracking/position-data.md section 9).
  *
  * Author
  *

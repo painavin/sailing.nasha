@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      Step 1 of the leg and stay splitter: drops invalid GPS fixes, duplicates and speed outliers (D1). The speed gate compares
+ *      Step 1 of the leg and stay splitter: drops invalid GPS fixes, duplicates and speed outliers (docs/architecture/tracking/gps-fix-processing.md section 5.3). The speed gate compares
  *      a GPS fix with the last accepted one, so it can only be a gate, never a filter: a bad first GPS fix would make every
  *      later one look implausible, and an outlier that happens to be plausible gets through. Over a gap nothing is
  *      compared, because after a long silence any position is possible. Pure.

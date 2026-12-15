@@ -316,7 +316,7 @@ public abstract class LogbookDocumentsContract : IDisposable
         Assert.Equal(["p1"], due.Select(row => (string)row.Body["projectId"]!));
     }
 
-    // Decision #83: old ISO text is refused, naming the document and field, never skipped.
+    // Design: docs/architecture/common/time-and-dates.md section 1: old ISO text is refused, naming the document and field, never skipped.
     [Fact]
     public async Task ADueDateOfIsoTextIsRefusedNamingTheDocument()
     {
@@ -328,7 +328,7 @@ public abstract class LogbookDocumentsContract : IDisposable
             Vessel, new LogbookQuery(LogbookQueryKind.TasksDueBefore) { Before = new DateTimeOffset(2026, 12, 10, 0, 0, 0, TimeSpan.Zero) }, _none));
 
         Assert.Contains("dueDate", refused.Message, StringComparison.Ordinal);
-        Assert.Contains("migrate-dates --apply", refused.Message, StringComparison.Ordinal);
+        Assert.Contains("old ISO text", refused.Message, StringComparison.Ordinal);
     }
 
     [Fact]

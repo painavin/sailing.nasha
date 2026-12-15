@@ -5,8 +5,8 @@
  *
  * Abstract
  *
- *      The singleton CosmosClient's explicit timeout and retry limits (decision #70); the values and why are in
- *      docs/architecture/architecture.md (API timeouts), not here.
+ *      The singleton CosmosClient's explicit timeout and retry limits (docs/architecture/common/observability.md section 5); the values and why are in
+ *      docs/architecture/common/storage.md section 1 (API timeouts), not here.
  *
  * Author
  *
@@ -38,7 +38,7 @@ public static class CosmosClientSettings
         RequestTimeout = RequestTimeout,
         MaxRetryAttemptsOnRateLimitedRequests = MaxRetryAttemptsOnRateLimitedRequests,
         MaxRetryWaitTimeOnRateLimitedRequests = MaxRetryWaitTimeOnRateLimitedRequests,
-        // Decision #71: emit the SDK's operation activities (Application Insights dependencies, request charge).
+        // Design: docs/architecture/common/observability.md section 3: emit the SDK's operation activities (Application Insights dependencies, request charge).
         CosmosClientTelemetryOptions = new CosmosClientTelemetryOptions { DisableDistributedTracing = false },
     };
 }

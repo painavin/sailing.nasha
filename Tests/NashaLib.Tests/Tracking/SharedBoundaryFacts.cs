@@ -1,4 +1,4 @@
-// A Leg shares its boundary GPS fix with the Stay beside it (decision #126): it starts at the Stay's last GPS fix and ends at the next Stay's first, unless a gap lies between.
+// A Leg shares its boundary GPS fix with the Stay beside it (docs/architecture/tracking/gps-fix-processing.md section 5.3): it starts at the Stay's last GPS fix and ends at the next Stay's first, unless a gap lies between.
 // Positions are synthetic; the zone is fixed to UTC by a fake lookup so midnights are where the tracks say.
 using System;
 using System.Collections.Generic;

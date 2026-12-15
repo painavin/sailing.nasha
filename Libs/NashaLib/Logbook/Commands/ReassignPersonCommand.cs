@@ -5,10 +5,10 @@
  *
  * Abstract
  *
- *      "NashaApp logbook reassign-person" (decision #62): moves one sign-in identity's work to another (same human, two accounts).
+ *      "NashaApp logbook reassign-person" (docs/architecture/people/people.md section 3): moves one sign-in identity's work to another (same human, two accounts).
  *      assignedTo always moves; authorship stamps only with --include-authors; --retire-from then deletes the old person document.
- *      --merge (decision #76) does it on every vessel and removes the old person only if nothing references them.
- *      Both removals refuse while the old person is on the alarm recipients list or holds a Pushover key or alert email (N1).
+ *      --merge (docs/architecture/people/people.md section 3) does it on every vessel and removes the old person only if nothing references them.
+ *      Both removals refuse while the old person is on the alarm recipients list or holds a Pushover key or alert email (docs/architecture/notify/alarm-delivery.md section 6).
  *      A dry run unless --apply; safe to run twice. Output is counts, emails and short id prefixes only.
  *
  * Author
@@ -41,7 +41,7 @@ public sealed class ReassignPersonOptions(string from, string to)
 
     public bool RetireFrom { get; set; }
 
-    // Same human, two sign-ins (decision #76): moves everything on every vessel, then removes the old person document.
+    // Same human, two sign-ins (docs/architecture/people/people.md section 3): moves everything on every vessel, then removes the old person document.
     public bool Merge { get; set; }
 
     public bool Apply { get; set; }
@@ -60,7 +60,7 @@ internal sealed class ReassignPersonCommand(
 
     private const int ShortIdLength = 8;
 
-    // GetRoles records every sign-in, so an open session of the old account recreates the person (decision #76).
+    // GetRoles records every sign-in, so an open session of the old account recreates the person (docs/architecture/people/people.md section 3).
     private const string StaleSessionReminder =
         "Reminder: if the old sign-in's browser session is still open it will re-create this record; sign out of it first, or run this again.";
 
@@ -122,7 +122,7 @@ internal sealed class ReassignPersonCommand(
             return Error.Validation("This needs stored documents: use --env local with Nasha:Storage:Provider Sqlite, or --env prod.");
         }
 
-        // People are portal-wide and live in the Nasha partition (decision #43).
+        // People are portal-wide and live in the Nasha partition (docs/architecture/people/people.md section 1).
         IReadOnlyList<StoredDocument> people = await documents.QueryAsync(Vessels.Nasha, new LogbookQuery(LogbookQueryKind.People), cancellationToken);
         Result<Side> from = Resolve("--from", options.From, people, mayBeGone: true);
         Result<Side> to = Resolve("--to", options.To, people, mayBeGone: false);
@@ -141,7 +141,7 @@ internal sealed class ReassignPersonCommand(
             return Error.Validation("--from and --to are the same person; there is nothing to move.");
         }
 
-        // N1: a merge or retire deletes the old person, so it must not drop an alarm channel or a list entry without Navin deciding.
+        // Design: docs/architecture/notify/alarm-delivery.md section 6: a merge or retire deletes the old person, so it must not drop an alarm channel or a list entry without Navin deciding.
         if ((options.Merge || options.RetireFrom) && from.Value.Document is not null)
         {
             Result<IReadOnlyList<string>> blockers = await AlertBlockersAsync(from.Value, cancellationToken);
@@ -364,7 +364,7 @@ internal sealed class ReassignPersonCommand(
     private static string Label(Side side) =>
         $"{side.DisplayName ?? "(no person document)"}, {side.Email ?? "(email unknown)"}, id {side.Id[..Math.Min(ShortIdLength, side.Id.Length)]}...";
 
-    // X4: one entry per document; a failed append throws and stops the run.
+    // Design: docs/architecture/common/security.md section 1: one entry per document; a failed append throws and stops the run.
     private async Task<Result> WriteAsync(string vesselId, PlannedReassignment change, string etag, DateTimeOffset now, CancellationToken cancellationToken)
     {
         DocumentWrite replaced = await documents!.ReplaceAsync(vesselId, change.Body, etag, cancellationToken);
@@ -415,7 +415,7 @@ internal sealed class ReassignPersonCommand(
             return Error.Conflict($"The old person was not {(merge ? "merged" : "retired")}: {left} reference(s) to them remain, so the record was left in place.");
         }
 
-        // N1: re-check right before the delete; a person or list change since the first check must still refuse.
+        // Design: docs/architecture/notify/alarm-delivery.md section 6: re-check right before the delete; a person or list change since the first check must still refuse.
         Result<IReadOnlyList<string>> blockers = await AlertBlockersAsync(from, cancellationToken);
         if (blockers.IsFailure)
         {

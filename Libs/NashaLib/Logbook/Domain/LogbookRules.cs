@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      Pure rules for projects, tasks and notes (P1–P3, decision #40): validation, the dashboard panels,
+ *      Pure rules for projects, tasks and notes (docs/architecture/logbook/logbook.md sections 1 and 5): validation, the dashboard panels,
  *      note authors and money redaction.
  *
  * Author
@@ -22,7 +22,7 @@ using NashaLib.Common;
 
 namespace NashaLib.Logbook;
 
-// P3's panels as prototype D draws them (decision #41); the page order follows this enum. Money is a total, not a panel.
+// docs/architecture/logbook/logbook.md section 8's panels as prototype D draws them (docs/architecture/site/site-design.md section 8); the page order follows this enum. Money is a total, not a panel.
 [JsonConverter(typeof(JsonStringEnumConverter<DashboardPanel>))]
 public enum DashboardPanel
 {
@@ -36,11 +36,11 @@ public enum DashboardPanel
     // Every project, newest update first: a list, not a count.
     RecentlyUpdated = 6,
 
-    // A count only (decision #46): the Cancelled tile; the closed projects are listed by the Cancelled view.
+    // A count only (docs/architecture/logbook/logbook.md section 6): the Cancelled tile; the closed projects are listed by the Cancelled view.
     Cancelled = 7,
 }
 
-// Days as the boat lives them (Q3): "due today" and "overdue" turn over at the boat's midnight, not UTC's.
+// Days as the boat lives them (docs/architecture/common/time-and-dates.md section 1): "due today" and "overdue" turn over at the boat's midnight, not UTC's.
 public sealed record BoatCalendar(TimeZoneInfo Zone, DateTimeOffset Now)
 {
     public DateOnly Today => DayOf(Now);
@@ -68,7 +68,7 @@ public sealed record BoatCalendar(TimeZoneInfo Zone, DateTimeOffset Now)
 
 public static class LogbookRules
 {
-    // P1 and decision #39; each rule and limit is listed in architecture §8. Q3: a date with an offset is refused.
+    // docs/architecture/logbook/logbook.md sections 1 and 4; each rule and limit is listed in docs/architecture/logbook/logbook.md section 9. docs/architecture/common/time-and-dates.md section 1: a date with an offset is refused.
     public static Result ValidateProject(Project project, LogbookOptions options)
     {
         ArgumentNullException.ThrowIfNull(project);
@@ -145,7 +145,7 @@ public static class LogbookRules
             errors.Add("dueDate", "Dates must be in UTC.");
         }
 
-        // Decision #43: stored as the object id, never a name, email or person key.
+        // Design: docs/architecture/people/people.md section 1: stored as the object id, never a name, email or person key.
         if (!string.IsNullOrEmpty(task.AssignedTo) && !IdentityKey.TryParse(task.AssignedTo, out _))
         {
             errors.Add("assignedTo", "Assign the task to someone in the logbook settings, or to no one.");
@@ -154,10 +154,10 @@ public static class LogbookRules
         return errors.ToResult();
     }
 
-    // Decision #40; the text, author and attachment rules are listed in architecture §8.
+    // docs/architecture/logbook/logbook.md section 5; the text, author and attachment rules are listed in docs/architecture/logbook/logbook.md section 3.
     public static Result ValidateNote(ProjectNote note) => ValidateNote(note, filesFollow: false);
 
-    // Decision #68: text may be blank when the note has an attachment; filesFollow covers a create whose files upload right after.
+    // Design: docs/architecture/logbook/logbook.md section 4: text may be blank when the note has an attachment; filesFollow covers a create whose files upload right after.
     public static Result ValidateNote(ProjectNote note, bool filesFollow)
     {
         ArgumentNullException.ThrowIfNull(note);
@@ -217,7 +217,7 @@ public static class LogbookRules
         return string.IsNullOrWhiteSpace(note.Text) && (note.Attachments ?? []).Count == 0;
     }
 
-    // Decision #43: the author's directory name by object id; once they're gone from it, "Owner" or "Editor" from AuthorRole.
+    // Design: docs/architecture/people/people.md section 1: the author's directory name by object id; once they're gone from it, "Owner" or "Editor" from AuthorRole.
     public static string AuthorName(ProjectNote note, LogbookPeople people)
     {
         ArgumentNullException.ThrowIfNull(note);
@@ -226,7 +226,7 @@ public static class LogbookRules
         return note.Stamp.CreatedBy == ImportActor.Id ? ImportActor.Name : people.NameOf(note.Stamp.CreatedBy) ?? (note.AuthorRole == Role.Owner ? nameof(Role.Owner) : nameof(Role.Editor));
     }
 
-    // Decision #43: a task's assignee as the site sees them. Unknown to the directory is "Former member", never an error.
+    // Design: docs/architecture/people/people.md section 1: a task's assignee as the site sees them. Unknown to the directory is "Former member", never an error.
     public static (string? Key, string? Name) AssigneeOf(ProjectTask task, LogbookPeople people)
     {
         ArgumentNullException.ThrowIfNull(task);
@@ -234,7 +234,7 @@ public static class LogbookRules
         return AssigneeOf(task.AssignedTo, people);
     }
 
-    // Decision #49: a project's assignee, shown the same way.
+    // Design: docs/architecture/people/people.md section 1: a project's assignee, shown the same way.
     public static (string? Key, string? Name) AssigneeOf(Project project, LogbookPeople people)
     {
         ArgumentNullException.ThrowIfNull(project);
@@ -242,7 +242,7 @@ public static class LogbookRules
         return AssigneeOf(project.AssignedTo, people);
     }
 
-    // Decision #63: set only when the assignee or author has been retired, so the site can add "(former)".
+    // Design: docs/architecture/people/people.md section 3: set only when the assignee or author has been retired, so the site can add "(former)".
     public static bool? FormerFlag(string? objectId, LogbookPeople people)
     {
         ArgumentNullException.ThrowIfNull(people);
@@ -264,7 +264,7 @@ public static class LogbookRules
             : (null, LogbookPeople.FormerMember);
     }
 
-    // Money attachments only for callers who can read Area.Money (decisions #36, #40); the rest keep their order.
+    // Money attachments only for callers who can read Area.Money (docs/architecture/common/security.md section 1 and docs/architecture/logbook/logbook.md section 5); the rest keep their order.
     public static IReadOnlyList<NoteAttachment> VisibleAttachments(ProjectNote note, IReadOnlySet<Role> effectiveRoles)
     {
         ArgumentNullException.ThrowIfNull(note);
@@ -276,7 +276,7 @@ public static class LogbookRules
             : attachments.Where(attachment => !attachment.IsMoney).ToList();
     }
 
-    // P3, following prototype D (decision #41); the panel table is in architecture §8.
+    // docs/architecture/logbook/logbook.md section 8, following prototype D (docs/architecture/site/site-design.md section 8); the panel table is in docs/architecture/logbook/logbook.md section 1.
     public static IReadOnlySet<DashboardPanel> PanelsFor(Project project, int overdueTasks)
     {
         ArgumentNullException.ThrowIfNull(project);
@@ -327,7 +327,7 @@ public static class LogbookRules
             && calendar.DayOf(due) < calendar.Today;
     }
 
-    // Decision #36: money from someone who can't edit the Money area is refused, never silently dropped.
+    // Design: docs/architecture/common/security.md section 1: money from someone who can't edit the Money area is refused, never silently dropped.
     public static Result CheckMoneyEdit(bool carriesMoney, IReadOnlySet<Role> effectiveRoles)
     {
         ArgumentNullException.ThrowIfNull(effectiveRoles);

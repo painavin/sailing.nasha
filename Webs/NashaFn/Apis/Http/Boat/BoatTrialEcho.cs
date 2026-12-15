@@ -26,7 +26,7 @@ namespace NashaFn.Apis.Http;
 
 public sealed class BoatTrialEcho(BoatTrialApi boatTrialApi)
 {
-    // Anonymous to the Functions runtime: the boat's Entra token, checked in BoatTrialApi, is the credential (T3).
+    // Anonymous to the Functions runtime: the boat's Entra token, checked in BoatTrialApi, is the credential (docs/architecture/boat/boat-checkin.md section 2).
     [Function(nameof(BoatTrialEcho))]
     public async Task<IActionResult> Run(
         [HttpTrigger(AuthorizationLevel.Anonymous, "post", Route = BoatTrialApi.Route)] HttpRequest request,

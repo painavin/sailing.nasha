@@ -1,5 +1,5 @@
-// The Owner's settings page (decision #88, built to Prototype C): A's sidebar and search, a Home entry, independent pane
-// scrolling on desktop and an iOS-style drill-in list with a sticky Back on a phone. Docs: docs/guides/admin-settings.md.
+// The Owner's settings page (docs/architecture/settings/settings.md section 4, built to Prototype C): A's sidebar and search, a Home entry, independent pane
+// scrolling on desktop and an iOS-style drill-in list with a sticky Back on a phone. Docs: docs/architecture/settings/settings.md.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Control, ComingSoon, NoticeLine, Switch, StatusLine, idOf } from './controls';
 import { Icon } from './icons';

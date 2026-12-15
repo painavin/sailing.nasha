@@ -1,4 +1,4 @@
-// The logbook search (P7): the words typed, and what the last search found, limited to the selected tile's
+// The logbook search (docs/architecture/logbook/logbook.md section 7): the words typed, and what the last search found, limited to the selected tile's
 // set. A search runs when the form is submitted (Enter or the Search button), not as the person types, so a
 // slow typist never meets the limit of 20 searches a minute; choosing another tile re-applies the same words.
 import { useCallback, useEffect, useRef, useState } from 'react';

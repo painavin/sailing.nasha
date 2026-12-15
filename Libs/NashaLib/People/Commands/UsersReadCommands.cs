@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      The reading users verbs: "users status", "users list" and "users roles". None of them writes (decision #55).
+ *      The reading users verbs: "users status", "users list" and "users roles". None of them writes (docs/architecture/people/people.md section 2).
  *
  * Author
  *
@@ -30,7 +30,7 @@ internal static class UsersCommands
     public const string Name = "users";
 
     public static Command Build(NashaCli cli) =>
-        new(Name, "Manage the people of the website in the svnasha Entra tenant (see docs/runbooks/users.md).")
+        new(Name, "Manage the people of the website in the svnasha Entra tenant (see docs/architecture/people/people.md section 4).")
         {
             UsersStatusCommand.Build(cli),
             UsersListCommand.Build(cli),
@@ -200,7 +200,7 @@ internal sealed class UsersListCommand(UsersSession session, INashaConsole conso
         string.Join("  ", cells.Select((cell, columnIdx) => cell.PadRight(widths[columnIdx]))).TrimEnd();
 }
 
-// Offline: the roles are fixed by the app (architecture §4), so no sign-in is needed.
+// Offline: the roles are fixed by the app (docs/architecture/people/people.md section 5), so no sign-in is needed.
 internal sealed class UsersRolesCommand(INashaConsole console)
 {
     public static Command Build(NashaCli cli)

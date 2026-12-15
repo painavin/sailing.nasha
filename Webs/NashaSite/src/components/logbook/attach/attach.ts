@@ -1,4 +1,4 @@
-// What a note's Attach list holds while the form is open (decision #60): photos, PDFs and links as one list, the rules for
+// What a note's Attach list holds while the form is open (docs/architecture/logbook/photos-and-attachments.md section 2): photos, PDFs and links as one list, the rules for
 // saving it, and the one-at-a-time upload run. Plain functions, so the form's behaviour is tested without a browser.
 import { checkLinkUrl, isLinkAttachment, LINK_LIMITS, type LinkRowErrors } from '../notes/links';
 import type { Attachment, NoteLinkBody } from '../data/logbook-api';
@@ -29,7 +29,7 @@ export interface AttachItem {
   caption: string;
   isMoney: boolean;
   capture: PhotoCapture | null;
-  // Decision #75: the prepared photo still carries its EXIF, GPS included.
+  // Design: docs/architecture/logbook/photos-and-attachments.md section 5: the prepared photo still carries its EXIF, GPS included.
   metadataKept: boolean;
   url: string;
   title: string;

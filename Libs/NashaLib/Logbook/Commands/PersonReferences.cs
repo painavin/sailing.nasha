@@ -6,7 +6,7 @@
  * Abstract
  *
  *      How many projects, tasks and notes of a vessel point at each person (by object id), read from the raw documents
- *      for `logbook people` and `logbook retire-person` (decision #63).
+ *      for `logbook people` and `logbook retire-person` (docs/architecture/people/people.md section 3).
  *
  * Author
  *

@@ -6,7 +6,7 @@
  * Abstract
  *
  *      "users remove": deletes a person and their role assignments, then purges the account from deleted items. Refuses the
- *      last Owner and the signed-in account (decision #55).
+ *      last Owner and the signed-in account (docs/architecture/people/people.md section 2).
  *
  * Author
  *
@@ -28,7 +28,7 @@ using NashaLib.Settings;
 
 namespace NashaLib.People;
 
-// Retires the logbook person after the Entra account is gone (decisions #63, #66); a seam so tests need no production services.
+// Retires the logbook person after the Entra account is gone (docs/architecture/people/people.md section 3); a seam so tests need no production services.
 internal interface IPersonRetirer
 {
     Task<Result> RetireAsync(RetirePersonOptions options, CancellationToken cancellationToken);
@@ -98,7 +98,7 @@ internal sealed class UsersRemoveCommand(UsersSession session, INashaConsole con
         Option<string> email = UsersCommands.EmailOption();
         Option<bool> apply = UsersCommands.ApplyOption();
         Option<bool> noPurge = new("--no-purge") { Description = "Leave the deleted account in Entra's deleted items (kept 30 days)." };
-        Option<bool> noRetire = new("--no-retire") { Description = "Don't also mark them as former in the logbook (decision #66)." };
+        Option<bool> noRetire = new("--no-retire") { Description = "Don't also mark them as former in the logbook." };
         Command verb = new(
             "remove",
             "Delete a person and their roles, then mark them as former in the production logbook; you type their email to confirm (dry run unless --apply).")
@@ -169,7 +169,7 @@ internal sealed class UsersRemoveCommand(UsersSession session, INashaConsole con
             await console.Out.WriteLineAsync(
                 $"Would remove: {user.DisplayName ?? "(no name)"}, {email}, sign-in {UserRules.Describe(UserRules.Classify(user))}, "
                 + $"roles {(roles.Count == 0 ? "none" : string.Join(", ", roles))}; {(options.NoPurge ? "kept in deleted items" : "then purged from deleted items")}.");
-            // Read before the delete: a Guest (no site role) can't have made entries or been assigned work, so there is nothing to retire (#66).
+            // Read before the delete: a Guest (no site role) can't have made entries or been assigned work, so there is nothing to retire (docs/architecture/people/people.md section 3).
             bool isGuest = !UserRules.HoldsSiteRole(roles);
             string retireCommand = RetireCommandFor(email);
             if (!options.Apply)
@@ -213,7 +213,7 @@ internal sealed class UsersRemoveCommand(UsersSession session, INashaConsole con
             await console.Out.WriteLineAsync("Deleted.");
             Result purged = options.NoPurge ? Result.Success() : await PurgeAsync(directory, user.Id, cancellationToken);
 
-            // Decisions #63, #66: only now is the person retired, so a failed delete never leaves a retired person with a live account.
+            // Design: docs/architecture/people/people.md section 3: only now is the person retired, so a failed delete never leaves a retired person with a live account.
             if (isGuest)
             {
                 await console.Out.WriteLineAsync("Guest: nothing to retire.");

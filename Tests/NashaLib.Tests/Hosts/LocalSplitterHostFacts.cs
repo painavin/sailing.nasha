@@ -1,4 +1,4 @@
-// Facts about the local-only splitter analyzer routes (D1): they exist only in Development on Local data, only for loopback callers, read the database read-only, and answer the page. Positions are made up.
+// Facts about the local-only splitter analyzer routes (docs/architecture/tracking/gps-fix-processing.md section 5.3): they exist only in Development on Local data, only for loopback callers, read the database read-only, and answer the page. Positions are made up.
 using System;
 using System.Collections.Generic;
 using System.IO;

@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      The vessel ids every record carries (X7): the real boat and the simulated one (plan §1 point 7).
+ *      The vessel ids every record carries (docs/architecture/boat/vessels.md section 1): the real boat and the simulated one.
  *
  * Author
  *

@@ -5,9 +5,9 @@
  *
  * Abstract
  *
- *      D1: an optional observer of the leg and stay splitter. It reports what the cleaner and the two loops know only in
+ *      Design: docs/architecture/tracking/gps-fix-processing.md section 5.3: an optional observer of the leg and stay splitter. It reports what the cleaner and the two loops know only in
  *      local variables, so a developer tool can show why a GPS fix was labelled as it was. Null in production; with or
- *      without it Split returns the same segments (docs/architecture/gps-fix-processing.md 5.3). Pure data, no I/O.
+ *      without it Split returns the same segments (docs/architecture/tracking/gps-fix-processing.md 5.3). Pure data, no I/O.
  *
  * Author
  *

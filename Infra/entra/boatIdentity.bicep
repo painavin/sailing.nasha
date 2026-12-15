@@ -1,4 +1,4 @@
-// Entra app registrations for boat sign-in (decision #32, T3). Microsoft Graph resources only, no Azure ones.
+// Entra app registrations for boat sign-in (docs/architecture/boat/boat-checkin.md section 2). Microsoft Graph resources only, no Azure ones.
 // Deployed by hand after Navin approves (what-if doesn't cover Graph resources); see docs/guides/dev-setup.md section 5b.
 extension microsoftGraphV1
 
@@ -35,7 +35,7 @@ resource api 'Microsoft.Graph/applications@v1.0' = {
       id: checkInRoleId
       value: 'Boat.CheckIn'
       displayName: 'Boat check-in'
-      description: 'A boat device may check in, upload data and collect its commands (T2-T6).'
+      description: 'A boat device may check in, upload data and collect its commands.'
       allowedMemberTypes: ['Application']
       isEnabled: true
     }

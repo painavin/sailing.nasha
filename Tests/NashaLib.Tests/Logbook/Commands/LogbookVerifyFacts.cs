@@ -350,7 +350,7 @@ public abstract class LogbookVerifyContract
     }
 
     [Fact]
-    public async Task LeftoverIsoDatesAreAProblemWithTheDocumentIdAndTheFixNotACrash()
+    public async Task LeftoverIsoDatesAreAProblemWithTheDocumentIdAndAHintNotACrash()
     {
         JsonObject old = VerifyRulesFacts.Note("p1", "old");
         old["recordedAt"] = "2026-11-01T09:00:00.0000000Z";
@@ -366,7 +366,7 @@ public abstract class LogbookVerifyContract
         Assert.Contains("[PROBLEM] 7.", text, StringComparison.Ordinal);
         Assert.Contains("note:p1:old", text, StringComparison.Ordinal);
         Assert.Contains("note:p1:nested", text, StringComparison.Ordinal);
-        Assert.Contains("NashaApp logbook migrate-dates --apply", text, StringComparison.Ordinal);
+        Assert.Contains("rewrite or re-import", text, StringComparison.Ordinal);
     }
 
     [Fact]

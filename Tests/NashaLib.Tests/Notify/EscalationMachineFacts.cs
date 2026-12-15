@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      The escalation for a real alarm (N5): next person on no acknowledgement with the previous receipt cancelled, DeliveryFailed
+ *      The escalation for a real alarm (docs/architecture/notify/alarms.md section 3): next person on no acknowledgement with the previous receipt cancelled, DeliveryFailed
  *      when the list is exhausted, the emergency timing. The machine is not wired to any alarm source yet; these facts are its only driver.
  *
  * Author

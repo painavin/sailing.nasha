@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      The display name and email recorded for a sign-in (decision #43): the sign-in's name claim, else the
+ *      The display name and email recorded for a sign-in (docs/architecture/people/people.md section 1): the sign-in's name claim, else the
  *      part of the email before the "@", else the role's name. Nothing here is a person's real name by default.
  *
  * Author
@@ -32,7 +32,7 @@ public static class PersonNames
     // For someone with a name of nothing and no role.
     public const string Unnamed = "Unnamed member";
 
-    // What `logbook retire-person --erase` leaves as the name (decision #63).
+    // What `logbook retire-person --erase` leaves as the name (docs/architecture/people/people.md section 3).
     public const string ErasedName = "Former crew member";
 
     // Entra's placeholder when it has no name.

@@ -30,7 +30,7 @@ public sealed partial class LogbookApi
 {
     // Sections hold each project once (ProjectSections). A page costs a count, an ordering read and the page's documents
     // per section, plus one read of the shown projects' tasks and one of their note tallies: no per-project reads.
-    // `view` asks for the single pane instead (decision #46), through ListViewAsync.
+    // `view` asks for the single pane instead (docs/architecture/logbook/logbook.md section 6), through ListViewAsync.
     public async Task<Result<ProjectListResponse>> ListProjectsAsync(
         NashaPrincipal principal, ListProjectsQuery query, CancellationToken cancellationToken)
     {

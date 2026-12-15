@@ -6,8 +6,8 @@
  * Abstract
  *
  *      POST /api/GetRoles: Static Web Apps' roles function (auth.rolesSource), called once at each sign-in
- *      with the identity provider's claims. It passes on the Entra app roles in the roles claim (decision #35),
- *      keeping only the four known names, or "guest" when there are none (decision #61). It is also where a sign-in is recorded for the people list (decision
+ *      with the identity provider's claims. It passes on the Entra app roles in the roles claim (docs/architecture/people/people.md section 5),
+ *      keeping only the four known names, or "guest" when there are none (docs/architecture/people/people.md section 5). It is also where a sign-in is recorded for the people list (decision
  *      #43), since the claims (name, email) reach only this call; Static Web Apps blocks external calls to it.
  *
  * Author
@@ -72,7 +72,7 @@ public sealed partial class RolesApi(IOptions<NashaOptions> options, IPeopleReco
         }
 
         await RecordAsync(signIn, cancellationToken);
-        // Decision #61: no app role means "guest", the same rights as the public; it is not recorded as a role.
+        // Design: docs/architecture/people/people.md section 5: no app role means "guest", the same rights as the public; it is not recorded as a role.
         return new GetRolesResponse(
             signIn.Roles.Count == 0 ? [RoleRules.GuestName] : signIn.Roles.Order().Select(RoleRules.ToSiteRoleName).ToList());
     }
@@ -80,7 +80,7 @@ public sealed partial class RolesApi(IOptions<NashaOptions> options, IPeopleReco
     // A failure here must not stop the sign-in: the person still gets their roles, and we log that the list missed them.
     private async Task RecordAsync(SignIn signIn, CancellationToken cancellationToken)
     {
-        // Decision #47: logs may name the person. Sanitised, since the claims are the caller's text.
+        // Design: docs/architecture/common/observability.md section 1: logs may name the person. Sanitised, since the claims are the caller's text.
         string name = PersonNames.Derive(signIn.NameClaim, signIn.EmailClaim, signIn.Roles);
         Who who = new(
             UntrustedText.ForLog(signIn.ObjectId.Value),
@@ -269,7 +269,7 @@ public sealed partial class RolesApi(IOptions<NashaOptions> options, IPeopleReco
     [LoggerMessage(Level = LogLevel.Warning, Message = "GetRoles: unreadable or unaccepted sign-in request; no roles returned")]
     private static partial void LogUnreadable(ILogger logger);
 
-    // The person's name, email and object id may be logged (decision #47); never the exception's message.
+    // The person's name, email and object id may be logged (docs/architecture/common/observability.md section 1); never the exception's message.
     [LoggerMessage(Level = LogLevel.Warning, Message = "GetRoles: the sign-in couldn't be recorded in the people list ({ExceptionType}); roles were still returned. Person {Name} {Email} {ObjectId} roles={Roles}")]
     private static partial void LogRecordFailed(ILogger logger, string exceptionType, string name, string email, string objectId, string roles);
 

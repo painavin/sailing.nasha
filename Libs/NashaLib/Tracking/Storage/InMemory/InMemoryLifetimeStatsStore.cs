@@ -67,7 +67,7 @@ internal static class LifetimeStatsChecks
     public static Error? CheckVessel(string vesselId) =>
         Vessels.IsKnown(vesselId) ? null : Error.NotFound("There is no such vessel.");
 
-    // Stored dates are epoch milliseconds (decision #83).
+    // Stored dates are epoch milliseconds (docs/architecture/common/time-and-dates.md section 1).
     public static LifetimeStats ToStoredPrecision(LifetimeStats stats) => stats with
     {
         Since = Trim(stats.Since),

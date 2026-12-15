@@ -14,7 +14,7 @@ import {
 } from './support';
 
 // The header in each sign-in state. /.auth/me and /api/me are stubbed, so this runs on any server.
-// Hiding a tab is cosmetic; the route rules and NashaApi are the access control (A5).
+// Hiding a tab is cosmetic; the route rules and NashaApi are the access control (docs/architecture/people/people.md section 5).
 test.describe('signed out', () => {
   test.beforeEach(async ({ page }) => {
     await stubSignIn(page, 'signedOut');
@@ -46,7 +46,7 @@ test.describe('signed out', () => {
   });
 });
 
-// Decision #61: signed in with no role is a Guest, with the public's rights.
+// Design: docs/architecture/people/people.md section 5: signed in with no role is a Guest, with the public's rights.
 test.describe('signed in as a guest', () => {
   test.beforeEach(async ({ page }) => {
     await stubSignIn(page, 'guest');
@@ -96,7 +96,7 @@ test.describe('signed in as crew', () => {
     await expect(siteTabs(page).getByRole('link', { name: /^Admin/ })).toHaveCount(0);
   });
 
-  test('sees the crew Map, Passage and Play cards on Where we are (S6)', async ({ page }) => {
+  test('sees the crew Map, Passage and Play cards on Where we are', async ({ page }) => {
     // The cards are what is checked; the map and the legs behind them are not.
     await ignoreApi(page, '**/api/{basemap,tracking,vessels,public}/**');
     await page.goto('/where-we-are/');
@@ -250,8 +250,8 @@ test.describe('on a phone', () => {
   });
 });
 
-// Decision #50: the last check is remembered for the session, so a page draws the right tabs at first
-// paint instead of popping them in. It is cosmetic; the server still checks every request (A5).
+// Design: docs/architecture/site/site-design.md section 7.3: the last check is remembered for the session, so a page draws the right tabs at first
+// paint instead of popping them in. It is cosmetic; the server still checks every request (docs/architecture/common/security.md section 1).
 const TAB_KEY = 'nasha.roles';
 
 // Records which private tabs were visible when the document finished parsing, before any island ran
@@ -336,9 +336,7 @@ test.describe('remembered tabs', () => {
     expect(JSON.parse(stored ?? '{}')).toMatchObject({ roles: ['crew'] });
   });
 
-  test('stores role names, a time and the display name, never an email or id (decision #79)', async ({
-    page,
-  }) => {
+  test('stores role names, a time and the display name, never an email or id', async ({ page }) => {
     await stubSignIn(page, 'owner');
     await page.goto('/');
     await waitForAccount(page, 'owner');

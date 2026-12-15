@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      What the server logs so a failure can be diagnosed from Application Insights (decision #73): the ApiOutcome line for
+ *      What the server logs so a failure can be diagnosed from Application Insights (docs/architecture/common/observability.md section 1): the ApiOutcome line for
  *      every refused or failed call, the attachment flow's step lines, the trace id header, and that no link, file name,
  *      caption or note text ever reaches a log line.
  *

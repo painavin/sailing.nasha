@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      LogbookApi note facts: notes as a dated log (decision #40; part of LogbookApiFacts).
+ *      LogbookApi note facts: notes as a dated log (docs/architecture/logbook/logbook.md section 5; part of LogbookApiFacts).
  *
  * Author
  *
@@ -30,7 +30,7 @@ namespace NashaLib.Tests;
 
 public partial class LogbookApiFacts
 {
-    // ---- Notes (decision #40) ----
+    // ---- Notes (docs/architecture/logbook/logbook.md section 5) ----
 
     [Fact]
     public async Task TheServerRecordsWhenAndWhoWroteANote()

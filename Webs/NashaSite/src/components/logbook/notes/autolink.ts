@@ -1,4 +1,4 @@
-// Web addresses typed or pasted in a note's text become links when it is shown (decision #60). Only https; the result is
+// Web addresses typed or pasted in a note's text become links when it is shown (docs/architecture/logbook/photos-and-attachments.md section 2). Only https; the result is
 // parts for React to draw as text and anchors, never HTML, so nothing in a note can inject markup.
 import { checkLinkUrl } from './links';
 

@@ -6,7 +6,7 @@
  * Abstract
  *
  *      Logbook settings bind from Nasha:Logbook and are checked at startup: the assignable app roles
- *      (decision #43; the people come from sign-ins) and the boat's IANA time zone (Q3).
+ *      (docs/architecture/people/people.md section 1; the people come from sign-ins) and the boat's IANA time zone (docs/architecture/common/time-and-dates.md section 1).
  *
  * Author
  *

@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      NashaWeb routes for the test alarm (N11) and the alarm channels (N1). Thin: read the principal, check the role BEFORE any body is read,
+ *      NashaWeb routes for the test alarm (docs/architecture/notify/alarm-delivery.md section 10) and the alarm channels (docs/architecture/notify/alarm-delivery.md section 6). Thin: read the principal, check the role BEFORE any body is read,
  *      read the body with a size cap, call the Api class, turn the Result into a typed result.
  *
  * Author
@@ -45,7 +45,7 @@ public static class AlertsEndpoints
             .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound);
 
-        // N11: Owner only; the role is checked before the body is read, and the read is bounded.
+        // Design: docs/architecture/notify/alarm-delivery.md section 10: Owner only; the role is checked before the body is read, and the read is bounded.
         alerts.MapPost(TestAlarmRoutes.Test, async (
             HttpContext http,
             PrincipalReader reader,

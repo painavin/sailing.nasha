@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      The rules every raw payload store shares (decision #84): the content-hash name, gzip, write once and never
+ *      The rules every raw payload store shares (docs/architecture/tracking/position-data.md section 9): the content-hash name, gzip, write once and never
  *      overwrite, and a name check before any path or blob is touched. A store supplies only exists, create-if-absent
  *      and open.
  *

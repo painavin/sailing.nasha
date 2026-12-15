@@ -1,4 +1,4 @@
-// S1: the general plans text is a setting the Owner edits, fetched in the browser; no built page may carry it, so crawlers and
+// Design: docs/architecture/boat/boat-data.md section 1: the general plans text is a setting the Owner edits, fetched in the browser; no built page may carry it, so crawlers and
 // link previews never see one. Run after `pnpm build`.
 import { describe, expect, it } from 'vitest';
 import { builtPages } from './dist-pages';

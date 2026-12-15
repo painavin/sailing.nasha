@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      The test alarm as a plain state machine (N11): (state, event, time) -> next state and actions, with no I/O and no clock of
+ *      The test alarm as a plain state machine (docs/architecture/notify/alarm-delivery.md section 10): (state, event, time) -> next state and actions, with no I/O and no clock of
  *      its own. The test goes to every person at once, each with their own send and receipt. A result is final: a late or duplicate
  *      event never changes it (a late send is cancelled so it does not ring a phone). Time never runs backwards inside a test.
  *      Not wired to any real alarm: the escalation for a real alarm is EscalationMachine, also unused until the alarm sources exist.

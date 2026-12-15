@@ -1,4 +1,4 @@
-// The alarm channel pages' pure rules (docs/architecture/alarm-delivery.md): the return link's query, the words for each outcome, and
+// The alarm channel pages' pure rules (docs/architecture/notify/alarm-delivery.md): the return link's query, the words for each outcome, and
 // which address the browser may be sent to. No network and no DOM, so Vitest can test them.
 import type { PushoverReturnRequest } from './alerts-api';
 

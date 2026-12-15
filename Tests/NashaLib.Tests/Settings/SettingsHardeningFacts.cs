@@ -1,4 +1,4 @@
-// Facts for the review fixes (decision #88): audit before write, the "never loaded" and bad-key rules of the reader, the
+// Facts for the review fixes (docs/architecture/settings/settings.md section 4): audit before write, the "never loaded" and bad-key rules of the reader, the
 // confirmations that guard privacy, recipients that can't be empty, and messages that carry no address or zone name.
 using System;
 using System.Collections.Generic;

@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      The users verbs against a fake tenant (decision #55): dry runs write nothing, the last-Owner and self guards, role
+ *      The users verbs against a fake tenant (docs/architecture/people/people.md section 2): dry runs write nothing, the last-Owner and self guards, role
  *      replacement, status and list output, and the experimental create.
  *
  * Author

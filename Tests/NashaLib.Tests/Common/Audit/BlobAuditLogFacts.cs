@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      The write-once audit log (X4, decision #38): one JSON line per entry in the vessel's blob for the UTC day,
+ *      The write-once audit log (docs/architecture/common/security.md section 1 and docs/architecture/common/storage.md section 2): one JSON line per entry in the vessel's blob for the UTC day,
  *      the day's blob created on first use (racing appends included), and every failure thrown, never swallowed.
  *      Fakes subclass the Azure SDK clients, as the SDK is designed for.
  *

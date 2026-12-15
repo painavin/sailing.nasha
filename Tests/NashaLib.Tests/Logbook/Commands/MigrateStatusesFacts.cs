@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      "logbook migrate-statuses" (decision #54) on every document store: it rewrites stored InProgress and Testing as Active on the raw
+ *      "logbook migrate-statuses" (docs/architecture/logbook/logbook.md section 6) on every document store: it rewrites stored InProgress and Testing as Active on the raw
  *      documents, and the typed reads no longer accept those names.
  *
  * Author

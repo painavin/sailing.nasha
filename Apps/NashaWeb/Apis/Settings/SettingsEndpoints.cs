@@ -3,7 +3,7 @@
  *
  *      SettingsEndpoints.cs
  *
- *      NashaWeb routes for the owner's settings (decision #88); every call is checked by SettingsApi, and none is cached.
+ *      NashaWeb routes for the owner's settings (docs/architecture/settings/settings.md section 4); every call is checked by SettingsApi, and none is cached.
  *
  * Author
  *

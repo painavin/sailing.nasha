@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      The Azure media store's links (decision #58), signed offline with a fake user-delegation key: an upload link is Create and
+ *      The Azure media store's links (docs/architecture/logbook/photos-and-attachments.md section 1), signed offline with a fake user-delegation key: an upload link is Create and
  *      Write on one blob over https, a read link is Read on one blob with the type, name and no-store the server chose, both are
  *      short-lived, and one key serves many links until it would not outlive the next. Nothing here reaches Azure.
  *

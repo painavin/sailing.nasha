@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      A temporary SQLite file for a test class (decision #48), deleted with its -wal and -shm files afterwards.
+ *      A temporary SQLite file for a test class (docs/architecture/tech-stack.md section 8), deleted with its -wal and -shm files afterwards.
  *
  * Author
  *

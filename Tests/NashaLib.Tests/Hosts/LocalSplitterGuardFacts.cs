@@ -1,4 +1,4 @@
-// Facts that keep the local splitter analyzer local (D1): nothing that is deployed names it, and the guards stay in the routes. Reads source files only.
+// Facts that keep the local splitter analyzer local (docs/architecture/tracking/gps-fix-processing.md section 5.3): nothing that is deployed names it, and the guards stay in the routes. Reads source files only.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -95,7 +95,7 @@ public sealed class LocalSplitterGuardFacts
             .. (Directory.Exists(Path.Combine(RepoRoot(), "Apps/NashaWeb/Local/ui/src")) ? Directory.EnumerateFiles(Path.Combine(RepoRoot(), "Apps/NashaWeb/Local/ui/src")) : []).Where(file => file.EndsWith(".ts", StringComparison.Ordinal) || file.EndsWith(".tsx", StringComparison.Ordinal)),
         ];
 
-        foreach ((string file, string[] words) in analyzerFiles.Select(file => (file, analyzerOnly)).Append((Path.Combine(RepoRoot(), "docs/architecture/gps-fix-processing.md"), everywhere)))
+        foreach ((string file, string[] words) in analyzerFiles.Select(file => (file, analyzerOnly)).Append((Path.Combine(RepoRoot(), "docs/architecture/tracking/gps-fix-processing.md"), everywhere)))
         {
             if (!File.Exists(file))
             {

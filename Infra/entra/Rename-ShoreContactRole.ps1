@@ -5,7 +5,7 @@
 Renames the ShoreContact app role on svnasha-web to Lookout (value "lookout", display name "Lookout"), keeping its id.
 
 .DESCRIPTION
-Decision #61. Rewrites the app's appRoles with `az ad app update --app-roles`, changing only the value and the display
+Design: docs/architecture/common/security.md section 1. Rewrites the app's appRoles with `az ad app update --app-roles`, changing only the value and the display
 name of the one role; its id, description, allowed member types, enabled flag and every other role are copied unchanged.
 Refuses if anyone (or anything) holds the role, since the rename needs no migration only while nobody has it. Deploy the
 code that knows "lookout" first.

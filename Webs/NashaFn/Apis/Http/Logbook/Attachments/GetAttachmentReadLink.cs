@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      GET .../notes/{noteId}/attachments/{attachmentId} on the Functions host (decision #58): a short-lived read-only
+ *      GET .../notes/{noteId}/attachments/{attachmentId} on the Functions host (docs/architecture/logbook/photos-and-attachments.md section 1): a short-lived read-only
  *      link to one Ready file, after the area and Money checks. LogbookApi does the work.
  *
  * Author

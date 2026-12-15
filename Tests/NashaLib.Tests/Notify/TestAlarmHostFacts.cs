@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      POST and GET /api/alerts/test on both hosts (N11): Owner only, the role checked before the body is read, the body size capped,
+ *      POST and GET /api/alerts/test on both hosts (docs/architecture/notify/alarm-delivery.md section 10): Owner only, the role checked before the body is read, the body size capped,
  *      a send needs an explicit confirm, one test at a time (409), and no key, email, receipt or acknowledged_by in any answer.
  *
  * Author

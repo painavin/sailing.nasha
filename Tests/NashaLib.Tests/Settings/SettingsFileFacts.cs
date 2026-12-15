@@ -1,4 +1,4 @@
-// Facts about settings export and import (decision #101): the file format, the dry run, the safety rules and the path guard.
+// Facts about settings export and import (docs/architecture/settings/settings.md section 11): the file format, the dry run, the safety rules and the path guard.
 using System;
 using System.Collections.Generic;
 using System.CommandLine;
@@ -409,7 +409,7 @@ public sealed class SettingsFileFacts
         Assert.Contains(SettingKeys.PublicHoldBackNm, Output(rig), StringComparison.Ordinal);
     }
 
-    // ---- Confirmation: --apply is the confirmation (decision #123); the plan still marks what loosens
+    // ---- Confirmation: --apply is the confirmation (docs/architecture/tech-stack.md section 8); the plan still marks what loosens
 
     [Fact]
     public async Task AnAlarmChangeIsMarkedInThePlanAndApplyWritesItWithoutASecondFlag()

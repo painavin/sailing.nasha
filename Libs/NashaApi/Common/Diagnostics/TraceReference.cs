@@ -6,7 +6,7 @@
  * Abstract
  *
  *      The request's trace id as a response header, so a person can quote it and we can find the call in
- *      Application Insights (AppRequests.OperationId, decision #73). The id carries no user data.
+ *      Application Insights (AppRequests.OperationId, docs/architecture/common/observability.md section 1). The id carries no user data.
  *
  * Author
  *

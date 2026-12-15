@@ -7,7 +7,7 @@
  *
  *      Who is calling and their roles, from Static Web Apps' x-ms-client-principal header. Static Web
  *      Apps sets userRoles at sign-in from our roles function, which passes on the Entra app roles
- *      (decision #35, architecture §4); only the four known roles count, and none means Guest (decision #61).
+ *      (docs/architecture/people/people.md section 5, docs/architecture/people/people.md section 5); only the four known roles count, and none means Guest (docs/architecture/people/people.md section 5).
  *
  * Author
  *
@@ -37,13 +37,13 @@ public sealed record NashaPrincipal
 
     public string? IdentityProvider { get; init; }
 
-    // Empty unless signed in; a signed-in person with no app role holds Guest alone (decision #61).
+    // Empty unless signed in; a signed-in person with no app role holds Guest alone (docs/architecture/people/people.md section 5).
     public IReadOnlySet<Role> Roles { get; init; } = new HashSet<Role>();
 
     public bool IsAuthenticated => User is not null;
 }
 
-// Decision #34: one provider, External ID with email codes (staticwebapp.config.json), plus NashaWeb's development sign-in.
+// Design: docs/architecture/people/people.md section 5: one provider, External ID with email codes (staticwebapp.config.json), plus NashaWeb's development sign-in.
 public static class SignInProviders
 {
     public const string Entra = "entra";
@@ -140,7 +140,7 @@ public static class ClientPrincipalHeader
             return NashaPrincipal.Anonymous;
         }
 
-        // Decision #61: signed in with no app role is Guest, whatever the header says; it never reads "guest" from it.
+        // Design: docs/architecture/people/people.md section 5: signed in with no app role is Guest, whatever the header says; it never reads "guest" from it.
         return new NashaPrincipal { User = user, IdentityProvider = provider, Roles = roles.Count == 0 ? new HashSet<Role> { Role.Guest } : roles };
     }
 

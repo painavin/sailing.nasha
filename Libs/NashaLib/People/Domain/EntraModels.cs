@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      The records and settings NashaApp's users verbs use with the svnasha External ID tenant (decision #55).
+ *      The records and settings NashaApp's users verbs use with the svnasha External ID tenant (docs/architecture/people/people.md section 2).
  *
  * Author
  *

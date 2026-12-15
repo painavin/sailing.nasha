@@ -81,7 +81,7 @@ describe('logbook API calls', () => {
     });
   });
 
-  it('tells the server when a text-less note’s files follow (decision #68)', async () => {
+  it('tells the server when a text-less note’s files follow', async () => {
     const { api, calls } = fakeApi(() => ({ status: 200, body: {} }));
     await api.createNote('watermaker', '', null, [], true);
     expect(calls[0]?.body).toEqual({ text: '', attachments: null, links: [], filesFollow: true });

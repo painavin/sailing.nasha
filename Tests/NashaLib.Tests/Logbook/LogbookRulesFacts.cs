@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      The pure logbook rules (P1–P3, decisions #39 and #40): validation at every limit's exact boundary,
+ *      The pure logbook rules (docs/architecture/logbook/logbook.md sections 1, 4 and 5): validation at every limit's exact boundary,
  *      dates in UTC and in order, note authors, money attachments and the dashboard panels.
  *
  * Author
@@ -202,7 +202,7 @@ public class LogbookRulesFacts
     public void TaskNotesAreLimitedExactly(int length, bool valid) =>
         Assert.Equal(valid, LogbookRules.ValidateTask(ValidTask() with { Notes = new string('n', length) }).IsSuccess);
 
-    // Decision #43: the stored assignee is an object id (the API resolves person keys first); nothing else is stored.
+    // Design: docs/architecture/people/people.md section 1: the stored assignee is an object id (the API resolves person keys first); nothing else is stored.
     [Theory]
     [InlineData(null, true)]
     [InlineData("", true)]
@@ -318,7 +318,7 @@ public class LogbookRulesFacts
     public void TheContentTypeMatchesTheKind(NoteAttachmentKind kind, string contentType, bool valid) =>
         Assert.Equal(valid, LogbookRules.ValidateNote(ValidNote(Photo() with { Kind = kind, ContentType = contentType })).IsSuccess);
 
-    // ---- People: AuthorName, AssigneeOf, LogbookPeople (decision #43) ----
+    // ---- People: AuthorName, AssigneeOf, LogbookPeople (docs/architecture/people/people.md section 1) ----
 
     private static readonly Guid _navinId = new("cccccccc-0000-4000-8000-000000000001");
 

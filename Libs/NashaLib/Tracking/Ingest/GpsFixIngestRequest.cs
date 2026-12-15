@@ -6,7 +6,7 @@
  * Abstract
  *
  *      One batch handed to the ingest core by any door: the check-in endpoint, the poller, the simulator or an
- *      import (decision #84).
+ *      import (docs/architecture/tracking/position-data.md section 9).
  *
  * Author
  *

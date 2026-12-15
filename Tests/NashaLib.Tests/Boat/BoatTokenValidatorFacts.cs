@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      T3 boat tokens (decision #32): a valid device token passes; expired, not yet valid, wrong
+ *      docs/architecture/boat/boat-checkin.md section 2 boat tokens (docs/architecture/boat/boat-checkin.md section 2): a valid device token passes; expired, not yet valid, wrong
  *      issuer, audience or key, missing role, unknown client, user tokens and malformed or missing
  *      headers are refused, and the injected clock decides time, including jumps and thresholds.
  *
@@ -258,7 +258,7 @@ public class BoatTokenValidatorFacts
     [Fact]
     public async Task TheSameTokenTwiceGivesTheSameAnswer()
     {
-        // A bearer token is reusable until it expires; T6's command IDs, not this check, stop replayed effects.
+        // A bearer token is reusable until it expires; docs/architecture/boat/boat-checkin.md section 1's command IDs, not this check, stop replayed effects.
         string header = TestBoatTokens.Bearer();
         BoatTokenValidator validator = TestBoatTokens.Validator();
 

@@ -2,7 +2,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { Who } from './Parts';
 
-// Decision #63: someone who has left keeps their name, with "(former)" after it.
+// Design: docs/architecture/people/people.md section 3: someone who has left keeps their name, with "(former)" after it.
 describe('Who', () => {
   it('adds "(former)" after the name only for a former person', () => {
     const current = renderToStaticMarkup(<Who name="Shannon" />);

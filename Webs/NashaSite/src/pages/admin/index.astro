@@ -2,8 +2,8 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import SettingsApp from '../../components/admin/settings/SettingsApp';
 
-// Owner only (A4): the /admin* route rule refuses everyone else before this page loads, and the API checks the role again
-// on every call. This page is the settings app (decision #88); nothing about the boat is built into it, the settings load
+// Owner only (docs/architecture/common/security.md section 1): the /admin* route rule refuses everyone else before this page loads, and the API checks the role again
+// on every call. This page is the settings app (docs/architecture/settings/settings.md section 4); nothing about the boat is built into it, the settings load
 // from the API after sign-in. /admin/settings/ redirects here (staticwebapp.config.json).
 ---
 

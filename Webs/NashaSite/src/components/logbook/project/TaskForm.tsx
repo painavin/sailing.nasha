@@ -1,4 +1,4 @@
-// Add or edit a task (Editor and Owner); assignees come from the logbook settings (decision #37).
+// Add or edit a task (Editor and Owner); assignees come from the logbook settings (docs/architecture/logbook/logbook.md section 1).
 import { useRef, useState, type SubmitEvent } from 'react';
 import { ConfirmDialog, FailureNote, Modal } from './Dialogs';
 import { Field, focusFirstError } from './Field';
@@ -42,7 +42,7 @@ export function TaskFormDialog(props: Props) {
   const [busy, setBusy] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
 
-  // A stored assignee who has left stays choosable, so saving other changes keeps them (decision #63).
+  // A stored assignee who has left stays choosable, so saving other changes keeps them (docs/architecture/people/people.md section 3).
   const keptKey = task?.assignedTo ?? null;
   const kept =
     keptKey !== null && !assigneesOf(settings).some((person) => person.key === keptKey)

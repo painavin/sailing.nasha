@@ -1,6 +1,6 @@
-// What "Nasha" means, in the order and scripts set by L4. Order: Slavic, Hindi and Sanskrit, Persian, Arabic (decision #45).
+// What "Nasha" means, in the order and scripts set by docs/architecture/site/site-design.md section 7.4. Order: Slavic, Hindi and Sanskrit, Persian, Arabic (docs/architecture/site/site-design.md section 7.4).
 
-/** Unicode script of a word, which picks its self-hosted font (L12, src/styles/fonts.css). */
+/** Unicode script of a word, which picks its self-hosted font (docs/architecture/site/site-design.md section 3, src/styles/fonts.css). */
 export type Script = 'cyrillic' | 'latin' | 'arabic' | 'devanagari';
 
 export interface Language {
@@ -74,7 +74,7 @@ export const meanings: readonly Meaning[] = [
           { name: 'Hindi', lang: 'hi' },
           { name: 'Sanskrit', lang: 'sa' },
         ],
-        // L4: नशा, never नाश ("destruction").
+        // Design: docs/architecture/site/site-design.md section 7.4: नशा, never नाश ("destruction").
         text: 'नशा',
         lang: 'hi',
         dir: 'ltr',
@@ -116,7 +116,7 @@ export const meanings: readonly Meaning[] = [
     ],
     meaning:
       'In Arabic, Nasha can mean “alive” or “full of life”, and in some contexts it is associated with “elevated status” or “highness”. It is also linked to the root n‑sh‑ʼ, meaning “arising” or “growing,” giving a sense of vitality and emergence.',
-    // L4: confirm with a native speaker before launch.
+    // Design: docs/architecture/site/site-design.md section 7.4: confirm with a native speaker before launch.
     needsNativeCheck: true,
   },
 ];

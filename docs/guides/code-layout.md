@@ -1,6 +1,6 @@
 # Code layout: one folder per feature
 
-> Status: **DRAFT** (2026-12-10). Why: [decision #85](../decisions/README.md). Checked by `Tests/NashaLib.Tests/Common/DomainPurityFacts.cs`.
+> Last updated: 2026-12-10. Checked by `Tests/NashaLib.Tests/Common/DomainPurityFacts.cs`.
 
 Code is organised by **feature**, not by technical layer.
 Everything about the logbook is under `Logbook/`, everything about position tracking under `Tracking/`.
@@ -28,7 +28,7 @@ What `Common/` holds:
 - The CLI plumbing (`Common/Cli/`: `NashaCli`, `GuardedVerbAction`, `ProductionGuard`, the `version` verb).
 - Pure shared rules (`Common/Domain/`: roles, areas, visibility).
 
-`Boat/` (device identity) stays as it is. `Notify/` holds the alarm channels: `Notify/Alerts/` has who can be alerted and how a person subscribes ([alarm delivery](../architecture/alarm-delivery.md)), and the Pushover client and the sender sit beside it.
+`Boat/` (device identity) stays as it is. `Notify/` holds the alarm channels: `Notify/Alerts/` has who can be alerted and how a person subscribes ([alarm delivery](../architecture/notify/alarm-delivery.md)), and the Pushover client and the sender sit beside it.
 
 ## Where does this go?
 
@@ -52,7 +52,7 @@ What `Common/` holds:
 - `Apps/NashaWeb/Apis`: `Logbook/` for the logbook and local-media routes.
 - `Apps/NashaWeb/Local`: the local-only splitter analyzer (routes under `/local/splitter`, Development on Local data, loopback only); never referenced by NashaFn or NashaApi ([guide](splitter-analyzer.md)).
 - `Tests/NashaLib.Tests`: `Logbook/` (including `Media/`, `Storage/`, `Commands/`), `Tracking/`, `People/`, `Boat/`, `Diagnostics/`, `Common/` (including `Cli/`, `Audit/`, `Storage/`, `Auth/`), `Hosts/` for tests that start NashaWeb or the Functions triggers, `Support/` for shared fakes.
-- `docs/`: a feature's doc is named for the feature (`position-data.md`, `runbooks/users.md`).
+- `docs/`: a feature's doc is named for the feature (`position-data.md`, `guides/deploy.md`).
 - `Webs/NashaSite/src/components/logbook/` already splits by area.
 
 ## Namespaces

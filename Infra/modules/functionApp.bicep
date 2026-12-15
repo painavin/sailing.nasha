@@ -19,7 +19,7 @@ param queueEndpoint string
 // The Key Vault that holds the Pushover token (SecretStoreOptions, Nasha__SecretStore__VaultName). A name, not a secret.
 param keyVaultName string
 
-// Boat sign-in (decision #32): IDs, not secrets. An empty tenant adds no settings, so every boat is refused.
+// Boat sign-in (docs/architecture/boat/boat-checkin.md section 2): IDs, not secrets. An empty tenant adds no settings, so every boat is refused.
 param boatTenantId string = ''
 param boatApiClientId string = ''
 param boatDeviceClientIds array = []
@@ -35,7 +35,7 @@ var boatSettings = empty(boatTenantId) ? [] : concat(
   })
 )
 
-// Decision #30: one instance per function group.
+// Design: docs/architecture/tech-stack.md section 6: one instance per function group.
 param maximumInstanceCount int = 1
 @allowed([512, 2048, 4096])
 param instanceMemoryMB int = 2048
@@ -65,7 +65,7 @@ resource site 'Microsoft.Web/sites@2025-03-01' = {
   properties: {
     serverFarmId: plan.id
     httpsOnly: true
-    // Decision #32: boats authenticate with Entra tokens, not client certificates.
+    // Design: docs/architecture/boat/boat-checkin.md section 2: boats authenticate with Entra tokens, not client certificates.
     clientCertEnabled: false
     siteConfig: {
       minTlsVersion: '1.2'

@@ -1,4 +1,4 @@
-// The logbook search box's rules (P7): what a query is, how a hit says where it matched, and what each failure says.
+// The logbook search box's rules (docs/architecture/logbook/logbook.md section 7): what a query is, how a hit says where it matched, and what each failure says.
 import type { Schemas } from '../../../api/client';
 import {
   summariesOf,

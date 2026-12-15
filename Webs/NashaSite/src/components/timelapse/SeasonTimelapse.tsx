@@ -1,4 +1,4 @@
-// The Season timelapse card (S9, L8): a year dropdown, the map with the Live panel over its corner, and the Play bar below.
+// The Season timelapse card (docs/architecture/tracking/timelapse.md section 1): a year dropdown, the map with the Live panel over its corner, and the Play bar below.
 // One calendar year in the boat's zone plays as one voyage: the Legs back to back with every Stay cut out. The server picks
 // the source from the caller's role (delayed public passages, or the exact Legs for crew), so the card never chooses it.
 import { useEffect, useId, useMemo, useState } from 'react';

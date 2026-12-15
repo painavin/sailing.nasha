@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      LogbookApi dashboard facts: the panels, the boat's calendar and money totals (P3; part of LogbookApiFacts).
+ *      LogbookApi dashboard facts: the panels, the boat's calendar and money totals (docs/architecture/logbook/logbook.md section 8; part of LogbookApiFacts).
  *
  * Author
  *
@@ -30,7 +30,7 @@ namespace NashaLib.Tests;
 
 public partial class LogbookApiFacts
 {
-    // ---- Dashboard (P3) ----
+    // ---- Dashboard (docs/architecture/logbook/logbook.md section 8) ----
 
     private static async Task<ProjectResponse> CreateAsync(F fixture, ProjectRequest request) =>
         (await fixture.Api.CreateProjectAsync(F.Owner, new CreateProjectCommand(Vessels.Nasha, request), None)).Value;
@@ -99,7 +99,7 @@ public partial class LogbookApiFacts
         Assert.Equal(3, completed.Total);
     }
 
-    // Prototype D's "Overdue tasks" tile: the task count, and the panel holds their projects. Days are the boat's (Q3).
+    // Prototype D's "Overdue tasks" tile: the task count, and the panel holds their projects. Days are the boat's (docs/architecture/common/time-and-dates.md section 1).
     [Fact]
     public async Task OverdueTasksAreCountedOnTheBoatsCalendar()
     {
@@ -149,7 +149,7 @@ public partial class LogbookApiFacts
         Assert.Equal(0, inNewYork.OverdueTaskCount);
     }
 
-    // Decision #36: the money tile is for Money readers only; open projects, per currency.
+    // Design: docs/architecture/common/security.md section 1: the money tile is for Money readers only; open projects, per currency.
     [Theory]
     [InlineData(LogbookCaller.Crew, false)]
     [InlineData(LogbookCaller.Editor, true)]
@@ -163,7 +163,7 @@ public partial class LogbookApiFacts
         await CreateAsync(fixture, F.ProjectRequest(new ProjectMoney(9999m)) with { Status = ProjectStatus.Complete });
         await CreateAsync(fixture, F.ProjectRequest());
 
-        // Decision #52: what was spent is the sum of the notes' costs.
+        // Design: docs/architecture/logbook/logbook.md section 5: what was spent is the sum of the notes' costs.
         foreach ((ProjectResponse? project, decimal cost) in new[] { (first, 250m), (euro, 20m) })
         {
             await fixture.Api.CreateNoteAsync(

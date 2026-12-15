@@ -1,4 +1,4 @@
-// The Test alarm row's two calls (docs/architecture/alarm-delivery.md), over the generated client. Owner only on the server.
+// The Test alarm row's two calls (docs/architecture/notify/alarm-delivery.md), over the generated client. Owner only on the server.
 import { api } from '../../../api/client';
 import type { Schemas } from '../../../api/client';
 import { settle } from '../../logbook/data/logbook-api';

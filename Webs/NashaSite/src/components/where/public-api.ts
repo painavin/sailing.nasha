@@ -1,5 +1,5 @@
-// The public passages call over the generated client (decision #37): anonymous, the stored and held-back legs only
-// (docs/guides/public-passages.md). Mapped to the map's own types; it names no route other than this one.
+// The public passages call over the generated client (docs/architecture/logbook/logbook.md section 1): anonymous, the stored and held-back legs only
+// (docs/architecture/tracking/gps-fix-serving.md section 5). Mapped to the map's own types; it names no route other than this one.
 import type { Client } from 'openapi-fetch';
 import type { paths } from '../../api/schema';
 import { settle, type ApiResult } from '../logbook/data/logbook-api';

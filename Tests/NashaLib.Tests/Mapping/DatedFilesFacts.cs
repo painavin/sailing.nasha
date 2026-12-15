@@ -1,4 +1,4 @@
-// The dated files the Owner chooses between (decision #132): the one filter, the lists, the notices, and the GeoNames file choice.
+// The dated files the Owner chooses between (docs/architecture/mapping/basemap-and-places.md#dated-map-files): the one filter, the lists, the notices, and the GeoNames file choice.
 using System;
 using System.Collections.Generic;
 using System.IO;

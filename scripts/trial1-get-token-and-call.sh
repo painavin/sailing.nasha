@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Trial 1 (decision #32): sign in as a throwaway boat gateway with a certificate credential
+# Trial 1 (docs/architecture/boat/boat-checkin.md section 2): sign in as a throwaway boat gateway with a certificate credential
 # (OAuth 2.0 client credentials) and call POST /api/boat/trial-echo through the Static Web Apps proxy.
 #
 # Everything secret stays in $TRIAL_DIR (outside the repo): the private key, the assertion, the token.

@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      The one place a Stay's kind is guessed (S3, open items #75 and #123). A Stay with LaidUpNights or more nights is Laid up (Detected);
+ *      The one place a Stay's kind is guessed (docs/architecture/tracking/gps-fix-privacy.md section 5, open items #75 and #123). A Stay with LaidUpNights or more nights is Laid up (Detected);
  *      every other Stay is a Marina (Default). An Owner's choice is never guessed over. Pure: the caller gives the options and the Stay's zone.
  *
  * Author

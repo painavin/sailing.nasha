@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      "logbook reassign-person" (decision #62) on the fake documents and a real SQLite file: dry run, the exact fields moved,
+ *      "logbook reassign-person" (docs/architecture/people/people.md section 3) on the fake documents and a real SQLite file: dry run, the exact fields moved,
  *      authorship only with the flag, retire guard, ambiguous or missing person, audit entries, and no email in the output.
  *
  * Author
@@ -125,7 +125,7 @@ public abstract class ReassignPersonContract
 
     private static string Stamp(JsonObject body, string field) => (string)body["stamp"]![field]!;
 
-    // Dates are stored as epoch milliseconds (decision #83).
+    // Dates are stored as epoch milliseconds (docs/architecture/common/time-and-dates.md section 1).
     private static DateTimeOffset StampInstant(JsonObject body, string field) => DateTimeOffset.FromUnixTimeMilliseconds((long)body["stamp"]![field]!);
 
     private string Output => _console.OutWriter.ToString();
@@ -181,7 +181,7 @@ public abstract class ReassignPersonContract
         Assert.Equal(2, _audit.Entries.Count(entry => entry.Action == AuditActions.TaskUpdate));
     }
 
-    // Decision #64: the CLI prints emails in full, but nothing stored or logged by the verb carries one.
+    // Design: docs/architecture/people/people.md section 2: the CLI prints emails in full, but nothing stored or logged by the verb carries one.
     [Fact]
     public async Task NoAuditEntryCarriesAnEmail()
     {

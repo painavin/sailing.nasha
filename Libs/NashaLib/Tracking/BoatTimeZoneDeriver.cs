@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      Sets the boat time zone (Q3, decision #139) from the last valid GPS fix a process run handled: one lookup per run, and a write
+ *      Sets the boat time zone (docs/architecture/common/time-and-dates.md sections 1 and 3) from the last valid GPS fix a process run handled: one lookup per run, and a write
  *      only when the zone differs from the stored one. The value is system-written in the settings store, never edited by a person,
  *      and crew-only: the public answers carry UTC. The audit entry names the field only, never the zone or a position.
  *
@@ -66,7 +66,7 @@ public sealed class BoatTimeZoneDeriver(ISettingsStore store, ISettingsReader re
             return false;
         }
 
-        // Audited before the write, like every settings change (X4); a failed write is audited as aborted.
+        // Audited before the write, like every settings change (docs/architecture/common/security.md section 1); a failed write is audited as aborted.
         DateTimeOffset now = timeProvider.GetUtcNow();
         await auditLog.AppendAsync(Entry(now, AuditActions.SettingIntent, "intent: derived from the GPS fix"), cancellationToken);
         Result written = await store.UpdateAsync(Vessels.Nasha, document, body =>

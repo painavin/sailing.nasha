@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      What every media store must do (decision #58), run against the in-memory and the Local file store: links are for
+ *      What every media store must do (docs/architecture/logbook/photos-and-attachments.md section 1), run against the in-memory and the Local file store: links are for
  *      one blob and one verb, expire, can't be tampered with, and delete and prefix delete leave nothing behind.
  *
  * Author

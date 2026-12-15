@@ -1,4 +1,4 @@
-// The place name on a Stay (decision #133): read from the public answer and from the crew answer and used as the Stay's title wherever it has one.
+// The place name on a Stay (docs/architecture/mapping/basemap-and-places.md#kinds): read from the public answer and from the crew answer and used as the Stay's title wherever it has one.
 import type { Client } from 'openapi-fetch';
 import { describe, expect, it } from 'vitest';
 import type { paths } from '../../api/schema';

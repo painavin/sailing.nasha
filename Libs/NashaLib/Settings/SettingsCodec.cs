@@ -4,7 +4,7 @@
  *      SettingsCodec.cs
  *
  *      Wire form to stored form and back: the one difference is an Instant, which the document keeps as epoch
- *      milliseconds (decision #83) and the API and the options binding see as ISO 8601 in UTC. Also the per-setting ETag.
+ *      milliseconds (docs/architecture/common/time-and-dates.md section 1) and the API and the options binding see as ISO 8601 in UTC. Also the per-setting ETag.
  *
  * Author
  *

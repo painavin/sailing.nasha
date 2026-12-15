@@ -1,4 +1,4 @@
-// The place name and region lookups (decision #133) on a tiny archive of made-up places: the kind priority, each radius, the town cut-off,
+// The place name and region lookups (docs/architecture/mapping/basemap-and-places.md#kinds) on a tiny archive of made-up places: the kind priority, each radius, the town cut-off,
 // the region at 3 and 22 km, the country-name fallback and the name rules. Positions are made up in open ocean.
 using System;
 using System.Collections.Generic;

@@ -1,5 +1,5 @@
-// The site's tabs (decision #41) and the sign-in links in the header. Hiding a tab is cosmetic only:
-// route rules gate the pages and NashaApi checks the area and role on every request (A5, decision #36).
+// The site's tabs (docs/architecture/site/site-design.md section 8) and the sign-in links in the header. Hiding a tab is cosmetic only:
+// route rules gate the pages and NashaApi checks the area and role on every request (docs/architecture/people/people.md section 5).
 
 export type TabId = 'home' | 'journal' | 'where' | 'stats' | 'boat' | 'story' | 'logbook' | 'admin';
 
@@ -7,7 +7,7 @@ export interface SiteTab {
   readonly id: TabId;
   readonly label: string;
   readonly href: string;
-  // Roles that see the tab; undefined means everyone. Same lists as the route rules (architecture §4).
+  // Roles that see the tab; undefined means everyone. Same lists as the route rules (docs/architecture/people/people.md section 5).
   readonly roles?: readonly string[];
 }
 

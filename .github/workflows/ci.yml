@@ -4,7 +4,7 @@ name: CI
 
 on:
   push:
-    branches: [main]          # decision #22: commits go straight to main
+    branches: [main]          # Design: docs/architecture/tech-stack.md section 8: commits go straight to main
   pull_request:
     branches: [main]          # for Dependabot now, and for branches later
   workflow_dispatch:
@@ -91,7 +91,7 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
-      # Decision #37: schema.d.ts is generated from the committed OpenAPI snapshot; the dotnet job checks the snapshot.
+      # Design: docs/architecture/logbook/logbook.md section 1: schema.d.ts is generated from the committed OpenAPI snapshot; the dotnet job checks the snapshot.
       - name: Generated API types
         run: pnpm api:types:check
 
@@ -157,7 +157,7 @@ jobs:
       - name: Show browser version
         run: microsoft-edge --version || true
 
-      # Q13, decision #25: axe in both themes, plus the placeholder labels, against the built dist/.
+      # docs/architecture/site/accessibility-and-performance.md section 1 and docs/architecture/site/site-design.md section 4: axe in both themes, plus the placeholder labels, against the built dist/.
       - name: End-to-end tests
         run: pnpm test:e2e
 

@@ -42,7 +42,7 @@ interface Props {
   // Shown instead of the list when there is nothing: "Loading…", a failure, or "no track for this period".
   message?: ReactNode;
   messageRole?: 'status' | 'alert';
-  // The Owner's hide/show call (S5). Absent for everyone else: then no card has an eye. A card also needs the server's
+  // The Owner's hide/show call (docs/architecture/tracking/gps-fix-privacy.md section 9). Absent for everyone else: then no card has an eye. A card also needs the server's
   // publicVisible flag, which only the Owner is sent.
   onSetVisible?: (id: string, visible: boolean) => Promise<VisibilityOutcome>;
   // The Owner's kind call. Absent for everyone else: then a Stay's kind is plain text.

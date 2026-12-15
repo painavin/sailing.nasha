@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      Raw payloads as files under a folder (`.nasha-data/localdb/raw`, gitignored), laid out as the names are (decision #84). Written
+ *      Raw payloads as files under a folder (`.nasha-data/localdb/raw`, gitignored), laid out as the names are (docs/architecture/tracking/position-data.md section 9). Written
  *      through a temporary file and moved into place without overwriting, then marked read-only.
  *
  * Author

@@ -187,7 +187,7 @@ public static class SettingValidator
         List<JsonNode?> items = new(array.Count);
         for (int entryIdx = 0; entryIdx < array.Count; entryIdx++)
         {
-            // Messages name the position, never the text: a recipient address must not reach a log (Sensitive, decision #88).
+            // Messages name the position, never the text: a recipient address must not reach a log (Sensitive, docs/architecture/settings/settings.md section 4).
             JsonNode? item = array[entryIdx];
             if (item is null || Element(item) is not { ValueKind: JsonValueKind.String } element || element.GetString()!.Trim() is not { Length: > 0 and <= 100 } text || HasControlCharacters(text))
             {

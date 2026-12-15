@@ -1,4 +1,4 @@
-// What happens to the Attach list once the note itself is saved (decision #60): files taken off the note go, then new files
+// What happens to the Attach list once the note itself is saved (docs/architecture/logbook/photos-and-attachments.md section 2): files taken off the note go, then new files
 // are sent one at a time. Failures stay on their rows so the person can try again or remove them.
 import type { Dispatch } from 'react';
 import {
@@ -19,7 +19,7 @@ interface FinishOptions {
   items: readonly AttachItem[];
   dispatch: Dispatch<AttachAction>;
   transfer?: Transfer;
-  // Decision #68: a text-less note must never be down to no attachments mid-way, so new files go up before old ones come off.
+  // Design: docs/architecture/logbook/logbook.md section 4: a text-less note must never be down to no attachments mid-way, so new files go up before old ones come off.
   removeLast?: boolean;
 }
 

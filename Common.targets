@@ -9,7 +9,7 @@
   <PropertyGroup>
     <TargetFramework>net11.0</TargetFramework>
     <LangVersion>latest</LangVersion>
-    <!-- Decision #21: nullable on everywhere -->
+    <!-- Design: docs/architecture/tech-stack.md section 2: nullable on everywhere -->
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>

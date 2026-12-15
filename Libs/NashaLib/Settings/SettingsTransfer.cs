@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      Export and import of the owner's settings (decision #101). Export reads the effective values; import plans first (every
+ *      Export and import of the owner's settings (docs/architecture/settings/settings.md section 11). Export reads the effective values; import plans first (every
  *      entry validated like "set", nothing written), then applies key by key through SettingsService, so each change keeps its
  *      ETag check, confirmation rule and audit entries. No value is ever put in a message here.
  *
@@ -32,7 +32,7 @@ public enum ImportAction
     Unchanged,
 }
 
-// NeedsConfirmation only marks the dry run's line: --apply is the confirmation (decision #123).
+// NeedsConfirmation only marks the dry run's line: --apply is the confirmation (docs/architecture/tech-stack.md section 8).
 public sealed record PlannedEntry(SettingDefinition Definition, ImportAction Action, JsonNode? Before, JsonNode? After, string ETag, bool NeedsConfirmation);
 
 public sealed record SettingsImportPlan(IReadOnlyList<PlannedEntry> Entries, IReadOnlyList<SettingsFileProblem> Problems)
@@ -146,7 +146,7 @@ public sealed class SettingsTransfer(SettingsService service, IReadOnlyList<Sett
             return Error.Validation("The file has problems; nothing was written.");
         }
 
-        // Tightening first, so a run between two writes never sees a looser delay without its zone (S3, S4); the sort is stable.
+        // Tightening first, so a run between two writes never sees a looser delay without its zone (docs/architecture/tracking/gps-fix-privacy.md sections 5 and 6); the sort is stable.
         List<PlannedEntry> todo = plan.Entries.Where(entry => entry.Action == ImportAction.Change).OrderBy(entry => IsTightening(entry) ? 0 : 1).ToList();
         List<string> written = new();
         for (int entryIdx = 0; entryIdx < todo.Count; entryIdx++)

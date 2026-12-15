@@ -3,7 +3,7 @@
  *
  *      AlertsApiFacts.cs
  *
- *      Who may call each alarm channel route (N1): the four working roles for their own subscription, the Owner alone for everything else,
+ *      Who may call each alarm channel route (docs/architecture/notify/alarm-delivery.md section 6): the four working roles for their own subscription, the Owner alone for everything else,
  *      the role checked before anything is read, and the person being the signed-in one, never one named in the request.
  *
  * Author

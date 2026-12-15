@@ -2,11 +2,11 @@
 @import './fonts.css';
 
 /*
- * Design tokens. Values and contrast ratios are owned by docs/architecture/site-design.md.
- * Brand colours were sampled from page 4 (and the p1 gradient) of Shannon's concept PDF (D1).
+ * Design tokens. Values and contrast ratios are owned by docs/architecture/site/site-design.md.
+ * Brand colours were sampled from page 4 (and the p1 gradient) of Shannon's concept PDF (docs/architecture/site/site-design.md section 1).
  */
 
-/* Decision #25: the boot script in BaseLayout sets .light or .dark; without it, follow the device. */
+/* Design: docs/architecture/site/site-design.md section 4: the boot script in BaseLayout sets .light or .dark; without it, follow the device. */
 @custom-variant dark {
   &:where(.dark, .dark *) {
     @slot;
@@ -106,7 +106,7 @@
     font-optical-sizing: auto;
   }
 
-  /* Q13: one focus style everywhere; the accent token keeps it above 3:1 in both themes. */
+  /* Design: docs/architecture/site/accessibility-and-performance.md section 1: one focus style everywhere; the accent token keeps it above 3:1 in both themes. */
   :focus-visible {
     outline: 3px solid var(--color-accent);
     outline-offset: 3px;
@@ -136,7 +136,7 @@
 html[data-account-hint] [data-account-checking] {
   visibility: hidden;
 }
-/* With the remembered name the boot script also fills the placeholder chip (decision #79): show it in
+/* With the remembered name the boot script also fills the placeholder chip (docs/architecture/site/site-design.md section 7.3): show it in
    place of the hidden link, so the right size and the name are there at first paint. */
 html[data-account-who] [data-account-checking] {
   display: none;

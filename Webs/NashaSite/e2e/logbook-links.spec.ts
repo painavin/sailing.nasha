@@ -1,4 +1,4 @@
-// Links on a note (decisions #57 and #60): added through the Attach menu, shown, removed, and the click-to-play YouTube player, against a stateful stub of the notes API.
+// Links on a note (docs/architecture/logbook/photos-and-attachments.md sections 3 and 2): added through the Attach menu, shown, removed, and the click-to-play YouTube player, against a stateful stub of the notes API.
 import type { Page, Route } from '@playwright/test';
 import {
   SAMPLE_NOW,

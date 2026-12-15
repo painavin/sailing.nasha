@@ -3,26 +3,26 @@
 SV Nasha (sailingnasha.com) is the website, logbook and boat-monitoring system for a 2020 Lagoon 42 catamaran. Its hailing port is Seattle, WA, and it is currently in **Florida**. The name comes from **Na**vin and **Sha**nnon. This project carries alarms and remote commands for a real boat, and it publishes information about real people, so **safety and privacy rules outrank convenience**.
 
 ## Read the Docs First
-- **Start every session at `docs/plan/open-items.md`** (Navin's rule, 2026-12-11): the numbered list of what is open and who each item waits on. Say which item you are working on. Anything not on the list is a tangent: add it to the list first, and when it is finished return to the next item (the rules for the list are at its top). Keep the list current as work lands, with item numbers that never change. Agent findings go on the list before the reply (Navin's rule, 2026-12-11): every unresolved finding, follow-up or decision an agent reports becomes an item, and the reply says "added as #N".
+- **Start every session at `docs/instructions/open-items.md`** (Navin's rule, 2026-12-11): the numbered list of what is open and who each item waits on. Say which item you are working on. Anything not on the list is a tangent: add it to the list first, and when it is finished return to the next item (the rules for the list are at its top). Keep the list current as work lands, with item numbers that never change. Agent findings go on the list before the reply (Navin's rule, 2026-12-11): every unresolved finding, follow-up or decision an agent reports becomes an item, and the reply says "added as #N".
 - Then read **`docs/README.md`**: its "Current status and next steps" section, then the table of contents. Update that status section at the end of each working session.
-- Requirements are in `docs/product/requirements.md` and have **IDs** (`S2`, `T6`, `CR4`, and so on). Cite IDs in code comments, commits and docs; don't copy the text.
-- Technology choices are in `docs/architecture/tech-stack.md`. Decisions and their reasons are in `docs/decisions/README.md`. **Don't reopen a decision that's been made.** If something contradicts it, raise it with Navin. If Navin changes it, add a new decision entry that supersedes the old one, and never edit old entries.
+- Features are in `docs/features.md`: for each, its status, who sees it, what it does, **why** (with the options that were rejected, and the date) and a link to its architecture document. The flow is feature, then architecture document, then code and tests. Name the feature in commits and briefs; don't copy its text.
+- Technology choices are in `docs/architecture/tech-stack.md`. The reasons are the Why lines of the features. **Don't reopen a recorded why without Navin.** If something contradicts it, raise it with Navin. If Navin changes it, add a dated note to the feature and keep the old reasoning under a "Was:" line; never edit it silently.
 - Before changing a subsystem, read its doc. When the doc and the code disagree, the code is the truth: fix the doc in the same change.
 - A subsystem with no doc gets one the next time you work on it.
 
 ## Documentation Requirements
-- Update the docs in `docs/` as part of every code change, not afterwards. New docs go in the right folder (`product/`, `architecture/`, `decisions/`, `plan/`, `guides/`, `runbooks/`) and are added to the table of contents in `docs/README.md`.
-- Every doc starts with a **Status** line (`DRAFT`, `IN REVIEW`, `APPROVED` or `SUPERSEDED`) and the date it was last updated.
+- Update the docs in `docs/` as part of every code change, not afterwards. New docs go in the right folder (`architecture/<code area>/` (one sub-folder per top-level folder of `Libs/NashaLib`, plus `site/`; only `architecture.md` and `tech-stack.md` sit at the top), `instructions/`, `guides/`; `docs/features.md` sits at the docs root) and are added to the table of contents in `docs/README.md`.
+- Every doc starts with a **Last updated** line with the date it was last changed.
 - Include specific file paths, examples and implementation details.
 - State a tunable value (a constant, a default, a threshold or limit) **in one doc only**, the one that owns it. Elsewhere, name it and link to it.
 - Link between docs with relative links.
 
 ## Standard First (Navin's rule)
-- **Use standard libraries, standard packages and the platform's own offerings instead of rolling our own.** Before building something (auth, roles, crypto, caching, scheduling, storage patterns), check whether Azure, Entra, .NET or the framework already provides it, and use that. Example: roles are Entra app roles, not our own store (decision #35).
-- Build our own only when the standard option can't meet a stated requirement. Say which requirement, and record the choice in the decision log.
+- **Use standard libraries, standard packages and the platform's own offerings instead of rolling our own.** Before building something (auth, roles, crypto, caching, scheduling, storage patterns), check whether Azure, Entra, .NET or the framework already provides it, and use that. Example: roles are Entra app roles, not our own store.
+- Build our own only when the standard option can't meet a stated requirement. Say which feature need it can't meet, and record the choice in that feature's Why line.
 
 ## Repository Structure
-Same layout as `~/projects/paisa` (decision #20). Details are in `docs/architecture/tech-stack.md` §2.
+Same layout as `~/projects/paisa`. Details are in `docs/architecture/tech-stack.md` §2.
 - `Apps/NashaApp`: CLI. `Apps/NashaWeb`: local ASP.NET Core host (port 7180) serving the built site and `/api`.
 - `Libs/NashaLib`: all logic, in the folders `Domain/` (pure rules, no I/O), `Storage/`, `Notify/`, `Boat/`, `Commands/` (one class per CLI verb).
 - `Libs/NashaApi`: API operations, independent of the host. **No Functions SDK references.**
@@ -38,18 +38,18 @@ This covers alarms, the watchdog, escalation, float plans, anchor watch, command
 - **Every change to safety logic comes with xUnit tests**, including the edge cases: a missed acknowledgement, a late or duplicate event, a clock jump, the boat going offline, and a value sitting right on the threshold.
 - **Fail loudly, never silently.** If an alarm can't be delivered, that is an alarm too. Don't catch and swallow exceptions on alarm or command paths.
 - **Never weaken or disable a safety alarm**, and never change who receives alerts, as a side effect of other work. These change only when Navin explicitly asks.
-- Every command sent to the boat **expires**, carries an ID so that repeating it has no extra effect, and is written to the audit log (T6, X4).
-- Boat requests carry an Entra access token (decision #32). Validate it with the standard libraries (Microsoft.IdentityModel's `JsonWebTokenHandler` with the tenant's OpenID Connect metadata, in `BoatTokenValidator`): issuer, audience, expiry, the `Boat.CheckIn` role and an allowed device client id. **Never accept a request merely because a token was presented**, and never hand-roll token or crypto checks.
+- Every command sent to the boat **expires**, carries an ID so that repeating it has no extra effect, and is written to the audit log.
+- Boat requests carry an Entra access token. Validate it with the standard libraries (Microsoft.IdentityModel's `JsonWebTokenHandler` with the tenant's OpenID Connect metadata, in `BoatTokenValidator`): issuer, audience, expiry, the `Boat.CheckIn` role and an allowed device client id. **Never accept a request merely because a token was presented**, and never hand-roll token or crypto checks.
 
 ## Privacy and Security
-- **Visibility is by area and role** (A5, decision #36): each area has a fixed list of roles that can see and edit it, checked **on the server for every request**, with Static Web Apps route rules gating the pages. Money (budgets, costs, invoices) and documents are Editor and Owner only. Hiding something in the UI isn't access control.
-- **Location privacy (S2–S6, S11):**
+- **Visibility is by area and role**: each area has a fixed list of roles that can see and edit it, checked **on the server for every request**, with Static Web Apps route rules gating the pages. Money (budgets, costs, invoices) and documents are Editor and Owner only. Hiding something in the UI isn't access control.
+- **Location privacy:**
   - The public sees only past passages as lines of recorded GPS fixes, after the delay, never the current position.
   - Never add random jitter to positions.
   - Exact places become public only after departure, with the agreed delay. A delay of 00:00 switches the public privacy rules off: a deliberate choice by the owner, never a default and never changed as a side effect.
   - While the rules are on, privacy zones are always trimmed out.
   - Public camera, journal and photo features must not get around these rules.
-- Strip GPS and EXIF data from every photo that is Public or Crew (S7).
+- Strip GPS and EXIF data from every photo that is Public or Crew.
 - **Never commit secrets** (keys, tokens, connection strings, certificates or private keys) or **people's personal data** (crew passports, medical details, emails). Use Key Vault and `local.settings.json` (gitignored), and use managed identity rather than keys.
 - **Development sign-in in NashaWeb must never run against production data.** `NashaApp` actions on production need `--env prod`, Navin's own Azure sign-in and a confirmation. Don't create anything that bypasses this.
 - **Don't change the Claude Code sandbox, the domain or tool allowlists, or permission settings.** If something is blocked, say what was blocked and let Navin decide.
@@ -61,7 +61,7 @@ This covers alarms, the watchdog, escalation, float plans, anchor watch, command
   - If a comment is longer than the code beneath it, cut it. The reasoning belongs in the commit message and in `docs/`; the comment gets the conclusion only.
   - A `<summary>` that just paraphrases the method name adds nothing, so delete it.
   - Keep the standard file header (Module Name / Abstract / Author) short.
-  - Cite requirement IDs where they explain why, for example `// S2: snap to region, never jitter`.
+  - Cite the architecture document and section where they explain why, for example `// Design: docs/architecture/tracking/gps-fix-privacy.md section 9`. Tests cite it in the header comment, never in a test name.
 - **Write the type, not `var`** (Navin's rule, 2026-12-11). Use `var` only where it is necessary: anonymous types, types that cannot be written (a lambda or a tuple projection with no clear name), or `await using`/`using` forms that need it. Everywhere else name the type (`List<Segment> segments = ...`, `string name = ...`; use target-typed `new()` where the type is on the left). `.editorconfig` enforces it.
 - **Never use `i` or `j` as loop variables.** Name them for what they index: `gpsFixIdx`, `passageIdx`, `alarmIdx`.
 - **Say "GPS fix" for a position report, never a bare "fix"** (Navin's rule, 2026-12-11), so it is never confused with a bug fix. Code: `GpsFix`, `gpsFix`, `gpsFixes`; files and URLs: `gps-fix`; prose and text shown to people: "GPS fix". The stored sequence stays the "position log". Stored and wire names that already say `fix` stay until a rename is approved.
@@ -70,7 +70,7 @@ This covers alarms, the watchdog, escalation, float plans, anchor watch, command
 - Return **`Result<T>` for expected failures** (validation, not found, forbidden, the boat being offline). Exceptions are for bugs and infrastructure failures.
 - Use **`IOptions<T>` configuration with validation at startup.** No reading environment variables directly in the logic.
 - Use **records** for immutable data: API contracts, Signal K deltas, events.
-- **Always use `DateTimeOffset` for dates and times**, stored and sent in UTC (Q3); never `DateOnly`, `DateTime` or date strings, except where a standard library's API requires `DateTime` (for example IdentityModel's token lifetimes). The site shows them in the **boat's** local time zone, which changes as she cruises (Q3).
+- **Always use `DateTimeOffset` for dates and times**, stored and sent in UTC; never `DateOnly`, `DateTime` or date strings, except where a standard library's API requires `DateTime` (for example IdentityModel's token lifetimes). The site shows them in the **boat's** local time zone, which changes as she cruises.
 - **Options pattern:** a method with 4 or more parameters gets an options class. Required values go in the constructor; optional ones are properties with sensible defaults, set with property initialisers.
 - Prefer small constructors plus property initialisers over many constructor overloads.
 - When you change a signature or a pattern, **update every caller in the same change**. Search for all of them first.
@@ -79,9 +79,9 @@ This covers alarms, the watchdog, escalation, float plans, anchor watch, command
 - TypeScript in strict mode. Astro builds static pages, with React islands only where the page is interactive.
 - **Private and Crew content is never built into static pages.** It's fetched from the API after sign-in.
 - The API client is **generated** from NashaApi's OpenAPI document. Never edit the generated files by hand.
-- **Brand:** follow page 4 of Shannon's design (`docs/design/concepts/`). **Never use pages 6 and 7** (the red, orange and purple scheme).
-- **Light and dark themes** on every page and component (Q9, decision #25). Follow the visitor's device setting by default, offer a switch, and check contrast in both themes.
-- **Accessibility to WCAG 2.2 AA** (Q13): image descriptions, captions, keyboard use, reduced-motion support, and contrast (teal on white often fails).
+- **Brand:** follow page 4 of Shannon's design (`docs/site-design/concepts/`). **Never use pages 6 and 7** (the red, orange and purple scheme).
+- **Light and dark themes** on every page and component. Follow the visitor's device setting by default, offer a switch, and check contrast in both themes.
+- **Accessibility to WCAG 2.2 AA**: image descriptions, captions, keyboard use, reduced-motion support, and contrast (teal on white often fails).
 
 ## Thoroughness and Completeness
 - **Before a change that touches many files, find every file of that type** (for example `**/*.cs`, `**/*.astro`, `**/*.bicep`) and make a checklist of the affected files before starting.
@@ -95,11 +95,22 @@ This covers alarms, the watchdog, escalation, float plans, anchor watch, command
 - **Before handing over, run `scripts/check.sh` at the repo root**: everything CI runs, in CI's order. Inside the Claude Code sandbox, run `scripts/check.sh --skip-e2e` and say plainly what wasn't run (the end-to-end tests). **Navin runs the full `scripts/check.sh` before pushing.** A rule every built page must follow gets a check in `Webs/NashaSite/dist-tests/`.
 - Front-end changes: `pnpm build` in `Webs/NashaSite`. NashaWeb serves the built `dist/`.
 - Track multi-step work with a todo list, and mark each item done as soon as it's finished.
-- **Committing and pushing is Navin's call.** Build and verify, then hand over. **For now, commit directly to `main`** (Navin's choice, decision #22). Branches and pull requests come in once the code matures.
+- **Committing and pushing is Navin's call.** Build and verify, then hand over. **For now, commit directly to `main`** (Navin's choice). Branches and pull requests come in once the code matures.
 - Updating the docs is the last step of every feature.
 
+## Definition of done
+A feature is done only when all of these hold (the commands are in [dev-setup §4](../docs/guides/dev-setup.md#4-tests-and-checks)):
+- `scripts/check.sh` passes, end-to-end tests included (see Build, Test and Change Management).
+- Safety logic has xUnit tests for its edge cases (see Safety-Critical Code).
+- Every new endpoint checks its area's roles on the server and has a test that a role outside the list can't read or edit it.
+- Anything shown publicly has been checked against the location-privacy rules and photo-location stripping.
+- New pages pass the axe-core check and work with a keyboard, **in both the light and the dark theme**.
+- It works locally through NashaWeb and, if it depends on Azure, in production.
+- The docs in `docs/` are updated, and the status section of `docs/README.md` says what changed.
+- Order of work: prove a risky assumption with a trial first (`docs/instructions/trials.md`), and build every boat-facing feature against `NashaApp simulate` before the real boat.
+
 ## Working with agents
-- **If a step can be split into streams, agents do it in parallel. Small work stays in the main session** (Navin's rule, 2026-12-07). The streams for each phase, what counts as small, and the briefing rules are in `docs/plan/parallel-work.md`.
+- **If a step can be split into streams, agents do it in parallel. Small work stays in the main session** (Navin's rule, 2026-12-07). The streams for each phase, what counts as small, and the briefing rules are in `docs/instructions/parallel-work.md`.
 - The main session always does the **shared contract** first (records, interfaces, containers, tokens), then the **integration** (merge, full build and tests), then has a **separate agent review** the result. Review is required for safety-critical, visibility and location-privacy code.
 - **Every agent works in its own git worktree and on its own branch** (Navin's rule, 2026-12-09, branches added 2026-12-11; launch with `isolation: "worktree"`). Never run an agent in the main working tree, and never ask an agent to edit files there.
   - **The branch is named `agent/<title>`**, where `<title>` is a short kebab-case name of the work the agent is assigned (for example `agent/passage-visibility`, `agent/settings-export-import`). The agent's first step is to rename its worktree branch to that name (`git branch -m agent/<title>`) and to say it in its first progress line. One branch per assignment; a follow-up to the same assignment stays on the same branch.
@@ -111,7 +122,7 @@ This covers alarms, the watchdog, escalation, float plans, anchor watch, command
   - To continue a finished agent's work after `main` has moved, resume the same agent: it merges `main` into its own branch (`git merge main`) and settles any conflict there.
 - **Follow-up work goes to the agent that did the related work** (Navin's rule, 2026-12-10, replacing "small tasks only"): resume it with SendMessage instead of launching a new one, because it already knows the code and its worktree is still there (see above). If that agent is busy with another task, launch a new agent; a new agent starts from the last pushed commit, so its first step is `git merge --ff-only main` to pick up unpushed local commits.
 - Agents never create Azure resources, push, commit to `main`, or change the sandbox, allowlists or permissions.
-- **Agents never edit `docs/plan/open-items.md`** (Navin's rule, 2026-12-11): they put open questions, leftovers and status in their final report, and the main session puts them on the list. It is the file that conflicts on every merge.
+- **Agents never edit `docs/instructions/open-items.md`** (Navin's rule, 2026-12-11): they put open questions, leftovers and status in their final report, and the main session puts them on the list. It is the file that conflicts on every merge.
 
 ## Tests move with the code (Navin's rule, 2026-12-10)
 CI has failed again and again because a page changed and a spec did not, or because a spec was written without ever running. A change is not done until its tests are.
@@ -125,7 +136,7 @@ CI has failed again and again because a page changed and a spec did not, or beca
 
 ## Quality Assurance
 - Before calling a feature complete, check that every affected file is updated, and search to confirm nothing was missed.
-- Check the feature end to end: locally through NashaWeb, and in Azure for anything that depends on it (blob triggers through Event Grid, Durable workflows, the boat's token check-ins). **There is only production for now** (decision #26): simulator traffic uses the separate simulated vessel, and its alarms are marked [SIM].
+- Check the feature end to end: locally through NashaWeb, and in Azure for anything that depends on it (blob triggers through Event Grid, Durable workflows, the boat's token check-ins). **There is only production for now**: simulator traffic uses the separate simulated vessel, and its alarms are marked [SIM].
 
 ## Communication Style
 - Be concise and direct. Lead with the result, then what Navin needs to do.
@@ -135,10 +146,10 @@ CI has failed again and again because a page changed and a spec did not, or beca
 - Server first: when designing server-side features, don't weigh how much work the boat side will be. The boat devices will do whatever the server requires. Write it down as a contract.
 
 ## Project-Specific Notes
-- **Azure:** everything is in subscription `sub-free` (Visual Studio, $150/month credit, spending limit on), in **one resource group, `svnasha-rg`**. Every resource is named `svnasha-<type>` (storage: `svnashastorage`); the static web app is `svnasha-swa` and the linked Functions app is `svnasha-fn`. The full list is in tech-stack §6 (decision #29). Only the `sailingnasha.com` domain and its Azure DNS zone are in `sub-paid`. The region is East US 2.
+- **Azure:** everything is in subscription `sub-free` (Visual Studio, $150/month credit, spending limit on), in **one resource group, `svnasha-rg`**. Every resource is named `svnasha-<type>` (storage: `svnashastorage`); the static web app is `svnasha-swa` and the linked Functions app is `svnasha-fn`. The full list is in tech-stack §6. Only the `sailingnasha.com` domain and its Azure DNS zone are in `sub-paid`. The region is East US 2.
 - **Never create, change or delete Azure resources without Navin's confirmation first**, each time.
 - **Toolchain:** .NET 11 SDK (pinned in `global.json`, with `Azure.Functions.Sdk` 1.1.0), Node 24 for the site (`.nvmrc`), pnpm through corepack.
 - **MCP servers:** `microsoft-learn` (use it for current Azure and .NET facts instead of memory), `playwright` (UI checks, using Edge), `azure` (read-only inspection).
 - **Blob triggers on Flex** must use the Event Grid source. Locally, NashaWeb calls the same NashaLib processing directly.
-- **Boat side** (gateway, Signal K, Victron Cerbo GX) is out of scope. The server defines the contract (T2–T6). Signal K data arrives as JSON deltas with metric (SI) units.
+- **Boat side** (gateway, Signal K, Victron Cerbo GX) is out of scope. The server defines the contract. Signal K data arrives as JSON deltas with metric (SI) units.
 - **Alarms** are delivered by Pushover (emergency priority) to both Navin's iPhone and Shannon's Android. Browser notifications are never relied on for alarms.

@@ -1,4 +1,4 @@
-// Which theme is showing: the .dark / .light class the boot script and the theme toggle set on <html> (decision #25),
+// Which theme is showing: the .dark / .light class the boot script and the theme toggle set on <html> (docs/architecture/site/site-design.md section 4),
 // or the device setting when neither is there. Calls back on every change so the map can swap its style.
 import type { MapTheme } from './types';
 

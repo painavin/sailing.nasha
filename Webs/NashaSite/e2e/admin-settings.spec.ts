@@ -1,4 +1,4 @@
-// The Owner's settings page (decision #88, docs/guides/admin-settings.md), against a stubbed /api/settings: CI has no API.
+// The Owner's settings page (docs/architecture/settings/settings.md section 4, docs/architecture/settings/settings.md), against a stubbed /api/settings: CI has no API.
 import type { Page, Route } from '@playwright/test';
 import {
   sampleChanges,
@@ -173,7 +173,7 @@ async function stubProcess(
       });
     }
     const body = route.request().postDataJSON() as ProcessBody;
-    // S5: a rebuild that would make hidden passages visible again is refused until it is confirmed a second time.
+    // Design: docs/architecture/tracking/gps-fix-privacy.md section 9: a rebuild that would make hidden passages visible again is refused until it is confirmed a second time.
     if (body.rebuild && options.hiddenLoss && !body.confirmHidden) {
       stub.posts.push(body);
       return route.fulfill({

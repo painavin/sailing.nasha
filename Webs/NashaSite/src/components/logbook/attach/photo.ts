@@ -1,5 +1,5 @@
-// The photo pipeline (decision #58): read where and when it was taken, then decode, shrink and re-encode it. The file is
-// stripped of EXIF and GPS unless the caller asks to keep it (decision #75, note photos only). Pure apart from the codec
+// The photo pipeline (docs/architecture/logbook/photos-and-attachments.md section 1): read where and when it was taken, then decode, shrink and re-encode it. The file is
+// stripped of EXIF and GPS unless the caller asks to keep it (docs/architecture/logbook/photos-and-attachments.md section 5, note photos only). Pure apart from the codec
 // it is given (photo-codec.ts is the browser's).
 import { gps, parse } from 'exifr';
 import { errorNameOf, reportClientEvent } from '../../../lib/client-log';
@@ -7,7 +7,7 @@ import { buildExifSegment, spliceExif } from './photo-exif';
 import { DEFAULT_MEDIA_LIMITS, type MediaLimits } from './limits';
 import { EXIF_KEPT_FAILED, TOO_LARGE_PHOTO, UNREADABLE_PHOTO } from './photo-messages';
 
-// Decision #73: which step lost the photo and how large it was; never its name, pixels or metadata.
+// Design: docs/architecture/common/observability.md section 1: which step lost the photo and how large it was; never its name, pixels or metadata.
 function reportPhoto(
   step: 'exif' | 'decode' | 'encode' | 'too-large',
   error: unknown,
@@ -35,9 +35,9 @@ export function photoLadder(topEdge: number): number[] {
 
 export type PhotoMetadata = 'strip' | 'keep';
 
-// Decision #75, the one switch: what a photo attached to a logbook note keeps of its EXIF. Navin chose 'keep' (2026-12-10)
+// docs/architecture/logbook/photos-and-attachments.md section 5, the one switch: what a photo attached to a logbook note keeps of its EXIF. Navin chose 'keep' (2026-12-10)
 // for now; set 'strip' to go back. Named for note photos on purpose: any other photo path must leave `metadata` unset, which
-// strips, so a Public or Crew photo (S7) can't pick this up by accident.
+// strips, so a Public or Crew photo (docs/architecture/logbook/photos-and-attachments.md section 5) can't pick this up by accident.
 export const NOTE_PHOTO_METADATA: PhotoMetadata = 'keep';
 
 export interface PreparePhotoOptions {

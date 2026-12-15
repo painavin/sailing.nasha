@@ -1,4 +1,4 @@
-// Short-lived read links for a note's files (decision #58): asked for when a thumbnail or a PDF row is about to be seen,
+// Short-lived read links for a note's files (docs/architecture/logbook/photos-and-attachments.md section 1): asked for when a thumbnail or a PDF row is about to be seen,
 // remembered until shortly before they run out, and never kept in storage. The files are private; a link is the only way in.
 import { useEffect, useRef, useState } from 'react';
 import type { LogbookApi } from '../data/logbook-api';

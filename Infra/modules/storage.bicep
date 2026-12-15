@@ -5,27 +5,27 @@ param location string
 param tags object
 param deploymentContainerName string = 'app-package'
 
-@description('Sites whose browsers may upload and read media straight to blob storage (decision #58): the site\'s own origins.')
+@description('Sites whose browsers may upload and read media straight to blob storage (docs/architecture/logbook/photos-and-attachments.md section 1): the site\'s own origins.')
 param mediaCorsOrigins array
 
 @description('Also allow http://localhost:7180 (NashaWeb) to reach the account from a browser; off in every real deployment.')
 param allowLocalhostCors bool = false
 
 // A browser PUT and GET of the SAS links the API hands out (LogbookApi media routes), and the map's ranged GET/HEAD of the basemap PMTiles
-// (docs/guides/basemap.md). The one account-wide rule already allows range, if-match and if-none-match and exposes content-range,
+// (docs/architecture/mapping/basemap-and-places.md). The one account-wide rule already allows range, if-match and if-none-match and exposes content-range,
 // accept-ranges, content-length and etag; nothing here grants access, which the link's signature and Entra still decide.
 var localhostOrigins = allowLocalhostCors ? ['http://localhost:7180'] : []
 
 @description('Entra object id of the Owner (the CLI import, via az login); empty skips the grant.')
 param ownerPrincipalId string = ''
 
-@description('Name of the egress metric alert (decision #29: svnasha-egress-alert).')
+@description('Name of the egress metric alert (docs/architecture/tech-stack.md section 6: svnasha-egress-alert).')
 param egressAlertName string = 'svnasha-egress-alert'
 
 @description('Action group id for the egress alert (svnasha-alerts); empty skips the alert.')
 param actionGroupId string = ''
 
-@description('Blob egress in GB over one day that raises the alert. docs/guides/basemap.md owns the value and the reason.')
+@description('Blob egress in GB over one day that raises the alert. docs/architecture/mapping/basemap-and-places.md owns the value and the reason.')
 param egressAlertGb int = 20
 
 // Storage Blob Data Contributor.
@@ -50,7 +50,7 @@ resource account 'Microsoft.Storage/storageAccounts@2026-09-01' = {
   }
 }
 
-// The processing requests (docs/guides/passage-log.md): one message per vessel after new positions arrive, and the queue that
+// The processing requests (docs/architecture/tracking/gps-fix-processing.md section 3.2): one message per vessel after new positions arrive, and the queue that
 // holds a request that failed three times. The Functions identity already has Storage Queue Data Contributor (functionAppRoles.bicep).
 resource queueService 'Microsoft.Storage/storageAccounts/queueServices@2026-09-01' = {
   parent: account
@@ -111,7 +111,7 @@ resource deploymentContainer 'Microsoft.Storage/storageAccounts/blobServices/con
   }
 }
 
-// The audit log (X4, decision #38): one append blob per vessel and UTC day, written by svnasha-fn (BlobAuditLog).
+// The audit log (docs/architecture/common/security.md section 1 and docs/architecture/common/storage.md section 2): one append blob per vessel and UTC day, written by svnasha-fn (BlobAuditLog).
 resource auditContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2026-09-01' = {
   parent: blobService
   name: 'audit'
@@ -126,7 +126,7 @@ param auditRetentionDays int = 2555
 @description('True once Navin has locked the audit policy: a locked policy only accepts Extend, so Bicep must stop writing it.')
 param auditPolicyLocked bool = false
 
-// Unlocked (decision #38): it protects now, and can still be shortened or removed until Navin locks it.
+// Unlocked (docs/architecture/common/storage.md section 2): it protects now, and can still be shortened or removed until Navin locks it.
 // Protected append writes: blocks can be appended to an append blob, never changed or deleted.
 resource auditImmutability 'Microsoft.Storage/storageAccounts/blobServices/containers/immutabilityPolicies@2026-09-01' = if (!auditPolicyLocked) {
   parent: auditContainer
@@ -137,13 +137,13 @@ resource auditImmutability 'Microsoft.Storage/storageAccounts/blobServices/conta
   }
 }
 
-// Once locked, only read: its period changes through Extend (architecture §3.2), never through a deploy.
+// Once locked, only read: its period changes through Extend (docs/architecture/common/storage.md section 2), never through a deploy.
 resource lockedAuditImmutability 'Microsoft.Storage/storageAccounts/blobServices/containers/immutabilityPolicies@2026-09-01' existing = if (auditPolicyLocked) {
   parent: auditContainer
   name: 'default'
 }
 
-// Photos and PDFs on project notes (decision #58): private, written and read only through the API's short-lived SAS links. svnasha-fn's
+// Photos and PDFs on project notes (docs/architecture/logbook/photos-and-attachments.md section 1): private, written and read only through the API's short-lived SAS links. svnasha-fn's
 // Storage Blob Data Owner at account scope (functionAppRoles.bicep) already includes the user-delegation key those links are signed with.
 resource mediaContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2026-09-01' = {
   parent: blobService
@@ -153,8 +153,8 @@ resource mediaContainer 'Microsoft.Storage/storageAccounts/blobServices/containe
   }
 }
 
-// Raw position payloads (decision #84): KML exports, check-in bodies and poll responses, gzip, named by content hash and never overwritten.
-// No immutability policy yet: retention is an open decision in docs/plan/gps-tracking.md, and a locked policy can't be undone.
+// Raw position payloads (docs/architecture/tracking/position-data.md section 9): KML exports, check-in bodies and poll responses, gzip, named by content hash and never overwritten.
+// No immutability policy yet: retention is open (docs/architecture/tracking/position-data.md section 10), and a locked policy can't be undone.
 resource rawContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2026-09-01' = {
   parent: blobService
   name: 'raw'
@@ -163,8 +163,8 @@ resource rawContainer 'Microsoft.Storage/storageAccounts/blobServices/containers
   }
 }
 
-// The basemap (docs/guides/basemap.md): one PMTiles file plus fonts and sprites, public map data. Private: the site reads it with a
-// short-lived read-only user-delegation SAS from GET /api/basemap/token, and the Owner writes the files with docs/runbooks/basemap-refresh.md.
+// The basemap (docs/architecture/mapping/basemap-and-places.md): one PMTiles file plus fonts and sprites, public map data. Private: the site reads it with a
+// short-lived read-only user-delegation SAS from GET /api/basemap/token, and the Owner writes the files with docs/architecture/mapping/basemap-and-places.md, Operations.
 resource basemapContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2026-09-01' = {
   parent: blobService
   name: 'basemap'
@@ -190,7 +190,7 @@ resource egressAlert 'Microsoft.Insights/metricAlerts@2018-03-01' = if (!empty(a
   location: 'global'
   tags: tags
   properties: {
-    description: 'svnashastorage sent more than ${egressAlertGb} GB in a day (basemap hotlinking or abuse?). See docs/guides/basemap.md.'
+    description: 'svnashastorage sent more than ${egressAlertGb} GB in a day (basemap hotlinking or abuse?). See docs/architecture/mapping/basemap-and-places.md.'
     severity: 2
     enabled: true
     scopes: [account.id]

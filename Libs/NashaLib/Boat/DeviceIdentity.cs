@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      Who a boat request comes from, once its credential has been checked (T3, decision #32).
+ *      Who a boat request comes from, once its credential has been checked (docs/architecture/boat/boat-checkin.md section 2).
  *
  * Author
  *

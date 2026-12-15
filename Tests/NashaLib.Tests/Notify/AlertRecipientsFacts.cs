@@ -3,7 +3,7 @@
  *
  *      AlertRecipientsFacts.cs
  *
- *      Who an alarm can reach (N1, N5): the alert list in its order, who is eligible and has a channel, clearing a dead key, and who may be added to the list.
+ *      Who an alarm can reach (docs/architecture/notify/alarm-delivery.md section 6 and docs/architecture/notify/alarms.md section 3): the alert list in its order, who is eligible and has a channel, clearing a dead key, and who may be added to the list.
  *
  * Author
  *

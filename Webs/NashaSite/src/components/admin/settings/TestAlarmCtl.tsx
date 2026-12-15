@@ -1,4 +1,4 @@
-// The Test alarm row (docs/architecture/alarm-delivery.md): one button with a plain confirmation, live status while the phones ring,
+// The Test alarm row (docs/architecture/notify/alarm-delivery.md): one button with a plain confirmation, live status while the phones ring,
 // the last results, and the server's own words for any error. Times are in the boat's zone.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ConfirmPanel } from './ConfirmPanel';

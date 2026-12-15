@@ -1,4 +1,4 @@
-// L9: the lifetime counters are fetched in the browser, so a built page holds only dashes for them and no sample label.
+// Design: docs/architecture/tracking/gps-fix-serving.md section 6: the lifetime counters are fetched in the browser, so a built page holds only dashes for them and no sample label.
 // Run after `pnpm build`.
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
@@ -39,7 +39,7 @@ describe('the lifetime stats bar in built pages', () => {
     expect(page?.html.match(/Sample data/g)?.length).toBeGreaterThanOrEqual(1);
   });
 
-  // S6: the season timelapse is fetched in the browser, as the caller's role allows; the built page holds only its shell.
+  // Design: docs/architecture/tracking/gps-fix-serving.md section 2: the season timelapse is fetched in the browser, as the caller's role allows; the built page holds only its shell.
   it('builds the season timelapse card as an empty shell with no track in it', () => {
     const page = pages.find((candidate) => servedPath(candidate.name) === '/stats/');
     const html = page?.html ?? '';

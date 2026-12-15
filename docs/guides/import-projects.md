@@ -1,12 +1,12 @@
 # Importing the old projects sheet
 
-> Status: **DRAFT** (2026-12-11; one-off `import projects` plus the `logbook` verbs `carry-over-costs`, `migrate-statuses`, `verify`, `clean-pending`, `reassign-person`, `retire-person` and `people`, each with its own section). A one-off: delete this guide and the verb once the import has been run in production and checked.
-> Part of project tracking (P1, P2; [architecture §8](../architecture/architecture.md#8-logbook-api-p1p3-decision-37)).
+> Last updated: 2026-12-11 (one-off `import projects` plus the `logbook` verbs `carry-over-costs`, `migrate-statuses`, `verify`, `clean-pending`, `reassign-person`, `retire-person` and `people`, each with its own section). A one-off: delete this guide and the verb once the import has been run in production and checked.
+> Part of project tracking ([architecture §8](../architecture/logbook/logbook.md)).
 > Code: `Libs/NashaLib/Logbook/Commands/ImportProjectsCommand.cs` (the verb) and `Libs/NashaLib/Logbook/Domain/ProjectSheetImport.cs` (the pure mapping).
 
 ## Usage
 
-```
+```bash
 NashaApp import projects <file.csv> [--apply] [--skip-flagged] [--all] [--ids] [--assign-owners] [--vessel nasha] [--env local|test|prod]
 ```
 
@@ -20,11 +20,11 @@ NashaApp import projects <file.csv> [--apply] [--skip-flagged] [--all] [--ids] [
   It writes nothing and reads no store.
   Plain text only, so redirects stay clean.
 - `--all` prints each project's notes under its line (date, then the body wrapped to the terminal width); `--ids` adds the project and note ids, hidden otherwise.
-- `--apply` writes through `ILogbookStore` with the same `LogbookRules` as the API, and appends one audit entry per project touched (actor `import`, X4).
+- `--apply` writes through `ILogbookStore` with the same `LogbookRules` as the API, and appends one audit entry per project touched (actor `import`).
   If any row is flagged, `--apply` refuses; `--skip-flagged` leaves the flagged projects out and imports the rest.
 - **Safe to run twice.** Project and note ids are SHA-256 hashes of the vessel, the normalised task name and the row's date, status and text, so a second `--apply` creates nothing new.
   An existing project is never changed; only its missing notes are added (audited as `project.update`).
-- **`--assign-owners` backfills each project's owner (decision #49).** It imports nothing: for projects that already exist and have no `assignedTo`, it sets it from the sheet's Assigned column, matched by first name exactly as the summary line does (one match only; none and several are left alone and reported with the reason).
+- **`--assign-owners` backfills each project's owner.** It imports nothing: for projects that already exist and have no `assignedTo`, it sets it from the sheet's Assigned column, matched by first name exactly as the summary line does (one match only; none and several are left alone and reported with the reason).
   Dry run first: it prints these counts:
   - how many projects would be assigned;
   - how many already have an owner;
@@ -32,27 +32,24 @@ NashaApp import projects <file.csv> [--apply] [--skip-flagged] [--all] [--ids] [
   - how many have no name in the sheet;
   - how many are unmatched (by name, with why).
 
-  `--apply` writes each with the project's If-Match and appends one `project.update` audit entry (fields `assignedTo`, actor `import`) per project changed.
-  It never overwrites an existing owner, so hand edits survive, never creates or changes anything else (the project's updated time is left as it was, so Recently updated doesn't reorder), and a second run finds nothing to do.
-  Project ids and the task normalisation are unchanged.
-  Flagged rows don't block it; flagged projects are simply not backfilled.
-- `--env prod` asks you to type `prod` first (a dry run too).
-  NashaApp signs in with the Azure CLI (`AzureCliCredential`, your own `az login`; one registration in `Apps/NashaApp/Program.cs` shared by the guard and the Cosmos and Blob clients), so `az` must be installed and signed in.
-  Only **`--apply`** also checks the sign-in: after the prompt, the guard reads the `oid` of your token and compares it with `NASHA_OWNER_OBJECT_ID`; a missing variable, a different identity or an unreadable token refuses the run, and neither id is printed.
-  Set it in your shell, never in the repo: `export NASHA_OWNER_OBJECT_ID=$(az ad signed-in-user show --query id -o tsv)`.
+  `--apply` writes each with the project's If-Match and appends one `project.update` audit entry (fields `assignedTo`, actor `import`) per project changed. It never overwrites an existing owner, so hand edits survive, never creates or changes anything else (the project's updated time is left as it was, so Recently updated doesn't reorder), and a second run finds nothing to do.
+
+  Project ids and the task normalisation are unchanged. Flagged rows don't block it; flagged projects are simply not backfilled.
+- `--env prod` asks you to type `prod` first (a dry run too). NashaApp signs in with the Azure CLI (`AzureCliCredential`, your own `az login`; one registration in `Apps/NashaApp/Program.cs` shared by the guard and the Cosmos and Blob clients), so `az` must be installed and signed in.
+  - Only **`--apply`** also checks the sign-in: after the prompt, the guard reads the `oid` of your token and compares it with `NASHA_OWNER_OBJECT_ID`; a missing variable, a different identity or an unreadable token refuses the run, and neither id is printed.
+  - Set it in your shell, never in the repo: `export NASHA_OWNER_OBJECT_ID=$(az ad signed-in-user show --query id -o tsv)`.
 - Production import needs two data roles for your own sign-in: Cosmos DB Built-in Data Contributor on the `nasha` database, and Storage Blob Data Contributor on the `audit` container.
-  Bicep grants both when `NASHA_OWNER_OBJECT_ID` is set at deploy time ([deploy runbook §3](../runbooks/deploy.md#3-inputs-that-never-go-in-git)).
+  Bicep grants both when `NASHA_OWNER_OBJECT_ID` is set at deploy time ([deploy runbook §3](deploy.md#3-inputs-that-never-go-in-git)).
 - Slow steps print a progress line first (`Checking your Azure sign-in...`, `Reading the people list...`, then `Done.`).
-  Getting the token and reading the people list each give up after 30 seconds with a message saying what to check (`az login`, the role assignments on the Cosmos account, the endpoints).
-  Test and prod need `Nasha__Storage__CosmosEndpoint` and `Nasha__Storage__BlobEndpoint` in the environment (`StorageOptions`).
-  Local uses an empty in-memory store, so a Local run is a dry run in effect, unless `Nasha__Storage__Provider=Sqlite`: then `--env local --apply` writes `.nasha-data/localdb/nasha.db`, which NashaWeb shows ([dev-setup §3](dev-setup.md#local-data-in-sqlite-decision-48)).
-  `scripts/run-local.ps1 -Import <csv>` does the dry run, the question and the apply against that file for you ([dev-setup §3](dev-setup.md#nashaweb-built-site-and-api-in-one-process)).
+  - Getting the token and reading the people list each give up after 30 seconds with a message saying what to check (`az login`, the role assignments on the Cosmos account, the endpoints).
+  - Test and prod need `Nasha__Storage__CosmosEndpoint` and `Nasha__Storage__BlobEndpoint` in the environment (`StorageOptions`). Local uses an empty in-memory store, so a Local run is a dry run in effect, unless `Nasha__Storage__Provider=Sqlite`: then `--env local --apply` writes `.nasha-data/localdb/nasha.db`, which NashaWeb shows ([dev-setup §3](dev-setup.md#local-data-in-sqlite)).
+  - `scripts/run-local.ps1 -Import <csv>` does the dry run, the question and the apply against that file for you ([dev-setup §3](dev-setup.md#nashaweb-built-site-and-api-in-one-process)).
 - The file path may start with `~` or use `$VAR` / `${VAR}` (an unset variable is left as typed); it is made absolute from the current directory (`CliPaths`), and "File not found" names the expanded path.
 - The CSV stays outside the repo and is never committed.
 
 Sample (made-up data):
 
-```
+```text
 Dry run summary
   Rows      3
   Projects  2
@@ -95,7 +92,7 @@ dotnet run --project Apps/NashaApp -- import projects ~/sheet.csv --assign-owner
 dotnet run --project Apps/NashaApp -- import projects ~/sheet.csv --assign-owners --apply --env prod
 ```
 
-```
+```text
 Dry run: owner backfill
   Would assign           1
   Already have an owner  0
@@ -141,22 +138,22 @@ Notes on the rows above:
 **Flagged, never guessed:** an unknown status or priority on any row, a date that isn't `yyyy-MMM-dd`, a row with no task, or a project that fails `LogbookRules` (for example a note over the length limit).
 A flagged row's whole project is left out.
 
-## Carrying over the old actual costs (decision #52)
+## Carrying over the old actual costs
 
 A project used to store an "actual cost".
 It is now the sum of the notes' costs, so each old value becomes one note.
 Run this **right after the deploy that introduces note costs**; until then a legacy cost is hidden (the site shows what the notes add up to).
 Code: `Libs/NashaLib/Logbook/Commands/CarryOverCostsCommand.cs`.
 
-```
+```bash
 NashaApp logbook carry-over-costs [--apply] [--vessel nasha] [--env local|test|prod]
 ```
 
 - **Dry run by default.** It reads the raw stored projects (the typed model ignores the legacy field) and prints how many projects have a cost above zero and the amounts per currency (with a warning when a project's currency isn't USD, because the note's cost is in the project's currency), how many only carry the empty legacy property, and how many already have their note.
-  No note text is printed.
+  - No note text is printed.
 - `--apply` adds, for each project with a cost, one note by the Import actor ("Cost carried over from the project's previous actual cost field.", cost = the old amount, recorded at the time of the run, UTC), with an id derived from the project id so a rerun cannot add it twice.
-  It then rewrites the project without the legacy `actualCost` (If-Match), keeping the project's updated stamp so "Recently updated" doesn't reorder, and appends one audit entry per project (actor `import`; `cost` and `money`, or `money` for a project that is only cleaned).
-  Projects whose stored cost is zero or null are cleaned without a note.
+  - It then rewrites the project without the legacy `actualCost` (If-Match), keeping the project's updated stamp so "Recently updated" doesn't reorder, and appends one audit entry per project (actor `import`; `cost` and `money`, or `money` for a project that is only cleaned).
+  - Projects whose stored cost is zero or null are cleaned without a note.
 - **Safe to run twice**, and after an interruption: a note that exists is not added again and the project is still cleaned.
   A project without the legacy property is never touched.
 - Locally it needs `Nasha__Storage__Provider=Sqlite` (the memory store has nothing to read); `--env prod` asks you to type `prod`, signs in with the Azure CLI and checks `NASHA_OWNER_OBJECT_ID` exactly like the import above.
@@ -186,14 +183,14 @@ dotnet run --project Apps/NashaApp -- logbook carry-over-costs --apply --env pro
 
 Delete this section and the verb once it has been run in production.
 
-## Retiring the Testing status and renaming InProgress to Active (decision #54)
+## Retiring the Testing status and renaming InProgress to Active
 
 Projects used to be stored as `InProgress` or `Testing`; both are now `Active`.
-Production was migrated on 2026-12-09 and the compatibility window was removed (decision #54): the stores now refuse a stored `InProgress` or `Testing`, so run this on any **local database or restore** that predates the rename, **before** using it.
+Production was migrated on 2026-12-09 and the compatibility window was removed: the stores now refuse a stored `InProgress` or `Testing`, so run this on any **local database or restore** that predates the rename, **before** using it.
 It works on the raw documents with its own two retired names.
 Code: `Libs/NashaLib/Logbook/Commands/MigrateStatusesCommand.cs`.
 
-```
+```bash
 NashaApp logbook migrate-statuses [--apply] [--vessel nasha] [--env local|test|prod]
 ```
 
@@ -226,7 +223,7 @@ dotnet run --project Apps/NashaApp -- logbook migrate-statuses --env prod
 dotnet run --project Apps/NashaApp -- logbook migrate-statuses --apply --env prod
 ```
 
-```
+```text
 Dry run summary
   InProgress: 4
   Testing: 1
@@ -242,7 +239,7 @@ A read-only report on the stored logbook documents.
 It has no `--apply` and never writes (not even an audit entry); run it after the import, after the two migrations above, and whenever the data looks odd.
 Code: `Libs/NashaLib/Logbook/Commands/VerifyCommand.cs` (the verb) and `Libs/NashaLib/Logbook/Domain/VerifyRules.cs` (the pure checks).
 
-```
+```bash
 NashaApp logbook verify [--vessel nasha] [--env local|test|prod]
 ```
 
@@ -261,12 +258,12 @@ Person ids are object ids, so keep a pasted report out of the repo.
 | 7 | a timestamp isn't UTC text that parses, `createdAt` is after `updatedAt`, or a Complete project has no `completedDate` |
 | 8 | a person lacks `vesselId`, `objectId` or an email, or the document id isn't `person:{objectId}` (the email is only tested for presence) |
 
-- Another vessel's owners are resolved against the people in the Nasha partition (decision #43).
+- Another vessel's owners are resolved against the people in the Nasha partition.
 - Locally it needs `Nasha__Storage__Provider=Sqlite` (the memory store lives in one process, so there is nothing to read).
   `--env prod` asks you to type `prod` and signs in with the Azure CLI, like the other verbs.
   Being read-only it skips the owner-identity check that `--apply` runs need.
 - Limit: Cosmos documents with no `vesselId` at all sit in a different partition and can't be listed by this query; check 2 catches a wrong `vesselId` and a wrong type, not a missing partition key.
-- A project that was imported as Complete has no `completedDate` (the importer doesn't set one), so check 7 counts it in an informational line (never a problem): the app reads the completion time as the last update (decision #74).
+- A project that was imported as Complete has no `completedDate` (the importer doesn't set one), so check 7 counts it in an informational line (never a problem): the app reads the completion time as the last update.
 
 ```bash
 export Nasha__Storage__Provider=Sqlite
@@ -276,16 +273,16 @@ dotnet run --project Apps/NashaApp -- logbook verify --env prod
 
 ## Cleaning unfinished uploads (`logbook clean-pending`)
 
-Photos and PDFs on notes are uploaded straight to blob storage after the API creates the attachment as `Pending` (decision #58).
+Photos and PDFs on notes are uploaded straight to blob storage after the API creates the attachment as `Pending`.
 An upload that was asked for and never completed (a closed tab, a lost connection) stays `Pending` and may leave a blob behind.
 This verb finds them and removes them; it is the only thing that does (no timer).
 Code: `Libs/NashaLib/Logbook/Commands/CleanPendingCommand.cs`.
 
-```
+```bash
 NashaApp logbook clean-pending [--apply] [--vessel nasha] [--env local|test|prod]
 ```
 
-A **dry run unless `--apply`**: it lists, per note, how many Pending files are older than the stale age (`StalePendingHours`, [architecture §3.2](../architecture/architecture.md#32-blob-storage-svnashastorage-keys-disabled-entra-only)) and changes nothing.
+A **dry run unless `--apply`**: it lists, per note, how many Pending files are older than the stale age (`StalePendingHours`, [storage §2](../architecture/common/storage.md#2-blob-storage-svnashastorage-keys-disabled-entra-only)) and changes nothing.
 With `--apply` it removes each such attachment from its note (an optimistic write, re-read and tried again up to three times) and then deletes its blob, writes one audit entry per note (`note.attachment.remove`, field `attachments`) and prints how many it removed.
 
 A newer Pending upload (one still being finished), a `Ready` file and a link are never touched, and a rerun finds nothing.
@@ -294,19 +291,20 @@ Output is ids and counts only.
 
 ## Moving one person's work to another sign-in (`logbook reassign-person`)
 
-The same human can have two sign-in identities (a code account and a Google account), which the logbook shows as two people (decision #62).
+The same human can have two sign-in identities (a code account and a Google account), which the logbook shows as two people.
 This verb moves the work from the old object id to the new one.
 Code: `Libs/NashaLib/Logbook/Commands/ReassignPersonCommand.cs` (the verb) and `Libs/NashaLib/Logbook/Domain/ReassignPersonRules.cs` (the pure rules).
 
-```
+```bash
 NashaApp logbook reassign-person --from <email|object id> --to <email|object id> [--include-authors] [--retire-from | --merge] [--vessel nasha] [--apply] [--env local|test|prod]
 ```
 
 - **Finding people:** each side is an email or an object id, looked up in the `person:{oid}` documents.
-  An email that matches no one or several people is an error (use the object id then); `--from` equal to `--to` is refused.
-  The report shows the display name, the full email (your own terminal, [decision #64](../decisions/README.md)) and the first 8 characters of the id, e.g. `Navin, navin.code@example.invalid, id 1a2b3c4d...`.
-  A `--from` object id with no person document is accepted (a rerun after `--retire-from`).
-- **`--merge`, `--retire-from` and the alarms (N1):** both delete the old person, so both are **refused**, in the dry run and with `--apply` and before anything is scanned or written, while the old person is on the `Nasha:Alerts:Recipients` list or holds a Pushover key or an alert email; the message names which (never a key or an email). Nothing is moved automatically: change the list or their alert fields yourself (the Who is alerted card), then run it again. The check is repeated right before the delete; a person added to the list in between is kept and the run says so. The list lives in a different document from the person, so that last gap cannot be closed with an ETag: a change in the milliseconds between the re-check and the delete is not caught (a key or email change is, because it changes the person document the delete is conditional on).
+  - An email that matches no one or several people is an error (use the object id then); `--from` equal to `--to` is refused. The report shows the display name, the full email (your own terminal) and the first 8 characters of the id, e.g. `Navin, navin.code@example.invalid, id 1a2b3c4d...`.
+  - A `--from` object id with no person document is accepted (a rerun after `--retire-from`).
+- **`--merge`, `--retire-from` and the alarms:** both delete the old person, so both are **refused**, in the dry run and with `--apply` and before anything is scanned or written, while the old person is on the `Nasha:Alerts:Recipients` list or holds a Pushover key or an alert email; the message names which (never a key or an email).
+  - Nothing is moved automatically: change the list or their alert fields yourself (the Who is alerted card), then run it again. The check is repeated right before the delete; a person added to the list in between is kept and the run says so.
+  - The list lives in a different document from the person, so that last gap cannot be closed with an ETag: a change in the milliseconds between the re-check and the delete is not caught (a key or email change is, because it changes the person document the delete is conditional on).
 - **Always moved:** `assignedTo` on every project and task of the vessel from the old id to the new.
   A different assignee is never touched, and neither are updated times.
   One audit entry per changed document (actor `import`, the field names only).
@@ -331,11 +329,11 @@ dotnet run --project Apps/NashaApp -- users remove --email <old email> --no-reti
 dotnet run --project Apps/NashaApp -- users remove --email <old email> --apply --no-retire
 ```
 
-### Merging two sign-ins of one person (`--merge`, decision #76)
+### Merging two sign-ins of one person (`--merge`)
 
 When the old account is **the same human** (not someone who left), `--merge` joins the two people instead of leaving a "former" twin:
 
-```
+```bash
 NashaApp logbook reassign-person --from <old email|id> --to <keeper email|id> --merge [--apply] [--env local|test|prod]
 ```
 
@@ -355,32 +353,27 @@ Delete this section and the verb once the old account is gone and nobody else ne
 
 ## Retiring a person (`logbook retire-person` and `logbook people`)
 
-When crew leave, their name must stay on what they did, and they must stop being offered for new work (decision #63).
-Nothing deletes a person's record (`person:{objectId}`), and `users remove` runs this step for you after deleting the Entra account (decision #66; `--no-retire` skips it), so run it by hand only for people already removed or removed with `--no-retire`.
+When crew leave, their name must stay on what they did, and they must stop being offered for new work.
+Nothing deletes a person's record (`person:{objectId}`), and `users remove` runs this step for you after deleting the Entra account (`--no-retire` skips it), so run it by hand only for people already removed or removed with `--no-retire`.
 Code: `Libs/NashaLib/Logbook/Commands/RetirePersonCommand.cs`, `LogbookPeopleCommand.cs`, `PersonReferences.cs`.
 
-```
+```bash
 NashaApp logbook retire-person --person <email|object id> [--left-at <date>] [--erase] [--apply] [--vessel nasha] [--env local|test|prod]
 NashaApp logbook people [--vessel nasha] [--env local|test|prod]
 ```
 
-- **`retire-person`** is a **dry run unless `--apply`**.
-  It finds the person by email or object id (an email two records share is refused: name the one you mean by object id, from `logbook people`), prints who it found and how many projects, tasks and notes of `--vessel` point at them, and says what it would change.
-  `--apply` sets `LeftAt` (default now, `--left-at` a past date) and writes one `person.retire` audit entry (field names only).
-  Nothing that points at the person is touched.
-  A rerun finds them already former and writes nothing.
-  On `--env prod` it needs the `prod` confirmation and the owner-identity check, because `--apply` writes.
+- **`retire-person`** is a **dry run unless `--apply`**. It finds the person by email or object id (an email two records share is refused: name the one you mean by object id, from `logbook people`), prints who it found and how many projects, tasks and notes of `--vessel` point at them, and says what it would change.
+  - `--apply` sets `LeftAt` (default now, `--left-at` a past date) and writes one `person.retire` audit entry (field names only). Nothing that points at the person is touched. A rerun finds them already former and writes nothing.
+  - On `--env prod` it needs the `prod` confirmation and the owner-identity check, because `--apply` writes.
 - **`--erase`** is only for a person who has asked for their data to be removed.
-  The dry run says it can't be undone.
-  `--apply` then asks you to type `erase` and the first 8 characters of their id (never from redirected input, on any environment); the display name becomes "Former crew member" and the stored email is deleted, while the id, assignments, authorship and left date stay.
-  Run it on someone already retired and it only erases.
-  After an erase, name them by object id: the email is gone.
+  - The dry run says it can't be undone. `--apply` then asks you to type `erase` and the first 8 characters of their id (never from redirected input, on any environment); the display name becomes "Former crew member" and the stored email is deleted, while the id, assignments, authorship and left date stay.
+  - Run it on someone already retired and it only erases. After an erase, name them by object id: the email is gone.
 - **`people`** is read-only: one line per person with the first 8 characters of the id, display name, email, roles, last seen, current or "former since <date>", and the counts of projects, tasks and notes that point at them (in `--vessel`).
-  Operator output shows emails in full but never a full object id, note text or a token; no API response, audit entry or log line carries an email.
+  - Operator output shows emails in full but never a full object id, note text or a token; no API response, audit entry or log line carries an email.
 - **Signing in again** clears "former" (the person is back).
   **A second sign-in method** is a different identity: join the histories with `logbook reassign-person`.
 
-```
+```bash
 dotnet run --project Apps/NashaApp -- logbook people --env local
 dotnet run --project Apps/NashaApp -- logbook retire-person --person sam@example.com --env local
 dotnet run --project Apps/NashaApp -- logbook retire-person --person sam@example.com --apply --env local

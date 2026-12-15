@@ -1,4 +1,4 @@
-// Tells the server about failures it can't see (decision #73): a blob write refused, a photo that wouldn't shrink, a network
+// Tells the server about failures it can't see (docs/architecture/common/observability.md section 1): a blob write refused, a photo that wouldn't shrink, a network
 // error. Every field is checked here against the same rules as POST /api/client-log and dropped if it doesn't fit, so no
 // free text, URL query, file name or location can leave the page. Fire and forget: it never throws and never blocks.
 

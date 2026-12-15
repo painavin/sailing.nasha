@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      The settings export file (decision #101): one JSON document, areas then sections then keys in the order of the
+ *      The settings export file (docs/architecture/settings/settings.md section 11): one JSON document, areas then sections then keys in the order of the
  *      generated reference. Building and strict parsing are pure; the verbs do the file I/O. The file holds real values
  *      (zones, recipients), so nothing here ever prints one.
  *

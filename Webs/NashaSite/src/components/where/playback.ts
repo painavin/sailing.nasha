@@ -149,7 +149,7 @@ export function formatAge(ageMs: number): string {
   return `${Math.floor(hours / 24).toString()} days ago`;
 }
 
-// The boat's own clock (Q3), always naming the zone: "8 Dec 2026, 14:20 EST".
+// The boat's own clock (docs/architecture/common/time-and-dates.md section 1), always naming the zone: "8 Dec 2026, 14:20 EST".
 export function boatTime(tMs: number, timeZone: string): string {
   return formatLegTime(new Date(tMs).toISOString(), timeZone);
 }

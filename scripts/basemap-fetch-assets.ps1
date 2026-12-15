@@ -2,14 +2,14 @@
 .SYNOPSIS
   LOCAL DEVELOPMENT ONLY: not used for production. Downloads the Protomaps glyphs (fonts) and sprites the Nasha basemap
   styles need, for NashaWeb in Local mode. Production's copies were written from Azure Cloud Shell
-  (docs/runbooks/basemap-refresh.md section 3).
+  (docs/architecture/mapping/basemap-and-places.md, Operations, Fonts and sprites).
 
 .DESCRIPTION
   Source: https://protomaps.github.io/basemaps-assets/ (repo protomaps/basemaps-assets). Fetches only what the light and dark
   flavors of @protomaps/basemaps 5.x reference: the fonts Noto Sans Regular, Medium and Italic (and Devanagari Regular v1 for
   Indic labels), every 256-glyph range of each, and sprites/v4 light and dark in 1x and @2x (json and png). Files go to
   <Directory>/fonts/<font>/<range>.pbf and <Directory>/sprites/<name>. Existing files are skipped unless -Force.
-  Prints counts only. See docs/guides/basemap.md.
+  Prints counts only. See docs/architecture/mapping/basemap-and-places.md.
 
 .PARAMETER Directory  Basemap folder. Default: <repo>/.nasha-data/basemap
 .PARAMETER BaseUrl    Assets host. Default: https://protomaps.github.io/basemaps-assets

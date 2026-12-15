@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      The rule for saving the alert list (N1, N5): a person can be added only when they may be alerted and have subscribed to
+ *      The rule for saving the alert list (docs/architecture/notify/alarm-delivery.md section 6 and docs/architecture/notify/alarms.md section 3): a person can be added only when they may be alerted and have subscribed to
  *      Pushover alarms. Someone already on the list stays savable, so the Owner can always remove others.
  *
  * Author

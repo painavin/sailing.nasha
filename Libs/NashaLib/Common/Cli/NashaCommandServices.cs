@@ -45,7 +45,6 @@ public static class NashaCommandServices
         services.AddTransient<CleanPendingCommand>();
         services.AddTransient<OrphanScanner>();
         services.AddTransient<CleanOrphansCommand>();
-        services.AddTransient<MigrateDatesCommand>();
         services.AddTransient<MigrateStatusesCommand>();
         services.AddTransient<ReassignPersonCommand>();
         services.AddTransient<VerifyCommand>();
@@ -64,7 +63,7 @@ public static class NashaCommandServices
         services.AddTransient<SettingsExportCommand>();
         services.AddTransient<SettingsImportCommand>();
 
-        // The users verbs (decision #55): the seams are replaced by fakes in tests.
+        // The users verbs (docs/architecture/people/people.md section 2): the seams are replaced by fakes in tests.
         services.AddOptions<EntraOptions>();
         services.TryAddSingleton<IPause, TimeProviderPause>();
         services.TryAddSingleton<IGuidSource, GuidSource>();

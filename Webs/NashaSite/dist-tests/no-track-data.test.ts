@@ -1,4 +1,4 @@
-// S6: exact positions and tracks are never built into a page. The map's data is fetched from the API after sign-in, so
+// Design: docs/architecture/tracking/gps-fix-serving.md section 2: exact positions and tracks are never built into a page. The map's data is fetched from the API after sign-in, so
 // no built page may carry a GeoJSON track, a leg's times or a pair of coordinates. Run after `pnpm build`.
 import { describe, expect, it } from 'vitest';
 import { builtPages } from './dist-pages';
@@ -49,7 +49,7 @@ describe('no track or position data in built pages', () => {
       expect(html).not.toMatch(/\.pmtiles|\.geojson/i);
     });
 
-    // The basemap token is fetched after load (docs/guides/basemap.md), so no page may carry a blob address or a SAS.
+    // The basemap token is fetched after load (docs/architecture/mapping/basemap-and-places.md), so no page may carry a blob address or a SAS.
     it('carries no basemap token or blob storage address', () => {
       expect(html).not.toMatch(/blob\.core\.windows\.net\/basemap|[?&]sig=|[?&]sv=20\d\d-/i);
     });

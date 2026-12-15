@@ -1,4 +1,4 @@
-// The MapLibre GL JS implementation of TrackMapProps (decision #86). Loaded on demand by TrackMap, so the map library
+// The MapLibre GL JS implementation of TrackMapProps (docs/architecture/site/where-we-are.md#the-interface). Loaded on demand by TrackMap, so the map library
 // is in no other page's bundle. No MapLibre type leaves this file; the props are our own.
 import 'maplibre-gl/dist/maplibre-gl.css';
 import './map.css';

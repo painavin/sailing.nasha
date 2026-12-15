@@ -3,7 +3,7 @@
  *
  *      AlertsHostFacts.cs
  *
- *      The alarm channel routes on both hosts (N1): NashaWeb through its test server and NashaFn's triggers called with a DefaultHttpContext.
+ *      The alarm channel routes on both hosts (docs/architecture/notify/alarm-delivery.md section 6): NashaWeb through its test server and NashaFn's triggers called with a DefaultHttpContext.
  *      Who gets in, the role checked before any body is read, the body limits, and that nothing is ever cached.
  *
  * Author

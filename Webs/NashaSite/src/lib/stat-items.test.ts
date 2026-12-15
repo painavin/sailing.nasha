@@ -14,7 +14,7 @@ const stats: LifetimeStats = {
 };
 
 describe('statItems', () => {
-  it('lists the L9 / S8 counters in order', () => {
+  it('lists the  counters in order', () => {
     expect(statItems(stats).map((item) => item.label)).toEqual([
       'Miles sailed',
       'Passages',

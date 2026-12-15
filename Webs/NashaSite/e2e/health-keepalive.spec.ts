@@ -2,7 +2,7 @@ import { expect, test } from './support';
 
 const INTERVAL_MS = 45_000;
 
-// Counts /api/health calls; the badge keeps the Functions instance loaded (decision #69).
+// Counts /api/health calls; the badge keeps the Functions instance loaded (docs/architecture/common/observability.md section 4).
 async function stubHealth(page: import('@playwright/test').Page) {
   const counter = { calls: 0 };
   await page.route('**/api/health', async (route) => {

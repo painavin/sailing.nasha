@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      What is stored for someone who has signed in (document `person:{objectId}`, decision #43), and the rule
+ *      What is stored for someone who has signed in (document `person:{objectId}`, docs/architecture/people/people.md section 1), and the rule
  *      for when a sign-in is worth a write.
  *
  * Author
@@ -24,11 +24,11 @@ using NashaLib.Settings;
 
 namespace NashaLib.People;
 
-// Id is the lower-case object id. Email is personal data (lower case) and is never in a response (decision #63).
+// Id is the lower-case object id. Email is personal data (lower case) and is never in a response (docs/architecture/people/people.md section 3).
 // LeftAt is set by `logbook retire-person`; documents written before it read as not left.
 public sealed record PersonRecord(string Id, string DisplayName, string? Email, IReadOnlyList<string> Roles, DateTimeOffset LastSeen, DateTimeOffset? LeftAt = null)
 {
-    // The alarm channels (N1, open item 40). Personal data, never in a response. A sign-in write must keep them (they are not part of the sign-in).
+    // The alarm channels (docs/architecture/notify/alarm-delivery.md section 6, open item 40). Personal data, never in a response. A sign-in write must keep them (they are not part of the sign-in).
     public string? PushoverKey { get; init; }
 
     public DateTimeOffset? PushoverSubscribedAt { get; init; }
@@ -59,7 +59,7 @@ public sealed record PersonRecord(string Id, string DisplayName, string? Email, 
             now.ToUniversalTime());
     }
 
-    // A sign-in has no LeftAt, so it clears one: signing in again is proof they are back (decision #63).
+    // A sign-in has no LeftAt, so it clears one: signing in again is proof they are back (docs/architecture/people/people.md section 3).
     // A lastSeen in the future (clock moved back) isn't old, so it doesn't force a write.
     public bool NeedsWrite(PersonRecord signedIn) =>
         DisplayName != signedIn.DisplayName
@@ -70,7 +70,7 @@ public sealed record PersonRecord(string Id, string DisplayName, string? Email, 
 
     public PortalPerson ToPerson() => new(Id, DisplayName, Roles, Email, LeftAt);
 
-    // A sign-in builds a fresh record from claims; the alarm channels are not in a sign-in, so the stored ones are carried over (N1).
+    // A sign-in builds a fresh record from claims; the alarm channels are not in a sign-in, so the stored ones are carried over (docs/architecture/notify/alarm-delivery.md section 6).
     public PersonRecord WithAlertFieldsOf(PersonRecord? stored) =>
         stored is null
             ? this

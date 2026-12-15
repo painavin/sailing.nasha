@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      Architecture guard (decision #85): code under any Libs/NashaLib/** /Domain/ folder is pure rules and records, with
+ *      Architecture guard (docs/architecture/tech-stack.md section 2): code under any Libs/NashaLib/** /Domain/ folder is pure rules and records, with
  *      no I/O, no clock, no environment and no reference to Storage or Sources code. Known exceptions are listed in
  *      AllowedExceptions with the reason, so each one is a visible decision.
  *

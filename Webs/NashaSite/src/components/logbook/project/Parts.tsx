@@ -1,4 +1,4 @@
-// Small pieces both logbook pages use. Status is always text plus a shape, never colour alone (Q13).
+// Small pieces both logbook pages use. Status is always text plus a shape, never colour alone (docs/architecture/site/accessibility-and-performance.md section 1).
 import type { ProjectPriority, ProjectStatus, TaskStatus } from '../data/logbook-api';
 import { Icon, type IconName } from './Icons';
 import { PRIORITY_LABELS, STATUS_LABELS, TASK_STATUS_LABELS, type Timing } from '../data/model';
@@ -88,7 +88,7 @@ export function Who({
   );
 }
 
-// "(former)" after the name of someone who has left (decision #63); the name stays theirs.
+// "(former)" after the name of someone who has left (docs/architecture/people/people.md section 3); the name stays theirs.
 export function FormerTag() {
   return <span className="lb-former"> (former)</span>;
 }

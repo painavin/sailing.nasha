@@ -15,10 +15,10 @@ import { site } from '../../content/site';
 import { rolesBootScript } from '../../lib/roles-cache';
 import { HIDE_FOR_ATTRIBUTE, LOCATION_ROLES, ROLES_ATTRIBUTE } from '../../lib/site-tabs';
 
-// S1 to S6: the public sees a region only. Crew's exact track is never built into this page: the crew cards are an
+// docs/architecture/boat/boat-data.md section 1 to docs/architecture/tracking/gps-fix-serving.md section 2: the public sees a region only. Crew's exact track is never built into this page: the crew cards are an
 // island that fetches it from the API after sign-in, and only wakes when it is shown. Both audiences fill the same
 // grid slots (components/where/layout.ts), so nothing moves when the audience is decided; the boot script settles it
-// before first paint from the roles the header remembers (decision #79).
+// before first paint from the roles the header remembers (docs/architecture/site/site-design.md section 7.3).
 const crewOnly = {
   [ROLES_ATTRIBUTE]: LOCATION_ROLES.join(' '),
   [CREW_CARDS_ATTRIBUTE]: '',
@@ -60,6 +60,6 @@ const publicOnly = { [HIDE_FOR_ATTRIBUTE]: LOCATION_ROLES.join(' '), [PUBLIC_CAR
   import { startEarlyBasemap } from '../../components/map/basemap-warm';
 
   // Crew only: starts the token, the connection and the PMTiles header read once the crew cards are shown, without
-  // waiting for the map island (docs/guides/basemap.md).
+  // waiting for the map island (docs/architecture/mapping/basemap-and-places.md).
   startEarlyBasemap(document, window.location.href);
 </script>

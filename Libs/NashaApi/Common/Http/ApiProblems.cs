@@ -50,7 +50,7 @@ public static class ApiProblems
     public static ProblemDetails ToProblemDetails(Error error, bool signedIn)
     {
         int status = StatusCodeFor(error, signedIn);
-        // The one place both hosts turn a refusal into a response: remember why, for the ApiOutcome log line (decision #73).
+        // The one place both hosts turn a refusal into a response: remember why, for the ApiOutcome log line (docs/architecture/common/observability.md section 1).
         RequestTimer.Current?.NoteRefusal(error);
         ProblemDetails problem = error.Kind == ErrorKind.Validation
             ? new HttpValidationProblemDetails(

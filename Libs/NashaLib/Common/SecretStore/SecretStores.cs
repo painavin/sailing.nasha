@@ -108,7 +108,7 @@ internal static class SecretNameChecks
         string.IsNullOrWhiteSpace(value) ? Error.Validation("A secret's value cannot be empty.") : null;
 }
 
-// Local development only: the value is plain text in the developer's own database file, never in Test or Prod (decision #48).
+// Local development only: the value is plain text in the developer's own database file, never in Test or Prod (docs/architecture/tech-stack.md section 8).
 internal sealed class SqliteSecretStore(SqliteDatabase database, TimeProvider timeProvider) : ISecretStore
 {
     public async Task<Result<string?>> GetAsync(string name, CancellationToken cancellationToken)

@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      Reads and changes the alarm fields of a person record (Pushover key, alert email, pending attempt; N1). A sign-in
+ *      Reads and changes the alarm fields of a person record (Pushover key, alert email, pending attempt; docs/architecture/notify/alarm-delivery.md section 6). A sign-in
  *      never goes through here and never touches them; these never touch the sign-in fields.
  *
  * Author

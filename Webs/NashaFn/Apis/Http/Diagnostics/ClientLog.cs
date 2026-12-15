@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      POST /api/client-log on the Functions host (decision #73); ClientLogApi checks the role, validates and logs.
+ *      POST /api/client-log on the Functions host (docs/architecture/common/observability.md section 1); ClientLogApi checks the role, validates and logs.
  *      The answer is 204 whatever was reported.
  *
  * Author

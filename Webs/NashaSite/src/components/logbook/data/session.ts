@@ -1,5 +1,5 @@
 // Browser-side helpers the islands share: the API client, sign-in after a 401, and drafts kept
-// across a sign-in. Nothing here navigates away from a form (decision #34: sign-in is a full redirect).
+// across a sign-in. Nothing here navigates away from a form (docs/architecture/people/people.md section 5: sign-in is a full redirect).
 import { createApiClient, NASHA_VESSEL } from '../../../api/client';
 import { installApiReporting } from '../../../api/report';
 import { createRequestScope } from '../../../api/resilient-fetch';
@@ -26,7 +26,7 @@ import {
 } from './logbook-api';
 
 // Every change drops the remembered list, so coming back from an edit never shows the old rows.
-// Its reads time out and retry once (decision #70); abortReads() cancels them when the page goes.
+// Its reads time out and retry once (docs/architecture/common/observability.md section 5); abortReads() cancels them when the page goes.
 export function logbookApi(): LogbookApi {
   const scope = createRequestScope();
   const client = createApiClient(scope);
@@ -43,7 +43,7 @@ export function logbookApi(): LogbookApi {
 
 let diagnosticsStarted = false;
 
-// Decision #73: from the first logbook call on, failures the server can't see are reported (client-log.ts).
+// Design: docs/architecture/common/observability.md section 1: from the first logbook call on, failures the server can't see are reported (client-log.ts).
 function startDiagnostics(client: ReturnType<typeof createApiClient>): void {
   if (typeof window === 'undefined') {
     return;

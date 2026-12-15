@@ -38,7 +38,7 @@ internal static class ProcessRunChecks
     public static Error? CheckVessel(string vesselId) =>
         Vessels.IsKnown(vesselId) ? null : Error.NotFound("There is no such vessel.");
 
-    // Stored times are epoch milliseconds (decision #83).
+    // Stored times are epoch milliseconds (docs/architecture/common/time-and-dates.md section 1).
     public static TrackingRun ToStoredPrecision(TrackingRun run) => run with
     {
         StartedAt = Trim(run.StartedAt),

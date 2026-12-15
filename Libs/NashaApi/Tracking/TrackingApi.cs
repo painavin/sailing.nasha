@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      The newest GPS fix for the Live card (S6): reads IGpsFixStore. Crew, Lookout, Editor and Owner only, checked here on every call.
+ *      The newest GPS fix for the Live card (docs/architecture/tracking/gps-fix-serving.md section 2): reads IGpsFixStore. Crew, Lookout, Editor and Owner only, checked here on every call.
  *      Also the shared limits and the time parser the segments API uses. Positions are never logged.
  *
  * Author
@@ -55,7 +55,7 @@ public sealed class TrackingApi(IGpsFixStore gpsFixStore, RoleGuard roleGuard, I
             return Error.NotFound("There is no such vessel.");
         }
 
-        // Same guards as the segments: exact position is for Crew and Lookout and up (A8, S6).
+        // Same guards as the segments: exact position is for Crew and Lookout and up (docs/architecture/common/security.md section 1 and docs/architecture/tracking/gps-fix-serving.md section 2).
         Result<IReadOnlySet<Role>> guard = roleGuard.RequireRole(principal, Vessels.ReadRole(vesselId));
         if (guard.IsFailure)
         {
@@ -100,7 +100,7 @@ public sealed class TrackingApi(IGpsFixStore gpsFixStore, RoleGuard roleGuard, I
         return Error.NotFound("There is no position yet.");
     }
 
-    // A time with no offset counts as UTC (Q3: stored and sent in UTC).
+    // A time with no offset counts as UTC (docs/architecture/common/time-and-dates.md section 1: stored and sent in UTC).
     internal static bool TryParseTime(string text, out DateTimeOffset time) =>
         DateTimeOffset.TryParse(
             text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out time);

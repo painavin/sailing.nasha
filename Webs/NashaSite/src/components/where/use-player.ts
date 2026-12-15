@@ -1,5 +1,5 @@
 // Playback clock for one leg: a time that runs from the leg's start to its end at 1x, 10x, 100x or 1000x. With reduced
-// motion the time steps once a second instead of every frame, so nothing glides (WCAG 2.3.3, Q13).
+// motion the time steps once a second instead of every frame, so nothing glides (WCAG 2.3.3, docs/architecture/site/accessibility-and-performance.md section 1).
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { PlaySpeed } from './playback';
 

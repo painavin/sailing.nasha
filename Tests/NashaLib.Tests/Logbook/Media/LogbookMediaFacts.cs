@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      Photos and PDFs on a note through LogbookApi (decision #58): request an upload slot, upload to the (fake) store,
+ *      Photos and PDFs on a note through LogbookApi (docs/architecture/logbook/photos-and-attachments.md section 1): request an upload slot, upload to the (fake) store,
  *      complete, read and delete; the checks on the file that was uploaded; the 1000-attachment limit; and Capture
  *      visible to Owner and Editors only, on every response that carries a note.
  *

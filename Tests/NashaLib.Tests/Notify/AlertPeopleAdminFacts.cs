@@ -3,7 +3,7 @@
  *
  *      AlertPeopleAdminFacts.cs
  *
- *      What the Owner does about who is alerted (N1): the list, the alert email, removing a subscriber, checking every key and the write-only
+ *      What the Owner does about who is alerted (docs/architecture/notify/alarm-delivery.md section 6): the list, the alert email, removing a subscriber, checking every key and the write-only
  *      token. A key, the token and an unmasked email are in no answer, no audit entry and no error text.
  *
  * Author

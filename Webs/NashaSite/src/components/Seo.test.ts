@@ -15,7 +15,7 @@ async function render(path: string, props: { image?: string; path?: string } = {
 }
 
 describe('Seo', () => {
-  it('gives every page a canonical URL and a link preview (Q15)', async () => {
+  it('gives every page a canonical URL and a link preview', async () => {
     const html = await render('/privacy/');
     expect(html).toContain('<link rel="canonical" href="https://www.sailingnasha.com/privacy/">');
     expect(html).toContain('<meta property="og:title" content="Privacy · SV Nasha">');
@@ -30,7 +30,7 @@ describe('Seo', () => {
     expect(await render('/privacy/')).toContain('<title>Privacy · SV Nasha</title>');
   });
 
-  it('gives search engines the page description (Q15)', async () => {
+  it('gives search engines the page description', async () => {
     expect(await render('/privacy/')).toContain(
       '<meta name="description" content="How we handle information.">',
     );

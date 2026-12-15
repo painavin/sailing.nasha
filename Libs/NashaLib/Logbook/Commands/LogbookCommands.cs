@@ -33,7 +33,6 @@ internal static class LogbookCommands
             CleanOrphansCommand.BuildVerb(cli),
             CleanPendingCommand.BuildVerb(cli),
             LogbookPeopleCommand.BuildVerb(cli),
-            MigrateDatesCommand.BuildVerb(cli),
             MigrateStatusesCommand.BuildVerb(cli),
             ReassignPersonCommand.BuildVerb(cli),
             RetirePersonCommand.BuildVerb(cli),

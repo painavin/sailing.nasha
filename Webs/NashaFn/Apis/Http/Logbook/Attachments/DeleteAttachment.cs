@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      DELETE .../notes/{noteId}/attachments/{attachmentId} on the Functions host (decision #58): removes the file and its
+ *      DELETE .../notes/{noteId}/attachments/{attachmentId} on the Functions host (docs/architecture/logbook/photos-and-attachments.md section 1): removes the file and its
  *      entry on the note. LogbookApi does the work and the role checks.
  *
  * Author

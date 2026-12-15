@@ -30,7 +30,7 @@ const form = (changes: Partial<ProjectForm> = {}): ProjectForm => ({
 });
 
 describe('project form', () => {
-  it('needs a title, and a reason while Blocked (decision #39)', () => {
+  it('needs a title, and a reason while Blocked', () => {
     expect(validateProject(form({ title: '  ' }), true)).toHaveProperty('title');
     expect(validateProject(form({ status: 'Blocked' }), true)).toHaveProperty('blockedReason');
     expect(
@@ -62,13 +62,13 @@ describe('project form', () => {
     expect(validateProject(form({ budget: 'lots' }), false)).toEqual({});
   });
 
-  it('sends money only for Editor and Owner (decision #36)', () => {
+  it('sends money only for Editor and Owner', () => {
     const filled = form({ budget: '$1,200' });
     expect(projectRequestFrom(filled, NEW_MONEY).money).toEqual({
       budget: 1200,
       currency: 'USD',
     });
-    // Decision #52: what was spent is the notes' total, so a request never carries it.
+    // Design: docs/architecture/logbook/logbook.md section 5: what was spent is the notes' total, so a request never carries it.
     expect(projectRequestFrom(filled, NEW_MONEY).money).not.toHaveProperty('actualCost');
     expect(projectRequestFrom(filled, NEW_MONEY).money).not.toHaveProperty('spent');
     expect(projectRequestFrom(filled, NEW_CREW).money).toBeNull();
@@ -84,7 +84,7 @@ describe('project form', () => {
     ).toBe('Rigger');
   });
 
-  it('turns picked dates into UTC instants at noon boat time (Q3)', () => {
+  it('turns picked dates into UTC instants at noon boat time', () => {
     const request = projectRequestFrom(form({ dueDate: '2026-12-20' }), NEW_MONEY);
     expect(request.dueDate).toBe('2026-12-20T17:00:00.000Z');
     expect(request.startDate).toBeNull();
@@ -137,7 +137,7 @@ describe('project form', () => {
   });
 });
 
-describe('project owner (decision #49)', () => {
+describe('project owner', () => {
   it('starts a new project and a new task on the signed-in person, or nobody when they cannot be assigned', () => {
     expect(emptyProjectForm(owner).assignedTo).toBe('u-3f9a');
     expect(emptyTaskForm(owner).assignedTo).toBe('u-3f9a');
@@ -186,7 +186,7 @@ describe('task form', () => {
     ).toEqual({});
   });
 
-  it('sends nobody as null and keeps the assignee key, never a name (decision #37)', () => {
+  it('sends nobody as null and keeps the assignee key, never a name', () => {
     expect(
       taskRequestFrom({ ...emptyTaskForm(nobodyCurrent), name: ' Fit tee ' }, TZ, null),
     ).toEqual({
@@ -213,7 +213,7 @@ describe('notes', () => {
     expect(validateNote('Tee fitted.')).toEqual({});
   });
 
-  it('lets the text be empty when the note has an attachment (decision #68)', () => {
+  it('lets the text be empty when the note has an attachment', () => {
     expect(validateNote('', '', 1)).toEqual({});
     expect(validateNote('  \n ', '', 2)).toEqual({});
     expect(validateNote('', '', 0).text).toMatch(/photo, PDF or link/);

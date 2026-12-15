@@ -3,7 +3,7 @@
  *
  *      SettingsFunctions.cs
  *
- *      The owner's settings routes as Azure Functions (decision #88): thin triggers that call SettingsApi, which checks the
+ *      The owner's settings routes as Azure Functions (docs/architecture/settings/settings.md section 4): thin triggers that call SettingsApi, which checks the
  *      Owner role before any body is read. Responses are never cached.
  *
  * Author

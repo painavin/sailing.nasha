@@ -224,7 +224,7 @@ function flagged(id: string, legIdx: number, publicVisible: boolean): TrackFeatu
   return { ...leg, properties: { ...leg.properties, publicVisible } };
 }
 
-describe('PassageCard visibility overlay (S5)', () => {
+describe('PassageCard visibility overlay', () => {
   const ownerLegs = [flagged('leg-0', 0, true), flagged('leg-1', 1, false)];
   const send = () => Promise.resolve({ ok: true as const, visible: false });
 
@@ -327,7 +327,7 @@ describe('PassageCard visibility overlay (S5)', () => {
       VISIBILITY_FAILED,
       VISIBILITY_SIGNED_OUT,
     ]) {
-      expect(text).not.toMatch(/\bfix\b|decision|S5|#\d/i);
+      expect(text).not.toMatch(/\bfix\b|decision|\bS\d|#\d/i);
     }
   });
 });

@@ -6,7 +6,7 @@
  * Abstract
  *
  *      How the processing of new positions behaves (the delay, the run lease, the time budget), bound from
- *      Nasha:Tracking:Process and validated at startup. docs/guides/passage-log.md owns the values.
+ *      Nasha:Tracking:Process and validated at startup. docs/guides/settings-reference.md owns the values.
  *
  * Author
  *

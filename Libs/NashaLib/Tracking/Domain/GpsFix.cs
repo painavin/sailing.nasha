@@ -5,8 +5,8 @@
  *
  * Abstract
  *
- *      One position from one source (T4, T5): who sent it, when the device took it, where, and nothing else. No
- *      receipt time, device id or message text (decision #82). Pure data and checks; no I/O.
+ *      One position from one source (docs/architecture/tracking/position-data.md sections 1 and 9): who sent it, when the device took it, where, and nothing else. No
+ *      receipt time, device id or message text (docs/architecture/tracking/position-data.md section 3). Pure data and checks; no I/O.
  *
  * Author
  *
@@ -60,13 +60,13 @@ public sealed record GpsFix(
     // Degrees true, 0 up to and including 360.
     public double? CogDegTrue { get; init; }
 
-    // `{raw payload name}#{SourceGpsFixId}`, set by the ingest core on GPS fixes it writes (decision #84); null when no payload was kept.
+    // `{raw payload name}#{SourceGpsFixId}`, set by the ingest core on GPS fixes it writes (docs/architecture/tracking/position-data.md section 9); null when no payload was kept.
     public string? RawRef { get; init; }
 
     // The stored document's id and the dedupe key: the same source and GPS fix id is the same GPS fix.
     public string Id => $"{Source}:{SourceGpsFixId}";
 
-    // The UTC date of the GPS fix itself, never of when we received it (decision #82).
+    // The UTC date of the GPS fix itself, never of when we received it (docs/architecture/tracking/position-data.md section 3).
     public string Day => DayOf(Time);
 
     public static string DayOf(DateTimeOffset time) =>

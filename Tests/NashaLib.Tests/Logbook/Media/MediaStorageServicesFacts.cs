@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      Which media store each environment gets (decision #58): Memory or Sqlite in Local, the blob store in Test and Prod, and
+ *      Which media store each environment gets (docs/architecture/logbook/photos-and-attachments.md section 1): Memory or Sqlite in Local, the blob store in Test and Prod, and
  *      the Local-only upload endpoint registered nowhere else; plus the Nasha:Media settings and their validation.
  *
  * Author

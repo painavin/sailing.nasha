@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      DI registration for alarm delivery (N2): the Pushover client over an HttpClient with the standard resilience handler (retries
+ *      DI registration for alarm delivery (docs/architecture/notify/alarm-delivery.md section 8): the Pushover client over an HttpClient with the standard resilience handler (retries
  *      only for 5xx and timeouts, never a 4xx), the alarm email, and the test alarm service. The API hosts call this; the alert
  *      recipients seam (IAlertRecipients) is registered with the people stores.
  *

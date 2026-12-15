@@ -6,7 +6,7 @@
  * Abstract
  *
  *      The role check every operation uses, on the server for every request. Roles are the Entra app
- *      roles Static Web Apps set at sign-in (decision #35), so a change takes effect at the next sign-in.
+ *      roles Static Web Apps set at sign-in (docs/architecture/people/people.md section 5), so a change takes effect at the next sign-in.
  *
  * Author
  *
@@ -32,7 +32,7 @@ public sealed class RoleGuard
         return principal.IsAuthenticated ? principal.Roles : _noRoles;
     }
 
-    // The exact position (A8, S6): Crew and Lookout see it, and so do Editor and Owner (who include both). Guest and
+    // The exact position (docs/architecture/people/people.md section 5 and docs/architecture/tracking/gps-fix-serving.md section 2): Crew and Lookout see it, and so do Editor and Owner (who include both). Guest and
     // anonymous callers are refused. Privacy zones apply to the public only, so this is the true position.
     public Result<IReadOnlySet<Role>> RequireLocationAccess(NashaPrincipal principal)
     {

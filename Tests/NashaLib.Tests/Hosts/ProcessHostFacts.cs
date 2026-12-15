@@ -507,7 +507,7 @@ public sealed class ProcessHostFacts
         Assert.Equal(expected == 202 ? 204 : expected, StatusOf(result));
     }
 
-    // ---- Passage visibility (S5), both hosts
+    // ---- Passage visibility (docs/architecture/tracking/gps-fix-privacy.md section 9), both hosts
 
     private const string Visibility = "/api/tracking/passages/segment:nasha:leg:1/visibility";
 
@@ -589,7 +589,7 @@ public sealed class ProcessHostFacts
         { Role.Owner, 404 },
     };
 
-    // ---- Stay kind (S3, open item #75), both hosts
+    // ---- Stay kind (docs/architecture/tracking/gps-fix-privacy.md section 5, open item #75), both hosts
 
     private const string StayKindPath = "/api/tracking/stays/segment:nasha:stay:1/kind";
 

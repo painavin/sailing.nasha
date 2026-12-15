@@ -1,4 +1,4 @@
-// Finding 1 of the settings review (decision #88): a process composed as NashaApp composes it (fresh dependency injection, a
+// Finding 1 of the settings review (docs/architecture/settings/settings.md section 4): a process composed as NashaApp composes it (fresh dependency injection, a
 // reader that has loaded nothing) must see the owner's stored zones, hold-back, delay and start date, and must publish nothing
 // when the settings can't be read.
 using System;
@@ -234,7 +234,7 @@ public sealed class PublicPassagesSettingsFacts
         using ServiceProvider delayed = Process();
         LifetimeStatsRun withDelay = (await delayed.GetRequiredService<LifetimeStatsProcessor>().RunAsync(Vessels.Nasha, apply: false, "tester", None)).Value;
 
-        // The stats do not read the delay (decision #98): the same miles at any delay.
+        // The stats do not read the delay (docs/architecture/tracking/gps-fix-privacy.md section 8): the same miles at any delay.
         Assert.Equal(plain.Stats.MilesSailedNm, withDelay.Stats.MilesSailedNm);
     }
 }

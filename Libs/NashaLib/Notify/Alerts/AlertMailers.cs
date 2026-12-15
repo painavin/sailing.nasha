@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      The informational alarm email (N2): Azure Communication Services in Azure (Entra sign-in, never a key);
+ *      The informational alarm email (docs/architecture/notify/alarm-delivery.md section 8): Azure Communication Services in Azure (Entra sign-in, never a key);
  *      memory in Local and in tests. An email cannot be
  *      acknowledged, so it never decides an alarm's outcome and its failure is reported, never hidden.
  *

@@ -5,9 +5,9 @@
 Turns "assignment required" off (or back on) for the svnasha-web enterprise app, so a signed-in person with no role becomes a Guest.
 
 .DESCRIPTION
-Decision #61. With assignment required ON, Entra refuses anyone without a role (AADSTS50105) before the site sees
+Design: docs/architecture/people/people.md section 5. With assignment required ON, Entra refuses anyone without a role (AADSTS50105) before the site sees
 them. With it OFF, they reach the site as a Guest: signed in, with the public's rights. DEPLOY THE GUEST CODE FIRST
-(docs/runbooks/users.md); until it is live, a role-less person would be signed in with no Guest handling.
+(docs/architecture/people/people.md section 4); until it is live, a role-less person would be signed in with no Guest handling.
 
 Dry run by default: prints the setting before and what it would become, and changes nothing. -Apply asks you to type
 "yes", changes the setting on the service principal of svnasha-web, then reads it back and prints the before and after.

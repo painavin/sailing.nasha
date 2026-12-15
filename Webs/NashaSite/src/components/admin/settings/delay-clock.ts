@@ -1,4 +1,4 @@
-// The public delay as a clock time (docs/guides/public-passages.md owns the range): whole minutes, shown and typed as hh:mm.
+// The public delay as a clock time (docs/guides/settings-reference.md owns the range): whole minutes, shown and typed as hh:mm.
 // Plain functions, so the parse, the format and the slider's step are tested without a browser.
 export const DELAY_MAX_MINUTES = 72 * 60;
 

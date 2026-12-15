@@ -1,5 +1,5 @@
-// A fetch for the generated client (decision #70): reads get a per-attempt timeout and one retry; writes pass
-// through untouched. The numbers are owned by docs/architecture/site-design.md (API calls).
+// A fetch for the generated client (docs/architecture/common/observability.md section 5): reads get a per-attempt timeout and one retry; writes pass
+// through untouched. The numbers are owned by docs/architecture/site/site-design.md (API calls).
 export const READ_TIMEOUT_MS = 20_000;
 export const SLOW_NOTICE_MS = 4_000;
 

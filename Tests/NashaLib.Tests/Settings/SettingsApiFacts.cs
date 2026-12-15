@@ -173,7 +173,7 @@ public sealed class SettingsApiFacts
         Assert.Equal(1, list.Matching);
     }
 
-    // Roles and sign-up stay in Entra (decision #55): no PUT and no DELETE accepts those keys, for any caller.
+    // Roles and sign-up stay in Entra (docs/architecture/people/people.md section 2): no PUT and no DELETE accepts those keys, for any caller.
     [Theory]
     [InlineData("Nasha:People:Roles")]
     [InlineData("Nasha:People:RoleList")]

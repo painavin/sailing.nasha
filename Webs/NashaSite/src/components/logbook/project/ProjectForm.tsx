@@ -56,7 +56,7 @@ export function ProjectFormDialog({
   const [busy, setBusy] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const money = settings.canSeeMoney;
-  // A stored assignee who has left the list stays choosable, so saving other changes keeps them (decision #49).
+  // A stored assignee who has left the list stays choosable, so saving other changes keeps them (docs/architecture/people/people.md section 1).
   const storedKey = project?.assignedTo ?? null;
   const kept =
     project !== null &&

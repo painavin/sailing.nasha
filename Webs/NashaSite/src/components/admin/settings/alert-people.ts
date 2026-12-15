@@ -1,4 +1,4 @@
-// The pure side of the "Who is alerted" card (docs/guides/admin-settings.md): the list order and what each person's channels say.
+// The pure side of the "Who is alerted" card (docs/architecture/settings/settings.md): the list order and what each person's channels say.
 import type { AlertPerson } from '../../alerts/alerts-api';
 import { NOT_SUBSCRIBED, subscribedSince } from '../../alerts/alerts-model';
 

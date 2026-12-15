@@ -77,7 +77,7 @@ internal sealed class SettingsProcess : IDisposable
         Assert.True(saved.IsSuccess, saved.ToString());
     }
 
-    // The boat time zone as the system writes it (decision #139): through the deriver, never through the Owner's save path.
+    // The boat time zone as the system writes it (docs/architecture/common/time-and-dates.md section 3): through the deriver, never through the Owner's save path.
     public async Task SetBoatTimeZoneAsync(string zone)
     {
         BoatTimeZoneDeriver deriver = new(Store, Reader, FakeZones.Always(zone), _provider.GetRequiredService<IAuditLog>(), _provider.GetRequiredService<TimeProvider>());

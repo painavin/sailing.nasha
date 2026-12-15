@@ -1,4 +1,4 @@
-// The GeoNames places as a vector layer (docs/guides/basemap.md): dots coloured by kind from zoom 11 and names from zoom 13,
+// The GeoNames places as a vector layer (docs/architecture/mapping/basemap-and-places.md): dots coloured by kind from zoom 11 and names from zoom 13,
 // read by byte range from the GeoNames PMTiles file. Used by the Owner's analyzer map and by the site's maps when the Owner
 // switches it on; the layer draws what the file holds around the part of the world in view and nothing about the boat.
 import type { MapTheme } from './types';

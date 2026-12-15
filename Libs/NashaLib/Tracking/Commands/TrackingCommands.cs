@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      The "NashaApp tracking" group: one-off verbs on the position data (T4, T5).
+ *      The "NashaApp tracking" group: one-off verbs on the position data (docs/architecture/tracking/position-data.md sections 1 and 9).
  *
  * Author
  *

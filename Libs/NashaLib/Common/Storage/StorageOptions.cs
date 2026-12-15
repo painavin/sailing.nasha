@@ -26,7 +26,7 @@ namespace NashaLib.Common;
 public enum StorageProvider
 {
     Memory = 1,
-    // A file on this machine; Local only (decision #48).
+    // A file on this machine; Local only (docs/architecture/tech-stack.md section 8).
     Sqlite = 2,
     Cosmos = 3,
 }
@@ -40,25 +40,25 @@ public sealed class StorageOptions
     // Container names are fixed by Infra/modules/cosmos.bicep and storage.bicep, so they aren't settings.
     public const string LogbookContainer = "logbook";
 
-    // GPS fixes (decision #82).
+    // GPS fixes (docs/architecture/tracking/position-data.md section 3).
     public const string TelemetryContainer = "telemetry";
 
     public const string AuditContainer = "audit";
 
-    // The private container for photos and PDFs (decision #58).
+    // The private container for photos and PDFs (docs/architecture/logbook/photos-and-attachments.md section 1).
     public const string MediaContainer = "media";
 
-    // Raw payloads of position data, private and content-addressed (decision #84).
+    // Raw payloads of position data, private and content-addressed (docs/architecture/tracking/position-data.md section 9).
     public const string RawContainer = "raw";
 
     public const string DefaultRawPath = LocalDbFolder + "/raw";
 
     public const string DefaultMediaPath = LocalDbFolder + "/media";
 
-    // Defaults and the Sqlite rule: architecture §3.1.
+    // Defaults and the Sqlite rule: docs/architecture/common/storage.md section 1.
     public const string DefaultSqlitePath = LocalDbFolder + "/nasha.db";
 
-    // Decision #121: the private working folder, git-ignored.
+    // Design: docs/architecture/tech-stack.md section 8: the private working folder, git-ignored.
     private const string LocalDbFolder = NashaDataFolder.Name + "/" + NashaDataFolder.LocalDbName;
 
     // Unset means the environment's default (Local: Memory; Test and Prod: Cosmos). A string, so an unknown value is a validation failure.
@@ -163,7 +163,7 @@ public sealed class StorageOptionsValidator : IValidateOptions<StorageOptions>
         }
         else if (provider != StorageProvider.Cosmos)
         {
-            // Never a fallback to memory, and never a file on the host (decision #48).
+            // Never a fallback to memory, and never a file on the host (docs/architecture/tech-stack.md section 8).
             failures.Add($"{providerKey} '{provider}' is only for Local; Test and Prod use Cosmos.");
         }
 

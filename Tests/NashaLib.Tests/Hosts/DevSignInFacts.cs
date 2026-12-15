@@ -6,7 +6,7 @@
  * Abstract
  *
  *      NashaWeb's development sign-in works end to end in Local, with each sample user's app role passed
- *      through the real roles function (decision #35); it is not registered at all for Test, and a principal
+ *      through the real roles function (docs/architecture/people/people.md section 5); it is not registered at all for Test, and a principal
  *      header sent by the browser never counts in either.
  *
  * Author

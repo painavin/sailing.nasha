@@ -23,7 +23,7 @@ function counted(word: string, count: number | undefined): StatUnit {
   return { short: unit, spoken: unit };
 }
 
-// L9 order: distance, passages, days sailed, then the four kinds of night (S8), then countries.
+// docs/architecture/tracking/gps-fix-serving.md section 6 order: distance, passages, days sailed, then the four kinds of night (docs/architecture/tracking/gps-fix-processing.md section 7), then countries.
 // With no stats yet (loading, or the load failed) every value is the dash, so the built page never holds a number.
 export function statItems(stats?: LifetimeStats): readonly StatItem[] {
   const value = (count: number | undefined): string =>
@@ -70,7 +70,7 @@ const kwhFormat = new Intl.NumberFormat('en-US', {
 });
 const KWH: StatUnit = { short: 'kWh', spoken: 'kilowatt hours' };
 
-// S1: today's power on the Stats page, solar first, as the boat's own panel shows it.
+// Design: docs/architecture/boat/boat-data.md section 1: today's power on the Stats page, solar first, as the boat's own panel shows it.
 export function powerItems(power: PowerToday): readonly StatItem[] {
   return [
     { label: 'Solar today', value: kwhFormat.format(power.solarKwh), unit: KWH },

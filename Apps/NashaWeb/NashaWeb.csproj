@@ -8,7 +8,7 @@
     <ProjectReference Include="..\..\Libs\NashaLib\NashaLib.csproj" />
     <ProjectReference Include="..\..\Libs\NashaApi\NashaApi.csproj" />
   </ItemGroup>
-  <!-- The OpenAPI document the site's TypeScript types are generated from (decision #37) -->
+  <!-- The OpenAPI document the site's TypeScript types are generated from (docs/architecture/logbook/logbook.md section 1) -->
   <ItemGroup>
     <PackageReference Include="Microsoft.AspNetCore.OpenApi" />
   </ItemGroup>

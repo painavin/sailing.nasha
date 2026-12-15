@@ -103,7 +103,7 @@ public sealed class BasemapApi(
             return Error.RateLimited("Too many map token requests; try again in a minute.");
         }
 
-        // Decision #132: the Owner's choice and nothing else; with none, or one that is gone, there is no map.
+        // Design: docs/architecture/mapping/basemap-and-places.md#dated-map-files: the Owner's choice and nothing else; with none, or one that is gone, there is no map.
         Result<string> chosen = await ChosenFileAsync(settings, now, cancellationToken);
         if (chosen.IsFailure)
         {

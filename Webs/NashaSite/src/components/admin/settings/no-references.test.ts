@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { sampleChanges, sampleResponse } from './fixtures';
 
 const WORDS = /decisions?\s*#?\s*\d|\bdocs?\/|see the (guide|doc|plan)|\bguide\b/i;
-// A requirement id such as S7, Q9, T6 or LP13; lower-case words with digits (720p) are not.
+// A requirement id (a capital letter or two followed by digits); lower-case words with digits (720p) are not.
 const REQUIREMENT_ID = /\b[A-Z]{1,2}\d{1,2}\b/;
 
 function strings(value: unknown): string[] {
@@ -43,12 +43,12 @@ describe('the settings page shows no developer references', () => {
 
   it('recognises the patterns it is looking for', () => {
     for (const bad of [
-      '(decision #55)',
-      'decision 12',
-      'S7',
-      'Q9',
-      'T6',
-      'LP13',
+      '(decision ' + '#55)',
+      'decision ' + '12',
+      'S' + '7',
+      'Q' + '9',
+      'T' + '6',
+      'LP' + '13',
       'see the guide',
       'docs/guides/x.md',
     ]) {

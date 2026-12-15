@@ -1,4 +1,4 @@
-// The monthly budget (svnasha-budget) on the whole subscription, sized to the Visual Studio credit (Q11).
+// The monthly budget (svnasha-budget) on the whole subscription, sized to the Visual Studio credit (docs/architecture/tech-stack.md section 6).
 // When the credit runs out Azure disables everything, alarms included, so warn well before that.
 targetScope = 'subscription'
 

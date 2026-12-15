@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      "NashaApp logbook retire-person" (decision #63): marks a person as former (LeftAt) so they are no longer offered for
+ *      "NashaApp logbook retire-person" (docs/architecture/people/people.md section 3): marks a person as former (LeftAt) so they are no longer offered for
  *      new work, and with --erase removes their name and email. Assignments, authorship and the id are never touched, so
  *      history still reads correctly. A dry run unless --apply; safe to run twice.
  *
@@ -165,7 +165,7 @@ internal sealed class RetirePersonCommand(
             DisplayName = erase ? PersonNames.ErasedName : record.DisplayName,
             Email = erase ? null : record.Email,
 
-            // An erased person keeps no alarm channel either (N1).
+            // An erased person keeps no alarm channel either (docs/architecture/notify/alarm-delivery.md section 6).
             PushoverKey = erase ? null : record.PushoverKey,
             PushoverSubscribedAt = erase ? null : record.PushoverSubscribedAt,
             AlertEmail = erase ? null : record.AlertEmail,
@@ -177,7 +177,7 @@ internal sealed class RetirePersonCommand(
             return Error.Conflict($"The person changed or vanished while this ran ({replaced.Status}); run it again.");
         }
 
-        // X4: field names only; a failed append throws and stops the run. The target is the opaque person key.
+        // Design: docs/architecture/common/security.md section 1: field names only; a failed append throws and stops the run. The target is the opaque person key.
         List<string> fields = [];
         if (retire)
         {

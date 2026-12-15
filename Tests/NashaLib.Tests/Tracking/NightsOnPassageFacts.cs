@@ -1,4 +1,4 @@
-// The fourth night counter: nights on passage, the local midnights inside every stored Leg (S3), counted live like the miles. Positions are made up.
+// The fourth night counter: nights on passage, the local midnights inside every stored Leg (docs/architecture/tracking/gps-fix-privacy.md section 5), counted live like the miles. Positions are made up.
 using System;
 using System.Threading;
 using System.Threading.Tasks;

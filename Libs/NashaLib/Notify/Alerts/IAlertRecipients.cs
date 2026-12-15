@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      Who can be alerted (N1, N5): the people with a Pushover key or an alert email, in the order of
+ *      Who can be alerted (docs/architecture/notify/alarm-delivery.md section 6 and docs/architecture/notify/alarms.md section 3): the people with a Pushover key or an alert email, in the order of
  *      Nasha:Alerts:Recipients (the escalation order), and the informational email seam.
  *
  * Author

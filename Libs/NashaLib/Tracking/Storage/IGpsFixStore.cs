@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      The hot telemetry store (T4, T5, X7): GPS fixes written once and read by vessel and time. In memory and
+ *      The hot telemetry store (docs/architecture/tracking/position-data.md sections 1 and 9 and docs/architecture/boat/vessels.md section 1): GPS fixes written once and read by vessel and time. In memory and
  *      Sqlite for Local, the Cosmos `telemetry` container elsewhere. Expected failures come back as a Result.
  *
  * Author
