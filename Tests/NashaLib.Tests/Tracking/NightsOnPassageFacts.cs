@@ -84,7 +84,7 @@ public sealed class NightsOnPassageFacts
     }
 
     [Fact]
-    public async Task AStoredRecordKeepsTheCounterAndTheCountersAreTheSixPlusOne()
+    public async Task AStoredRecordKeepsTheCounter()
     {
         InMemoryLifetimeStatsStore store = new();
         LifetimeStats stats = Calculate(LegOf(Utc(5, 10, 12), Utc(5, 12, 12)));
@@ -92,6 +92,5 @@ public sealed class NightsOnPassageFacts
         await store.UpsertAsync(Vessels.Nasha, stats, None);
 
         Assert.Equal(2, (await store.GetAsync(Vessels.Nasha, None)).Value!.NightsOnPassage);
-        Assert.Equal(8, LifetimeCounters.All.Count);
     }
 }

@@ -25,7 +25,7 @@ public static class TrackingRoutes
 // Coordinates are [longitude, latitude] pairs.
 public sealed record TrackGeometryResponse(string Type, IReadOnlyList<double[]> Coordinates);
 
-// The newest valid GPS fix, for the Live card and the default window (S6, Crew and up). Time is UTC.
+// The newest valid GPS fix, for the Live card (S6, Crew and up). Time is UTC.
 public sealed record LatestGpsFixResponse(DateTimeOffset Time, double Latitude, double Longitude);
 
 public static class SegmentRoutes
@@ -41,6 +41,9 @@ public sealed record SegmentsQuery
     public string? From { get; init; }
 
     public string? Until { get; init; }
+
+    // With no From and no Until the answer is the log newest first, a page at a time; this is where the previous page ended.
+    public string? Cursor { get; init; }
 }
 
 public sealed record SegmentPointResponse(double Latitude, double Longitude);
@@ -78,4 +81,12 @@ public sealed record SegmentResponse(
     string? Place = null,
     string? PlaceSource = null);
 
-public sealed record SegmentListResponse(IReadOnlyList<SegmentResponse> Segments);
+// A page of the whole log (no range asked) is newest first; NextCursor is set while older segments remain to be loaded, and Capped
+// says the page ended at ApiMaxSegments with older ones left. OlderStay is the Stay just older than the page, for titling its oldest
+// Leg, never counted or shown; LegsOlder is how many Legs are older than the page, so a Leg's number stays the same as pages arrive.
+public sealed record SegmentListResponse(
+    IReadOnlyList<SegmentResponse> Segments,
+    string? NextCursor = null,
+    bool Capped = false,
+    SegmentResponse? OlderStay = null,
+    int LegsOlder = 0);

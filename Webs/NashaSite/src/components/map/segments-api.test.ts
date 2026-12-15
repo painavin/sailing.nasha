@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Client } from 'openapi-fetch';
 import type { components, paths } from '../../api/schema';
 import { circleRing, formatStayDuration, staySummary } from './geo';
-import { fetchSegments, toSegmentView } from './segments-api';
+import { fetchSegmentPage, toSegmentView, viewOfPages, type SegmentPage } from './segments-api';
 import { stayLabel } from './stay-kind';
 import { buildStyle, MIN_STAY_RADIUS_M, STAY_LAYERS, toStaysGeoJson } from './style';
 
@@ -209,30 +209,114 @@ describe('toSegmentView', () => {
   });
 });
 
-describe('fetchSegments', () => {
-  it('asks the segments route only, with the range, and passes a failure on', async () => {
-    const calls: [string, unknown][] = [];
-    const answer = (status: number, body: unknown) =>
-      ({
-        GET: (path: string, options: unknown) => {
-          calls.push([path, options]);
-          return Promise.resolve(
-            status === 200
-              ? { data: body, response: new Response(null, { status }) }
-              : { error: body, response: new Response(null, { status }) },
-          );
-        },
-      }) as unknown as Client<paths>;
+describe('fetchSegmentPage', () => {
+  const answering = (status: number, body: unknown) => {
+    const calls: unknown[][] = [];
+    const client = {
+      GET: (...args: unknown[]) => {
+        calls.push(args);
+        return Promise.resolve(
+          status === 200
+            ? { data: body, response: new Response(null, { status }) }
+            : { error: body, response: new Response(null, { status }) },
+        );
+      },
+    } as unknown as Client<paths>;
+    return { client, calls };
+  };
 
-    const ok = await fetchSegments(answer(200, { segments: [] }), { from: '2026-01-01T00:00:00Z' });
-    const refused = await fetchSegments(answer(403, { title: 'Forbidden' }), {});
+  it('asks the segments route with no range, and a cursor only for an older page', async () => {
+    const first = answering(200, { segments: [], capped: false, legsOlder: 0 });
+    const older = answering(200, { segments: [], capped: false, legsOlder: 0 });
 
-    expect(ok.ok).toBe(true);
-    expect(refused.ok).toBe(false);
-    expect(calls[0]).toEqual([
+    await fetchSegmentPage(first.client);
+    await fetchSegmentPage(older.client, 'abc');
+
+    expect(first.calls[0]).toEqual(['/api/tracking/segments', {}]);
+    expect(older.calls[0]).toEqual([
       '/api/tracking/segments',
-      { params: { query: { from: '2026-01-01T00:00:00Z' } } },
+      { params: { query: { cursor: 'abc' } } },
     ]);
+  });
+
+  it('carries the next cursor and the cap, and passes a failure on', async () => {
+    const page = await fetchSegmentPage(
+      answering(200, { segments: [], nextCursor: 'next', capped: false, legsOlder: 0 }).client,
+    );
+    const capped = await fetchSegmentPage(
+      answering(200, { segments: [], capped: true, legsOlder: 0 }).client,
+    );
+    const refused = await fetchSegmentPage(answering(403, { title: 'Forbidden' }).client);
+
+    expect(page.ok && [page.data.nextCursor, page.data.capped]).toEqual(['next', false]);
+    expect(capped.ok && [capped.data.nextCursor, capped.data.capped]).toEqual([null, true]);
+    expect(refused.ok).toBe(false);
+  });
+});
+
+describe('viewOfPages', () => {
+  const times = ['2026-01-05T00:00:00Z', '2026-01-05T01:00:00Z'];
+  const page = (
+    segments: Segment[],
+    extra: { olderStay?: Segment; legsOlder?: number } = {},
+  ): SegmentPage => ({
+    response: {
+      segments,
+      capped: false,
+      legsOlder: extra.legsOlder ?? 0,
+      ...(extra.olderStay === undefined ? {} : { olderStay: extra.olderStay }),
+    },
+    nextCursor: null,
+    capped: false,
+  });
+
+  it('titles the oldest Leg from the Stay just older than the loaded pages, which is never drawn', () => {
+    const before = stay('before', '2026-01-04T00:00:00Z', { place: 'Key West' });
+    const newest = page(
+      [
+        stay('after', '2026-01-06T00:00:00Z', { place: 'Marathon' }),
+        leg('leg', '2026-01-05T00:00:00Z', times),
+      ],
+      { olderStay: before, legsOlder: 3 },
+    );
+
+    const view = viewOfPages([newest]);
+
+    expect(view.tracks.features[0]?.properties.title).toBe('Key West to Marathon');
+    expect(view.stays.map((item) => item.id)).toEqual(['after']);
+  });
+
+  it('merges pages, and a Leg keeps its number and its title when an older page arrives', () => {
+    const newest = page(
+      [
+        stay('s2', '2026-01-06T00:00:00Z', { place: 'Marathon' }),
+        leg('l2', '2026-01-05T00:00:00Z', times),
+      ],
+      { olderStay: stay('s1', '2026-01-04T00:00:00Z', { place: 'Key West' }), legsOlder: 1 },
+    );
+    const older = page(
+      [
+        stay('s1', '2026-01-04T00:00:00Z', { place: 'Key West' }),
+        leg('l1', '2026-01-03T00:00:00Z', times),
+      ],
+      { legsOlder: 0 },
+    );
+
+    const before = viewOfPages([newest]).tracks.features[0]?.properties;
+    const merged = viewOfPages([newest, older]);
+
+    expect(merged.tracks.features.map((feature) => feature.id)).toEqual(['l1', 'l2']);
+    expect(merged.tracks.features.map((feature) => feature.properties.legIdx)).toEqual([0, 1]);
+    expect(merged.tracks.features[1]?.properties.title).toBe(before?.title);
+    expect(before?.legIdx).toBe(1);
+    expect(merged.stays.map((item) => item.id).sort()).toEqual(['s1', 's2']);
+  });
+
+  it('is empty with no pages', () => {
+    expect(viewOfPages([])).toEqual({
+      tracks: { type: 'FeatureCollection', features: [] },
+      stays: [],
+    });
   });
 });
 

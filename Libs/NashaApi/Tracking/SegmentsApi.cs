@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      The stored Legs and Stays for a time range, with each Leg's simplified track as GeoJSON (D0, S6). Crew, Editor and
+ *      The stored Legs and Stays for a time range, or the whole log newest first a page at a time, with each Leg's simplified track as GeoJSON (D0, S6). Crew, Editor and
  *      Owner only, checked here on every call: segments are exact positions and never anonymous. Positions are never
  *      logged, only counts.
  *
@@ -39,6 +39,9 @@ public sealed class SegmentsApi(
     TimeProvider timeProvider,
     ILogger<SegmentsApi> logger)
 {
+    // The total the page may load is the ApiMaxSegments setting; this is one answer.
+    public const int PageSize = 40;
+
     private const double MetresPerNauticalMile = 1852;
 
     public async Task<Result<SegmentListResponse>> GetSegmentsAsync(
@@ -54,6 +57,21 @@ public sealed class SegmentsApi(
             return access.Error;
         }
 
+        bool wholeLog = string.IsNullOrWhiteSpace(query.From) && string.IsNullOrWhiteSpace(query.Until);
+        if (!wholeLog && !string.IsNullOrWhiteSpace(query.Cursor))
+        {
+            return Error.Validation(SegmentCursor.Parameter, "A cursor goes with no range.");
+        }
+
+        return wholeLog
+            ? await GetPageAsync(principal, vesselId, query.Cursor, cancellationToken)
+            : await GetRangeAsync(principal, vesselId, query, cancellationToken);
+    }
+
+    // A range answers whole (the timelapse and the Owner's tools ask for one); the whole log comes a page at a time.
+    private async Task<Result<SegmentListResponse>> GetRangeAsync(
+        NashaPrincipal principal, string vesselId, SegmentsQuery query, CancellationToken cancellationToken)
+    {
         Result<(DateTimeOffset From, DateTimeOffset Until)> parsed = ParseQuery(query, timeProvider.GetUtcNow(), options.CurrentValue);
         if (parsed.IsFailure)
         {
@@ -73,6 +91,61 @@ public sealed class SegmentsApi(
             return Error.Validation("from", $"That range holds more than {options.CurrentValue.ApiMaxSegments} segments; narrow it.");
         }
 
+        return await ToListResponseAsync(principal, vesselId, segments, null, cancellationToken);
+    }
+
+    // Newest first by (start, id), cut after the cursor's position: a position, not an offset, so a rebuild or a new Stay
+    // can't shift or repeat a row. A page never runs past ApiMaxSegments in all; PageSize is far below its smallest value.
+    private async Task<Result<SegmentListResponse>> GetPageAsync(
+        NashaPrincipal principal, string vesselId, string? cursor, CancellationToken cancellationToken)
+    {
+        SegmentPosition? position = null;
+        if (!string.IsNullOrWhiteSpace(cursor))
+        {
+            Result<SegmentPosition> decoded = SegmentCursor.Decode(cursor, vesselId);
+            if (decoded.IsFailure)
+            {
+                return decoded.Error;
+            }
+
+            position = decoded.Value;
+        }
+
+        Result<IReadOnlyList<Segment>> listed = await segmentStore.ListAsync(
+            vesselId, new SegmentRange(GpsFix.Earliest, timeProvider.GetUtcNow()), cancellationToken);
+        if (listed.IsFailure)
+        {
+            return listed.Error;
+        }
+
+        List<Segment> newestFirst = [.. listed.Value.OrderByDescending(segment => segment.Start).ThenByDescending(segment => segment.Id, StringComparer.Ordinal)];
+        if (position is not null)
+        {
+            newestFirst = [.. newestFirst.Where(segment => Before(segment, position))];
+        }
+
+        int loaded = position?.Loaded ?? 0;
+        int take = Math.Clamp(options.CurrentValue.ApiMaxSegments - loaded, 0, PageSize);
+        List<Segment> page = [.. newestFirst.Take(take)];
+        List<Segment> older = [.. newestFirst.Skip(take)];
+        bool capped = older.Count > 0 && loaded + take >= options.CurrentValue.ApiMaxSegments;
+        string? next = older.Count > 0 && !capped && page.Count > 0
+            ? SegmentCursor.Encode(vesselId, new SegmentPosition(page[^1].Start, page[^1].Id, loaded + page.Count))
+            : null;
+
+        Segment? olderStay = older.Count > 0 && older[0].Kind == SegmentKind.Stay ? older[0] : null;
+        Result<SegmentListResponse> response = await ToListResponseAsync(principal, vesselId, page, olderStay, cancellationToken);
+        return response.IsFailure
+            ? response
+            : response.Value with { NextCursor = next, Capped = capped, LegsOlder = older.Count(segment => segment.Kind == SegmentKind.Leg) };
+    }
+
+    private static bool Before(Segment segment, SegmentPosition position) =>
+        segment.Start < position.Start || (segment.Start == position.Start && string.CompareOrdinal(segment.Id, position.Id) < 0);
+
+    private async Task<Result<SegmentListResponse>> ToListResponseAsync(
+        NashaPrincipal principal, string vesselId, IReadOnlyList<Segment> segments, Segment? olderStay, CancellationToken cancellationToken)
+    {
         Result<Dictionary<string, SegmentTrackResponse>> tracks = await TracksAsync(vesselId, segments, cancellationToken);
         if (tracks.IsFailure)
         {
@@ -83,7 +156,9 @@ public sealed class SegmentsApi(
         bool owner = roleGuard.RequireRole(principal, Role.Owner).IsSuccess;
 
         logger.LogInformation("Segments read: {Segments} segments, {Tracks} tracks", segments.Count, tracks.Value.Count);
-        return new SegmentListResponse([.. segments.Select(segment => ToResponse(segment, tracks.Value.GetValueOrDefault(segment.Id), owner))]);
+        return new SegmentListResponse(
+            [.. segments.Select(segment => ToResponse(segment, tracks.Value.GetValueOrDefault(segment.Id), owner))],
+            OlderStay: olderStay is null ? null : ToResponse(olderStay, null, owner));
     }
 
     // The Legs only (no tracks) of the whole log, under the same guards; the timelapse reads its years from them (S9).
@@ -194,9 +269,10 @@ public sealed class SegmentsApi(
             until = now;
         }
 
-        // A failed parse leaves default(DateTimeOffset), which can't be subtracted from, so the default never leans on it.
-        DateTimeOffset from = until > GpsFix.Earliest + TimeSpan.FromDays(settings.ApiRangeDays) ? until - TimeSpan.FromDays(settings.ApiRangeDays) : GpsFix.Earliest;
-        if (!string.IsNullOrWhiteSpace(query.From) && !TrackingApi.TryParseTime(query.From, out from))
+        // No From means the whole log, which is not held to the widest range; the segment and GPS fix limits still apply.
+        bool fromAsked = !string.IsNullOrWhiteSpace(query.From);
+        DateTimeOffset from = GpsFix.Earliest;
+        if (fromAsked && !TrackingApi.TryParseTime(query.From!, out from))
         {
             errors["from"] = ["Use a UTC date and time such as 2026-01-01T00:00:00Z."];
         }
@@ -206,7 +282,7 @@ public sealed class SegmentsApi(
             errors["from"] = ["From must be before until."];
         }
 
-        if (errors.Count == 0 && until - from > TimeSpan.FromDays(settings.ApiMaxRangeDays))
+        if (errors.Count == 0 && fromAsked && until - from > TimeSpan.FromDays(settings.ApiMaxRangeDays))
         {
             errors["from"] = [$"The range can be at most {settings.ApiMaxRangeDays} days."];
         }

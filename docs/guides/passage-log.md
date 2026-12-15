@@ -68,12 +68,12 @@ How it works and the rebuild rule: [GPS fix processing §5.4](../architecture/gp
 
 ## 7. API
 
-`GET /api/tracking/segments?from=&until=` (optional `vessel`): who may call it and the role check are in [GPS fix processing §8](../architecture/gps-fix-processing.md#8-who-sees-what); each Leg also carries `publicVisible` (the Owner's flag stored on the Leg) for the Owner only ([§6.9](../architecture/gps-fix-processing.md#69-hiding-a-passage-s5)); the answer is built as in [§5.6](../architecture/gps-fix-processing.md#56-the-segments-api).
+`GET /api/tracking/segments?from=&until=&cursor=` (optional `vessel`): who may call it and the role check are in [GPS fix processing §8](../architecture/gps-fix-processing.md#8-who-sees-what); each Leg also carries `publicVisible` (the Owner's flag stored on the Leg) for the Owner only ([§6.9](../architecture/gps-fix-processing.md#69-hiding-a-passage-s5)); the answer is built as in [§5.6](../architecture/gps-fix-processing.md#56-the-segments-api).
 The crew Where we are page reads this route (no page calls any other track route), `no-store`, never anonymous.
 
-Shape of the answer: the Segments overlapping the range, with distances in nautical miles and speeds in knots.
+Shape of the answer: the Segments overlapping the range (no range asked: the whole log, newest first, a page at a time by `cursor`, with `nextCursor`, `capped`, `olderStay` and `legsOlder`: [§5.6](../architecture/gps-fix-processing.md#56-the-segments-api)), with distances in nautical miles and speeds in knots.
 Each Leg carries its line in a `track` field as a GeoJSON Feature of a LineString with one time per coordinate; Stays carry centre and radius instead.
-The default range, the widest range and the segment limit are the three `Api*` segment settings.
+The widest range and the segment limit are the two `Api*` segment settings.
 Code: `Libs/NashaApi/Tracking/SegmentsApi.cs`, NashaWeb `TrackingEndpoints.cs`, NashaFn `GetSegments.cs`.
 Tests: `Tests/NashaLib.Tests/Hosts/SegmentsApiFacts.cs`.
 

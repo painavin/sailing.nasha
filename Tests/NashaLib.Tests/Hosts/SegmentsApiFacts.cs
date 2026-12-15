@@ -85,9 +85,9 @@ public sealed class SegmentsApiFacts
         Assert.Equal(leg.Track!.Geometry.Coordinates.Count, leg.Track.Times.Count);
         Assert.Equal("LineString", leg.Track.Geometry.Type);
         Assert.Null(leg.Centre);
-        Assert.Null(list[0].Track);
-        Assert.NotNull(list[0].Centre);
-        Assert.True(list[2].Open);
+        Assert.Null(list[2].Track);
+        Assert.NotNull(list[2].Centre);
+        Assert.True(list[0].Open);
         Assert.DoesNotContain(_logger.Collector.GetSnapshot(), record => record.Message.Contains("1.0", StringComparison.Ordinal));
     }
 
@@ -110,19 +110,18 @@ public sealed class SegmentsApiFacts
     }
 
     [Fact]
-    public async Task TheLimitsAreSettings()
+    public async Task NoRangeReadsTheWholeLogAndIsNotHeldToTheWidestRange()
     {
         await SeedAsync();
         SegmentsApi tight = new(
-            _segments, _gpsFixes, new TestOptionsMonitor<SegmentOptions>(new SegmentOptions { ApiRangeDays = 1, ApiMaxRangeDays = 2 }),
+            _segments, _gpsFixes, new TestOptionsMonitor<SegmentOptions>(new SegmentOptions { ApiMaxRangeDays = 1 }),
             new RoleGuard(), new FixedTimeProvider(_now), _logger);
 
-        Result<SegmentListResponse> defaultRange = await tight.GetSegmentsAsync(LogbookApiFixture.Crew, new SegmentsQuery(), CancellationToken.None);
+        Result<SegmentListResponse> whole = await tight.GetSegmentsAsync(LogbookApiFixture.Crew, new SegmentsQuery(), CancellationToken.None);
         Result<SegmentListResponse> tooWide = await tight.GetSegmentsAsync(
             LogbookApiFixture.Crew, new SegmentsQuery { From = "2030-01-01T00:00:00Z", Until = "2030-01-05T00:00:00Z" }, CancellationToken.None);
 
-        // One day back from "now" (two days after the origin) starts at the origin's day plus one: only the last stay overlaps.
-        Assert.Equal(["Stay"], defaultRange.Value.Segments.Select(segment => segment.Kind));
+        Assert.Equal(["Stay", "Leg", "Stay"], whole.Value.Segments.Select(segment => segment.Kind));
         Assert.Equal(ErrorKind.Validation, tooWide.Error!.Kind);
     }
 
@@ -177,6 +176,18 @@ public sealed class SegmentsHostFacts
         {
             Assert.Equal("application/problem+json", response.Content.Headers.ContentType?.MediaType);
         }
+    }
+
+    [Fact]
+    public async Task TheCursorQueryReachesTheApiAndABadOneIs400()
+    {
+        await using WebApplication app = await StartAsync();
+        using HttpClient client = new(app.GetTestServer().CreateHandler()) { BaseAddress = new Uri("http://localhost") };
+        client.DefaultRequestHeaders.Add("Cookie", "nasha_dev_user=crew");
+
+        using HttpResponseMessage response = await client.GetAsync($"{Route}?cursor=not-a-cursor!");
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
 
     [Theory]

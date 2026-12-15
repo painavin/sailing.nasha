@@ -1,25 +1,5 @@
-// The range the crew page was asked for, and the messages for a failed load. The data call is segments-api.ts.
+// The messages for a failed load. The data call is segments-api.ts.
 import type { ApiFailure } from '../logbook/data/logbook-api';
-
-// The range the page was asked for (?from=&until=); the server checks it and says what is wrong.
-export interface TrackRange {
-  from?: string;
-  until?: string;
-}
-
-const RANGE_KEYS = ['from', 'until'] as const;
-
-export function rangeFromSearch(search: string): TrackRange {
-  const params = new URLSearchParams(search);
-  const range: TrackRange = {};
-  for (const key of RANGE_KEYS) {
-    const value = params.get(key);
-    if (value !== null && value !== '') {
-      range[key] = value;
-    }
-  }
-  return range;
-}
 
 export function failureMessage(failure: ApiFailure): string {
   switch (failure.kind) {
@@ -28,7 +8,7 @@ export function failureMessage(failure: ApiFailure): string {
     case 'forbidden':
       return 'The track is for crew and lookouts only.';
     case 'validation':
-      return failure.problem?.detail ?? 'That date range was not understood.';
+      return 'The log is too large to show at once.';
     default:
       return failure.timedOut === true
         ? 'The track took too long to load. Try again in a moment.'

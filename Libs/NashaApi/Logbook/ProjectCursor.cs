@@ -28,11 +28,9 @@ public static class ProjectCursor
 {
     public const int MaxLength = 512;
 
-    private const int Version = 1;
-
     private const int MaxIdLength = 100;
 
-    private sealed record Payload(int V, string Vessel, string Scope, int Rank, long Ticks, string Id);
+    private sealed record Payload(string Vessel, string Scope, int Rank, long Ticks, string Id);
 
     public static string Encode(string vesselId, ProjectSection section, ProjectPosition position) =>
         Encode(vesselId, ScopeOf(section), position);
@@ -57,7 +55,7 @@ public static class ProjectCursor
         ArgumentNullException.ThrowIfNull(position);
 
         return Base64Url.EncodeToString(JsonSerializer.SerializeToUtf8Bytes(
-            new Payload(Version, vesselId, scope, position.Rank, position.At.UtcTicks, position.Id)));
+            new Payload(vesselId, scope, position.Rank, position.At.UtcTicks, position.Id)));
     }
 
     private static Result<ProjectPosition> Decode(string cursor, string vesselId, string scope)
@@ -80,7 +78,6 @@ public static class ProjectCursor
         }
 
         if (payload is null
-            || payload.V != Version
             || !string.Equals(payload.Vessel, vesselId, StringComparison.Ordinal)
             || !string.Equals(payload.Scope, scope, StringComparison.Ordinal)
             || payload.Rank is < 0 or > ProjectSections.MaxRank

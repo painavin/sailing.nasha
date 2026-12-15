@@ -3,8 +3,8 @@ import type { Client } from 'openapi-fetch';
 import type { paths } from '../../api/schema';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { TrackFeature } from '../map/types';
-import { windowFor } from './latest-api';
 import { LiveCard } from './LiveCard';
+import { LOAD_OLDER, LoadOlder, OLDER_NOT_SHOWN } from './LoadOlder';
 import { PassageCard } from './PassageCard';
 import { passageItems } from './passage-items';
 import { sampleStay } from './stay-fixtures';
@@ -114,21 +114,38 @@ describe('formatting', () => {
   });
 });
 
-describe('windowFor', () => {
-  const latest = { time: '2026-02-01T00:00:00Z', lon: 0, lat: 0 };
+describe('LoadOlder', () => {
+  const html = (older: Parameters<typeof LoadOlder>[0]['older']) =>
+    renderToStaticMarkup(<LoadOlder older={older} />);
 
-  it('opens on the latest GPS fix back 30 days when the address names no range', () => {
-    const range = windowFor({}, latest);
+  it('is a real button while older passages remain, and busy but not disabled while loading', () => {
+    const more = html({ phase: 'more', onLoad: vi.fn() });
+    const loading = html({ phase: 'loading', onLoad: vi.fn() });
 
-    expect(range.from).toBe('2026-01-02T00:00:00.000Z');
-    expect(Date.parse(range.until ?? '')).toBeGreaterThan(Date.parse(latest.time));
+    expect(more).toContain('<button type="button"');
+    expect(more).toContain(LOAD_OLDER);
+    expect(more).toContain('aria-disabled="false"');
+    expect(loading).toContain('aria-disabled="true"');
+    expect(loading).not.toContain(' disabled');
   });
 
-  it('keeps an explicit range, and the server default when there is no GPS fix', () => {
-    expect(windowFor({ from: '2026-01-01T00:00:00Z' }, latest)).toEqual({
-      from: '2026-01-01T00:00:00Z',
-    });
-    expect(windowFor({}, null)).toEqual({});
+  it('says plainly that older passages are not shown at the cap, with no button', () => {
+    const capped = html({ phase: 'capped', onLoad: vi.fn() });
+
+    expect(capped).toContain(OLDER_NOT_SHOWN);
+    expect(capped).not.toContain('<button');
+  });
+
+  it('tells a failed load as an alert and offers the button again', () => {
+    const failed = html({ phase: 'failed', onLoad: vi.fn() });
+
+    expect(failed).toContain('role="alert"');
+    expect(failed).toContain('could not be loaded');
+    expect(failed).toContain(LOAD_OLDER);
+  });
+
+  it('shows nothing when the whole log is loaded', () => {
+    expect(html(undefined)).toBe('');
   });
 });
 

@@ -235,16 +235,23 @@ public class LogbookSectionFacts
         { new string('A', ProjectCursor.MaxLength + 1) },
         { Raw("[]") },
         { Raw("null") },
-        { Raw("""{"v":2,"vessel":"nasha","section":"Planned","rank":0,"ticks":1,"id":"p1"}""") },
-        { Raw("""{"v":1,"vessel":"nasha","section":"Planned","rank":9,"ticks":1,"id":"p1"}""") },
-        { Raw("""{"v":1,"vessel":"nasha","section":"Planned","rank":0,"ticks":-1,"id":"p1"}""") },
-        { Raw("""{"v":1,"vessel":"nasha","section":"Planned","rank":0,"ticks":9223372036854775807,"id":"p1"}""") },
-        { Raw("""{"v":1,"vessel":"nasha","section":"Planned","rank":0,"ticks":1,"id":""}""") },
-        { Raw("""{"v":1,"vessel":"nasha","section":"Planned","rank":0,"ticks":1}""") },
-        { Raw("""{"v":1,"vessel":"nasha","section":"nonsense","rank":0,"ticks":1,"id":"p1"}""") },
-        { Raw("""{"v":1,"vessel":"nasha","section":"Planned","rank":"0","ticks":1,"id":"p1"}""") },
-        { Raw("""{"v":1,"vessel":"nasha","section":"Planned","rank":0,"ticks":1,"id":"p1""") },
+        { Raw("""{"Vessel":"nasha","Scope":"section:Planned","Rank":9,"Ticks":1,"Id":"p1"}""") },
+        { Raw("""{"Vessel":"nasha","Scope":"section:Planned","Rank":0,"Ticks":-1,"Id":"p1"}""") },
+        { Raw("""{"Vessel":"nasha","Scope":"section:Planned","Rank":0,"Ticks":9223372036854775807,"Id":"p1"}""") },
+        { Raw("""{"Vessel":"nasha","Scope":"section:Planned","Rank":0,"Ticks":1,"Id":""}""") },
+        { Raw("""{"Vessel":"nasha","Scope":"section:Planned","Rank":0,"Ticks":1}""") },
+        { Raw("""{"v":1,"vessel":"nasha","section":"nonsense","Rank":0,"Ticks":1,"Id":"p1"}""") },
+        { Raw("""{"Vessel":"nasha","Scope":"section:Planned","Rank":"0","Ticks":1,"Id":"p1"}""") },
+        { Raw("""{"Vessel":"nasha","Scope":"section:Planned","Rank":0,"Ticks":1,"Id":"p1""") },
     };
+
+    [Fact]
+    public async Task ACursorWithoutAVersionStillOpensTheListItWasIssuedFor()
+    {
+        string cursor = Raw("""{"Vessel":"nasha","Scope":"section:Planned","Rank":0,"Ticks":1,"Id":"p1"}""");
+
+        Assert.True((await ListAsync(new F(), F.Crew, "planned", cursor)).IsSuccess);
+    }
 
     [Theory]
     [MemberData(nameof(ForgedCursors))]

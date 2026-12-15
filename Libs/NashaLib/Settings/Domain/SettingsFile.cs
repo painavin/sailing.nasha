@@ -34,8 +34,6 @@ public static class SettingsFile
 {
     public const string FormatName = "nasha-settings";
 
-    public const int Version = 1;
-
     [FixedLimit(FixedLimitArea.CommandLine, "Largest settings file import reads; a larger one is refused unread", "bytes")]
     public const int MaxImportBytes = 256 * 1024;
 
@@ -91,7 +89,7 @@ public static class SettingsFile
             area[section] = entries;
         }
 
-        JsonObject root = new() { ["format"] = FormatName, ["version"] = Version, ["exportedFrom"] = exportedFrom, ["areas"] = areas };
+        JsonObject root = new() { ["format"] = FormatName, ["exportedFrom"] = exportedFrom, ["areas"] = areas };
         return root.ToJsonString(_writeOptions) + "\n";
     }
 
@@ -128,7 +126,7 @@ public static class SettingsFile
         }
 
         List<SettingsFileProblem> problems = new();
-        foreach (string name in top.Select(property => property.Key).Where(name => name is not ("format" or "version" or "exportedFrom" or "areas")))
+        foreach (string name in top.Select(property => property.Key).Where(name => name is not ("format" or "exportedFrom" or "areas")))
         {
             problems.Add(new SettingsFileProblem(string.Empty, $"Unknown top-level property \"{Clip(name)}\"."));
         }
@@ -136,11 +134,6 @@ public static class SettingsFile
         if (top["format"] is not JsonValue format || format.GetValueKind() != JsonValueKind.String || format.GetValue<string>() != FormatName)
         {
             return Refused($"This is not a {FormatName} file.");
-        }
-
-        if (top["version"] is not JsonValue version || version.GetValueKind() != JsonValueKind.Number || !version.TryGetValue(out int number) || number != Version)
-        {
-            return Refused($"This file's version is not supported; this tool reads version {Version} only.");
         }
 
         if (top["areas"] is not JsonObject areas)

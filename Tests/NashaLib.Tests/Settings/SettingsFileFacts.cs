@@ -195,7 +195,8 @@ public sealed class SettingsFileFacts
             string text = Encoding.UTF8.GetString(bytes);
             Assert.DoesNotContain('\r', text);
             Assert.EndsWith("}\n", text, StringComparison.Ordinal);
-            Assert.StartsWith("{\n  \"format\": \"nasha-settings\",\n  \"version\": 1,\n  \"exportedFrom\": \"local\",\n  \"areas\": {\n", text, StringComparison.Ordinal);
+            Assert.StartsWith("{\n  \"format\": \"nasha-settings\",\n  \"exportedFrom\": \"local\",\n  \"areas\": {\n", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("version", text, StringComparison.OrdinalIgnoreCase);
             Assert.All(text.Split('\n').Where(line => line.Length > 0), line => Assert.Equal(0, (line.Length - line.TrimStart(' ').Length) % 2));
 
             // Re-writing the parsed document with the same options gives the identical text: indented, ordered, nothing else.
@@ -307,7 +308,7 @@ public sealed class SettingsFileFacts
     {
         "unknown key",
         "wrong section",
-        "version 2",
+        "wrong format",
         "not json",
         "oversize",
         "coming soon",
@@ -331,7 +332,7 @@ public sealed class SettingsFileFacts
         {
             "unknown key" => With(good, "Nasha:Logbook:NoSuchSetting", JsonValue.Create(1), shortForm: true),
             "wrong section" => InWrongSection(good),
-            "version 2" => good.Replace("\"version\": 1", "\"version\": 2", StringComparison.Ordinal),
+            "wrong format" => good.Replace("nasha-settings", "nasha-other", StringComparison.Ordinal),
             "not json" => "this is not json {",
             "oversize" => good + new string(' ', SettingsFile.MaxImportBytes),
             "coming soon" => With(good, SettingsCatalog.All.First(setting => setting.Kind == SettingKind.Value && !setting.Wired && !setting.ReadOnly).Key, JsonValue.Create(1)),
@@ -341,7 +342,7 @@ public sealed class SettingsFileFacts
             "out of range" => With(good, SettingKeys.PublicHoldBackNm, JsonValue.Create(100000)),
             "unknown area" => good.Replace("\"public\":", "\"nowhere\":", StringComparison.Ordinal),
             "unknown property" => WithTypo(good),
-            "duplicate" => "{\"format\":\"nasha-settings\",\"version\":1,\"areas\":{},\"areas\":{}}",
+            "duplicate" => "{\"format\":\"nasha-settings\",\"areas\":{},\"areas\":{}}",
             _ => good.Replace("\"exportedFrom\"", "\"exportedFrm\"", StringComparison.Ordinal),
         };
         SettingsImportPlan plan = await rig.PlanAsync(text);
@@ -471,7 +472,7 @@ public sealed class SettingsFileFacts
 
     // ---- A privacy rig shared by the write-order tests
 
-    private const string Skeleton = "{\"format\":\"nasha-settings\",\"version\":1,\"exportedFrom\":\"local\",\"areas\":{}}";
+    private const string Skeleton = "{\"format\":\"nasha-settings\",\"exportedFrom\":\"local\",\"areas\":{}}";
 
     private const string ZoneA = "[{\"name\":\"Test zone\",\"lat\":10.0,\"lon\":20.0,\"radiusNm\":25}]";
 

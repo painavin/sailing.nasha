@@ -58,13 +58,14 @@ public static class TrackingEndpoints
             [FromQuery] string? vessel,
             [FromQuery] string? from,
             [FromQuery] string? until,
+            [FromQuery] string? cursor,
             HttpContext http,
             PrincipalReader reader,
             SegmentsApi segmentsApi,
             CancellationToken cancellationToken) =>
         {
             NashaPrincipal principal = reader.Read(http.Request);
-            SegmentsQuery query = new() { Vessel = vessel, From = from, Until = until };
+            SegmentsQuery query = new() { Vessel = vessel, From = from, Until = until, Cursor = cursor };
             Result<SegmentListResponse> result = await segmentsApi.GetSegmentsAsync(principal, query, cancellationToken);
             return ToHttp(result, principal);
         }).WithName("GetSegments");

@@ -1249,6 +1249,15 @@ export interface components {
         };
         SegmentListResponse: {
             segments: components["schemas"]["SegmentResponse"][];
+            nextCursor?: null | string;
+            /** @default false */
+            capped: boolean;
+            olderStay?: null | components["schemas"]["SegmentResponse"];
+            /**
+             * Format: int32
+             * @default 0
+             */
+            legsOlder: number | string;
         };
         SegmentPointResponse: {
             /** Format: double */
@@ -3134,6 +3143,7 @@ export interface operations {
                 vessel?: string;
                 from?: string;
                 until?: string;
+                cursor?: string;
             };
             header?: never;
             path?: never;

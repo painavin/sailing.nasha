@@ -77,8 +77,6 @@ public sealed class SegmentOptions
 
     public const int MaxMinLegGpsFixes = 20;
 
-    public const int DefaultApiRangeDays = 30;
-
     public const int DefaultApiMaxRangeDays = 366;
 
     public const int MinApiRangeDays = 1;
@@ -111,9 +109,7 @@ public sealed class SegmentOptions
     // A leg of fewer GPS fixes is dropped and counted (2 is the least that makes a line).
     public int MinLegGpsFixes { get; set; } = DefaultMinLegGpsFixes;
 
-    // The segments API: the range when none is given, the widest range allowed, and the most segments in one answer.
-    public int ApiRangeDays { get; set; } = DefaultApiRangeDays;
-
+    // The segments API: the widest range one request may ask for, and the most segments in one answer.
     public int ApiMaxRangeDays { get; set; } = DefaultApiMaxRangeDays;
 
     public int ApiMaxSegments { get; set; } = DefaultApiMaxSegments;
@@ -142,8 +138,7 @@ public sealed class SegmentOptionsValidator : IValidateOptions<SegmentOptions>
             Check(options.MaxPlausibleSpeedKn is >= SegmentOptions.MinPlausibleSpeedKn and <= SegmentOptions.MaxPlausibleSpeedKnLimit, "MaxPlausibleSpeedKn", SegmentOptions.MinPlausibleSpeedKn, SegmentOptions.MaxPlausibleSpeedKnLimit, "knots"),
             Check(options.MinLegGpsFixes is >= SegmentOptions.MinMinLegGpsFixes and <= SegmentOptions.MaxMinLegGpsFixes, "MinLegGpsFixes", SegmentOptions.MinMinLegGpsFixes, SegmentOptions.MaxMinLegGpsFixes, "GPS fixes"),
             Check(options.LaidUpNights is >= SegmentOptions.MinLaidUpNights and <= SegmentOptions.MaxLaidUpNights, "LaidUpNights", SegmentOptions.MinLaidUpNights, SegmentOptions.MaxLaidUpNights, "nights"),
-            Check(options.ApiRangeDays is >= SegmentOptions.MinApiRangeDays and <= SegmentOptions.MaxApiRangeDays, "ApiRangeDays", SegmentOptions.MinApiRangeDays, SegmentOptions.MaxApiRangeDays, "days"),
-            Check(options.ApiMaxRangeDays is >= SegmentOptions.MinApiRangeDays and <= SegmentOptions.MaxApiRangeDays && options.ApiMaxRangeDays >= options.ApiRangeDays, "ApiMaxRangeDays", Math.Max(SegmentOptions.MinApiRangeDays, options.ApiRangeDays), SegmentOptions.MaxApiRangeDays, "days (at least ApiRangeDays)"),
+            Check(options.ApiMaxRangeDays is >= SegmentOptions.MinApiRangeDays and <= SegmentOptions.MaxApiRangeDays, "ApiMaxRangeDays", SegmentOptions.MinApiRangeDays, SegmentOptions.MaxApiRangeDays, "days"),
             Check(options.ApiMaxSegments is >= SegmentOptions.MinApiMaxSegments and <= SegmentOptions.MaxApiMaxSegments, "ApiMaxSegments", SegmentOptions.MinApiMaxSegments, SegmentOptions.MaxApiMaxSegments, "segments"),
         };
         string? failed = Array.Find(failures, failure => failure is not null);

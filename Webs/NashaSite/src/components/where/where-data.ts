@@ -11,10 +11,10 @@ import { boatTimeZoneOf } from '../logbook/data/model';
 import type { BasemapAccess } from '../map/basemap-access';
 import { sharedBasemapAccess } from '../map/basemap-warm';
 import { nightsBetween } from '../map/geo';
-import { fetchSegments } from '../map/segments-api';
-import { failureMessage, MAP_SETUP_FAILED, rangeFromSearch } from '../map/tracks-api';
+import { fetchSegmentPage, viewOfPages, type SegmentPage } from '../map/segments-api';
+import { failureMessage, MAP_SETUP_FAILED } from '../map/tracks-api';
 import type { StayPoint, TrackCollection } from '../map/types';
-import { fetchLatest, windowFor, type LatestGpsFix } from './latest-api';
+import { fetchLatest, type LatestGpsFix } from './latest-api';
 import { fetchPublicPassages } from './public-api';
 
 export interface WhereData {
@@ -27,11 +27,15 @@ export interface WhereData {
   rulesOff: boolean;
   // Only the crew's data has the boat's last GPS fix; where it is absent there is no Live card and no boat marker.
   live?: { latest: LatestGpsFix | null };
+  // The crew's log comes a page at a time, newest first; absent when the whole log is loaded. `capped` is the end of what the
+  // page may load (the segments setting ApiMaxSegments), not the end of the log.
+  older?: { phase: 'more' | 'loading' | 'failed' | 'capped'; onLoad: () => void };
 }
 
 export type WhereState =
   { phase: 'loading' } | { phase: 'failed'; message: string } | ({ phase: 'ready' } & WhereData);
 
+export const OLDER_FAILED = 'Older passages could not be loaded. Try again in a moment.';
 const PUBLIC_FAILED = 'The past passages could not be loaded. Try again in a moment.';
 // Public times are shown in UTC: the boat's own zone comes from settings that are not public.
 const PUBLIC_ZONE = 'UTC';
@@ -82,28 +86,54 @@ export function useCrewData(shown: boolean): WhereState {
         return;
       }
       const newest = latest.ok ? latest.data : null;
-      const range = windowFor(rangeFromSearch(window.location.search), newest);
-      const segments = await fetchSegments(client, {
-        ...(range.from === undefined ? {} : { from: range.from }),
-        ...(range.until === undefined ? {} : { until: range.until }),
-      });
-      if (!segments.ok) {
-        if (segments.aborted !== true) {
-          setState({ phase: 'failed', message: failureMessage(segments) });
+      const first = await fetchSegmentPage(client);
+      if (!first.ok) {
+        if (first.aborted !== true) {
+          setState({ phase: 'failed', message: failureMessage(first) });
         }
         return;
       }
       // The boat's zone (Q3); if the settings can't be read the times say UTC rather than guess.
       const timeZone = settings?.ok === true ? boatTimeZoneOf(settings.data) : 'UTC';
-      setState({
-        phase: 'ready',
-        tracks: segments.data.tracks,
-        stays: withNights(segments.data.stays, timeZone),
-        timeZone,
-        basemap: basemap.data,
-        rulesOff: false,
-        live: { latest: newest },
-      });
+      const pages: SegmentPage[] = [first.data];
+      let loading = false;
+      const publish = (phase: 'loading' | 'failed' | null): void => {
+        const view = viewOfPages(pages);
+        const last = pages[pages.length - 1];
+        const older =
+          phase ?? (last?.capped === true ? 'capped' : last?.nextCursor ? 'more' : null);
+        setState({
+          phase: 'ready',
+          tracks: view.tracks,
+          stays: withNights(view.stays, timeZone),
+          timeZone,
+          basemap: basemap.data,
+          rulesOff: false,
+          live: { latest: newest },
+          ...(older === null ? {} : { older: { phase: older, onLoad: loadOlder } }),
+        });
+      };
+      // A cursor, not an offset, so the next page is exactly the segments older than the last one loaded.
+      const loadOlder = (): void => {
+        const cursor = pages[pages.length - 1]?.nextCursor;
+        if (loading || !cursor) {
+          return;
+        }
+        loading = true;
+        publish('loading');
+        void fetchSegmentPage(client, cursor).then((next) => {
+          loading = false;
+          if (!next.ok) {
+            if (next.aborted !== true) {
+              publish('failed');
+            }
+            return;
+          }
+          pages.push(next.data);
+          publish(null);
+        });
+      };
+      publish(null);
     })();
     return () => {
       scope.abortAll();
