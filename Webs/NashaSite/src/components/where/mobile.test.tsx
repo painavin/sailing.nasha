@@ -1,10 +1,12 @@
-// The phone's Play ribbon and Passage picker (below lg): what they say, what they are called, and that they offer nothing
-// the Passages list does not already show.
+// The phone's Play ribbon and Passage picker (below lg): what they say, what they are called, and that the picker offers
+// nothing the Passages list does not already show.
 import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { TrackFeature } from '../map/types';
 import { passageItems } from './passage-items';
-import { PassagePicker, passageOptions } from './PassagePicker';
+import { chosenValue, nextIndex, rowSpeech } from '../ui/accordion-picker-nav';
+import { AccordionPicker } from '../ui/AccordionPicker';
+import { PassagePicker, passageAccordionItems } from './PassagePicker';
 import { PlayRibbon } from './PlayRibbon';
 import { sampleStay } from './stay-fixtures';
 import { SLOT, TITLED_CARD } from './layout';
@@ -80,28 +82,20 @@ describe('the Passage picker', () => {
     [sampleStay('stay-0', '2026-01-02T00:00:00Z', { kind: 'Anchor' })],
   );
 
-  it('lists the newest first, with only what the list rows show', () => {
-    const options = passageOptions(items, 'leg-1', 'UTC');
+  it('lists the newest first, with the title and the summary line the list rows show', () => {
+    const accordion = passageAccordionItems(items, 'UTC');
 
-    expect(options.map((option) => option.value)).toEqual(['leg-1', 'stay-0', 'leg-0']);
-    expect(options.map((option) => option.label)).toEqual([
-      'Leg 2 · 5 Jan',
-      'Stay at anchor · 2 Jan',
-      'Leg 1 · 1 Jan',
-    ]);
+    expect(accordion.map((item) => item.id)).toEqual(['leg-1', 'stay-0', 'leg-0']);
+    expect(accordion.map((item) => item.label)).toEqual(['Leg 2', 'Stay', 'Leg 1']);
+    expect(accordion[0]?.meta).toContain('5 Jan');
+    expect(accordion[1]?.meta).toContain('At anchor');
+    expect(accordion[1]?.kind).toBe('Stay, at anchor');
   });
 
-  it('offers a disabled "Pick a passage" only while none is open', () => {
-    const none = passageOptions(items, null, 'UTC');
-
-    expect(none[0]).toEqual({ value: '', label: 'Pick a passage', disabled: true });
-    expect(passageOptions(items, 'leg-0', 'UTC').some((option) => option.value === '')).toBe(false);
-  });
-
-  it('is a labelled select with a touch target of 44 px, selected on the open passage', () => {
+  it('is a closed row naming the open passage, with a position, and no drop-down', () => {
     const html = renderToStaticMarkup(
       <PassagePicker
-        label="Past passages"
+        listLabel="Past passages"
         items={items}
         selectedId="stay-0"
         onSelect={() => undefined}
@@ -109,10 +103,89 @@ describe('the Passage picker', () => {
       />,
     );
 
-    expect(html).toContain('Past passages');
-    expect(html).toContain('<select');
+    expect(html).toContain('aria-expanded="false"');
+    expect(html).toContain('aria-controls=');
     expect(html).toContain('min-h-11');
-    expect(html).toMatch(/<option value="stay-0" selected="">/);
+    expect(html).toContain('Passage, Stay, at anchor, ');
+    expect(html).toContain(', 2 of 3');
+    expect(html).not.toContain('<select');
+    expect(html).not.toContain('aria-label="Past passages"');
+  });
+
+  it('asks to pick one while none is open', () => {
+    const html = renderToStaticMarkup(
+      <PassagePicker
+        listLabel="Passages"
+        items={items}
+        selectedId={null}
+        onSelect={() => undefined}
+        timeZone="UTC"
+      />,
+    );
+
+    expect(html).toContain('Pick a passage');
+  });
+});
+
+describe('the accordion picker', () => {
+  it('renders the empty text instead of a row when there are no items', () => {
+    const html = renderToStaticMarkup(
+      <AccordionPicker
+        items={[]}
+        selectedId={null}
+        onSelect={() => undefined}
+        label="Passage"
+        listLabel="Passages"
+        emptyText={<p>No passages yet.</p>}
+      />,
+    );
+
+    expect(html).toBe('<p>No passages yet.</p>');
+  });
+
+  it('reads a short list of years as "Year, 2026, 1 of 3" with no meta line', () => {
+    const html = renderToStaticMarkup(
+      <AccordionPicker
+        items={['2026', '2025', '2024'].map((year) => ({ id: year, label: year }))}
+        selectedId="2026"
+        onSelect={() => undefined}
+        label="Year"
+        listLabel="Years"
+        className="w-full sm:max-w-48"
+      />,
+    );
+
+    expect(html).toContain('class="w-full sm:max-w-48"');
+    expect(html).toContain('Year, ');
+    expect(html).toContain('2026');
+    expect(html).toContain(', 1 of 3');
+  });
+
+  it('moves within the list and stops at its ends', () => {
+    expect(nextIndex(1, 5, 'ArrowDown')).toBe(2);
+    expect(nextIndex(1, 5, 'ArrowUp')).toBe(0);
+    expect(nextIndex(4, 5, 'ArrowDown')).toBe(4);
+    expect(nextIndex(0, 5, 'ArrowUp')).toBe(0);
+    expect(nextIndex(2, 5, 'Home')).toBe(0);
+    expect(nextIndex(2, 5, 'End')).toBe(4);
+    expect(nextIndex(0, 0, 'End')).toBe(-1);
+    expect(nextIndex(-1, 3, 'ArrowDown')).toBe(0);
+  });
+
+  it('hands over the id, or null for the chosen item again only when it may be put away', () => {
+    expect(chosenValue('b', 'a', false)).toEqual({ call: true, value: 'b' });
+    expect(chosenValue('b', null, false)).toEqual({ call: true, value: 'b' });
+    expect(chosenValue('a', 'a', false)).toEqual({ call: false });
+    expect(chosenValue('a', 'a', true)).toEqual({ call: true, value: null });
+    expect(chosenValue('b', 'a', true)).toEqual({ call: true, value: 'b' });
+  });
+
+  it('speaks "Passage, Leg, X to Y, 3 of 28" around the title', () => {
+    expect(rowSpeech('Passage', 'Leg', 3, 28)).toEqual({
+      before: 'Passage, Leg, ',
+      after: ', 3 of 28',
+    });
+    expect(rowSpeech('Passage', undefined, 1, 2).before).toBe('Passage, ');
   });
 });
 

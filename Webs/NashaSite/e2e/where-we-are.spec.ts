@@ -282,13 +282,13 @@ test.describe('Where we are: crew and public share one layout', () => {
     });
   }
 
-  // The phone layout (below lg): a Play ribbon over the map and a Passage drop-down above it; no Play card, no list.
+  // The phone layout (below lg): a Play ribbon over the map and a Passage accordion row above it; no Play card, no list.
   test.describe('on a phone', () => {
     test.beforeEach(async ({ page }) => {
       await page.setViewportSize({ width: 390, height: 844 });
     });
 
-    test('the public picks a passage from the drop-down and plays it from the ribbon', async ({
+    test('the public picks a passage from the accordion and plays it from the ribbon', async ({
       page,
     }) => {
       await stubPublicPassages(page, [passage(0), passage(1), passage(2)]);
@@ -298,53 +298,91 @@ test.describe('Where we are: crew and public share one layout', () => {
       await waitForAccount(page, 'signedOut');
       await scrollIslandIntoView(page, 'WhereView');
 
-      const picker = page.getByRole('combobox', { name: 'Passage' });
-      await expect(picker).toBeVisible();
-      await expect(picker.locator('option')).toHaveCount(3);
-      await expect(page.locator('section[data-card=passages]:visible')).toHaveCount(0);
-      await expect(page.locator('section[data-card=play]:visible')).toHaveCount(0);
-
-      // One titled card like the Stats timelapse: the drop-down at its top right, the facts of the open passage, the map and the ribbon inside.
+      // One titled card like the Stats timelapse: the accordion row under its title, then the map and the ribbon.
       const card = page.locator('section[data-card=passage-picker]:visible');
       await expect(card).toHaveCount(1);
       await expect(card.getByRole('heading', { name: 'Past passages' })).toBeVisible();
-      const cardBox = await boxOf(card);
-      const pickerBox = await boxOf(picker);
-      expect(pickerBox.x + pickerBox.width).toBeGreaterThan(cardBox.x + cardBox.width * 0.8);
-      expect(pickerBox.y).toBeLessThan(cardBox.y + 80);
-      await expect(card.getByText(/→/)).toBeVisible();
+      const row = card.getByRole('button', { name: /^Passage, / });
+      await expect(row).toBeVisible();
+      await expect(row).toHaveAttribute('aria-expanded', 'false');
+      await expect(row).toContainText('1 of 3');
+      await expect(card.getByRole('combobox')).toHaveCount(0);
+      await expect(page.locator('section[data-card=passages]:visible')).toHaveCount(0);
+      await expect(page.locator('section[data-card=play]:visible')).toHaveCount(0);
       await expect(card.getByRole('region', { name: 'Voyage controls' })).toBeVisible();
+      // Closed, the list is not in the page, so it has no tab stops.
+      await expect(card.getByRole('region', { name: 'Past passages list' })).toHaveCount(0);
 
       const ribbon = page.getByRole('region', { name: 'Voyage controls' });
       await expect(ribbon).toBeVisible();
       const slider = ribbon.getByRole('slider', { name: 'Voyage time' });
       const firstStart = await slider.getAttribute('min');
-      await picker.selectOption({ index: 2 });
+      await row.click();
+      await expect(row).toHaveAttribute('aria-expanded', 'true');
+      const list = card.getByRole('region', { name: 'Past passages list' });
+      await expect(list.getByRole('button')).toHaveCount(3);
+      await expect(list.locator('button[aria-current=true]')).toHaveCount(1);
+      await list.getByRole('button').last().click();
+      // Choosing puts the list away, keeps focus on the row and opens the choice.
+      await expect(list).toHaveCount(0);
+      await expect(row).toHaveAttribute('aria-expanded', 'false');
+      await expect(row).toContainText('3 of 3');
       await expect(slider).not.toHaveAttribute('min', firstStart ?? '');
+
+      // Keyboard: Enter opens on the open passage, Home moves to the first, Escape puts the list away.
+      await row.focus();
+      await page.keyboard.press('Enter');
+      await expect(list.locator('button[aria-current=true]')).toBeFocused();
+      await page.keyboard.press('Home');
+      await expect(list.getByRole('button').first()).toBeFocused();
+      await page.keyboard.press('Escape');
+      await expect(list).toHaveCount(0);
+      await expect(row).toBeFocused();
 
       await ribbon.getByRole('button', { name: 'Play', exact: true }).click();
       await expect(ribbon.getByRole('button', { name: 'Pause playback' })).toBeVisible();
       await ribbon.getByRole('button', { name: 'Pause playback' }).click();
       await ribbon.getByRole('button', { name: /^Playback speed 100×/ }).click();
       await expect(ribbon.getByRole('button', { name: /^Playback speed 1000×/ })).toBeVisible();
+
+      // Choosing the open passage again puts it away: the row asks to pick one and the ribbon goes.
+      await row.click();
+      await list.locator('button[aria-current=true]').click();
+      await expect(list).toHaveCount(0);
+      await expect(row).toContainText('Pick a passage');
+      await expect(row).toBeFocused();
+      await expect(page.getByRole('region', { name: 'Voyage controls' })).toHaveCount(0);
+      // Any passage opens it again.
+      await row.click();
+      await list.getByRole('button').first().click();
+      await expect(row).toContainText('1 of 3');
+      await expect(page.getByRole('region', { name: 'Voyage controls' })).toBeVisible();
     });
 
-    test('crew gets the same drop-down and ribbon', async ({ page }) => {
+    test('crew gets the same accordion and ribbon', async ({ page }) => {
       await stubSignIn(page, 'crew');
       await stubCrewBackend(page, [passage(0), passage(1)], [staySegment(0, 0)]);
       await page.goto('/where-we-are/');
       await waitForAccount(page, 'crew');
       await scrollIslandIntoView(page, 'WhereView');
 
-      await expect(page.getByRole('combobox', { name: 'Passage' })).toBeVisible();
-      await expect(page.getByRole('combobox', { name: 'Passage' }).locator('option')).toHaveCount(
-        3,
-      );
+      const row = page.getByRole('button', { name: /^Passage, / });
+      await expect(row).toBeVisible();
+      await row.click();
+      await expect(
+        page.getByRole('region', { name: 'Passages list', exact: true }).getByRole('button'),
+      ).toHaveCount(3);
       await expect(page.getByRole('region', { name: 'Voyage controls' })).toBeVisible();
       await expect(page.locator('section[data-card=play]:visible')).toHaveCount(0);
+
+      // Choosing the open passage again puts it away, as a second click on its row does in the list.
+      const list = page.getByRole('region', { name: 'Passages list', exact: true });
+      await list.locator('button[aria-current=true]').click();
+      await expect(row).toContainText('Pick a passage');
+      await expect(page.getByRole('region', { name: 'Voyage controls' })).toHaveCount(0);
     });
 
-    test('with no passages it says so and shows no drop-down or ribbon', async ({ page }) => {
+    test('with no passages it says so and shows no accordion or ribbon', async ({ page }) => {
       await stubPublicPassages(page, []);
       await stubBasemapToken(page);
       await stubSignIn(page, 'signedOut');
@@ -355,7 +393,7 @@ test.describe('Where we are: crew and public share one layout', () => {
       await expect(
         page.getByText('No passages yet.').filter({ visible: true }).first(),
       ).toBeVisible();
-      await expect(page.getByRole('combobox', { name: 'Passage' })).toHaveCount(0);
+      await expect(page.getByRole('button', { name: /^Passage, / })).toHaveCount(0);
       await expect(page.getByRole('region', { name: 'Voyage controls' })).toHaveCount(0);
     });
   });
@@ -373,7 +411,7 @@ test.describe('Where we are: crew and public share one layout', () => {
     await expect(page.locator('section[data-card=passages]:visible')).toHaveCount(1);
     await expect(page.locator('section[data-card=play]:visible')).toHaveCount(1);
     await expect(page.locator('section[data-card=passage-picker]')).toHaveCount(0);
-    await expect(page.getByRole('combobox', { name: 'Passage' })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Passage, / })).toHaveCount(0);
     await expect(page.getByRole('region', { name: 'Voyage controls' })).toHaveCount(0);
   });
 
@@ -1255,7 +1293,7 @@ test.describe('Where we are: the Owner and a Stay', () => {
   }
 
   for (const colorScheme of ['light', 'dark'] as const) {
-    test(`the phone page with Stays, its drop-down and its ribbon, has no blocking accessibility violations in the ${colorScheme} theme`, async ({
+    test(`the phone page with Stays, its accordion and its ribbon, has no blocking accessibility violations in the ${colorScheme} theme`, async ({
       page,
     }) => {
       await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
@@ -1270,8 +1308,14 @@ test.describe('Where we are: the Owner and a Stay', () => {
       await expect(page.getByRole('region', { name: 'Voyage controls' })).toBeVisible();
       await expectNoBlockingAxeViolations(page);
 
-      // A Stay has nothing to play, so the ribbon goes and the drop-down stays.
-      await page.getByRole('combobox', { name: 'Passage' }).selectOption({ index: 0 });
+      // A Stay has nothing to play, so the ribbon goes and the accordion stays.
+      await page.getByRole('button', { name: /^Passage, / }).click();
+      await expectNoBlockingAxeViolations(page);
+      await page
+        .getByRole('region', { name: 'Past passages list' })
+        .getByRole('button')
+        .first()
+        .click();
       await expect(page.getByRole('region', { name: 'Voyage controls' })).toHaveCount(0);
       await expectNoBlockingAxeViolations(page);
     });
@@ -1348,7 +1392,7 @@ test.describe('Where we are: Leg titles from named Stays', () => {
     await expect(play).toContainText('Leg 4');
   });
 
-  test("on a phone the drop-down names Legs and Stays the same way and shows the open Leg's title", async ({
+  test("on a phone the accordion names Legs and Stays the same way and shows the open Leg's title", async ({
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
@@ -1358,27 +1402,28 @@ test.describe('Where we are: Leg titles from named Stays', () => {
     await waitForAccount(page, 'crew');
     await scrollIslandIntoView(page, 'WhereView');
 
-    const picker = page.getByRole('combobox', { name: 'Passage' });
-    await expect(picker).toBeVisible();
-    await expect(picker.locator('option')).toHaveCount(11);
-    // Each option reads "<name> · <day>"; a Stay reads "<place>, in a marina", or "Stay in a marina" with no place.
-    const names = (await picker.locator('option').allTextContents()).map((text) =>
-      text.slice(0, text.lastIndexOf(' · ')),
-    );
+    const row = page.getByRole('button', { name: /^Passage, / });
+    await expect(row).toBeVisible();
+    await expect(row).toContainText('From Driftwood Bay');
+    await row.click();
+    const list = page.getByRole('region', { name: 'Passages list', exact: true });
+    await expect(list.getByRole('button')).toHaveCount(11);
+    // Each item's title is its first line: a Stay is its place name, or "Stay" with no place.
+    const names = await list.locator('li > button span.font-semibold').allTextContents();
     expect(names).toEqual([
       'From Driftwood Bay',
-      'Driftwood Bay, in a marina',
+      'Driftwood Bay',
       'To Driftwood Bay',
-      'Stay in a marina',
+      'Stay',
       'Leg 4',
-      'Stay in a marina',
+      'Stay',
       'From Coral Harbour',
-      'Coral Harbour, in a marina',
+      'Coral Harbour',
       'Pelican Cove to Coral Harbour',
-      'Pelican Cove, in a marina',
+      'Pelican Cove',
       'To Pelican Cove',
     ]);
-    await expect(picker.locator('option:checked')).toHaveText(/^From Driftwood Bay · /);
+    await expect(list.locator('button[aria-current=true]')).toContainText('From Driftwood Bay');
   });
 
   test('the oldest loaded Leg is titled from olderStay, which is never a row, and a later page keeps every title right', async ({

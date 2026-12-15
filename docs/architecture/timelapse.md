@@ -6,7 +6,7 @@ What is built is under S9 in [requirements](../product/requirements.md). The pri
 
 ## 1. What the visitor gets
 
-The card "Season timelapse" on `/stats/` ([`SeasonTimelapse.tsx`](../../Webs/NashaSite/src/components/timelapse/SeasonTimelapse.tsx)): the title and a **Year** dropdown on top, the map in the middle with the Live panel over its top-left corner, and the Play bar below.
+The card "Season timelapse" on `/stats/` ([`SeasonTimelapse.tsx`](../../Webs/NashaSite/src/components/timelapse/SeasonTimelapse.tsx)): the title and a **Year** accordion row under it (the shared `components/ui/AccordionPicker.tsx`: the row shows the chosen year and "n of m", it opens inline into the list of years, choosing one puts the list away and loads that year, focus returns to the row; at most 12 rem wide from the sm breakpoint; no put-away option), the map in the middle with the Live panel over its top-left corner, and the Play bar below.
 
 - A **season is a calendar year**: in the boat's time zone (`Nasha:Logbook:BoatTimeZone`, set by the system from the latest processed GPS fix, decision #139) for crew, in **UTC for the public**. The server groups; the browser never does. A Leg belongs to the year it **started** in. The dropdown lists only years with a passage the caller may see; the newest is the default. With no years the card says "No passages to replay yet." in the same frame, with no controls.
 - Only **Legs play**, back to back. The scrubber covers the **time spent sailing**; each Leg's start is ticked on it. The playhead jumps from the end of one Leg to the start of the next and no line joins them (each Leg is its own line). A Stay takes no scrubber time.

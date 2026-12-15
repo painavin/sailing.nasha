@@ -1,52 +1,83 @@
-// The phone's Passage picker: a drop-down at the top right of the map in place of the Passages list. Choosing one does
-// what a click on its row does (it opens and the map goes to it); the list is hidden below the lg breakpoint.
+// The phone's Passage picker: an accordion row at the top of the card in place of the Passages list. It shows the open
+// passage and opens into every loaded passage, newest first; choosing one does what a click on its list row does.
+import type { ReactNode } from 'react';
 import { legTitle } from '../map/geo';
-import { stayLabel } from '../map/stay-kind';
-import { SelectField, type SelectOption } from '../ui/SelectField';
+import { STAY_KIND_LABEL, stayTitle } from '../map/stay-kind';
+import { StayKindIcon } from '../map/stay-kind-icons';
+import { AccordionPicker, type AccordionItem } from '../ui/AccordionPicker';
 import type { PassageItem } from './passage-items';
-import { boatDay } from './playback';
+import { legSummaryLine, staySummaryLine } from './PassageCard';
 
-const NONE_PICKED = '';
+// A Leg: a line between two points.
+function LegIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      width="18"
+      height="18"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
+      <circle cx="5" cy="18" r="2" />
+      <circle cx="19" cy="6" r="2" />
+      <path d="M7 17c6-1 2-7 8-10" />
+    </svg>
+  );
+}
 
-// Newest first, as the list shows them; only what the list's rows already show.
-export function passageOptions(
+// Newest first, as the list shows them; the same title and one-line summary as the list's rows.
+export function passageAccordionItems(
   items: readonly PassageItem[],
-  selectedId: string | null,
   timeZone: string,
-): SelectOption[] {
-  const options: SelectOption[] = items
+): AccordionItem[] {
+  return items
     .slice()
     .reverse()
-    .map((item) => {
-      const name =
-        item.type === 'leg'
-          ? legTitle(item.feature)
-          : stayLabel(item.stay.kind, false, item.stay.place);
-      return { value: item.id, label: `${name} · ${boatDay(item.startedAt, timeZone)}` };
-    });
-  return selectedId === null
-    ? [{ value: NONE_PICKED, label: 'Pick a passage', disabled: true }, ...options]
-    : options;
+    .map((item) =>
+      item.type === 'leg'
+        ? {
+            id: item.id,
+            label: legTitle(item.feature),
+            meta: legSummaryLine(item.feature, timeZone),
+            icon: <LegIcon />,
+            kind: 'Leg',
+          }
+        : {
+            id: item.id,
+            label: stayTitle(item.stay),
+            meta: staySummaryLine(item.stay, timeZone),
+            icon: <StayKindIcon kind={item.stay.kind} />,
+            kind: `Stay, ${STAY_KIND_LABEL[item.stay.kind].toLowerCase()}`,
+          },
+    );
 }
 
 interface Props {
   items: readonly PassageItem[];
   selectedId: string | null;
-  onSelect: (id: string) => void;
+  // null: the open passage was chosen again, so none is open.
+  onSelect: (id: string | null) => void;
   timeZone: string;
-  // Passages for crew, Past passages for the public; the same word as the list's heading.
-  label: string;
+  // Passages for crew, Past passages for the public; the same word as the card's heading.
+  listLabel: string;
+  // Load older passages, or the note that no more are shown.
+  footer?: ReactNode;
 }
 
-export function PassagePicker({ items, selectedId, onSelect, timeZone, label }: Props) {
+export function PassagePicker({ items, selectedId, onSelect, timeZone, listLabel, footer }: Props) {
   return (
-    <SelectField
-      label={label}
-      value={selectedId ?? NONE_PICKED}
-      options={passageOptions(items, selectedId, timeZone)}
-      onChange={onSelect}
-      hideLabel
-      selectClassName="min-h-11 max-w-36"
+    <AccordionPicker
+      items={passageAccordionItems(items, timeZone)}
+      selectedId={selectedId}
+      onSelect={onSelect}
+      allowDeselect
+      label="Passage"
+      listLabel={listLabel}
+      placeholder="Pick a passage"
+      footer={footer}
     />
   );
 }

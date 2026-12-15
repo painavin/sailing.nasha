@@ -81,6 +81,19 @@ function card(page: Page) {
   return page.getByRole('region', { name: 'Season timelapse' });
 }
 
+// The Year accordion row ("Year, 2026, 1 of 2") and a pick from its open list of years.
+function yearRow(page: Page) {
+  return card(page).getByRole('button', { name: /^Year, / });
+}
+
+async function pickYear(page: Page, year: number): Promise<void> {
+  await yearRow(page).click();
+  await card(page)
+    .getByRole('region', { name: 'Years' })
+    .getByRole('button', { name: year.toString(), exact: true })
+    .click();
+}
+
 test.describe('Stats: the season timelapse', () => {
   // The public sees times in their own zone, so the specs set it rather than lean on the machine's.
   test.use({ timezoneId: 'UTC' });
@@ -96,9 +109,15 @@ test.describe('Stats: the season timelapse', () => {
     await page.goto('/stats/');
     await waitForAccount(page, 'signedOut');
 
-    const year = card(page).getByLabel('Year');
-    await expect(year).toHaveValue('2026');
-    await expect(year.locator('option')).toHaveText(['2026', '2025']);
+    const year = yearRow(page);
+    await expect(year).toContainText('2026');
+    await expect(year).toContainText('1 of 2');
+    await year.click();
+    await expect(card(page).getByRole('region', { name: 'Years' }).getByRole('button')).toHaveText([
+      '2026',
+      '2025',
+    ]);
+    await year.click();
     await expectNoAudienceLabels(page);
     await expect(card(page).getByText('2 legs ·')).toBeVisible();
     await expect(card(page).getByRole('slider', { name: 'Voyage time' })).toBeVisible();
@@ -108,7 +127,8 @@ test.describe('Stats: the season timelapse', () => {
     ).toBeVisible();
     expect(asked).toEqual(['2026']);
 
-    await year.selectOption('2025');
+    await pickYear(page, 2025);
+    await expect(year).toContainText('2025');
 
     await expect(card(page).getByText('1 leg ·')).toBeVisible();
     expect(asked).toEqual(['2026', '2025']);
@@ -128,8 +148,8 @@ test.describe('Stats: the season timelapse', () => {
     const ribbon = card(page).getByRole('region', { name: 'Voyage controls' });
     await expect(ribbon).toBeVisible();
     await expect(card(page).getByRole('region', { name: 'Play the voyage' })).toBeHidden();
-    // The Year drop-down is as it was.
-    await expect(card(page).getByLabel('Year')).toHaveValue('2026');
+    // The Year row is as on a wide screen.
+    await expect(yearRow(page)).toContainText('2026');
     const slider = ribbon.getByRole('slider', { name: 'Voyage time' });
     await expect(slider).toHaveAttribute('max', String(2 * LEG_HOURS * HOUR_MS));
     await slider.fill(String(LEG_HOURS * HOUR_MS));
@@ -210,7 +230,7 @@ test.describe('Stats: the season timelapse', () => {
 
     await expect(card(page).getByText('No passages to replay yet.')).toBeVisible();
     await expect(card(page).getByRole('heading', { name: 'Season timelapse' })).toBeVisible();
-    await expect(card(page).getByLabel('Year')).toHaveCount(0);
+    await expect(yearRow(page)).toHaveCount(0);
     await expect(card(page).getByRole('slider')).toHaveCount(0);
     await expect(card(page).getByRole('button')).toHaveCount(0);
   });
@@ -242,22 +262,25 @@ test.describe('Stats: the season timelapse', () => {
       await expect(card(page).getByRole('slider', { name: 'Voyage time' })).toBeVisible();
 
       await expectNoBlockingAxeViolations(page);
+      // The open Year list too.
+      await yearRow(page).click();
+      await expect(card(page).getByRole('region', { name: 'Years' })).toBeVisible();
+      await expectNoBlockingAxeViolations(page);
     });
   }
 
-  test('switching year keeps the frame, the voyage and the focus on the dropdown', async ({
+  test('switching year keeps the frame, the voyage and the focus on the Year row', async ({
     page,
   }) => {
     await stubTimelapse(page, [2026, 2025], 'public', 'UTC', { slowYear: 2025 });
     await stubSignIn(page, 'signedOut');
     await page.goto('/stats/');
     await waitForAccount(page, 'signedOut');
-    const year = card(page).getByLabel('Year');
+    const year = yearRow(page);
     const slider = card(page).getByRole('slider', { name: 'Voyage time' });
     await expect(slider).toBeVisible();
 
-    await year.focus();
-    await year.selectOption('2025');
+    await pickYear(page, 2025);
 
     await expect(card(page).getByRole('status').filter({ hasText: 'Loading 2025' })).toBeVisible();
     await expect(slider).toBeVisible();
@@ -266,17 +289,17 @@ test.describe('Stats: the season timelapse', () => {
     await expect(year).toBeFocused();
   });
 
-  test('a failed year says so in the same frame, and the dropdown still works', async ({
+  test('a failed year says so in the same frame, and the Year row still works', async ({
     page,
   }) => {
     await stubTimelapse(page, [2026, 2025], 'public', 'UTC', { failYear: 2025 });
     await stubSignIn(page, 'signedOut');
     await page.goto('/stats/');
     await waitForAccount(page, 'signedOut');
-    const year = card(page).getByLabel('Year');
+    const year = yearRow(page);
     await expect(card(page).getByRole('slider', { name: 'Voyage time' })).toBeVisible();
 
-    await year.selectOption('2025');
+    await pickYear(page, 2025);
 
     await expect(card(page).getByRole('alert')).toHaveText(
       'That year could not be loaded. Try again in a moment.',
@@ -284,7 +307,7 @@ test.describe('Stats: the season timelapse', () => {
     await expect(card(page).getByRole('slider')).toHaveCount(0);
     await expect(year).toBeEnabled();
 
-    await year.selectOption('2026');
+    await pickYear(page, 2026);
 
     await expect(card(page).getByRole('slider', { name: 'Voyage time' })).toBeVisible();
   });
@@ -416,7 +439,7 @@ test.describe('Stats: the season timelapse camera', () => {
     await follow(page).click();
     await expect(frame(page)).toHaveAttribute('data-camera', 'following');
 
-    await card(page).getByLabel('Year').selectOption('2025');
+    await pickYear(page, 2025);
 
     await expect(card(page).getByText('1 leg ·')).toBeVisible();
     await expect(frame(page)).toHaveAttribute('data-camera', 'overview');
