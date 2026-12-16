@@ -1,7 +1,7 @@
 # Post photos: routes 4 and 5, the browser helper and the move of the shared media code
 
 > Feature: [Blog and journal](../../features.md#blog-and-journal).
-> Last updated: 2026-12-16 (the editor is TipTap; the helper returns the media id for an image node, and alt text is the editor's: [tiptap-switch](tiptap-switch.md)). DRAFT FOR REVIEW (second round: last write wins, no ETag; the first round's choices 1 and 2 are void): nothing here is built. Privacy-relevant: have a reviewer read sections 2, 5 and 6 (who may upload, what the browser strips, what the server checks). The parent design is [posts](posts.md) sections 3.3, 5.1, 5.5 and 5.6; the logbook flow this reuses is [photos and attachments](../logbook/photos-and-attachments.md).
+> Last updated: 2026-12-16 (the editor is TipTap; the helper returns the media id for an image node). DRAFT FOR REVIEW (second round: last write wins, no ETag; the first round's choices 1 and 2 are void): nothing here is built. Privacy-relevant: have a reviewer read sections 2, 5 and 6 (who may upload, what the browser strips, what the server checks). The parent design is [posts](posts.md) sections 3.3, 5.1, 5.5 and 5.6; the logbook flow this reuses is [photos and attachments](../logbook/photos-and-attachments.md).
 
 Three pieces of work, in this order:
 

@@ -1,7 +1,7 @@
 # Posts API: reading, saving, publishing and deleting
 
 > Feature: [Blog and journal](../../features.md#blog-and-journal).
-> Last updated: 2026-12-16 (no title, summary or slug on the server; one post by id for any role that may read it; the body is TipTap's JSON, never parsed by the server: [tiptap-switch](tiptap-switch.md)). Routes 1 to 3 are built (answers to the questions below are in the table at the end). Privacy-relevant: have a reviewer read sections 3, 4 and 8 before any post is served. The contract is `Libs/NashaApi/Content/ContentContracts.cs`; the design is [posts](posts.md) (sections 4, 5 and 5.5), which this document does not reopen. **The last save wins: there is no ETag, no `If-Match` and no 412** ([posts, 5.5](posts.md#55-concurrency-the-last-save-wins)). Routes 4 and 5 (photo upload) are [post media](post-media.md).
+> Last updated: 2026-12-16 (no title, summary or slug on the server; one post by id for any role that may read it; the body is TipTap's JSON, never parsed by the server). Routes 1 to 3 are built (answers to the questions below are in the table at the end). Privacy-relevant: have a reviewer read sections 3, 4 and 8 before any post is served. The contract is `Libs/NashaApi/Content/ContentContracts.cs`; the design is [posts](posts.md) (sections 4, 5 and 5.5), which this document does not reopen. **The last save wins: there is no ETag, no `If-Match` and no 412** ([posts, 5.5](posts.md#55-concurrency-the-last-save-wins)). Routes 4 and 5 (photo upload) are [post media](post-media.md).
 
 This document is how routes 1 to 3 behave, to the last status code: `GET vessels/{vesselId}/journal`, `PUT vessels/{vesselId}/posts/{postId}` and `DELETE vessels/{vesselId}/posts/{postId}`.
 
