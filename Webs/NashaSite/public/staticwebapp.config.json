@@ -56,6 +56,13 @@
       }
     },
     {
+      "route": "/journal/edit*",
+      "allowedRoles": ["editor", "owner"],
+      "headers": {
+        "Cache-Control": "no-store"
+      }
+    },
+    {
       "route": "/logbook*",
       "allowedRoles": ["crew", "editor", "owner"],
       "headers": {

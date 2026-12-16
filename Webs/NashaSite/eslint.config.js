@@ -8,7 +8,14 @@ import tseslint from 'typescript-eslint';
 
 export default defineConfig([
   // src/api/schema.d.ts is generated from openapi.json (pnpm api:types); never linted or edited by hand.
-  globalIgnores(['dist/', '.astro/', 'node_modules/', 'src/api/schema.d.ts']),
+  // src/components/tiptap/ is TipTap's Simple Editor template, copied as it is (docs/architecture/site/post-editor.md section 5.4).
+  globalIgnores([
+    'dist/',
+    '.astro/',
+    'node_modules/',
+    'src/api/schema.d.ts',
+    'src/components/tiptap/',
+  ]),
   js.configs.recommended,
   tseslint.configs.strictTypeChecked,
   tseslint.configs.stylisticTypeChecked,

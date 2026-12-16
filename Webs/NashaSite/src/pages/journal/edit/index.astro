@@ -1,0 +1,32 @@
+---
+/*
+ * Module Name
+ *
+ *      index.astro
+ *
+ * Reference
+ *
+ *      docs/architecture/site/journal-design.md section 1
+ *
+ * Abstract
+ *
+ *      The post editor (Editor and Owner by its route rule): a static shell with no post content; the island loads it.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import EditorApp from '../../../components/journal/editor/EditorApp';
+---
+
+<BaseLayout
+  title="Write a post · Journal · SV Nasha"
+  description="Write and publish posts for the SV Nasha journal."
+  tab="journal"
+>
+  <div class="mx-auto max-w-6xl px-5 pt-10 pb-22">
+    <EditorApp client:load />
+  </div>
+</BaseLayout>

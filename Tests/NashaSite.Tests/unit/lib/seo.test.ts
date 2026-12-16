@@ -3,9 +3,13 @@
  *
  *      seo.test.ts
  *
+ * Reference
+ *
+ *      docs/architecture/site/journal-design.md section 1
+ *
  * Abstract
  *
- *      Tests: canonicalUrl; absoluteUrl.
+ *      Tests: canonicalUrl; absoluteUrl; the pages kept out of the index.
  *
  * Author
  *
@@ -17,6 +21,7 @@ import {
   SITE_URL,
   absoluteUrl,
   canonicalUrl,
+  isKeptOutOfIndexPath,
   isNotFoundPath,
   isSitemapPage,
   serializeJsonLd,
@@ -69,8 +74,20 @@ describe('isSitemapPage', () => {
     '/documents/crew/',
     '/admin/',
     '/alerts/subscribed/',
+    '/journal/edit/',
   ])('drops the signed-in page %s', (path) => {
     expect(isSitemapPage(`${SITE_URL}${path}`)).toBe(false);
+  });
+
+  // Posts are not indexed; the Journal list itself is.
+  it.each(['/journal/post/', '/journal/post'])('drops the post page %s from the index', (path) => {
+    expect(isKeptOutOfIndexPath(path)).toBe(true);
+    expect(isSitemapPage(`${SITE_URL}${path}`)).toBe(false);
+  });
+
+  it('keeps the Journal list in the index', () => {
+    expect(isKeptOutOfIndexPath('/journal/')).toBe(false);
+    expect(isSitemapPage(`${SITE_URL}/journal/`)).toBe(true);
   });
 
   it.each(['/', '/privacy/', '/blog/404-not-a-real-error/', '/accounting/'])('keeps %s', (path) => {

@@ -54,17 +54,34 @@ export function isNotFoundPath(path: string): boolean {
 
 // Only public pages are ever built (CLAUDE.md), so this only drops the error pages.
 // Signed-in areas: gated by route rules, so search engines have nothing to index there.
-const SIGNED_IN_PREFIXES = ['/account', '/alerts', '/logbook', '/documents', '/admin'];
+const SIGNED_IN_PREFIXES = [
+  '/account',
+  '/alerts',
+  '/logbook',
+  '/documents',
+  '/admin',
+  '/journal/edit',
+];
+
+// Posts are not indexed, though anyone may read the public ones.
+const NOT_INDEXED_PREFIXES = ['/journal/post'];
+
+function underPrefix(pathname: string, prefixes: readonly string[]): boolean {
+  return prefixes.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+}
 
 export function isSignedInPath(pathname: string): boolean {
-  return SIGNED_IN_PREFIXES.some(
-    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
-  );
+  return underPrefix(pathname, SIGNED_IN_PREFIXES);
+}
+
+// Pages that get noindex and no canonical: the signed-in pages and the post pages.
+export function isKeptOutOfIndexPath(pathname: string): boolean {
+  return isSignedInPath(pathname) || underPrefix(pathname, NOT_INDEXED_PREFIXES);
 }
 
 export function isSitemapPage(page: string): boolean {
   const { pathname } = new URL(page);
-  return !isNotFoundPath(pathname) && !isSignedInPath(pathname);
+  return !isNotFoundPath(pathname) && !isKeptOutOfIndexPath(pathname);
 }
 
 export function websiteJsonLd(site: URL | string, description: string): Record<string, unknown> {
