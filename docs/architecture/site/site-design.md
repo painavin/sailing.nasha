@@ -274,7 +274,7 @@ Section components are in `src/components/landing/` unless noted.
 | Page | Sections, top to bottom | Feature |
 |---|---|---|
 | Home | `Hero.astro` (the `<h1>`, the sail photo, the hull band; buttons to Our story and Where we are), `StatsBar.astro` with a link to Stats, `Explore.astro` (a card into Journal, Where we are, The boat, Our story) | [Landing page and Our Story](../../features.md#landing-page-and-our-story) |
-| Journal | `JournalComingSoon.astro`: the "first entries are on their way" state and the category cards. **No sample post cards**: the prototype showed some, but the rule here is an honest empty state | [Blog and journal](../../features.md#blog-and-journal) |
+| Journal | The index island `JournalIndex` (posts read from the API, newest first, a kind filter, lazy loading) with an honest empty state: **no sample post cards**. The post view and the editor are at `/journal/post/` and `/journal/edit/`; see [journal pages](journal-design.md) | [Blog and journal](../../features.md#blog-and-journal) |
 | Where we are | The cruising region (`cruisingRegion`, the `PublicText` island) and general plans (the `GeneralPlans.tsx` island: the setting, fetched and cached in the browser, never built into the page; [public site values](public-site-values.md)), "How we share our position" (the wording of the location rules; the delay's value isn't repeated), the Map, Passage and Play cards (islands in the list below the table); see [where-we-are](where-we-are.md) | [Where we are](../../features.md#where-we-are) |
 | Stats | `StatsBar.astro` (heading "Lifetime"), `SeasonTimelapse.tsx` (the season timelapse island, [timelapse](../tracking/timelapse.md)), `PowerToday.astro` (solar, power used, batteries) | [Stats page](../../features.md#stats-page), [Season timelapse](../../features.md#season-timelapse) |
 | The boat | `BoatIntro.astro` (the `<h1>`, facts, the photo), the specs table and equipment list (`boatSpecs` real, `equipment` a placeholder with "Sample data"; both in `site.ts`), and "Refits and upgrades" (coming soon) | [The Boat page](../../features.md#the-boat-page) |
@@ -575,7 +575,7 @@ The note form (new and edit) has one **Attach** button on the Cost row (`.lb-att
   - **EXIF:**
     - The re-encode drops it, then `photo-exif.ts` writes the original EXIF block (GPS, date and time, camera make and model) back into the JPEG with Orientation 1 and the new pixel size, dropping the thumbnail and MakerNote, so the stored note photo carries its location for every Logbook role.
     - This is controlled by the single switch `NOTE_PHOTO_METADATA` in `photo.ts` (currently `'keep'`; `'strip'` restores the old behaviour), passed only by `AttachPanel.tsx`.
-    - `preparePhoto` strips by default, so any other photo path (Public and Crew photos) stays stripped, and a test fails if another file uses the switch.
+    - `preparePhoto` strips by default, so any other upload path stays stripped by the browser, and a test fails if another file uses the switch.
     - A PNG or HEIC, a JPEG with no EXIF, or a failed write uploads stripped (with a calm note on the row for a failure, and a `photo.failed` `exif` report).
   - A file the browser can't decode (for example HEIC in Chrome) is refused with "This photo can't be read. Choose a JPEG."
   - The row shows a thumbnail, "Resized to N KB." followed by "Location data kept in the photo." or "Location data removed.", an optional caption (the picture's alt text; the file name when empty) and, for Editor and Owner, a **Receipt or invoice** tick (`isMoney`).

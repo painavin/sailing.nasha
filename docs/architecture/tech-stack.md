@@ -153,14 +153,14 @@ Examples of NashaApp verbs:
 | Item | Choice | Status | Why |
 |---|---|---|---|
 | Framework | **Astro** with **static output**, plus **React islands** for the interactive parts | Proposed | Astro is excellent for beautiful, fast, search-friendly content pages (landing page, blog, recipes, RSS, sitemap, structured data). React islands cover the signed-in parts (dashboard, editors, maps). **Constraint:** see below the table. |
-| Publishing blog posts | When a post is published, the API **triggers a site rebuild** through a GitHub Actions `workflow_dispatch`, which takes about 1–2 minutes. Scheduled posts and posts held until departure trigger the same rebuild. | Proposed | Every public page stays pre-built: perfect SEO and link previews, and nearly free to host. Private and Crew content is never built into static pages (more below the table). |
+| Publishing blog posts | **No rebuild** (Navin, 2026-12-16): posts are read from the API and rendered in the browser, as the public passages on Where we are are. Public answers are cacheable. | Proposed | One way of building the site. The price: public posts are not pre-built pages, so search engines and social link previews cannot see them ([posts](content/posts.md), sections 1 and 10). |
 | Styling | **Tailwind CSS**, using design tokens taken from page 4 (navy, teal, the gradients) | Proposed | Quick to build with, and the tokens keep the brand consistent. |
 | Components | **shadcn/ui** (built on Radix) for the app screens | Proposed | Accessible by default, and easy to restyle to the brand. |
 | Maps | **MapLibre GL JS** 6.22.0 (BSD-3-Clause), behind the one `TrackMap` interface; **pmtiles** 4.5.0 (BSD-3-Clause) reads the tile file; **@protomaps/basemaps** 5.7.2 (BSD-3-Clause) supplies the light and dark styles; **@openwaters/seamap** 0.3.2 (MIT) supplies the Seamap seamark layers and sprite sheet ([basemap guide](mapping/basemap-and-places.md)). Versions are pinned exactly. | Chosen (2026-12-10, iteration 1 crew-only) | Open source, with no per-map-load licence fees. Azure Maps or Google can be added later behind the same interface: [map component guide](site/where-we-are.md). |
 | Map data | **Protomaps PMTiles** (OpenStreetMap data, ODbL; attribution "© OpenStreetMap contributors" and "Protomaps" is shown on every map), self-hosted: one file in the private `basemap` container of `svnashastorage`, read with a short-lived read-only token from NashaApi; NashaWeb serves it locally from `/basemap`. Nautical overlays: OpenSeaMap seamarks, NOAA charts. | Chosen | A single file on Blob keeps map hosting nearly free, and the private container stops hot-linking. MapTiler and Azure Maps were not taken; they stay a possible second `TrackMap` implementation. Upload and refresh: [basemap guide](mapping/basemap-and-places.md). |
 | Timelapse | **MapLibre line layers and a playhead** driven by the season timelapse island, on the same `TrackMap` map (no deck.gl) | Chosen (built) | Animates the season's passages over time without another rendering library: [map component guide](site/where-we-are.md). |
 | Charts | **uPlot**, or ECharts, for time-series data | Proposed | Fast with long sensor histories. |
-| Rich-text editor | **TipTap**, built on ProseMirror | Proposed | Used for the blog, journal and recipes. Saves drafts automatically. |
+| Rich-text editor | **TipTap**, built on ProseMirror, with its standard extensions (starter kit, image, YouTube, link, highlight, text align, task lists and others), and TipTap's **Simple Editor template** copied into `src/components/tiptap/` (Radix, floating-ui, base-ui, Sass) | Built | Used for the blog, journal and recipes. Its JSON document is stored as one text field that the server never parses; readers draw it with TipTap's static renderer ([posts](content/posts.md), [post editor](site/post-editor.md)). |
 | Fonts | Variable web fonts, **trimmed to the characters needed** for Devanagari, Cyrillic and Arabic script | Proposed | |
 
 Notes on the rows above:
@@ -168,8 +168,7 @@ Notes on the rows above:
 - **Framework constraint.**
   - Static Web Apps can't run its own managed functions and a linked Functions app at the same time.
   - We need the linked app for timers and the boat link, so server-rendering adapters for Static Web Apps are out.
-- **Publishing blog posts.** Private and Crew content is never built into static pages.
-  - It's fetched through the API after sign-in.
+- **Publishing blog posts.** No page is built from a post: every post is fetched through the API and rendered in the browser; non-public posts only after sign-in.
 
 ## 4. Back end
 
