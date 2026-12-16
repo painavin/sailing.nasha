@@ -3,8 +3,12 @@
  *
  *      PeopleAlertFieldsFacts.cs
  *
- *      A person's alarm channels live on their record (docs/architecture/notify/alarm-delivery.md section 6) and a sign-in must never erase them: every write path that is not an alert change
+ *      A person's alarm channels live on their record and a sign-in must never erase them: every write path that is not an alert change
  *      carries the Pushover key, its date, the alert email and the open attempt over, in the in-memory store and in the document store alike.
+ *
+ * Reference
+ *
+ *      docs/architecture/notify/alarm-delivery.md section 6
  *
  * Author
  *

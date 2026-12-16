@@ -3,9 +3,13 @@
  *
  *      InMemoryRawPayloadStore.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/position-data.md section 9
+ *
  * Abstract
  *
- *      Raw payloads in a dictionary: Local without Sqlite, and tests (docs/architecture/tracking/position-data.md section 9).
+ *      Raw payloads in a dictionary: Local without Sqlite, and tests.
  *
  * Author
  *

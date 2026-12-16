@@ -1,4 +1,18 @@
-// Catches a map that cannot start (no WebGL, a blocked worker) so the rest of the cards, which do not need it, stay up.
+/*
+ * Module Name
+ *
+ *      MapErrorBoundary.tsx
+ *
+ * Abstract
+ *
+ *      Catches a map that cannot start (no WebGL, a blocked worker) so the rest of the cards, which do not need it,
+ *      stay up.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import { Component, type ReactNode } from 'react';
 
 interface Props {

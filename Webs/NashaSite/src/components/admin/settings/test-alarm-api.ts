@@ -1,4 +1,21 @@
-// The Test alarm row's two calls (docs/architecture/notify/alarm-delivery.md), over the generated client. Owner only on the server.
+/*
+ * Module Name
+ *
+ *      test-alarm-api.ts
+ *
+ * Reference
+ *
+ *      docs/architecture/notify/alarm-delivery.md
+ *
+ * Abstract
+ *
+ *      The Test alarm row's two calls, over the generated client. Owner only on the server.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import { api } from '../../../api/client';
 import type { Schemas } from '../../../api/client';
 import { settle } from '../../logbook/data/logbook-api';

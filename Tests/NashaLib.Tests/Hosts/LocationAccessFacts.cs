@@ -3,9 +3,14 @@
  *
  *      LocationAccessFacts.cs
  *
+ * Reference
+ *
+ *      docs/architecture/people/people.md section 5
+ *      docs/architecture/tracking/gps-fix-serving.md section 2
+ *
  * Abstract
  *
- *      Who sees the exact position (docs/architecture/people/people.md section 5 and docs/architecture/tracking/gps-fix-serving.md section 2): Crew and Lookout, and Editor and Owner who include both. Guest and signed-out
+ *      Who sees the exact position: Crew and Lookout, and Editor and Owner who include both. Guest and signed-out
  *      callers never do, and Lookout gains nothing else (the logbook stays closed to it).
  *
  * Author

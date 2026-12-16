@@ -3,9 +3,13 @@
  *
  *      TestAlarmService.cs
  *
+ * Reference
+ *
+ *      docs/architecture/notify/alarm-delivery.md section 10
+ *
  * Abstract
  *
- *      Drives the test alarm state machine (docs/architecture/notify/alarm-delivery.md section 10): checks every recipient's Pushover key (nothing is sent), rings everyone with a working
+ *      Drives the test alarm state machine: checks every recipient's Pushover key (nothing is sent), rings everyone with a working
  *      subscription at once at emergency priority, emails the ones with an alert email (information only), then follows the receipts
  *      until all are acknowledged or the time runs out and cancels the rest. One test at a time, with a cool-down. Polling happens when
  *      the Owner's page asks (GET) and from a once-a-minute timer in NashaFn; locally there is no timer, so the page does it.

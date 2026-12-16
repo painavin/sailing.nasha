@@ -1,5 +1,23 @@
-// Processing what is unprocessed (open items #85, #86): an incremental run from the start of the current segment gives what a Rebuild gives, whatever the cut, in chunks or whole,
-// and it reads and writes only its range. Positions are synthetic; the zone is fixed to UTC by a fake lookup so midnights are where the tracks say.
+/*
+ * Module Name
+ *
+ *      IncrementalPassageLogFacts.cs
+ *
+ * Reference
+ *
+ *      docs/architecture/tracking/gps-fix-processing.md section 3.5
+ *
+ * Abstract
+ *
+ *      Processing what is unprocessed (open items #85, #86): an incremental run from the start of the current segment
+ *      gives what a Rebuild gives, whatever the cut, in chunks or whole, and it reads and writes only its range.
+ *      Positions are synthetic; the zone is fixed to UTC by a fake lookup so midnights are where the tracks say.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -191,7 +209,7 @@ public sealed class IncrementalPassageLogFacts
     [Fact]
     public async Task ADepartureCutSevenToTenMinutesInMayLeaveTheStayEndAndLegStartLateUntilARebuild()
     {
-        // Known limit (docs/architecture/tracking/gps-fix-processing.md section 3.5): the hysteresis moves the start back once confirmed, so a live run whose data ends within MovingSpan of it can be a few minutes late.
+        // Known limit: the hysteresis moves the start back once confirmed, so a live run whose data ends within MovingSpan of it can be a few minutes late.
         List<GpsFix> all = Departure(40);
         PassageLogRig reference = new();
         await reference.WriteAsync(all);

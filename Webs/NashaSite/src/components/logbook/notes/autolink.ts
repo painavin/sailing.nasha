@@ -1,5 +1,22 @@
-// Web addresses typed or pasted in a note's text become links when it is shown (docs/architecture/logbook/photos-and-attachments.md section 2). Only https; the result is
-// parts for React to draw as text and anchors, never HTML, so nothing in a note can inject markup.
+/*
+ * Module Name
+ *
+ *      autolink.ts
+ *
+ * Reference
+ *
+ *      docs/architecture/logbook/photos-and-attachments.md section 2
+ *
+ * Abstract
+ *
+ *      Web addresses typed or pasted in a note's text become links when it is shown. Only https; the result is parts
+ *      for React to draw as text and anchors, never HTML, so nothing in a note can inject markup.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import { checkLinkUrl } from './links';
 
 export type TextPart =

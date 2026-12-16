@@ -1,4 +1,17 @@
-// The browser's half of the photo pipeline: decode with the rotation applied, draw to a canvas, encode a JPEG.
+/*
+ * Module Name
+ *
+ *      photo-codec.ts
+ *
+ * Abstract
+ *
+ *      The browser's half of the photo pipeline: decode with the rotation applied, draw to a canvas, encode a JPEG.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import type { DecodedPhoto, PhotoCodec } from './photo';
 
 interface BitmapPhoto extends DecodedPhoto {

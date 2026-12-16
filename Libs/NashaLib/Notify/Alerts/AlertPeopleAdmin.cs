@@ -3,9 +3,14 @@
  *
  *      AlertPeopleAdmin.cs
  *
+ * Reference
+ *
+ *      docs/architecture/notify/alarm-delivery.md section 6
+ *      docs/architecture/common/security.md section 1
+ *
  * Abstract
  *
- *      What the Owner does about who is alerted (docs/architecture/notify/alarm-delivery.md section 6): the card's list, a person's alert email, removing a subscriber, checking
+ *      What the Owner does about who is alerted: the card's list, a person's alert email, removing a subscriber, checking
  *      every stored key, and the write-only Pushover application token. The key, the token and an unmasked email never leave here.
  *
  * Author
@@ -187,7 +192,7 @@ public sealed partial class AlertPeopleAdmin(
         PersonRecord? actor = await people.GetAsync(actorId, cancellationToken);
         string by = actor?.DisplayName ?? "Owner";
 
-        // docs/architecture/common/security.md section 1, audit first: the name of who is changing it, never the token. If this cannot be written the secret stays as it was.
+        // security section 1, audit first: the name of who is changing it, never the token. If this cannot be written the secret stays as it was.
         await auditLog.AppendAsync(
             new AuditEntry(now, actorId, Vessels.Nasha, AuditActions.AlertPushoverTokenChanged, "setting", "alerts:pushover-token", [$"name: {by}"]),
             cancellationToken);

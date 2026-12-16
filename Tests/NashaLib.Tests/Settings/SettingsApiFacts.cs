@@ -1,4 +1,21 @@
-// Facts about SettingsApi: who may call what, the read-only Entra rows, the conflict body and the host wiring.
+/*
+ * Module Name
+ *
+ *      SettingsApiFacts.cs
+ *
+ * Reference
+ *
+ *      docs/architecture/people/people.md section 2
+ *
+ * Abstract
+ *
+ *      Facts about SettingsApi: who may call what, the read-only Entra rows, the conflict body and the host wiring.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -173,7 +190,7 @@ public sealed class SettingsApiFacts
         Assert.Equal(1, list.Matching);
     }
 
-    // Roles and sign-up stay in Entra (docs/architecture/people/people.md section 2): no PUT and no DELETE accepts those keys, for any caller.
+    // Roles and sign-up stay in Entra: no PUT and no DELETE accepts those keys, for any caller.
     [Theory]
     [InlineData("Nasha:People:Roles")]
     [InlineData("Nasha:People:RoleList")]

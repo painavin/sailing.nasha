@@ -3,9 +3,13 @@
  *
  *      LogbookNoteTextOptionalFacts.cs
  *
+ * Reference
+ *
+ *      docs/architecture/logbook/logbook.md section 4
+ *
  * Abstract
  *
- *      A note's text may be blank when it has an attachment (docs/architecture/logbook/logbook.md section 4): create with links or files to follow,
+ *      A note's text may be blank when it has an attachment: create with links or files to follow,
  *      edits that blank the text, the last attachment going, and an empty note never being left behind.
  *
  * Author

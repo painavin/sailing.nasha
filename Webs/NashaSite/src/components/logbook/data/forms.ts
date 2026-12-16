@@ -1,5 +1,27 @@
-// The logbook forms: what the person typed, checked before sending, turned into the API's request,
-// and the API's refusals turned into words next to the right field (docs/architecture/logbook/logbook.md section 1).
+/*
+ * Module Name
+ *
+ *      forms.ts
+ *
+ * Reference
+ *
+ *      docs/architecture/logbook/logbook.md section 1
+ *      docs/architecture/logbook/logbook.md section 9
+ *      docs/architecture/people/people.md section 1
+ *      docs/architecture/logbook/logbook.md section 4
+ *      docs/architecture/common/security.md section 1
+ *      docs/architecture/logbook/logbook.md section 5
+ *
+ * Abstract
+ *
+ *      The logbook forms: what the person typed, checked before sending, turned into the API's request, and the API's
+ *      refusals turned into words next to the right field.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import type {
   ApiFailure,
   Note,
@@ -14,7 +36,7 @@ import { withReference } from '../../../lib/trace-reference';
 import { assigneesOf } from './model';
 import { fromDateInput, toDateInput } from './time';
 
-// The values are owned by docs/architecture/logbook/logbook.md section 9 (LogbookLimits); the server checks them again.
+// The values are owned by logbook section 9 (LogbookLimits); the server checks them again.
 export const LIMITS = {
   title: 200,
   description: 4000,
@@ -198,7 +220,7 @@ export function emptyProjectForm(settings: Settings): ProjectForm {
     startDate: '',
     completedDate: '',
     dueDate: '',
-    // Design: docs/architecture/people/people.md section 1: a new project starts on the signed-in person, or nobody when they can't be assigned.
+    // A new project starts on the signed-in person, or nobody when they can't be assigned.
     assignedTo: settings.currentAssignee?.key ?? '',
     budget: '',
   };
@@ -219,7 +241,7 @@ export function projectFormFrom(project: Project, timeZone: string): ProjectForm
     startDate: toDateInput(project.startDate, timeZone),
     completedDate: toDateInput(project.completedDate, timeZone),
     dueDate: toDateInput(project.dueDate, timeZone),
-    // The stored value, never the signed-in person: editing doesn't assign (docs/architecture/people/people.md section 1).
+    // The stored value, never the signed-in person: editing doesn't assign.
     assignedTo: project.assignedTo ?? '',
     budget: moneyText(project.money?.budget),
   };
@@ -238,7 +260,7 @@ function parseAmount(text: string): number | null | 'invalid' {
   return Number.isFinite(value) && value >= 0 ? value : 'invalid';
 }
 
-// The same rules the server applies (docs/architecture/logbook/logbook.md sections 1 and 4), so most mistakes are caught before sending.
+// The same rules the server applies, so most mistakes are caught before sending.
 // `settings` lists who can be chosen; `unchanged` is the project's stored assignee, allowed even if they've left the list.
 export interface AssigneeCheck {
   settings: Settings;
@@ -314,7 +336,7 @@ export interface ProjectRequestOptions {
   original: Project | null;
 }
 
-// Money is sent only by those who may edit it: the API refuses it from anyone else (docs/architecture/common/security.md section 1).
+// Money is sent only by those who may edit it: the API refuses it from anyone else.
 export function projectRequestFrom(
   form: ProjectForm,
   options: ProjectRequestOptions,
@@ -355,7 +377,7 @@ export const TASK_FIELDS: readonly FieldSpec[] = [
   { name: 'notes', pattern: /\bnotes?\b/i },
 ];
 
-// A new task starts on the signed-in person too (docs/architecture/people/people.md section 1); editing shows the stored value.
+// A new task starts on the signed-in person too; editing shows the stored value.
 export function emptyTaskForm(settings: Settings): TaskForm {
   return {
     name: '',
@@ -416,8 +438,8 @@ export const NOTE_FIELDS: readonly FieldSpec[] = [
   { name: 'text', pattern: /\btext\b|\bnote\b/i },
 ];
 
-// `cost` is the Cost field's text, checked only for those who can see money (docs/architecture/logbook/logbook.md section 5), like the budget.
-// Design: docs/architecture/logbook/logbook.md section 4: the text may be empty when the note has an attachment (`attachments` counts photos, PDFs and links).
+// `cost` is the Cost field's text, checked only for those who can see money, like the budget.
+// The text may be empty when the note has an attachment (`attachments` counts photos, PDFs and links).
 export function validateNote(
   text: string,
   cost = '',

@@ -3,8 +3,12 @@
  *
  *      AlertsFunctions.cs
  *
- *      The alarm channel routes as Azure Functions (docs/architecture/notify/alarm-delivery.md section 6): thin triggers that call AlertsApi, which checks the role before any body
+ *      The alarm channel routes as Azure Functions: thin triggers that call AlertsApi, which checks the role before any body
  *      is read. Responses are never cached.
+ *
+ * Reference
+ *
+ *      docs/architecture/notify/alarm-delivery.md section 6
  *
  * Author
  *

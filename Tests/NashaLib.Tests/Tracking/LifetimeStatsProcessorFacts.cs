@@ -3,9 +3,14 @@
  *
  *      LifetimeStatsProcessorFacts.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/gps-fix-serving.md section 6
+ *      docs/architecture/tracking/gps-fix-privacy.md section 5
+ *
  * Abstract
  *
- *      The processor and the "tracking stats" verb (docs/architecture/tracking/gps-fix-serving.md section 6 and docs/architecture/tracking/gps-fix-privacy.md section 5): the miles are those of the stored closed Legs whatever the public
+ *      The processor and the "tracking stats" verb: the miles are those of the stored closed Legs whatever the public
  *      record says (or lacks), the delay cutoff, dry run versus apply, running twice, the audit entry, the options and the
  *      freshness lines. Positions are synthetic.
  *

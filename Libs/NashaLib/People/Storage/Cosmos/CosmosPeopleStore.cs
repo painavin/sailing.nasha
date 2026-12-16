@@ -3,9 +3,14 @@
  *
  *      CosmosPeopleStore.cs
  *
+ * Reference
+ *
+ *      docs/architecture/people/people.md section 1
+ *      docs/architecture/notify/alarm-delivery.md section 6
+ *
  * Abstract
  *
- *      The people list on the `logbook` container (docs/architecture/people/people.md section 1): one `person:{objectId}` document each, in the
+ *      The people list on the `logbook` container: one `person:{objectId}` document each, in the
  *      Nasha vessel's partition. A sign-in writes only when PersonRecord.NeedsWrite says so, to save RUs.
  *
  * Author
@@ -47,7 +52,7 @@ internal sealed class CosmosPeopleStore(ILogbookDocuments documents, TimeProvide
             StoredDocument? stored = await documents.ReadAsync(Vessels.Nasha, id, cancellationToken);
             PersonRecord? storedRecord = stored is null ? null : CosmosDocumentMapping.ToPerson(stored.Body);
 
-            // Design: docs/architecture/notify/alarm-delivery.md section 6: the sign-in's record has no alarm fields, so the stored ones go into what is written.
+            // The sign-in's record has no alarm fields, so the stored ones go into what is written.
             JsonObject document = CosmosDocumentMapping.ToDocument(signedIn.WithAlertFieldsOf(storedRecord));
             bool wrote = storedRecord is null || storedRecord.NeedsWrite(signedIn);
             DocumentWrite written = stored is null

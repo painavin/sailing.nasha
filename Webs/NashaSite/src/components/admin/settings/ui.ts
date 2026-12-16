@@ -1,4 +1,17 @@
-// Shared class strings and ids for the settings controls.
+/*
+ * Module Name
+ *
+ *      ui.ts
+ *
+ * Abstract
+ *
+ *      Shared class strings and ids for the settings controls.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 export const idOf = (key: string, part: string) => `${key.replace(/[^A-Za-z0-9]/g, '-')}-${part}`;
 
 export const field =

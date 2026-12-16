@@ -3,9 +3,13 @@
  *
  *      OpenApiSetup.cs
  *
+ * Reference
+ *
+ *      docs/architecture/logbook/logbook.md section 1
+ *
  * Abstract
  *
- *      The OpenAPI document the site's types are generated from (docs/architecture/logbook/logbook.md section 1): only the browser-facing /api
+ *      The OpenAPI document the site's types are generated from: only the browser-facing /api
  *      routes, OpenAPI 3.1, and a stable title so the committed snapshot doesn't depend on the host's name.
  *
  * Author

@@ -129,7 +129,7 @@ Crew times use the boat's zone.
 
 ## Tests
 
-`src/components/where/where.test.tsx` (fake coordinates only), `src/components/map/map.test.tsx`, `src/lib/site-tabs.test.ts` and `roles-cache.test.ts` (the hide-for attribute), `public.test.tsx`, `mobile.test.tsx` (ribbon and picker), `dist-tests/`, `e2e/where-we-are.spec.ts` (phone and desktop), API tests in `Tests/NashaLib.Tests/Tracking/TrackingApiFacts.cs` and `Hosts/TrackingHostFacts.cs`.
+`unit/components/where/where.test.tsx` (fake coordinates only), `unit/components/map/map.test.tsx`, `unit/lib/site-tabs.test.ts` and `roles-cache.test.ts` (the hide-for attribute), `public.test.tsx`, `mobile.test.tsx` (ribbon and picker), `dist-tests/`, `e2e/where-we-are.spec.ts` (phone and desktop), API tests in `Tests/NashaLib.Tests/Tracking/TrackingApiFacts.cs` and `Hosts/TrackingHostFacts.cs`.
 
 ## The map component
 
@@ -251,7 +251,7 @@ Contrast of the track against the real basemap was **not measured in a browser**
 ### Privacy rules the component relies on
 
 - Everything here is exact position data: Crew and up only, fetched from the API after sign-in, never built into a static page.
-  `Webs/NashaSite/dist-tests/no-track-data.test.ts` fails the build if a built page holds GeoJSON, leg fields or a coordinate pair.
+  `Tests/NashaSite.Tests/dist-tests/no-track-data.test.ts` fails the build if a built page holds GeoJSON, leg fields or a coordinate pair.
 - The island sits in the signed-in box on `/where-we-are`, which carries the roles attribute, and uses `client:visible` so it does nothing for people who are not shown the box.
 - The public Where we are page uses this same component, fed by `GET /api/public/passages` ([GPS fix serving §5](../tracking/gps-fix-serving.md#5-the-anonymous-passages-endpoint)): a separate, delayed projection computed at request time that is never made by filtering the crew data, and it passes no marker for the boat's position.
   The old made-up `RegionMap.astro` is gone.

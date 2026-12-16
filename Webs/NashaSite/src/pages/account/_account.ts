@@ -1,9 +1,29 @@
-// Account page logic, kept out of the page so Vitest can test it. The leading underscore keeps Astro from routing it.
+/*
+ * Module Name
+ *
+ *      _account.ts
+ *
+ * Reference
+ *
+ *      docs/architecture/people/people.md section 5
+ *      docs/architecture/people/people.md section 1
+ *      docs/architecture/common/observability.md section 1
+ *
+ * Abstract
+ *
+ *      Account page logic, kept out of the page so Vitest can test it. The leading underscore keeps Astro from
+ *      routing it.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 
 export const AUTH_ME_PATH = '/.auth/me';
 export const API_ME_PATH = '/api/me';
 
-// Design: docs/architecture/people/people.md section 5: one provider, External ID with an email code; roles are Entra app roles.
+// One provider, External ID with an email code; roles are Entra app roles.
 export const SIGN_IN_PATH = '/.auth/login/entra?post_login_redirect_uri=/account/%3Ffrom%3Dsignin';
 
 const BUILT_IN_ROLES = new Set(['anonymous', 'authenticated']);
@@ -120,7 +140,7 @@ function asEmail(value: string): string | null {
   return EMAIL_SHAPE.test(trimmed) ? trimmed : null;
 }
 
-// The person's own address, from /.auth/me only (docs/architecture/people/people.md section 1 and docs/architecture/common/observability.md section 1: no API response carries one).
+// The person's own address, from /.auth/me only (people section 1 and observability section 1: no API response carries one).
 // userDetails can be a GUID sign-in name at the tenant's .onmicrosoft.com domain, which isn't theirs to see.
 export function pickEmail(principal: ClientPrincipal): string | null {
   for (const item of principal.claims) {
@@ -151,7 +171,7 @@ const ROLE_LABELS: Record<string, string> = {
   guest: 'Guest',
 };
 
-// Design: docs/architecture/people/people.md section 5: signed in with no app role. 'guest' comes from the server; none at all counts too.
+// Signed in with no app role. 'guest' comes from the server; none at all counts too.
 export function isGuest(roles: readonly string[]): boolean {
   return roles.every((role) => role === 'guest');
 }

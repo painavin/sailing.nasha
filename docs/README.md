@@ -2,7 +2,7 @@
 
 This is the table of contents for every project document. **Add new documents here** when you create them.
 
-The flow: a **feature** in [features](features.md) says what we build and why; an **architecture document** under [`architecture/`](architecture/) says how it is built; the **code and tests** cite the architecture document and section (`// Design: docs/architecture/tracking/gps-fix-privacy.md section 9`).
+The flow: a **feature** in [features](features.md) says what we build and why; an **architecture document** under [`architecture/`](architecture/) says how it is built; the **code and tests** cite the architecture document and section in the `Reference` block of their file header (`docs/architecture/tracking/gps-fix-privacy.md section 9`, one path per line).
 
 ## Current status and next steps
 
@@ -24,7 +24,7 @@ Update this section at the end of each working session: one short paragraph, not
 
 **Conventions**
 - Every document starts with a **Last updated** line with the date it was last changed. Every architecture document links back to its feature on its second line.
-- Code, tests and docs cite the **architecture document and section** (a stable heading), never a requirement or a decision number. A change of a recorded reason goes into the feature as a dated note.
+- Code, tests and docs cite the **architecture document and section** (a stable heading), never a requirement or a decision number. Code and tests cite it once, in the `Reference` block of the file header, not in comments. A change of a recorded reason goes into the feature as a dated note.
 - Link between documents with relative links, so the links work on GitHub and in VS Code.
 
 ## Documents

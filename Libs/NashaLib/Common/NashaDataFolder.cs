@@ -3,9 +3,13 @@
  *
  *      NashaDataFolder.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tech-stack.md section 8
+ *
  * Abstract
  *
- *      The one private, git-ignored working folder (<repo root>/.nasha-data/, docs/architecture/tech-stack.md section 8): local database, basemap files,
+ *      The one private, git-ignored working folder (<repo root>/.nasha-data/, tech-stack section 8): local database, basemap files,
  *      settings exports. Finds the repository root and resolves relative and "~" paths for local hosts.
  *
  * Author

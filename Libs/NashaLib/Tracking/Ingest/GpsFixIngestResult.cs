@@ -3,9 +3,13 @@
  *
  *      GpsFixIngestResult.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/position-data.md section 9
+ *
  * Abstract
  *
- *      What one ingest request did: counts only, never a position (docs/architecture/tracking/position-data.md section 9).
+ *      What one ingest request did: counts only, never a position.
  *
  * Author
  *
@@ -46,7 +50,7 @@ public sealed record GpsFixIngestResult
 
     public required int Written { get; init; }
 
-    // The store answered "already there" for GPS fixes the read had not seen: another writer won the race (docs/architecture/tracking/position-data.md section 9).
+    // The store answered "already there" for GPS fixes the read had not seen: another writer won the race.
     public required int WriteDuplicates { get; init; }
 
     // Time of the earliest and latest GPS fix that was not rejected; null when none was.

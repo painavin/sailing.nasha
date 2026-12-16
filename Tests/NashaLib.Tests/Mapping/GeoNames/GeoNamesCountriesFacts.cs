@@ -1,4 +1,21 @@
-// The GeoNames PMTiles reader and the country lookup (docs/architecture/mapping/basemap-and-places.md#index-format-and-the-country-lookup), on a tiny archive built in the test from made-up places.
+/*
+ * Module Name
+ *
+ *      GeoNamesCountriesFacts.cs
+ *
+ * Reference
+ *
+ *      docs/architecture/mapping/basemap-and-places.md#index-format-and-the-country-lookup
+ *
+ * Abstract
+ *
+ *      The GeoNames PMTiles reader and the country lookup, on a tiny archive built in the test from made-up places.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 using System;
 using System.Collections.Generic;
 using System.IO;

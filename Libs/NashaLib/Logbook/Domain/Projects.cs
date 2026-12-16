@@ -3,11 +3,23 @@
  *
  *      Projects.cs
  *
+ * Reference
+ *
+ *      docs/architecture/logbook/logbook.md section 1
+ *      docs/architecture/logbook/logbook.md section 5
+ *      docs/architecture/logbook/logbook.md section 9
+ *      docs/architecture/logbook/logbook.md section 6
+ *      docs/architecture/common/security.md section 1
+ *      docs/architecture/people/people.md section 1
+ *      docs/architecture/logbook/photos-and-attachments.md section 3
+ *      docs/architecture/logbook/photos-and-attachments.md section 1
+ *      docs/architecture/logbook/photos-and-attachments.md section 5
+ *
  * Abstract
  *
- *      Projects, tasks and project notes (docs/architecture/logbook/logbook.md sections 1 and 5): the records the logbook API, the stores and
+ *      Projects, tasks and project notes: the records the logbook API, the stores and
  *      the site share.
- *      Limits are named here; their values are documented in docs/architecture/logbook/logbook.md section 9 only.
+ *      Limits are named here; their values are documented in logbook section 9 only.
  *
  * Author
  *
@@ -23,14 +35,14 @@ using NashaLib.Settings;
 
 namespace NashaLib.Logbook;
 
-// docs/architecture/logbook/logbook.md section 1's statuses, in the order a project moves through them. Names, not numbers, on the wire; the gap at 3 is the retired
-// Testing (docs/architecture/logbook/logbook.md section 6); the stored names InProgress and Testing are no longer read.
+// logbook section 1's statuses, in the order a project moves through them. Names, not numbers, on the wire; the gap at 3 is the retired
+// Testing; the stored names InProgress and Testing are no longer read.
 [JsonConverter(typeof(JsonStringEnumConverter<ProjectStatus>))]
 public enum ProjectStatus
 {
     Planned = 0,
     Active = 1,
-    // Waiting on something (parts, a rigger, weather); BlockedReason says what (docs/architecture/logbook/logbook.md section 1).
+    // Waiting on something (parts, a rigger, weather); BlockedReason says what.
     Blocked = 2,
     Complete = 4,
     Cancelled = 5,
@@ -53,11 +65,11 @@ public enum ProjectTaskStatus
     Done = 3,
 }
 
-// Actors are External ID object ids, never names or emails (docs/architecture/common/security.md section 1).
+// Actors are External ID object ids, never names or emails.
 public sealed record AuditStamp(string CreatedBy, DateTimeOffset CreatedAt, string UpdatedBy, DateTimeOffset UpdatedAt);
 
-// Money area (docs/architecture/common/security.md section 1): only Editor and Owner ever see these values. What was spent is not stored: the response's
-// `money.spent` is the sum of the notes' costs (docs/architecture/logbook/logbook.md section 5), and a leftover `actualCost` property in a stored document is ignored.
+// Money area: only Editor and Owner ever see these values. What was spent is not stored: the response's
+// `money.spent` is the sum of the notes' costs, and a leftover `actualCost` property in a stored document is ignored.
 public sealed record ProjectMoney(decimal? Budget, string Currency = ProjectMoney.DefaultCurrency)
 {
     public const string DefaultCurrency = "USD";
@@ -78,11 +90,11 @@ public sealed record Project(
     ProjectMoney? Money,
     AuditStamp Stamp)
 {
-    // The project's owner as an object id, like a task's (docs/architecture/people/people.md section 1); null in older documents and for no one.
+    // The project's owner as an object id, like a task's; null in older documents and for no one.
     public string? AssignedTo { get; init; }
 }
 
-// AssignedTo is an assignee key from LogbookOptions (docs/architecture/logbook/logbook.md section 1), never a person's name or email.
+// AssignedTo is an assignee key from LogbookOptions, never a person's name or email.
 public sealed record ProjectTask(
     string Id,
     string VesselId,
@@ -101,12 +113,12 @@ public enum NoteAttachmentKind
     // A PDF: a receipt, an invoice, a manual.
     Document = 1,
 
-    // A link or a YouTube link: no blob, size or content type; Url is the content (docs/architecture/logbook/photos-and-attachments.md section 3). The server picks the kind.
+    // A link or a YouTube link: no blob, size or content type; Url is the content. The server picks the kind.
     Link = 2,
     YouTube = 3,
 }
 
-// Pending from the upload request until the server has checked the stored file (docs/architecture/logbook/photos-and-attachments.md section 1); only Ready files are served.
+// Pending from the upload request until the server has checked the stored file; only Ready files are served.
 [JsonConverter(typeof(JsonStringEnumConverter<NoteAttachmentStatus>))]
 public enum NoteAttachmentStatus
 {
@@ -114,7 +126,7 @@ public enum NoteAttachmentStatus
     Ready = 1,
 }
 
-// IsMoney puts a receipt or invoice in the Money area (docs/architecture/logbook/logbook.md section 5); every other attachment is Logbook.
+// IsMoney puts a receipt or invoice in the Money area; every other attachment is Logbook.
 public sealed record NoteAttachment(
     string Id,
     NoteAttachmentKind Kind,
@@ -124,7 +136,7 @@ public sealed record NoteAttachment(
     bool IsMoney,
     NoteAttachmentStatus Status)
 {
-    // Links only (docs/architecture/logbook/photos-and-attachments.md section 3): https, never fetched. Files have FileName, ContentType and SizeBytes instead, a link has "", "" and 0.
+    // Links only: https, never fetched. Files have FileName, ContentType and SizeBytes instead, a link has "", "" and 0.
     public string? Url { get; init; }
 
     public string? Title { get; init; }
@@ -132,7 +144,7 @@ public sealed record NoteAttachment(
     // YouTube only: the 11-character video id.
     public string? VideoId { get; init; }
 
-    // Files only (docs/architecture/logbook/photos-and-attachments.md section 1). Capture is Owner and Editor eyes only: LogbookApi leaves it out of every other response.
+    // Files only. Capture is Owner and Editor eyes only: LogbookApi leaves it out of every other response.
     public string? Caption { get; init; }
 
     public AttachmentCapture? Capture { get; init; }
@@ -141,10 +153,10 @@ public sealed record NoteAttachment(
     public DateTimeOffset? RequestedAt { get; init; }
 }
 
-// Where and when a photo was taken, as the browser read it before stripping the photo's metadata (docs/architecture/logbook/photos-and-attachments.md sections 5 and 1).
+// Where and when a photo was taken, as the browser read it before stripping the photo's metadata.
 public sealed record AttachmentCapture(DateTimeOffset? CapturedAt, double? Latitude, double? Longitude);
 
-// One dated entry in a project's log (docs/architecture/logbook/logbook.md sections 1 and 5). RecordedAt is set by the server at creation and never
+// One dated entry in a project's log. RecordedAt is set by the server at creation and never
 // changes; Stamp.CreatedBy is the author's object id, and AuthorRole (Editor or Owner) names them when no assignee matches.
 public sealed record ProjectNote(
     string Id,
@@ -156,7 +168,7 @@ public sealed record ProjectNote(
     [property: JsonConverter(typeof(JsonStringEnumConverter<Role>))] Role AuthorRole,
     AuditStamp Stamp)
 {
-    // The cost of what the entry records, in the project's currency; null for none, and absent in older notes (docs/architecture/logbook/logbook.md section 5).
+    // The cost of what the entry records, in the project's currency; null for none, and absent in older notes.
     public decimal? Cost { get; init; }
 }
 
@@ -193,7 +205,7 @@ public static class LogbookLimits
     // Each project list item carries this many task summaries, plus the total; every task today.
     public const int TasksOnProjectList = MaxTasksPerProject;
 
-    // Files and links together (docs/architecture/logbook/photos-and-attachments.md section 1); the values and their reasons are in docs/architecture/logbook/logbook.md section 9.
+    // Files and links together; the values and their reasons are in logbook section 9.
     [FixedLimit(FixedLimitArea.Logbook, "Most files and links one note can hold", "attachments")]
     public const int MaxAttachmentsPerNote = 1000;
 
@@ -203,7 +215,7 @@ public static class LogbookLimits
     [FixedLimit(FixedLimitArea.Logbook, "Longest attachment file name", "characters")]
     public const int MaxFileNameLength = 255;
 
-    // Defaults and range ends of the two upload-size settings (Nasha:Media, MediaOptions); the browser shrinks photos, the server does no image processing (docs/architecture/logbook/photos-and-attachments.md section 1).
+    // Defaults and range ends of the two upload-size settings (Nasha:Media, MediaOptions); the browser shrinks photos, the server does no image processing.
     public const int DefaultMaxPhotoBytes = 1_000_000;
 
     public const int MinMaxPhotoBytes = 200_000;

@@ -3,6 +3,10 @@
  *
  *      RateLimiter.cs
  *
+ * Reference
+ *
+ *      docs/architecture/common/rate-limiting.md
+ *
  * Abstract
  *
  *      The one rate limiter for every anonymous or best-effort route: a fixed window per policy and per instance, counted
@@ -24,7 +28,7 @@ using Microsoft.Extensions.Options;
 namespace NashaApi.Helpers;
 
 // A plain implementation, not System.Threading.RateLimiting: that has no injectable clock, ties window resets to its own
-// timers, and cannot read a limit the owner changes at run time (docs/architecture/common/rate-limiting.md).
+// timers, and cannot read a limit the owner changes at run time.
 public interface IRateLimiter
 {
     // False when this call is over the limit. The caller maps that to Error.RateLimited and its own message.

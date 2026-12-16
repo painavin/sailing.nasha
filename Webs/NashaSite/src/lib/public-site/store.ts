@@ -1,12 +1,31 @@
-// The public site values (GET /api/public/site) kept in localStorage, so the next page shows them at first paint.
-// The cache is only ever what the server last said, never a fallback, and is checked on every read: anything
-// malformed, oversized or from another schema is treated as empty. Rules: docs/architecture/site/public-site-values.md.
+/*
+ * Module Name
+ *
+ *      store.ts
+ *
+ * Reference
+ *
+ *      docs/architecture/site/public-site-values.md
+ *
+ * Abstract
+ *
+ *      The public site values (GET /api/public/site) kept in localStorage, so the next page shows them at first
+ *      paint.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+// The cache is only ever what the server last said, never a fallback, and is checked on every read:
+// anything malformed, oversized or from another schema is treated as empty. Rules:
+// public-site-values.
 import { api } from '../../api/client';
 
 export const PUBLIC_SITE_KEY = 'nasha.publicSite';
 // Bump when the stored shape changes: an entry of another version is ignored.
 export const PUBLIC_SITE_SCHEMA = 2;
-// The one place this window is stated (docs/architecture/site/public-site-values.md): a cached answer fetched less
+// The one place this window is stated: a cached answer fetched less
 // than this long ago is not asked for again.
 export const PUBLIC_SITE_MIN_REFRESH_MS = 60 * 1000;
 // A cached entry older than this is dropped, as if there were none: the neutral fallback shows and a refresh starts at once.
@@ -19,7 +38,7 @@ export const CRUISING_REGION_MAX = 40;
 export const REGION_MAX = 80;
 const VERSION_MAX = 64;
 
-// The four map switches are display switches only (docs/architecture/site/public-site-values.md): off unless the server says true.
+// The four map switches are display switches only: off unless the server says true.
 export interface PublicSiteValues {
   readonly generalPlans: string;
   /** The Owner's cruising region text, verbatim; empty when never saved. */

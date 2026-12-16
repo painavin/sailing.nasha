@@ -3,10 +3,14 @@
  *
  *      UsersWindowCommands.cs
  *
+ * Reference
+ *
+ *      docs/architecture/people/people.md section 2
+ *
  * Abstract
  *
  *      "users open-window" and "users close-window": turn sign-up on or off in the svnasha-signin user flow, read it back
- *      and report what the tenant now says (docs/architecture/people/people.md section 2).
+ *      and report what the tenant now says.
  *
  * Author
  *

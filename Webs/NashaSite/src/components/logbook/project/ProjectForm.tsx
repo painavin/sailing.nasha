@@ -1,4 +1,21 @@
-// Create or edit a project (Editor and Owner). Sends If-Match on edits; money only for those who see it.
+/*
+ * Module Name
+ *
+ *      ProjectForm.tsx
+ *
+ * Reference
+ *
+ *      docs/architecture/people/people.md section 1
+ *
+ * Abstract
+ *
+ *      Create or edit a project (Editor and Owner). Sends If-Match on edits; money only for those who see it.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import { useRef, useState, type SubmitEvent } from 'react';
 import { ConfirmDialog, FailureNote, Modal } from './Dialogs';
 import { Field, focusFirstError } from './Field';
@@ -56,7 +73,7 @@ export function ProjectFormDialog({
   const [busy, setBusy] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const money = settings.canSeeMoney;
-  // A stored assignee who has left the list stays choosable, so saving other changes keeps them (docs/architecture/people/people.md section 1).
+  // A stored assignee who has left the list stays choosable, so saving other changes keeps them.
   const storedKey = project?.assignedTo ?? null;
   const kept =
     project !== null &&

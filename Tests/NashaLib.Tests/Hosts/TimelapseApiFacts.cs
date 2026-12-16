@@ -3,9 +3,13 @@
  *
  *      TimelapseApiFacts.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/timelapse.md section 1
+ *
  * Abstract
  *
- *      GET /api/timelapse/years and /years/{year} (docs/architecture/tracking/timelapse.md section 1): the role picks the source on the server, an anonymous caller
+ *      GET /api/timelapse/years and /years/{year}: the role picks the source on the server, an anonymous caller
  *      never reaches the segments, every public point is one /api/public/passages returns, no Stay appears for any role,
  *      years are the boat's calendar years, and both hosts route the calls. Made-up open-ocean positions only.
  *

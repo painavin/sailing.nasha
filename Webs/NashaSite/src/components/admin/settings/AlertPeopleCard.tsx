@@ -1,5 +1,24 @@
-// The "Who is alerted" card (docs/architecture/settings/settings.md): the people on the alert list in the order they are alerted, their channels,
-// and the Pushover application token. A change to the list is saved as the setting, so it asks for the alarm confirmation and is audited.
+/*
+ * Module Name
+ *
+ *      AlertPeopleCard.tsx
+ *
+ * Reference
+ *
+ *      docs/architecture/settings/settings.md
+ *
+ * Abstract
+ *
+ *      The "Who is alerted" card: the people on the alert list in the order they are alerted, their channels, and the
+ *      Pushover application token.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+// A change to the list is saved as the setting, so it asks for the alarm confirmation and is
+// audited.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   checkSubscribers,

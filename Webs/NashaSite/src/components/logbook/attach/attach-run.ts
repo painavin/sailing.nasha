@@ -1,5 +1,23 @@
-// What happens to the Attach list once the note itself is saved (docs/architecture/logbook/photos-and-attachments.md section 2): files taken off the note go, then new files
-// are sent one at a time. Failures stay on their rows so the person can try again or remove them.
+/*
+ * Module Name
+ *
+ *      attach-run.ts
+ *
+ * Reference
+ *
+ *      docs/architecture/logbook/photos-and-attachments.md section 2
+ *      docs/architecture/logbook/logbook.md section 4
+ *
+ * Abstract
+ *
+ *      What happens to the Attach list once the note itself is saved: files taken off the note go, then new files are
+ *      sent one at a time. Failures stay on their rows so the person can try again or remove them.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import type { Dispatch } from 'react';
 import {
   filesToRemove,
@@ -19,7 +37,7 @@ interface FinishOptions {
   items: readonly AttachItem[];
   dispatch: Dispatch<AttachAction>;
   transfer?: Transfer;
-  // Design: docs/architecture/logbook/logbook.md section 4: a text-less note must never be down to no attachments mid-way, so new files go up before old ones come off.
+  // A text-less note must never be down to no attachments mid-way, so new files go up before old ones come off.
   removeLast?: boolean;
 }
 

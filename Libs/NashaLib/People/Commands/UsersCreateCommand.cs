@@ -3,10 +3,14 @@
  *
  *      UsersCreateCommand.cs
  *
+ * Reference
+ *
+ *      docs/architecture/people/people.md section 2
+ *
  * Abstract
  *
  *      "users create" (EXPERIMENTAL): creates a person without the sign-up window, in the shape of someone who signed up by
- *      code, copying the UPN pattern from an existing code account. Unproven; it may yield a password account (docs/architecture/people/people.md section 2).
+ *      code, copying the UPN pattern from an existing code account. Unproven; it may yield a password account.
  *
  * Author
  *

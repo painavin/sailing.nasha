@@ -3,11 +3,16 @@
  *
  *      StayKindApi.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/gps-fix-privacy.md section 5
+ *      docs/architecture/common/security.md section 1
+ *
  * Abstract
  *
- *      PUT /api/tracking/stays/{segmentId}/kind (docs/architecture/tracking/gps-fix-privacy.md section 5, open item #75): the Owner sets the kind of one Stay (Anchor, Mooring or Marina) and
+ *      PUT /api/tracking/stays/{segmentId}/kind (open item #75): the Owner sets the kind of one Stay (Anchor, Mooring or Marina) and
  *      the source becomes Owner. Owner only, checked first on every call. Idempotent; audited (field name only). A change drops the kept
- *      public answer and asks for a processing run, whose second step recounts the night counters (docs/architecture/tracking/gps-fix-privacy.md section 5).
+ *      public answer and asks for a processing run, whose second step recounts the night counters.
  *
  * Author
  *
@@ -65,7 +70,7 @@ public sealed class StayKindApi(
             return Error.NotFound(NotFoundMessage);
         }
 
-        // Design: docs/architecture/common/security.md section 1: the entry is written first, so a change is never unaudited. Field name only: no id, no time, no value.
+        // The entry is written first, so a change is never unaudited. Field name only: no id, no time, no value.
         string actor = principal.User?.Value ?? throw new InvalidOperationException("A stay kind change reached the service without a signed-in actor.");
         await auditLog.AppendAsync(
             new AuditEntry(timeProvider.GetUtcNow(), actor, Vessels.Nasha, AuditActions.TrackingStayKind, Segment.DocumentType, $"{Segment.DocumentType}s:{Vessels.Nasha}", ["kind"]),

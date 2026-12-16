@@ -3,9 +3,15 @@
  *
  *      PublicPassagesBuilderFacts.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/gps-fix-privacy.md section 5
+ *      docs/architecture/tracking/gps-fix-privacy.md section 6
+ *      docs/architecture/tracking/timelapse.md section 1
+ *
  * Abstract
  *
- *      What the public may see (docs/architecture/tracking/gps-fix-privacy.md sections 5 and 6 and docs/architecture/tracking/timelapse.md section 1): the latest leg never, nothing newer than the delay, nothing ending near the
+ *      What the public may see: the latest leg never, nothing newer than the delay, nothing ending near the
  *      newest GPS fix (the feed may be stale), privacy zones trimmed out with no join across them, a point cap, and no trace
  *      of any GPS fix outside the public legs. Made-up open-ocean positions only.
  *
@@ -315,7 +321,7 @@ public class PublicPassagesBuilderFacts
         Assert.Equal(_t0.AddDays(2), result.Passages[0].StartedAt);
     }
 
-    // ---- docs/architecture/tracking/gps-fix-privacy.md section 6 privacy zones ----
+    // ---- gps-fix-privacy section 6 privacy zones ----
 
     private static readonly PrivacyZoneArea _zone = new(0, -30, 10);
 

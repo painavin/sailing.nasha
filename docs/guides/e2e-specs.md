@@ -1,7 +1,7 @@
 # Writing end-to-end specs
 
 > Last updated: 2026-12-10.
-> For anyone adding or changing a Playwright spec in [`Webs/NashaSite/e2e/`](../../Webs/NashaSite/e2e/). How to run the suite, including inside the Claude sandbox, is in [dev-setup §4](dev-setup.md#4-tests-and-checks).
+> For anyone adding or changing a Playwright spec in [`Tests/NashaSite.Tests/e2e/`](../../Tests/NashaSite.Tests/e2e/). How to run the suite, including inside the Claude sandbox, is in [dev-setup §4](dev-setup.md#4-tests-and-checks).
 
 A spec that has never been run is the usual reason CI fails. Run what you write: `NASHA_E2E_SERVERLESS=1 pnpm exec playwright test e2e/<file>.spec.ts` works with no server and no port, so it works in the sandbox too.
 
@@ -24,14 +24,14 @@ A spec that has never been run is the usual reason CI fails. Run what you write:
 6. **No timing assumptions.** A page drawn from a cache, an animation frame, a font swap or a slow answer can come before or after your check.
    - Wait for the event you depend on (`expect.poll` on the recorded frames, not on the clock).
    - Use `page.clock` to move time on purpose.
-7. **Look for the shared helpers first** in [`e2e/support.ts`](../../Webs/NashaSite/e2e/support.ts) (`stubSignIn`, `waitForAccount`, `accountButton`, `siteTabs`, `ignoreApi`, `scrollIslandIntoView`, `expectNoBlockingAxeViolations`, `PUBLIC_PAGES`) and the fixtures the components already use (`src/components/*/data/fixtures.ts`, `src/components/admin/settings/fixtures.ts`).
+7. **Look for the shared helpers first** in [`e2e/support.ts`](../../Tests/NashaSite.Tests/e2e/support.ts) (`stubSignIn`, `waitForAccount`, `accountButton`, `siteTabs`, `ignoreApi`, `scrollIslandIntoView`, `expectNoBlockingAxeViolations`, `PUBLIC_PAGES`) and the fixtures the components already use (`src/components/*/data/fixtures.ts`, `src/components/admin/settings/fixtures.ts`).
    - Add a helper to `support.ts` when a second spec needs the same thing.
    - A `client:visible` island (Stats timelapse, Where we are) wakes only when scrolled into view, and on a phone the content above it can push it below the first screen. Call `scrollIslandIntoView(page, 'SeasonTimelapse')` before expecting what the island draws (the phone Play ribbon spec failed in CI without it, 2026-12-12).
 8. **Don't weaken a test to make it pass.** A test that asserts nothing is worse than a failing one. If a check is flaky, find what it races with and wait for that.
 
 ## Which specs does my change touch?
 
-`scripts/spec-impact.sh --staged` (or `--commit <rev>`, or file names) lists the e2e specs, `src/**/*.test.*` and `dist-tests/` files that mention the changed routes, component names, visible text or API paths.
+`scripts/spec-impact.sh --staged` (or `--commit <rev>`, or file names) lists the e2e specs, `Tests/NashaSite.Tests/unit/**/*.test.*` and `dist-tests/` files that mention the changed routes, component names, visible text or API paths.
 It is a grep, so treat it as "run these first": [its header](../../scripts/spec-impact.sh) lists what it misses.
 
 ## What the harness is not

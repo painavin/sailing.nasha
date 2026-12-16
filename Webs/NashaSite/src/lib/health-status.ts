@@ -1,3 +1,17 @@
+/*
+ * Module Name
+ *
+ *      health-status.ts
+ *
+ * Abstract
+ *
+ *      Exports ApiStatus, HEALTH_TIMEOUT_MS, HEALTH_ATTEMPTS, HEALTH_RETRY_DELAY_MS.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import { HEALTH_PATH, type HealthResponse } from '../api/health';
 
 export type ApiStatus = 'checking' | 'ok' | 'offline';

@@ -1,5 +1,23 @@
-// The short reference shown in error messages (docs/architecture/common/observability.md section 1): the first characters of the server's trace id, which is the
-// Application Insights operation id, so `OperationId startswith "<reference>"` finds the call. It identifies no person.
+/*
+ * Module Name
+ *
+ *      trace-reference.ts
+ *
+ * Reference
+ *
+ *      docs/architecture/common/observability.md section 1
+ *
+ * Abstract
+ *
+ *      The short reference shown in error messages: the first characters of the server's trace id, which is the
+ *      Application Insights operation id, so `OperationId startswith "<reference>"` finds the call. It identifies no
+ *      person.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 export const TRACE_HEADER = 'X-Trace-Id';
 export const REFERENCE_LENGTH = 12;
 

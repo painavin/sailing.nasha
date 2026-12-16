@@ -3,9 +3,14 @@
  *
  *      CarryOverCostsCommand.cs
  *
+ * Reference
+ *
+ *      docs/architecture/logbook/logbook.md section 5
+ *      docs/architecture/common/security.md section 1
+ *
  * Abstract
  *
- *      "NashaApp logbook carry-over-costs": moves each project's old stored actualCost into a note's cost (docs/architecture/logbook/logbook.md section 5) and
+ *      "NashaApp logbook carry-over-costs": moves each project's old stored actualCost into a note's cost and
  *      drops the legacy property. A dry run unless --apply; safe to run twice (the note id comes from the project id).
  *
  * Author
@@ -193,7 +198,7 @@ internal sealed class CarryOverCostsCommand(
             return replaced.Error;
         }
 
-        // Design: docs/architecture/common/security.md section 1: one entry per project; a failed append throws and stops the run.
+        // One entry per project; a failed append throws and stops the run.
         await auditLog.AppendAsync(
             new AuditEntry(now, ImportActor.Id, vesselId, AuditActions.ProjectUpdate, "project", projectId, fields), cancellationToken);
         return Result.Success();

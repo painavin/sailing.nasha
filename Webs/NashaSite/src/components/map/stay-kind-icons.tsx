@@ -1,6 +1,19 @@
-// The Stay kinds as small line icons, in the eye button's style (24 grid, 2 px round strokes, currentColor so they
-// follow the theme). Decorative: the words always sit beside or in the name of whatever shows one. Kept apart so the map
-// markers can use the same drawings later.
+/*
+ * Module Name
+ *
+ *      stay-kind-icons.tsx
+ *
+ * Abstract
+ *
+ *      The Stay kinds as small line icons, in the eye button's style (24 grid, 2 px round strokes, currentColor so
+ *      they follow the theme). Decorative: the words always sit beside or in the name of whatever shows one.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+// Kept apart so the map markers can use the same drawings later.
 import type { ReactNode } from 'react';
 import type { StayKind } from './types';
 

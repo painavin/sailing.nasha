@@ -3,9 +3,13 @@
  *
  *      ApiTimeoutFacts.cs
  *
+ * Reference
+ *
+ *      docs/architecture/common/observability.md section 5
+ *
  * Abstract
  *
- *      Design: docs/architecture/common/observability.md section 5: the Cosmos client's explicit limits, the function host's explicit timeout, and a Cosmos
+ *      The Cosmos client's explicit limits, the function host's explicit timeout, and a Cosmos
  *      timeout reaching the caller as the fixed 500 (not a 499, not a hang).
  *
  * Author

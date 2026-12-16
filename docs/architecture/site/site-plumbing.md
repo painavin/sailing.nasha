@@ -35,7 +35,7 @@ The `noindex` rule, in the same order as the table:
 - So does every signed-in page (`/account`, `/logbook`, `/documents`, `/admin`: `isSignedInPath()` in `src/lib/seo.ts`), which has nothing to index.
 
 Blog posts will pass their own `image` and `description`.
-Logic lives in `src/lib/seo.ts`, tested by `src/lib/seo.test.ts`; the rendered tags are tested through Astro's container API in `src/components/Seo.test.ts`.
+Logic lives in `src/lib/seo.ts`, tested by `unit/lib/seo.test.ts`; the rendered tags are tested through Astro's container API in `unit/components/Seo.test.ts`.
 The built pages are checked as a whole by `dist-tests/built-pages.test.ts` ([dev-setup §4](../../guides/dev-setup.md#4-tests-and-checks)).
 
 **Default share image:** `public/og/default.png` (1200×630, about 25 KB).
@@ -63,7 +63,7 @@ It sets:
   - It was `public, max-age=300, must-revalidate` until 2026-12-08, when that broke sign-in:
     - **Static Web Apps sends `globalHeaders` on its own sign-in redirects** (the signed-out 302s from `/account/`, `/admin/`, `/logbook/` and `/.auth/complete`; route-level headers don't reach them).
     - Edge cached one such 302, replayed it after a successful sign-in, Entra signed the user in silently again, and the loop ran until Static Web Apps returned a 500 (trial 2, test 8a).
-  - `src/lib/swa-config.test.ts` fails if the global value ever becomes cacheable again, and `scripts/check-live-auth.sh` checks the live redirects after every publish.
+  - `unit/lib/swa-config.test.ts` fails if the global value ever becomes cacheable again, and `scripts/check-live-auth.sh` checks the live redirects after every publish.
   - Role-gated routes and `/api/*` also say `no-store` at route level.
   - Global headers don't apply to `/api` responses ([configuration: global headers](https://learn.microsoft.com/azure/static-web-apps/configuration#global-headers)), so the API sets its own: per-user answers (`/api/me`, `/api/GetRoles`) send `Cache-Control: no-store` (`Libs/NashaApi/Common/Http/PerUserResponse.cs`).
 - **Security headers:**
@@ -87,7 +87,7 @@ It sets:
 
   The first matching rule wins, so the crew folder's two rules come before `/documents*`.
   They are not one `/documents/crew*`, which would also open look-alikes such as `/documents/crew-passports/` to Crew.
-  `src/lib/swa-config.test.ts` checks the roles, the order and that no `/documents/crew*` rule exists.
+  `unit/lib/swa-config.test.ts` checks the roles, the order and that no `/documents/crew*` rule exists.
 
 **The CSP is in two halves, and browsers enforce both:**
 

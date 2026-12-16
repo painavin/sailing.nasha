@@ -1,4 +1,24 @@
 ---
+/*
+ * Module Name
+ *
+ *      BaseLayout.astro
+ *
+ * Reference
+ *
+ *      docs/architecture/site/site-design.md section 4
+ *      docs/architecture/site/site-design.md section 8
+ *
+ * Abstract
+ *
+ *      The layout every page uses: the head and SEO tags, the theme and tab-roles boot scripts, the header with its
+ *      tabs and account control, the page slot and the footer.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import '@fontsource-variable/bodoni-moda/opsz.css';
 import '@fontsource-variable/figtree/wght.css';
 import '../styles/global.css';
@@ -43,7 +63,7 @@ const activeTab = tab ?? activeTabFor(pagePath);
     <meta name="color-scheme" content="light dark" />
     <meta name="theme-color" content="#f6fafb" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#0a1530" media="(prefers-color-scheme: dark)" />
-    {/* Before any CSS paints, so the page never flashes the wrong theme (docs/architecture/site/site-design.md section 4). */}
+    {/* Before any CSS paints, so the page never flashes the wrong theme. */}
     <script is:inline set:html={themeBootScript} />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <Seo {...seo} />
@@ -55,7 +75,7 @@ const activeTab = tab ?? activeTabFor(pagePath);
     >
       Skip to content
     </a>
-    {/* Brand, theme and account on row 1, the tabs on row 2, at every width (docs/architecture/site/site-design.md section 8). */}
+    {/* Brand, theme and account on row 1, the tabs on row 2, at every width. */}
     <header id="site-header" class="sticky top-0 z-40 border-b border-line bg-page">
       <div class="mx-auto max-w-6xl px-5">
         <div class="flex min-h-15 items-center gap-3 max-[479px]:gap-2">

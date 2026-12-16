@@ -1,4 +1,18 @@
-// The page's state: every setting from the API, a per-row save state, and the recent changes. Saves go one setting at a time.
+/*
+ * Module Name
+ *
+ *      use-settings.ts
+ *
+ * Abstract
+ *
+ *      The page's state: every setting from the API, a per-row save state, and the recent changes. Saves go one
+ *      setting at a time.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   listChanges,

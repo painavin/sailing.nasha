@@ -3,9 +3,14 @@
  *
  *      ImportGarminFacts.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/position-data.md section 1
+ *      docs/architecture/tracking/position-data.md section 9
+ *
  * Abstract
  *
- *      "tracking import-garmin" (docs/architecture/tracking/position-data.md sections 1 and 9): the dry run writes nothing, --apply writes and a rerun is a no-op, --since, the
+ *      "tracking import-garmin": the dry run writes nothing, --apply writes and a rerun is a no-op, --since, the
  *      missing and bad file, a missing telemetry container, the production guard, and an output that holds counts only
  *      (no position, device id or message text). All data is synthetic.
  *

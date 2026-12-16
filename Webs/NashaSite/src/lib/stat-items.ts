@@ -1,3 +1,23 @@
+/*
+ * Module Name
+ *
+ *      stat-items.ts
+ *
+ * Reference
+ *
+ *      docs/architecture/tracking/gps-fix-serving.md section 6
+ *      docs/architecture/tracking/gps-fix-processing.md section 7
+ *      docs/architecture/boat/boat-data.md section 1
+ *
+ * Abstract
+ *
+ *      Exports StatUnit, StatItem, NO_VALUE, statItems.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import type { PowerToday } from './boat-data';
 import type { LifetimeStats } from './lifetime-stats';
 
@@ -23,7 +43,7 @@ function counted(word: string, count: number | undefined): StatUnit {
   return { short: unit, spoken: unit };
 }
 
-// docs/architecture/tracking/gps-fix-serving.md section 6 order: distance, passages, days sailed, then the four kinds of night (docs/architecture/tracking/gps-fix-processing.md section 7), then countries.
+// gps-fix-serving section 6 order: distance, passages, days sailed, then the four kinds of night, then countries.
 // With no stats yet (loading, or the load failed) every value is the dash, so the built page never holds a number.
 export function statItems(stats?: LifetimeStats): readonly StatItem[] {
   const value = (count: number | undefined): string =>
@@ -70,7 +90,7 @@ const kwhFormat = new Intl.NumberFormat('en-US', {
 });
 const KWH: StatUnit = { short: 'kWh', spoken: 'kilowatt hours' };
 
-// Design: docs/architecture/boat/boat-data.md section 1: today's power on the Stats page, solar first, as the boat's own panel shows it.
+// Today's power on the Stats page, solar first, as the boat's own panel shows it.
 export function powerItems(power: PowerToday): readonly StatItem[] {
   return [
     { label: 'Solar today', value: kwhFormat.format(power.solarKwh), unit: KWH },

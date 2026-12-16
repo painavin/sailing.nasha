@@ -3,9 +3,13 @@
  *
  *      IPushoverClient.cs
  *
+ * Reference
+ *
+ *      docs/architecture/notify/alarm-delivery.md section 8
+ *
  * Abstract
  *
- *      The Pushover calls the alarms need (docs/architecture/notify/alarm-delivery.md section 8): send, read a receipt, cancel, validate a key. Every failure is a loud
+ *      The Pushover calls the alarms need: send, read a receipt, cancel, validate a key. Every failure is a loud
  *      Result with Pushover's own text, never swallowed. Pushover's acknowledged_by is an account key and is not carried.
  *
  * Author

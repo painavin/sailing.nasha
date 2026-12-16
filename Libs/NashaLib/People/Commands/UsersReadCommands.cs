@@ -3,9 +3,14 @@
  *
  *      UsersReadCommands.cs
  *
+ * Reference
+ *
+ *      docs/architecture/people/people.md section 2
+ *      docs/architecture/people/people.md section 5
+ *
  * Abstract
  *
- *      The reading users verbs: "users status", "users list" and "users roles". None of them writes (docs/architecture/people/people.md section 2).
+ *      The reading users verbs: "users status", "users list" and "users roles". None of them writes.
  *
  * Author
  *
@@ -200,7 +205,7 @@ internal sealed class UsersListCommand(UsersSession session, INashaConsole conso
         string.Join("  ", cells.Select((cell, columnIdx) => cell.PadRight(widths[columnIdx]))).TrimEnd();
 }
 
-// Offline: the roles are fixed by the app (docs/architecture/people/people.md section 5), so no sign-in is needed.
+// Offline: the roles are fixed by the app, so no sign-in is needed.
 internal sealed class UsersRolesCommand(INashaConsole console)
 {
     public static Command Build(NashaCli cli)

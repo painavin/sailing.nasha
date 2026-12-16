@@ -3,9 +3,13 @@
  *
  *      InMemoryAuditLog.cs
  *
+ * Reference
+ *
+ *      docs/architecture/common/security.md section 1
+ *
  * Abstract
  *
- *      The in-memory audit log used locally and in tests (docs/architecture/common/security.md section 1).
+ *      The in-memory audit log used locally and in tests.
  *
  * Author
  *

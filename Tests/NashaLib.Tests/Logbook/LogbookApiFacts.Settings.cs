@@ -3,6 +3,10 @@
  *
  *      LogbookApiFacts.Settings.cs
  *
+ * Reference
+ *
+ *      docs/architecture/people/people.md section 1
+ *
  * Abstract
  *
  *      LogbookApi settings facts: what the site is told the caller may do (part of LogbookApiFacts).
@@ -50,7 +54,7 @@ public partial class LogbookApiFacts
         Assert.Equal(Enum.GetValues<ProjectTaskStatus>(), settings.TaskStatuses);
     }
 
-    // Design: docs/architecture/people/people.md section 1: everyone holding an assignable role, by name, as person keys; object ids never sent.
+    // Everyone holding an assignable role, by name, as person keys; object ids never sent.
     [Fact]
     public async Task SettingsListAssignablePeopleByKeyNeverObjectId()
     {

@@ -1,5 +1,23 @@
-// The eye in the corner of a Leg card (docs/architecture/tracking/gps-fix-privacy.md section 9), the Owner's only. A real button: the state and the action are in its name,
-// and the picture is decorative. Its own box, never inside the row button, so a click cannot pick or open the card.
+/*
+ * Module Name
+ *
+ *      VisibilityButton.tsx
+ *
+ * Reference
+ *
+ *      docs/architecture/tracking/gps-fix-privacy.md section 9
+ *
+ * Abstract
+ *
+ *      The eye in the corner of a Leg card, the Owner's only. A real button: the state and the action are in its
+ *      name, and the picture is decorative.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+// Its own box, never inside the row button, so a click cannot pick or open the card.
 import { visibilityLabel } from './passage-visibility';
 import { CARD_BUTTON_BOX } from './StayKindButton';
 

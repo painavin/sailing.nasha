@@ -3,9 +3,13 @@
  *
  *      StorageProviderFacts.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tech-stack.md section 8
+ *
  * Abstract
  *
- *      Nasha:Storage:Provider (docs/architecture/tech-stack.md section 8): Memory by default in Local, Sqlite only in Local, Cosmos in Test and
+ *      Nasha:Storage:Provider: Memory by default in Local, Sqlite only in Local, Cosmos in Test and
  *      Prod, an unknown value refused; and `import projects --env local` seeding the SQLite file NashaWeb reads.
  *
  * Author

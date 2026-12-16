@@ -3,9 +3,13 @@
  *
  *      StatsEndpoints.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/gps-fix-serving.md section 6
+ *
  * Abstract
  *
- *      GET /api/stats/lifetime for NashaWeb: anonymous, public cache header on success (docs/architecture/tracking/gps-fix-serving.md section 6).
+ *      GET /api/stats/lifetime for NashaWeb: anonymous, public cache header on success.
  *
  * Author
  *

@@ -3,9 +3,13 @@
  *
  *      ProjectCursor.cs
  *
+ * Reference
+ *
+ *      docs/architecture/logbook/logbook.md section 6
+ *
  * Abstract
  *
- *      The opaque cursor GET projects hands out for "load more" (docs/architecture/logbook/logbook.md section 6): a base64url JSON position, bound to
+ *      The opaque cursor GET projects hands out for "load more": a base64url JSON position, bound to
  *      the vessel and the section or view it was issued for. It names a place in a list, never authority: the vessel and the
  *      caller's role are checked on every request, and a forged position only moves the page.
  *

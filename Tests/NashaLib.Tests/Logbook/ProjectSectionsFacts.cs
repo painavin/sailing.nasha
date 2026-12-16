@@ -3,9 +3,13 @@
  *
  *      ProjectSectionsFacts.cs
  *
+ * Reference
+ *
+ *      docs/architecture/logbook/logbook.md section 6
+ *
  * Abstract
  *
- *      The pure rules of the projects page (docs/architecture/logbook/logbook.md section 6): which section a project is in, the keyset paging both
+ *      The pure rules of the projects page: which section a project is in, the keyset paging both
  *      stores share, the options' sizes, and the start of the boat's day the overdue count filters on.
  *
  * Author

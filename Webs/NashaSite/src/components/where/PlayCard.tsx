@@ -1,5 +1,18 @@
-// The Play card: play and pause, speed, colour by speed, and a scrubber over the picked passage in the boat's local
-// time. The map's playhead marker is driven from the same time by the page.
+/*
+ * Module Name
+ *
+ *      PlayCard.tsx
+ *
+ * Abstract
+ *
+ *      The Play card: play and pause, speed, colour by speed, and a scrubber over the picked passage in the boat's
+ *      local time. The map's playhead marker is driven from the same time by the page.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import { useId } from 'react';
 import { FRAME } from './layout';
 import { boatTime, formatDegrees, formatKnots, PLAY_SPEEDS, type Motion } from './playback';

@@ -3,6 +3,10 @@
  *
  *      SettingsReference.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/gps-fix-privacy.md section 6
+ *
  * Abstract
  *
  *      Renders the catalog as docs/guides/settings-reference.md: every setting, its default and its rules. Pure and
@@ -216,7 +220,7 @@ public static partial class SettingsReference
     private static bool IsEmpty(JsonNode value) =>
         value is JsonArray { Count: 0 } || value is JsonValue && value.GetValueKind() == System.Text.Json.JsonValueKind.String && value.GetValue<string>().Length == 0;
 
-    // Privacy zones are never printed; the list is empty by rule (docs/architecture/tracking/gps-fix-privacy.md section 6), so a non-empty default is a mistake to fail on.
+    // Privacy zones are never printed; the list is empty by rule, so a non-empty default is a mistake to fail on.
     private static string ListDefault(SettingDefinition setting, JsonArray? items)
     {
         if (items is null || items.Count == 0)

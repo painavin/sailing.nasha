@@ -3,9 +3,13 @@
  *
  *      PublicPassagesReviewFacts.cs
  *
- *      The review's findings as tests (docs/architecture/tracking/gps-fix-privacy.md section 6): a zone is never crossed by a drawn segment or a simplified chord, with no GPS fix
+ *      The review's findings as tests: a zone is never crossed by a drawn segment or a simplified chord, with no GPS fix
  *      inside it; the hold-back looks at every point of a leg, at the latest leg and at every GPS fix newer than the cutoff,
  *      and ignores GPS fixes dated in the future. Made-up open-ocean positions only.
+ * Reference
+ *
+ *      docs/architecture/tracking/gps-fix-privacy.md section 6
+ *
  */
 using System;
 using System.Collections.Generic;

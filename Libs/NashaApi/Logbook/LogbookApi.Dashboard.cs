@@ -3,9 +3,15 @@
  *
  *      LogbookApi.Dashboard.cs
  *
+ * Reference
+ *
+ *      docs/architecture/logbook/logbook.md section 6
+ *      docs/architecture/people/people.md section 1
+ *      docs/architecture/logbook/logbook.md section 5
+ *
  * Abstract
  *
- *      The logbook settings and the dashboard counts (docs/architecture/logbook/logbook.md section 6), part of LogbookApi.
+ *      The logbook settings and the dashboard counts, part of LogbookApi.
  *
  * Author
  *
@@ -40,7 +46,7 @@ public sealed partial class LogbookApi
         IReadOnlySet<Role> roles = access.Value;
         LogbookPeople people = await PeopleAsync(cancellationToken);
 
-        // Design: docs/architecture/people/people.md section 1: person keys and display names only; object ids never leave the server.
+        // Person keys and display names only; object ids never leave the server.
         return new LogbookSettingsResponse(
             [.. Settings.EffectiveCategories],
             [.. people.Assignable.Select(person => new LogbookAssigneeResponse(person.Key, person.Name))],
@@ -60,7 +66,7 @@ public sealed partial class LogbookApi
         return new MediaLimitsResponse(current.Limits.MaxPhotoBytes, current.Limits.MaxDocumentBytes, current.PhotoLongEdgePx);
     }
 
-    // Design: docs/architecture/people/people.md section 1: the caller's own person key, derived one way like every key; null when they can't be assigned.
+    // The caller's own person key, derived one way like every key; null when they can't be assigned.
     private static LogbookAssigneeResponse? CurrentAssignee(NashaPrincipal principal, LogbookPeople people)
     {
         if (principal.User is not { } user)
@@ -76,7 +82,7 @@ public sealed partial class LogbookApi
     private async Task<LogbookPeople> PeopleAsync(CancellationToken cancellationToken) =>
         LogbookPeople.From(await directory.ListAsync(cancellationToken), Settings);
 
-    // Every number comes from a count and every panel from one paged read, never from listing the projects (docs/architecture/logbook/logbook.md section 6).
+    // Every number comes from a count and every panel from one paged read, never from listing the projects.
     public async Task<Result<DashboardResponse>> GetDashboardAsync(
         NashaPrincipal principal, string vesselId, CancellationToken cancellationToken)
     {
@@ -112,7 +118,7 @@ public sealed partial class LogbookApi
             panelProjects.Add((panel, page.Total, [.. page.Items]));
         }
 
-        // Design: docs/architecture/logbook/logbook.md section 5: the spent totals come from one notes projection over the panels' and the open projects' ids; Crew skip it.
+        // The spent totals come from one notes projection over the panels' and the open projects' ids; Crew skip it.
         IReadOnlyDictionary<string, NoteTally> tallies = new Dictionary<string, NoteTally>(StringComparer.Ordinal);
         List<Project>? open = null;
         if (openRead is not null)

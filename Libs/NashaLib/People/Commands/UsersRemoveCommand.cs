@@ -3,10 +3,15 @@
  *
  *      UsersRemoveCommand.cs
  *
+ * Reference
+ *
+ *      docs/architecture/people/people.md section 2
+ *      docs/architecture/people/people.md section 3
+ *
  * Abstract
  *
  *      "users remove": deletes a person and their role assignments, then purges the account from deleted items. Refuses the
- *      last Owner and the signed-in account (docs/architecture/people/people.md section 2).
+ *      last Owner and the signed-in account.
  *
  * Author
  *
@@ -28,7 +33,7 @@ using NashaLib.Settings;
 
 namespace NashaLib.People;
 
-// Retires the logbook person after the Entra account is gone (docs/architecture/people/people.md section 3); a seam so tests need no production services.
+// Retires the logbook person after the Entra account is gone; a seam so tests need no production services.
 internal interface IPersonRetirer
 {
     Task<Result> RetireAsync(RetirePersonOptions options, CancellationToken cancellationToken);
@@ -169,7 +174,7 @@ internal sealed class UsersRemoveCommand(UsersSession session, INashaConsole con
             await console.Out.WriteLineAsync(
                 $"Would remove: {user.DisplayName ?? "(no name)"}, {email}, sign-in {UserRules.Describe(UserRules.Classify(user))}, "
                 + $"roles {(roles.Count == 0 ? "none" : string.Join(", ", roles))}; {(options.NoPurge ? "kept in deleted items" : "then purged from deleted items")}.");
-            // Read before the delete: a Guest (no site role) can't have made entries or been assigned work, so there is nothing to retire (docs/architecture/people/people.md section 3).
+            // Read before the delete: a Guest (no site role) can't have made entries or been assigned work, so there is nothing to retire.
             bool isGuest = !UserRules.HoldsSiteRole(roles);
             string retireCommand = RetireCommandFor(email);
             if (!options.Apply)
@@ -213,7 +218,7 @@ internal sealed class UsersRemoveCommand(UsersSession session, INashaConsole con
             await console.Out.WriteLineAsync("Deleted.");
             Result purged = options.NoPurge ? Result.Success() : await PurgeAsync(directory, user.Id, cancellationToken);
 
-            // Design: docs/architecture/people/people.md section 3: only now is the person retired, so a failed delete never leaves a retired person with a live account.
+            // Only now is the person retired, so a failed delete never leaves a retired person with a live account.
             if (isGuest)
             {
                 await console.Out.WriteLineAsync("Guest: nothing to retire.");

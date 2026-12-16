@@ -2,7 +2,7 @@
 
 > Last updated: 2026-12-15. The one list of what we build and why.
 > Replaces the requirements list and the decision log, which are history in git.
-> Flow: **feature** (this document: what we build and why) -> **architecture document** (how it is built, under [`docs/architecture/`](architecture/)) -> **code and tests**, which cite the architecture document and section.
+> Flow: **feature** (this document: what we build and why) -> **architecture document** (how it is built, under [`docs/architecture/`](architecture/)) -> **code and tests**, which cite the architecture document and section in the `Reference` block of their file header.
 > Reopen nothing recorded in a Why line without Navin. A change goes in as a dated note on the feature, never as a silent edit; a reversed choice keeps the old reasoning under a "Was:" line.
 
 SV Nasha (Sailing Vessel Nasha, sailingnasha.com) is a 2020 Lagoon 42 catamaran. Her hailing port is Seattle, WA, and she is currently in Florida. The site must not assume one cruising area: weather, tides, regulations and border crossings depend on wherever the boat is. The name is **Na**vin + **Sha**nnon.
@@ -63,7 +63,16 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
   - Sections, with Blue Buddha Adventures as a reference: a grid of recent posts and journal entries, an "About us" teaser with short bios, category cards, and a footer with social links (Facebook, Instagram, YouTube) and email sign-up.
 - **Why:** The site is the boat's public face. The four meaning cards follow Navin's choice (2026-12-08): a sentence per language instead of a one-word gloss, Hindi and Sanskrit on one card, order Slavic, Hindi and Sanskrit, Persian, Arabic. Rejected: keeping the one-word glosses, keeping Urdu on the Hindi card, putting Hindi last.
 - **Design:** [site-design, the pages](architecture/site/site-design.md#74-the-pages), [site-design, photos](architecture/site/site-design.md#6-photos).
-- **Code:** `Webs/NashaSite/src/pages/index.astro`, `our-story.astro`, `src/components/landing/`, `src/content/`.
+- **Code:**
+
+  ```text
+  Webs/NashaSite/src/
+    pages/
+      our-story/index.astro
+      index.astro
+    components/landing/
+    content/
+  ```
 
 ### The Boat page
 
@@ -73,7 +82,11 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
   - The page shows a public summary of equipment (names and makes; no serial numbers, costs or locations aboard). To show a project publicly, write a blog or journal post about it: projects have no visibility setting of their own.
 - **Why:** Items carry no visibility setting (2026-12-07, see [roles and area access](#roles-and-area-access)); a public summary is simpler and harder to get wrong.
 - **Design:** [site-design, the pages](architecture/site/site-design.md#74-the-pages).
-- **Code:** `Webs/NashaSite/src/pages/the-boat.astro`.
+- **Code:**
+
+  ```text
+  Webs/NashaSite/src/pages/the-boat/index.astro
+  ```
 
 ### Brand and themes
 
@@ -86,7 +99,14 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
   - **Light and dark themes** on every page and component: follow the visitor's device setting by default, offer a switch to override it, and check contrast in both themes.
 - **Why:** Page 4 is Navin's choice (2026-12-06); rejected pages 3, 5, 6 and 7. Both themes: Navin's choice (2026-12-07); rejected light only.
 - **Design:** [site-design](architecture/site/site-design.md#1-direction), sections 1 to 5.
-- **Code:** `Webs/NashaSite/src/styles/`, `src/layouts/`, `src/components/ui/`.
+- **Code:**
+
+  ```text
+  Webs/NashaSite/src/
+    styles/
+    layouts/
+    components/ui/
+  ```
 
 ### Tabs and header
 
@@ -101,7 +121,13 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
   - The header account (2026-12-09 and 2026-12-10): the header must tell the truth the moment the browser knows it, and a slow function must not decide that; rejected waiting with a spinner, a longer cache, showing the button only from the cache, a cookie or `localStorage` (longer-lived, shared across tabs), a fixed-width box with no name.
   - Three concurrent calls (2026-12-10): the slow first paint came from the platform queue; rejected raising the instance only, delaying the roles call, a hard cap in a queueing wrapper.
 - **Design:** [site-design, tabs and account control](architecture/site/site-design.md#7-the-header-the-tabs-and-the-pages), [site-plumbing](architecture/site/site-plumbing.md#3-static-web-apps-config-and-the-content-security-policy).
-- **Code:** `Webs/NashaSite/src/components/header/`, `src/lib/`.
+- **Code:**
+
+  ```text
+  Webs/NashaSite/src/
+    components/header/
+    lib/
+  ```
 
 ### Stats page
 
@@ -119,7 +145,15 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
   - Live and delay-free (2026-12-11): rejected a delay cutoff, a separate setting for the stats delay, a 24-hour floor. A passage is a Leg (2026-12-11); rejected a passage as a whole journey of several Legs and Stays.
   - Days sailed (2026-12-12): rejected counting only days with a Leg's GPS fixes (needs the position log, which the stats step never reads). Placeholder values (2026-12-07): Navin wants the screens built before the boat link exists; rejected hiding the screens until real data exists.
 - **Design:** [gps-fix-processing, the lifetime stats](architecture/tracking/gps-fix-processing.md#7-step-2-the-lifetime-stats), [gps-fix-serving, the stats endpoint](architecture/tracking/gps-fix-serving.md#6-the-lifetime-stats-endpoint), [boat-data](architecture/boat/boat-data.md).
-- **Code:** `Libs/NashaLib/Tracking/{Domain,Stats}`, `Libs/NashaApi/Tracking/StatsApi.cs`, `Webs/NashaSite/src/components/StatsBar.astro`.
+- **Code:**
+
+  ```text
+  Libs/NashaLib/Tracking/
+    Domain
+    Stats
+  Libs/NashaApi/Tracking/StatsApi.cs
+  Webs/NashaSite/src/components/StatsBar.astro
+  ```
 
 ### Season timelapse
 
@@ -133,7 +167,12 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 - **Why:** A year is what a visitor means by "a season"; a role-picked source gives one card for every audience with no second privacy path to review; playing only Legs makes a year of mostly anchoring watchable (2026-12-11).
   - Rejected: choosing the source in the URL or query (the client could ask for the wrong one), a season as a date range or sailing season, a stored precomputed track per year (not needed until the measured payload says so), the landing page (the stats page already holds the voyage's numbers).
 - **Design:** [timelapse](architecture/tracking/timelapse.md).
-- **Code:** `Libs/NashaApi/Tracking/TimelapseApi.cs`, `Webs/NashaSite/src/components/timelapse/`.
+- **Code:**
+
+  ```text
+  Libs/NashaApi/Tracking/TimelapseApi.cs
+  Webs/NashaSite/src/components/timelapse/
+  ```
 
 ### Public site values
 
@@ -146,7 +185,12 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
   - Rejected: building the text into the page (a deploy per edit, and it lands in crawlers and previews), exposing `GET /api/settings` or a key-list parameter (a caller could ask for any key), ETag or 304 (the static web app may not pass conditional headers), a version the client must trust over the text.
   - The cruising region (2026-12-14): the Owner wants to say what the season is without tying it to the last public GPS fix; rejected the setting as the heading (it would name a region the public track does not show) and a built-in constant (never the Owner's text, went stale).
 - **Design:** [public-site-values](architecture/site/public-site-values.md).
-- **Code:** `Libs/NashaApi/Settings/PublicSiteApi.cs`, `Webs/NashaSite/src/components/PublicText.tsx`.
+- **Code:**
+
+  ```text
+  Libs/NashaApi/Settings/PublicSiteApi.cs
+  Webs/NashaSite/src/components/PublicText.tsx
+  ```
 
 ### Blog and journal
 
@@ -163,7 +207,13 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
   - Recipes will share the editor, categories, search, RSS and email sign-up ([recipes](#recipes)).
 - **Why:** No comments (2026-12-07): moderation and spam work; rejected comments with moderation. The settings rows for hold-until-departure and for email sign-up and RSS were removed from the catalog until the feature is built (2026-12-15).
 - **Design:** none yet (write it when building); the public location rule is [gps-fix-privacy](architecture/tracking/gps-fix-privacy.md).
-- **Code:** `Webs/NashaSite/src/pages/journal.astro`, `src/components/landing/JournalComingSoon.astro`.
+- **Code:**
+
+  ```text
+  Webs/NashaSite/src/
+    pages/journal/index.astro
+    components/landing/JournalComingSoon.astro
+  ```
 
 ### Share links
 
@@ -183,7 +233,13 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
   - The HTML of the logbook may be revalidated instead of never stored (it is a static shell with no private data), and the logbook remembers its list in the tab.
 - **Why:** The logbook HTML revalidation (2026-12-09): Navin measured Back to `/logbook/` as slow because the HTML, settings, dashboard and list were fetched each time; nothing is cached server-side.
 - **Design:** [site-plumbing](architecture/site/site-plumbing.md).
-- **Code:** `Webs/NashaSite/src/components/Seo.astro`, `Webs/NashaSite/staticwebapp.config.json`.
+- **Code:**
+
+  ```text
+  Webs/NashaSite/
+    src/components/Seo.astro
+    public/staticwebapp.config.json
+  ```
 
 ---
 
@@ -210,7 +266,17 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
     - so the site decides on arrival.
   - Rejected: a server-side redirect, rewriting 403 to a Guest page, always redirecting `/account/` for a Guest.
 - **Design:** [people, security model](architecture/people/people.md#5-sign-in-and-how-roles-reach-the-api), [site-design, account control](architecture/site/site-design.md#7-the-header-the-tabs-and-the-pages), [people](architecture/people/people.md).
-- **Code:** `Libs/NashaApi/Common/Auth/`, `Libs/NashaApi/People/MeApi.cs`, `Infra/entra/`, `Webs/NashaSite/src/pages/account/`, `src/components/header/`.
+- **Code:**
+
+  ```text
+  Libs/NashaApi/
+    Common/Auth/
+    People/MeApi.cs
+  Webs/NashaSite/src/
+    pages/account/
+    components/header/
+  Infra/entra/
+  ```
 
 ### Roles and area access
 
@@ -235,7 +301,15 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
   - Rejected: per-item Public/Crew/Private, one role list for the whole logbook (it would show Crew the money and documents). Guest as an effective role (2026-12-09): nothing in Entra gives a new sign-up a default app role and doing it ourselves needs a cross-tenant Graph write permission and a security review; "assignment required" is turned off after the code is live (code first, then the setting) so a role-less sign-in reaches the site.
   - Lookout is one word (names considered: Watcher, Keeper); the old value `shorecontact` is rejected with a clear message. The Lookout sees location as Crew does (2026-12-10).
 - **Design:** [people, security model](architecture/people/people.md#5-sign-in-and-how-roles-reach-the-api), [people](architecture/people/people.md), [site-design](architecture/site/site-design.md#73-account-control-headeraccountcontroltsx).
-- **Code:** `Libs/NashaLib/Common/Domain/{Roles,Areas,Visibility}.cs`, `Libs/NashaApi/Common/Auth/RoleGuard.cs`.
+- **Code:**
+
+  ```text
+  Libs/NashaLib/Common/Domain/
+    Roles.cs
+    Areas.cs
+    Visibility.cs
+  Libs/NashaApi/Common/Auth/RoleGuard.cs
+  ```
 
 ### People administration
 
@@ -255,7 +329,12 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
   - `users remove` also retires the person in the logbook in the same run. Logs name the person (2026-12-09): the failed recording could not be diagnosed without knowing whose it was; rejected anonymous logs.
   - The CLI has no second confirmation: `--apply` alone confirms (2026-12-13).
 - **Design:** [people](architecture/people/people.md), [people, operations](architecture/people/people.md#4-operations-the-owners-step-by-step).
-- **Code:** `Libs/NashaLib/People/`, `Libs/NashaApi/People/`.
+- **Code:**
+
+  ```text
+  Libs/NashaLib/People/
+  Libs/NashaApi/People/
+  ```
 
 ---
 
@@ -284,7 +363,14 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
   - Web links (2026-12-09): Navin wants how-to videos and manuals next to the work, without uploads and without tracking visitors who never press Play; the only third-party origin the site allows is `youtube-nocookie.com`.
   - Empty note text with an attachment, and `logbook verify` not treating a Complete project without a completed date as a problem, are conveniences (2026-12-09).
 - **Design:** [logbook](architecture/logbook/logbook.md), [site-design, logbook pages](architecture/site/site-design.md#8-logbook-pages), runbook-style guide [import projects](guides/import-projects.md).
-- **Code:** `Libs/NashaLib/Logbook/`, `Libs/NashaApi/Logbook/`, `Webs/NashaFn/Apis/Http/Logbook/`, `Webs/NashaSite/src/components/logbook/`.
+- **Code:**
+
+  ```text
+  Libs/NashaLib/Logbook/
+  Libs/NashaApi/Logbook/
+  Webs/NashaFn/Apis/Http/Logbook/
+  Webs/NashaSite/src/components/logbook/
+  ```
 
 ### Logbook dashboard and search
 
@@ -297,7 +383,14 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
   - Rejected: a stacked layout of sections, a single list loading everything, keyset paging with composite indexes (breaks until the index is deployed), counters on the project document (can drift between two writes), a server-side person filter, one request per section merged in the browser, a Show select beside the tiles, adding Cancelled to the Completed tile.
   - Search (2026-12-12): at this boat's size it is the simplest thing certainly the same in every store; rejected per-word `CONTAINS` queries, a search index now, searching Money so Editors can find "$400" (a probe for hidden data).
 - **Design:** [logbook](architecture/logbook/logbook.md), [site-design, logbook pages](architecture/site/site-design.md#8-logbook-pages).
-- **Code:** `Libs/NashaApi/Logbook/LogbookApi.{Dashboard,Search}.cs`, `Libs/NashaLib/Logbook/Domain/LogbookSearch.cs`.
+- **Code:**
+
+  ```text
+  Libs/NashaApi/Logbook/
+    LogbookApi.Dashboard.cs
+    LogbookApi.Search.cs
+  Libs/NashaLib/Logbook/Domain/LogbookSearch.cs
+  ```
 
 ### Photos and PDF attachments
 
@@ -315,7 +408,13 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
   - EXIF kept on note photos (2026-12-10): Navin keeps the full location and camera data on his refit photos; the cost is that every Logbook role can read it; rejected server-side stripping on read, uploading the original bytes, keeping only GPS, WebP output.
   - The security policy allows our own media container (2026-12-09): the first live upload failed because the policy blocked it. Orphaned files are found and removed by `NashaApp logbook clean-orphans`, run by Navin, not by a timer (2026-12-10): a timer can only delete, so a bad read becomes a silent mass delete; rejected a timer, deleting files before data, blob lifecycle rules.
 - **Design:** [photos-and-attachments](architecture/logbook/photos-and-attachments.md), [photos and attachments, operations](architecture/logbook/photos-and-attachments.md#6-operations).
-- **Code:** `Libs/NashaLib/Logbook/Media/`, `Libs/NashaApi/Logbook/LogbookApi.Media.cs`, `Webs/NashaSite/src/components/logbook/attach/`.
+- **Code:**
+
+  ```text
+  Libs/NashaLib/Logbook/Media/
+  Libs/NashaApi/Logbook/LogbookApi.Media.cs
+  Webs/NashaSite/src/components/logbook/attach/
+  ```
 
 ### Documents library
 
@@ -324,7 +423,11 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 - **What:** **Documents:** PDF manuals, wiring diagrams, equipment documentation, invoices, survey reports. Each links to projects or equipment. Any document or item can have an **expiry date** that sends reminders through the notification system.
 - **Why:** Documents are Money-adjacent and hold personal paperwork, so they follow the area rule ([roles and area access](#roles-and-area-access)).
 - **Design:** none yet.
-- **Code:** `Libs/NashaLib/Logbook/Media/` (note PDFs only).
+- **Code:**
+
+  ```text
+  Libs/NashaLib/Logbook/Media/  (note PDFs only)
+  ```
 
 ### Equipment register
 
@@ -359,7 +462,11 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
     - charging of both starter batteries.
 - **Why:** Manufacturer intervals only; never invented defaults.
 - **Design:** none yet.
-- **Code:** `Libs/NashaLib/Settings/Domain/SettingsCatalog.cs` (entries only).
+- **Code:**
+
+  ```text
+  Libs/NashaLib/Settings/Domain/SettingsCatalog.cs  (entries only)
+  ```
 
 ### Ship's log
 
@@ -384,7 +491,11 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
   - and **two cats live aboard**, Irish and Saoirse, so people with allergies need to know before they apply.
 - **Why:** New crew should know the rules and the cats before they apply.
 - **Design:** none yet.
-- **Code:** `Webs/NashaSite/src/pages/our-story.astro` (placeholder).
+- **Code:**
+
+  ```text
+  Webs/NashaSite/src/pages/our-story/index.astro  (placeholder)
+  ```
 
 ### Crew onboarding and sensitive data
 
@@ -436,7 +547,16 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
   - A public passage title is built on the server from public Stays only (2026-12-14): the browser must not hold names of Stays the public must not see.
   - One shared rate limiter for anonymous routes (2026-12-11): there were four copies with different address rules, two dodgeable with a forged header; rejected the standard rate-limiting middleware (no injectable clock, windows reset on their own timers, no run-time limits).
 - **Design:** [gps-fix-privacy](architecture/tracking/gps-fix-privacy.md), [gps-fix-serving](architecture/tracking/gps-fix-serving.md#5-the-anonymous-passages-endpoint), [rate-limiting](architecture/common/rate-limiting.md).
-- **Code:** `Libs/NashaLib/Tracking/Domain/{PublicPassagesBuilder,ZoneTrimmer}.cs`, `Libs/NashaApi/Tracking/{PublicPassagesApi,PassageVisibilityApi}.cs`.
+- **Code:**
+
+  ```text
+  Libs/NashaLib/Tracking/Domain/
+    PublicPassagesBuilder.cs
+    ZoneTrimmer.cs
+  Libs/NashaApi/Tracking/
+    PublicPassagesApi.cs
+    PassageVisibilityApi.cs
+  ```
 
 ### GPS fix intake
 
@@ -449,7 +569,14 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
   - Rejected: a unique-key policy, a day taken from receipt time, the default full index, a default TTL, `time` as an ISO string, keeping the device id or message text.
   - One core (2026-12-10): no door reads stored GPS fixes, skips, chunks or audits on its own. No immutability policy on raw payloads yet (retention is open and a locked policy cannot be undone), so write-once is enforced by code.
 - **Design:** [position-data](architecture/tracking/position-data.md).
-- **Code:** `Libs/NashaLib/Tracking/{Ingest,Sources,Storage}`.
+- **Code:**
+
+  ```text
+  Libs/NashaLib/Tracking/
+    Ingest
+    Sources
+    Storage
+  ```
 
 ### Passage log
 
@@ -472,7 +599,16 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
   - Run design (2026-12-12): rejected a margin and step-back on the restart, a dirty time on the run record or queue message, reprocessing late GPS fixes automatically, a chunked rebuild, incremental stats, a separate checkpoint document.
   - The time zone of a Leg or Stay comes from its position, stored on it, never judged again by a run (2026-12-12): rejected a per-vessel zone setting re-read at every recount, storing a nights count. A 10-minute timeout (2026-12-13, Navin).
 - **Design:** [gps-fix-processing](architecture/tracking/gps-fix-processing.md), [time-and-dates](architecture/common/time-and-dates.md), [when processing is stuck](architecture/tracking/gps-fix-processing.md#when-processing-is-stuck).
-- **Code:** `Libs/NashaLib/Tracking/{Domain/LegStaySplitter,Process,Stats}`, `Webs/NashaFn/Apis/Queue`, `Libs/NashaApi/Tracking/ProcessApi.cs`.
+- **Code:**
+
+  ```text
+  Libs/NashaLib/Tracking/
+    Domain/LegStaySplitter.cs
+    Process
+    Stats
+  Libs/NashaApi/Tracking/ProcessApi.cs
+  Webs/NashaFn/Apis/Queue
+  ```
 
 ### Where we are
 
@@ -484,7 +620,15 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
   - The shared map component is behind one narrow interface (GeoJSON in, no library types out).
 - **Why:** One component set cannot drift between the views, and a page that enforces by hiding in the UI is not access control; the server stays the only authority (2026-12-12). Geolocation (2026-12-11): starting the map where the person is makes placing a zone quick; rejected keeping it blocked everywhere or allowing it for other origins or frames.
 - **Design:** [where-we-are](architecture/site/where-we-are.md).
-- **Code:** `Webs/NashaSite/src/pages/where-we-are/`, `src/components/{where,map}/`.
+- **Code:**
+
+  ```text
+  Webs/NashaSite/src/
+    pages/where-we-are/
+    components/
+      where/
+      map/
+  ```
 
 ### Basemap and place names
 
@@ -508,7 +652,13 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
     - a crew route for the switches.
   - Points (2026-12-14): rejected loosening the small-town rule or island radius, ranking a point above a bay or island.
 - **Design:** [basemap-and-places](architecture/mapping/basemap-and-places.md), operations in [basemap and places](guides/basemap-refresh.md).
-- **Code:** `Libs/NashaLib/Mapping/`, `Libs/NashaApi/Basemap/`, `Infra/modules/storage.bicep`.
+- **Code:**
+
+  ```text
+  Libs/NashaLib/Mapping/
+  Libs/NashaApi/Basemap/
+  Infra/modules/storage.bicep
+  ```
 
 ---
 
@@ -533,7 +683,13 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
     - the application token is a secret in Key Vault written through a custom set-secret-only role (the built-in Secrets Officer can also delete and purge).
   - Rejected: a Pushover group, the token in an app setting or the database, reading receipts only from a timer.
 - **Design:** [alarm-delivery](architecture/notify/alarm-delivery.md).
-- **Code:** `Libs/NashaLib/Notify/`, `Libs/NashaApi/Alerts/`, `Webs/NashaSite/src/components/alerts/`.
+- **Code:**
+
+  ```text
+  Libs/NashaLib/Notify/
+  Libs/NashaApi/Alerts/
+  Webs/NashaSite/src/components/alerts/
+  ```
 
 ### Alarm rules and escalation
 
@@ -557,7 +713,11 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
   - Anchor watch (2026-12-10, Navin, while designing live tracking): the boat's alarm must work without the internet, an independent server check covers a boat-side failure; rejected a server-only anchor watch, arming from the website.
   - Until the check is built and reviewed no alarm behaviour or alert recipient changes. Until Phase 5 the boat's own alarms on board are the only alarm path.
 - **Design:** [alarms](architecture/notify/alarms.md), [alarm-delivery, escalation](architecture/notify/alarm-delivery.md#11-emergency-timing-and-escalation).
-- **Code:** `Libs/NashaLib/Notify/Domain/EscalationMachine.cs`.
+- **Code:**
+
+  ```text
+  Libs/NashaLib/Notify/Domain/EscalationMachine.cs
+  ```
 
 ### Float plans and emergency page
 
@@ -574,7 +734,11 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
     - and links to the current float plan and the latest position.
 - **Why:** Someone ashore must be able to raise the alarm when the boat does not arrive.
 - **Design:** none yet; safety-critical, write the state machine in `NashaLib/Domain` first ([alarms](architecture/notify/alarms.md)).
-- **Code:** `Libs/NashaLib/Common/Domain/Roles.cs` (the role only).
+- **Code:**
+
+  ```text
+  Libs/NashaLib/Common/Domain/Roles.cs  (the role only)
+  ```
 
 ### Boat check-in
 
@@ -593,7 +757,15 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
     - the boat refreshes tokens early so a short Entra outage does not stop check-ins.
   - Rejected: mutual TLS with our own CA, signed requests (fewer standard libraries), shared secrets and function keys (too weak), a tunnel, a device broker or Azure Arc (cost or complexity).
 - **Design:** [boat check-in, boat check-in contract](architecture/boat/boat-checkin.md#1-boat-check-in-contract), [how the token is checked](architecture/boat/boat-checkin.md#2-how-the-boats-token-is-checked-and-renewed).
-- **Code:** `Libs/NashaApi/Common/Auth/BoatTokenValidator.cs`, `Libs/NashaApi/Boat/BoatTrialApi.cs`, `Libs/NashaLib/Boat/DeviceIdentity.cs`, `Infra/entra/`.
+- **Code:**
+
+  ```text
+  Libs/NashaApi/
+    Common/Auth/BoatTokenValidator.cs
+    Boat/BoatTrialApi.cs
+  Libs/NashaLib/Boat/DeviceIdentity.cs
+  Infra/entra/
+  ```
 
 ### Signal K data and charts
 
@@ -604,7 +776,11 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
   - **History charts** for every recorded reading, with **notes pinned to points in time** (for example "replaced the house battery bank here"). **Engine hours come in automatically** from Signal K (`propulsion.<port/starboard>.runTime`).
 - **Why:** Signal K is the standard the boat already speaks.
 - **Design:** [boat-data](architecture/boat/boat-data.md) (placeholder contract); write the real design when building.
-- **Code:** `Libs/NashaLib/Boat/README.md`.
+- **Code:**
+
+  ```text
+  Libs/NashaLib/Boat/README.md
+  ```
 
 ### Remote commands and boat state
 
@@ -652,7 +828,12 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
   - The immutability policy stays unlocked while the code is young; locking it and its retention are Navin's call later because a locked policy cannot be shortened. Rejected: a Cosmos container append-only by convention, the Cosmos change feed.
   - Entra's log is kept 7 days on the free tier; exporting it through Azure Monitor is a later choice.
 - **Design:** [storage, the audit container](architecture/common/storage.md#2-blob-storage-svnashastorage-keys-disabled-entra-only), [people, security model](architecture/people/people.md#5-sign-in-and-how-roles-reach-the-api).
-- **Code:** `Libs/NashaLib/Common/Audit/`, `Infra/modules/storage.bicep`.
+- **Code:**
+
+  ```text
+  Libs/NashaLib/Common/Audit/
+  Infra/modules/storage.bicep
+  ```
 
 ### Export and backups
 
@@ -664,7 +845,12 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 - **Why:** Settings import (2026-12-11): a new site or a restore needs dozens of settings set in one reviewed step; refusing the whole file on one error means a typo never half-applies; alarm and privacy settings are never reset as a side effect.
   - Rejected: a file of defaults in the repository (it would drift from the catalog), an import with no dry run, skipping bad entries, a guard refusing a path inside the repository (Navin: "we do not want to plan for user stupidity"), a `--replace` that resets absent settings.
 - **Design:** [export-and-backups](architecture/common/export-and-backups.md).
-- **Code:** `Libs/NashaLib/Settings/SettingsTransfer.cs`, `Infra/modules/cosmos.bicep`.
+- **Code:**
+
+  ```text
+  Libs/NashaLib/Settings/SettingsTransfer.cs
+  Infra/modules/cosmos.bicep
+  ```
 
 ### Vessels and sale
 
@@ -677,7 +863,11 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 - **Why:** Production only (2026-12-07, Navin: the code is young and a second set of resources is not worth it yet); every push to `main` that passes CI deploys; Bicep changes deploy only after Navin approves; nothing blocks adding a test environment later (names derive from an `environment` parameter); local development uses a local store, never production data.
   - Rejected a test environment from the start.
 - **Design:** [vessels](architecture/boat/vessels.md).
-- **Code:** `Libs/NashaLib/Common/Domain/Vessels.cs`.
+- **Code:**
+
+  ```text
+  Libs/NashaLib/Common/Domain/Vessels.cs
+  ```
 
 ### Owner settings
 
@@ -690,7 +880,13 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
   - Azure App Configuration was checked: its Free tier is for non-production evaluation (1,000 requests a day, no SLA) and the paid tiers charge daily. Rejected: App Configuration, settings in blob files such as `current.json`, a separate Cosmos container.
   - The CLI has no second confirmation (2026-12-13): `--apply` alone confirms; there is no `--confirm`, `--replace` or `--yes`.
 - **Design:** [settings](architecture/settings/settings.md), generated [settings reference](guides/settings-reference.md).
-- **Code:** `Libs/NashaLib/Settings/`, `Libs/NashaApi/Settings/`, `Webs/NashaSite/src/components/admin/`.
+- **Code:**
+
+  ```text
+  Libs/NashaLib/Settings/
+  Libs/NashaApi/Settings/
+  Webs/NashaSite/src/components/admin/
+  ```
 
 ### Monitoring and diagnostics
 
@@ -704,7 +900,18 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
   - Timeouts (2026-12-10): rejected a custom retry library, retrying writes (a repeated POST could create a second note), lowering the function timeout below the Cosmos limits.
   - Dependency timing (2026-12-09): the documented Application Insights integration, rejected OpenTelemetry mode (it switches the whole telemetry model), hand instrumentation, a custom timing table. Diagnosis (2026-12-09): rejected the Application Insights JavaScript SDK (adds an origin and storage and loosens what is sent), an anonymous endpoint, logging free-text messages from the page, showing the full trace id.
 - **Design:** [observability](architecture/common/observability.md), [rate-limiting](architecture/common/rate-limiting.md), [observability, operations](architecture/common/observability.md#8-operations-diagnosing-a-failure-and-reading-timing).
-- **Code:** `Libs/NashaApi/Common/Diagnostics/`, `Libs/NashaApi/Diagnostics/`, `Infra/modules/{monitoring,budget,availabilityTest,actionGroup}.bicep`.
+- **Code:**
+
+  ```text
+  Libs/NashaApi/
+    Common/Diagnostics/
+    Diagnostics/
+  Infra/modules/
+    monitoring.bicep
+    budget.bicep
+    availabilityTest.bicep
+    actionGroup.bicep
+  ```
 
 ### Time and dates
 
@@ -716,7 +923,13 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 - **Why:** Epoch milliseconds only (2026-12-10): everything stored is already epoch milliseconds, so a reader that also accepts ISO costs code (two branches in every reader, two parameters in the Cosmos due-date query) and ambiguity; rejected readers that accept both.
   - Derived zone (2026-12-15): the boat moves, so a zone typed in once is wrong after the first long passage; rejected a lookup on every read, a lookup per GPS fix, keeping the Owner's dropdown beside the system value (two writers for one value).
 - **Design:** [time-and-dates](architecture/common/time-and-dates.md).
-- **Code:** `Libs/NashaLib/Common/Storage/StoredInstant.cs`, `Libs/NashaLib/Tracking/BoatTimeZoneDeriver.cs`.
+- **Code:**
+
+  ```text
+  Libs/NashaLib/
+    Common/Storage/StoredInstant.cs
+    Tracking/BoatTimeZoneDeriver.cs
+  ```
 
 ### Domain and email
 
@@ -729,7 +942,20 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
   - Until then **site emails are sent from a no-reply address** and replies and contact go through a **contact form** that forwards to Navin's existing email; the sending DNS records are set up so adding a mailbox later does not break them.
 - **Why:** The domain is in `sub-paid` because Navin already owns it and there is no email on it yet (2026-12-07): sending only at launch, mailbox later. A second host (2026-12-15): both names are the boat's and visitors who type either get the site without a hop; rejected a redirect (not wanted) and a second static web app.
 - **Design:** [domain-and-email](architecture/site/domain-and-email.md), [site-plumbing](architecture/site/site-plumbing.md#1-canonical-addresses), runbook [deploy](guides/deploy.md).
-- **Code:** `Infra/modules/{dns*,email*,staticSite*}.bicep`.
+- **Code:**
+
+  ```text
+  Infra/modules/
+    dnsApexAlias.bicep
+    dnsApexTxt.bicep
+    dnsCname.bicep
+    email.bicep
+    emailDns.bicep
+    staticSite.bicep
+    staticSiteApexDomain.bicep
+    staticSiteBackend.bicep
+    staticSiteDomain.bicep
+  ```
 
 ### Accessibility and speed
 
@@ -739,7 +965,14 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
   - **Speed:** images in modern formats (AVIF/WebP) at sizes to fit each screen, served through a CDN; pages load quickly on a slow or satellite connection, and the timelapse loads quickly too.
 - **Why:** The boat's connection is often slow, and the site must be usable by everyone.
 - **Design:** [accessibility-and-performance](architecture/site/accessibility-and-performance.md), [site-design](architecture/site/site-design.md#2-colour-tokens).
-- **Code:** `Webs/NashaSite/`, `Webs/NashaSite/dist-tests/`, `Webs/NashaSite/e2e/`.
+- **Code:**
+
+  ```text
+  Webs/NashaSite/
+  Tests/NashaSite.Tests/
+    dist-tests/
+    e2e/
+  ```
 
 ### Hosting and cost
 
@@ -754,7 +987,12 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
   - Node 24 LTS for the front end and tools (2026-12-07): Node 20 is past end of life and Node 26 is only a preview on Flex; rejected Node 22 and 26.
   - Astro with React islands (2026-12-07): fast, search-friendly static pages plus React for the signed-in app; rejected Next.js and SvelteKit.
 - **Design:** [tech-stack](architecture/tech-stack.md), [security §4](architecture/common/security.md#4-environments-and-data-separation), runbook [deploy](guides/deploy.md).
-- **Code:** `Infra/`, `.github/workflows/ci.yml`.
+- **Code:**
+
+  ```text
+  Infra/
+  .github/workflows/ci.yml
+  ```
 
 ### Ways of working
 

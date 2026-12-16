@@ -3,9 +3,13 @@
  *
  *      LogbookApiFacts.Search.cs
  *
+ * Reference
+ *
+ *      docs/architecture/logbook/logbook.md section 7
+ *
  * Abstract
  *
- *      LogbookApi search facts (docs/architecture/logbook/logbook.md section 7): the match rule, what is and is not searched, Money never matched or
+ *      LogbookApi search facts: the match rule, what is and is not searched, Money never matched or
  *      returned, the limits and the rate limit (part of LogbookApiFacts).
  *
  * Author
@@ -35,7 +39,7 @@ namespace NashaLib.Tests;
 
 public partial class LogbookApiFacts
 {
-    // ---- Search (docs/architecture/logbook/logbook.md section 7) ----
+    // ---- Search ----
 
     private static async Task<Versioned<Project>> AddProjectAsync(
         F fixture, string title, Func<Project, Project>? change = null, string vesselId = Vessels.Nasha)

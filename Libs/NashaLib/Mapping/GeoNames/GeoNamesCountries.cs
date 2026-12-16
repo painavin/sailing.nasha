@@ -3,9 +3,13 @@
  *
  *      GeoNamesCountries.cs
  *
+ * Reference
+ *
+ *      docs/architecture/mapping/basemap-and-places.md#index-format-and-the-country-lookup
+ *
  * Abstract
  *
- *      The country of a position (docs/architecture/mapping/basemap-and-places.md#index-format-and-the-country-lookup): the country of the nearest GeoNames place that has one, within NearMetres, else
+ *      The country of a position: the country of the nearest GeoNames place that has one, within NearMetres, else
  *      within FarMetres, else none, read from the zoom 11 tiles of the GeoNames PMTiles file. If the file cannot be read the
  *      answer is null and one warning is logged, and the run goes on.
  *

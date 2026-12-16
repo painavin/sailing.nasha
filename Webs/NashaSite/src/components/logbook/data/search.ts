@@ -1,4 +1,21 @@
-// The logbook search box's rules (docs/architecture/logbook/logbook.md section 7): what a query is, how a hit says where it matched, and what each failure says.
+/*
+ * Module Name
+ *
+ *      search.ts
+ *
+ * Reference
+ *
+ *      docs/architecture/logbook/logbook.md section 7
+ *
+ * Abstract
+ *
+ *      The logbook search box's rules: what a query is, how a hit says where it matched, and what each failure says.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import type { Schemas } from '../../../api/client';
 import {
   summariesOf,

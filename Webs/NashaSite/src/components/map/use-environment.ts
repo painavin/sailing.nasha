@@ -1,4 +1,17 @@
-// Shared browser hooks for the map islands: the page's colour theme, and whether the screen is narrow.
+/*
+ * Module Name
+ *
+ *      use-environment.ts
+ *
+ * Abstract
+ *
+ *      Shared browser hooks for the map islands: the page's colour theme, and whether the screen is narrow.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import { useSyncExternalStore } from 'react';
 import { currentTheme, watchTheme } from './theme-watch';
 import type { MapTheme } from './types';

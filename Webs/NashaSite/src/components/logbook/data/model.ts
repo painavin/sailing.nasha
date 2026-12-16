@@ -1,6 +1,28 @@
-// The landing page's rules, kept out of the islands so Vitest can test them: the count tiles, the one
-// list pane and its view, the assignee filter, sorting, overdue, and the list state kept in the URL
-// (prototype D, docs/architecture/site/site-design.md section 8 and docs/architecture/logbook/logbook.md section 6).
+/*
+ * Module Name
+ *
+ *      model.ts
+ *
+ * Reference
+ *
+ *      docs/architecture/site/site-design.md section 8
+ *      docs/architecture/logbook/logbook.md section 6
+ *      docs/architecture/common/security.md section 1
+ *      docs/architecture/people/people.md section 1
+ *      docs/architecture/common/time-and-dates.md section 1
+ *      docs/architecture/logbook/logbook.md section 5
+ *
+ * Abstract
+ *
+ *      The landing page's rules, kept out of the islands so Vitest can test them: the count tiles, the one list pane
+ *      and its view, the assignee filter, sorting, overdue, and the list state kept in the URL (prototype D,
+ *      site-design section 8 and logbook section 6).
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import {
   toNumber,
   type Attachment,
@@ -134,9 +156,9 @@ export const TILE_IDS = [
 export type TileId = (typeof TILE_IDS)[number];
 
 export interface ListState {
-  // An assignee key from settings, or null for everyone. It narrows the projects already loaded (docs/architecture/logbook/logbook.md section 6).
+  // An assignee key from settings, or null for everyone. It narrows the projects already loaded.
   who: string | null;
-  // The count tile that picks the list; null is the default, open projects (docs/architecture/logbook/logbook.md section 6).
+  // The count tile that picks the list; null is the default, open projects.
   tile: TileId | null;
   // Null keeps the server's order; a key sorts the loaded projects.
   sort: SortKey | null;
@@ -168,7 +190,7 @@ export const SORT_OPTIONS: readonly SortOption[] = [
   { key: 'budget', label: 'Budget', descending: true, money: true },
 ];
 
-// Design: docs/architecture/common/security.md section 1: sorting by money is offered only to those who may see it.
+// Sorting by money is offered only to those who may see it.
 export function sortOptions(canSeeMoney: boolean): SortOption[] {
   return SORT_OPTIONS.filter((option) => canSeeMoney || option.money !== true);
 }
@@ -185,7 +207,7 @@ function isOneOf<T extends string>(values: readonly T[], value: string | null): 
   return value !== null && (values as readonly string[]).includes(value);
 }
 
-// Links written before docs/architecture/logbook/logbook.md section 6 carried `show=<status>`; each maps to the tile that holds that status.
+// Links written before logbook section 6 carried `show=<status>`; each maps to the tile that holds that status.
 // `show=open`, `show=all` and anything else is the default list.
 const OLD_SHOW_TILES: Readonly<Record<string, TileId>> = {
   Planned: 'planned',
@@ -193,7 +215,7 @@ const OLD_SHOW_TILES: Readonly<Record<string, TileId>> = {
   Complete: 'complete',
   Cancelled: 'cancelled',
   Active: 'active',
-  // Design: docs/architecture/logbook/logbook.md section 6: the retired status words still open the Active tile.
+  // The retired status words still open the Active tile.
   InProgress: 'active',
   Testing: 'active',
 };
@@ -270,7 +292,7 @@ function isMine(task: TaskSummary, who: string | null): boolean {
   return who === null || task.assignedTo === who;
 }
 
-// The assignee filter keeps projects assigned to that person or with at least one task for them (docs/architecture/people/people.md section 1).
+// The assignee filter keeps projects assigned to that person or with at least one task for them.
 export function forWho(summaries: readonly ProjectSummary[], who: string | null): ProjectSummary[] {
   return who === null
     ? [...summaries]
@@ -307,7 +329,7 @@ export function overdueTasks(summary: ProjectSummary, ctx: Context): TaskSummary
   );
 }
 
-// ---- the one list pane (docs/architecture/logbook/logbook.md section 6) ----
+// ---- the one list pane ----
 
 // What the server is asked for: the tile's set, else the open projects.
 export function viewOf(state: Pick<ListState, 'tile'>): ProjectView {
@@ -570,7 +592,7 @@ export function taskAssigneeName(settings: Settings, task: TaskSummary): string 
   );
 }
 
-// ---- the boat's time zone (docs/architecture/common/time-and-dates.md section 1) ----
+// ---- the boat's time zone ----
 
 function isTimeZone(value: string): boolean {
   try {
@@ -587,7 +609,7 @@ export function boatTimeZoneOf(settings: Settings | null): string {
   return sent !== '' && isTimeZone(sent) ? sent : BOAT_TIME_ZONE_FALLBACK;
 }
 
-// ---- money attachments (docs/architecture/common/security.md section 1 and docs/architecture/logbook/logbook.md section 5) ----
+// ---- money attachments ----
 
 // The API leaves receipts and invoices out for Crew; the page drops them too, as it does `money`.
 export function visibleAttachments(note: Note, canSeeMoney: boolean): Attachment[] {
@@ -595,7 +617,7 @@ export function visibleAttachments(note: Note, canSeeMoney: boolean): Attachment
 }
 
 export function visibleNote(note: Note, canSeeMoney: boolean): Note {
-  // A note's cost is Money-area data too (docs/architecture/logbook/logbook.md section 5).
+  // A note's cost is Money-area data too.
   return {
     ...note,
     cost: canSeeMoney ? (note.cost ?? null) : null,

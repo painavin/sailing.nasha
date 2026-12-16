@@ -1,6 +1,25 @@
-// Tells the server about failures it can't see (docs/architecture/common/observability.md section 1): a blob write refused, a photo that wouldn't shrink, a network
-// error. Every field is checked here against the same rules as POST /api/client-log and dropped if it doesn't fit, so no
-// free text, URL query, file name or location can leave the page. Fire and forget: it never throws and never blocks.
+/*
+ * Module Name
+ *
+ *      client-log.ts
+ *
+ * Reference
+ *
+ *      docs/architecture/common/observability.md section 1
+ *
+ * Abstract
+ *
+ *      Tells the server about failures it can't see: a blob write refused, a photo that wouldn't shrink, a network
+ *      error.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+// Every field is checked here against the same rules as POST /api/client-log and dropped if it
+// doesn't fit, so no free text, URL query, file name or location can leave the page. Fire and
+// forget: it never throws and never blocks.
 
 export const CLIENT_LOG_PATH = '/api/client-log';
 // Per page load; more than this is a loop, not information.

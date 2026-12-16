@@ -1,6 +1,24 @@
-// Which extra layers a site map draws: the Owner's display switches (GET /api/public/site) and the files the map token names.
-// A switch is on only when its file is chosen; with no file the switch does nothing. Nothing here reads a position
-// (docs/architecture/site/public-site-values.md, docs/architecture/mapping/basemap-and-places.md).
+/*
+ * Module Name
+ *
+ *      map-overlays.ts
+ *
+ * Reference
+ *
+ *      docs/architecture/site/public-site-values.md
+ *      docs/architecture/mapping/basemap-and-places.md
+ *
+ * Abstract
+ *
+ *      Which extra layers a site map draws: the Owner's display switches (GET /api/public/site) and the files the map
+ *      token names. A switch is on only when its file is chosen; with no file the switch does nothing.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+// Nothing here reads a position.
 import type { PublicSiteValues } from '../../lib/public-site/store';
 import type { BasemapAccess } from './basemap-access';
 

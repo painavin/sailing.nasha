@@ -3,9 +3,13 @@
  *
  *      LogbookApiFacts.Money.cs
  *
+ * Reference
+ *
+ *      docs/architecture/common/security.md section 1
+ *
  * Abstract
  *
- *      LogbookApi money facts: redaction everywhere it could leak, and refused money edits (docs/architecture/common/security.md section 1; part of LogbookApiFacts).
+ *      LogbookApi money facts: redaction everywhere it could leak, and refused money edits (part of LogbookApiFacts).
  *
  * Author
  *
@@ -31,7 +35,7 @@ namespace NashaLib.Tests;
 
 public partial class LogbookApiFacts
 {
-    // ---- Money redaction (docs/architecture/common/security.md section 1) ----
+    // ---- Money redaction ----
 
     [Theory]
     [InlineData(LogbookCaller.Crew, false)]
@@ -172,7 +176,7 @@ public partial class LogbookApiFacts
         Assert.Equal(seesMoney, json.Contains("\"budget\"", StringComparison.Ordinal));
     }
 
-    // docs/architecture/common/security.md section 1 across every response a non-Money reader can get: no money value, field or receipt anywhere.
+    // security section 1 across every response a non-Money reader can get: no money value, field or receipt anywhere.
     [Fact]
     public async Task NoResponseToCrewCarriesAnyMoney()
     {

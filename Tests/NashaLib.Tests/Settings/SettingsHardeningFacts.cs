@@ -1,5 +1,23 @@
-// Facts for the review fixes (docs/architecture/settings/settings.md section 4): audit before write, the "never loaded" and bad-key rules of the reader, the
-// confirmations that guard privacy, recipients that can't be empty, and messages that carry no address or zone name.
+/*
+ * Module Name
+ *
+ *      SettingsHardeningFacts.cs
+ *
+ * Reference
+ *
+ *      docs/architecture/settings/settings.md section 4
+ *
+ * Abstract
+ *
+ *      Facts for the review fixes: audit before write, the "never loaded" and bad-key rules of the reader, the
+ *      confirmations that guard privacy, recipients that can't be empty, and messages that carry no address or zone
+ *      name.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 using System;
 using System.Collections.Generic;
 using System.IO;

@@ -3,6 +3,10 @@
  *
  *      SiteFiles.cs
  *
+ * Reference
+ *
+ *      docs/architecture/site/site-design.md section 8
+ *
  * Abstract
  *
  *      Serves the built Astro site (Webs/NashaSite/dist) as real pages, with no SPA fallback.
@@ -65,7 +69,7 @@ public static class SiteFiles
             FileProvider = fileProvider,
 
             // Local editing host: always revalidate so a rebuild shows up on refresh. The logbook shell gets the
-            // same header as staticwebapp.config.json (docs/architecture/site/site-design.md section 8), so local matches what the browser sees online.
+            // same header as staticwebapp.config.json, so local matches what the browser sees online.
             OnPrepareResponse = context => context.Context.Response.Headers.CacheControl =
                 IsLogbookPath(context.Context.Request.Path) ? LogbookCacheControl : "no-cache",
         });

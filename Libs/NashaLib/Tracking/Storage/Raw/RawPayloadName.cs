@@ -3,10 +3,13 @@
  *
  *      RawPayloadName.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/position-data.md section 9
+ *
  * Abstract
  *
- *      The one place a raw payload's name is made and checked: `raw/{source}/{yyyy}/{MM}/{sha256-first-16}.{ext}.gz`
- *      (docs/architecture/tracking/position-data.md section 9). The hash is of the uncompressed content, so gzip settings never change a name.
+ *      The one place a raw payload's name is made and checked: `raw/{source}/{yyyy}/{MM}/{sha256-first-16}.{ext}.gz`. The hash is of the uncompressed content, so gzip settings never change a name.
  *
  * Author
  *

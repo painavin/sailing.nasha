@@ -3,9 +3,13 @@
  *
  *      SourceDescriptor.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/position-data.md section 9
+ *
  * Abstract
  *
- *      Where a batch of GPS fixes came from: vessel, source name and kind (docs/architecture/tracking/position-data.md section 9).
+ *      Where a batch of GPS fixes came from: vessel, source name and kind.
  *
  * Author
  *

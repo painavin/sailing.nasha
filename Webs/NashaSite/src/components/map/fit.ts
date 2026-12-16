@@ -1,4 +1,17 @@
-// Fitting the view to a leg, kept apart from the MapLibre component so it can be tested with a fake map.
+/*
+ * Module Name
+ *
+ *      fit.ts
+ *
+ * Abstract
+ *
+ *      Fitting the view to a leg, kept apart from the MapLibre component so it can be tested with a fake map.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import { circleRing, extentOfFeature } from './geo';
 import type { Bounds, MapPadding, StayPoint, TrackFeature } from './types';
 

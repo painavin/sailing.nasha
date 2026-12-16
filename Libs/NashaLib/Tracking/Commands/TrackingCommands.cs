@@ -3,9 +3,14 @@
  *
  *      TrackingCommands.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/position-data.md section 1
+ *      docs/architecture/tracking/position-data.md section 9
+ *
  * Abstract
  *
- *      The "NashaApp tracking" group: one-off verbs on the position data (docs/architecture/tracking/position-data.md sections 1 and 9).
+ *      The "NashaApp tracking" group: one-off verbs on the position data.
  *
  * Author
  *

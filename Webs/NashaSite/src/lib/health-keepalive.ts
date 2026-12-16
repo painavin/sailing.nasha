@@ -1,6 +1,25 @@
+/*
+ * Module Name
+ *
+ *      health-keepalive.ts
+ *
+ * Reference
+ *
+ *      docs/architecture/common/observability.md section 4
+ *
+ * Abstract
+ *
+ *      Keeps the Functions HTTP instance loaded while someone browses (observability
+ *      section 4); see site-design footer.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import type { ApiStatus } from './health-status';
 
-// Keeps the Functions HTTP instance loaded while someone browses (docs/architecture/common/observability.md section 4); see site-design footer.
+// Keeps the Functions HTTP instance loaded while someone browses; see site-design footer.
 export const KEEPALIVE_INTERVAL_MS = 45_000;
 export const KEEPALIVE_IDLE_STOP_MS = 15 * 60_000;
 // The load check starts this long after the page, then waits for the page's own calls (site-design, API calls).

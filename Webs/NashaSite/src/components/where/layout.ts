@@ -1,6 +1,20 @@
-// The one grid of /where-we-are, shared by the public cards and the crew cards so the two audiences fill exactly the
-// same boxes and nothing moves when the audience is decided. Desktop is 12 columns; below lg it is one column in DOM
-// order: Season, Map, Passage, Play, How we share.
+/*
+ * Module Name
+ *
+ *      layout.ts
+ *
+ * Abstract
+ *
+ *      The one grid of /where-we-are, shared by the public cards and the crew cards so the two audiences fill exactly
+ *      the same boxes and nothing moves when the audience is decided.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+// Desktop is 12 columns; below lg it is one column in DOM order: Season, Map, Passage, Play, How we
+// share.
 export const GRID = 'mt-9 grid grid-cols-1 gap-5 lg:grid-cols-12';
 
 export const SLOT = {

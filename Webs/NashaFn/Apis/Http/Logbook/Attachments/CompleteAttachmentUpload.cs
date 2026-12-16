@@ -3,9 +3,13 @@
  *
  *      CompleteAttachmentUpload.cs
  *
+ * Reference
+ *
+ *      docs/architecture/logbook/photos-and-attachments.md section 1
+ *
  * Abstract
  *
- *      POST .../notes/{noteId}/attachments/{attachmentId}/complete on the Functions host (docs/architecture/logbook/photos-and-attachments.md section 1): the server
+ *      POST.../notes/{noteId}/attachments/{attachmentId}/complete on the Functions host: the server
  *      checks the uploaded file and marks it Ready. LogbookApi does the work and the role checks.
  *
  * Author

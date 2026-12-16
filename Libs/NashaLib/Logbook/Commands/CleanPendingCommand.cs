@@ -3,9 +3,15 @@
  *
  *      CleanPendingCommand.cs
  *
+ * Reference
+ *
+ *      docs/architecture/logbook/photos-and-attachments.md section 1
+ *      docs/architecture/logbook/logbook.md section 4
+ *      docs/architecture/common/security.md section 1
+ *
  * Abstract
  *
- *      "NashaApp logbook clean-pending": removes photos and PDFs whose upload was asked for but never completed (docs/architecture/logbook/photos-and-attachments.md section 1):
+ *      "NashaApp logbook clean-pending": removes photos and PDFs whose upload was asked for but never completed:
  *      the attachment on the note and whatever blob was left. Only files Pending for longer than MediaOptions.StalePendingHours
  *      go. A dry run unless --apply; safe to run twice. No timer does this: Navin runs it.
  *
@@ -162,7 +168,7 @@ internal sealed class CleanPendingCommand(
             List<NoteAttachment> stale = StaleFiles(stored.Value.Value, cutoff);
             HashSet<string> staleIds = stale.Select(file => file.Id).ToHashSet(StringComparer.Ordinal);
             List<NoteAttachment> remaining = stored.Value.Value.Attachments.Where(file => !staleIds.Contains(file.Id)).ToList();
-            // Design: docs/architecture/logbook/logbook.md section 4: a text-less note whose only files never arrived goes with them, not left empty.
+            // A text-less note whose only files never arrived goes with them, not left empty.
             ProjectNote left = stored.Value.Value with { Attachments = remaining };
             Result replaced = LogbookRules.IsEmpty(left)
                 ? await store.DeleteNoteAsync(vesselId, entry.ProjectId, entry.Note.Id, stored.Value.ETag, cancellationToken)
@@ -182,7 +188,7 @@ internal sealed class CleanPendingCommand(
                 await media.DeleteAsync(NoteMedia.BlobName(vesselId, entry.Note.Id, file.Id), cancellationToken);
             }
 
-            // Design: docs/architecture/common/security.md section 1: one entry per note; a failed append throws and stops the run.
+            // One entry per note; a failed append throws and stops the run.
             await auditLog.AppendAsync(
                 new AuditEntry(now, ImportActor.Id, vesselId, AuditActions.NoteAttachmentRemove, "note", entry.Note.Id, ["attachments"]),
                 cancellationToken);

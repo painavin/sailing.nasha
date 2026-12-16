@@ -3,7 +3,7 @@
 > Feature: [Accessibility and speed](../../features.md#accessibility-and-speed).
 > Last updated: 2026-12-15. The standard the site is held to and where each part is enforced.
 
-Code and checks: `Webs/NashaSite/src/`, `Webs/NashaSite/e2e/` (axe in both themes through `expectNoBlockingAxeViolations`), `Webs/NashaSite/dist-tests/` (rules every built page must follow).
+Code and checks: `Webs/NashaSite/src/`, `Tests/NashaSite.Tests/e2e/` (axe in both themes through `expectNoBlockingAxeViolations`), `Tests/NashaSite.Tests/dist-tests/` (rules every built page must follow).
 
 ## 1. Accessibility (WCAG 2.2 AA)
 

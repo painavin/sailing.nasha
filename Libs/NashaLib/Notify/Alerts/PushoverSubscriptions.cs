@@ -3,11 +3,15 @@
  *
  *      PushoverSubscriptions.cs
  *
+ * Reference
+ *
+ *      docs/architecture/notify/alarm-delivery.md section 6
+ *
  * Abstract
  *
- *      A person subscribing to, or leaving, Pushover alarms (docs/architecture/notify/alarm-delivery.md section 6): the address to send them to, and what Pushover's return
+ *      A person subscribing to, or leaving, Pushover alarms: the address to send them to, and what Pushover's return
  *      is allowed to change. Self service: the caller names only their own record. The key and the random value never leave
- *      the server, are never logged and never audited. Flow: docs/architecture/notify/alarm-delivery.md.
+ *      the server, are never logged and never audited. Flow: alarm-delivery.
  *
  * Author
  *

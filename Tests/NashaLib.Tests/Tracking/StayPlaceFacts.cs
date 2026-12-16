@@ -1,6 +1,24 @@
-// The place name of a Stay (docs/architecture/mapping/basemap-and-places.md#kinds): stored on Stays only with a source like the Stay kind, trimmed and capped, kept by an ordinary run,
-// protected when the Owner set it (an ordinary run, an upsert and a Rebuild never overwrite it), carried to a new Stay by id and by overlap with the
-// same confirmation as the kind, and told to everyone who may read segments (the public sees it only on a public Stay). Positions are made up.
+/*
+ * Module Name
+ *
+ *      StayPlaceFacts.cs
+ *
+ * Reference
+ *
+ *      docs/architecture/mapping/basemap-and-places.md#kinds
+ *
+ * Abstract
+ *
+ *      The place name of a Stay: stored on Stays only with a source like the Stay kind, trimmed and capped, kept by
+ *      an ordinary run, protected when the Owner set it (an ordinary run, an upsert and a Rebuild never overwrite
+ *      it), carried to a new Stay by id and by overlap with the same confirmation as the kind, and told to everyone
+ *      who may read segments (the public sees it only on a public Stay). Positions are made up.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 using System;
 using System.Collections.Generic;
 using System.Linq;

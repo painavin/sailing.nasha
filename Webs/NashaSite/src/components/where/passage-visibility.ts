@@ -1,5 +1,22 @@
-// The Owner's hide-from-the-public call for one passage (docs/architecture/tracking/gps-fix-privacy.md section 9) and the small state machine the Passage card runs on it.
-// The server is the only authority: nothing is flipped until it says yes, and a failure keeps the old state.
+/*
+ * Module Name
+ *
+ *      passage-visibility.ts
+ *
+ * Reference
+ *
+ *      docs/architecture/tracking/gps-fix-privacy.md section 9
+ *
+ * Abstract
+ *
+ *      The Owner's hide-from-the-public call for one passage and the small state machine the Passage card runs on it.
+ *      The server is the only authority: nothing is flipped until it says yes, and a failure keeps the old state.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import type { Client } from 'openapi-fetch';
 import type { paths } from '../../api/schema';
 import { settle, type ApiFailure } from '../logbook/data/logbook-api';

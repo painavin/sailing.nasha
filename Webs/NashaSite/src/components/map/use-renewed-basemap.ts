@@ -1,4 +1,18 @@
-// Keeps the basemap read token fresh: asks again shortly before the one in use expires, so the map never needs a reload.
+/*
+ * Module Name
+ *
+ *      use-renewed-basemap.ts
+ *
+ * Abstract
+ *
+ *      Keeps the basemap read token fresh: asks again shortly before the one in use expires, so the map never needs a
+ *      reload.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import { useEffect, useState } from 'react';
 import { createApiClient } from '../../api/client';
 import { createRequestScope } from '../../api/resilient-fetch';

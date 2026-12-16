@@ -3,9 +3,13 @@
  *
  *      GpsFixDocument.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/position-data.md
+ *
  * Abstract
  *
- *      A GPS fix as it is stored (docs/architecture/tracking/position-data.md): the Cosmos item and the Sqlite body. The
+ *      A GPS fix as it is stored: the Cosmos item and the Sqlite body. The
  *      time is a JSON integer of epoch milliseconds written here, not through StorageJson's date converter.
  *
  * Author

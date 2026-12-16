@@ -1,5 +1,19 @@
-// The Play ribbon: the phone's Play card, laid over the bottom of the map. It drives the same player as the card (play and
-// pause, speed, the scrubber, the boat time); the card is hidden below the lg breakpoint and the ribbon exists only there.
+/*
+ * Module Name
+ *
+ *      PlayRibbon.tsx
+ *
+ * Abstract
+ *
+ *      The Play ribbon: the phone's Play card, laid over the bottom of the map.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+// It drives the same player as the card (play and pause, speed, the scrubber, the boat time); the
+// card is hidden below the lg breakpoint and the ribbon exists only there.
 import { PLAY_SPEEDS, type PlaySpeed } from './playback';
 import type { Player } from './use-player';
 

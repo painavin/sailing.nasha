@@ -3,9 +3,15 @@
  *
  *      StatsApiFacts.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/gps-fix-serving.md section 6
+ *      docs/architecture/tracking/gps-fix-privacy.md section 5
+ *      docs/architecture/tracking/gps-fix-privacy.md section 8
+ *
  * Abstract
  *
- *      GET /api/stats/lifetime (docs/architecture/tracking/gps-fix-serving.md section 6 and docs/architecture/tracking/gps-fix-privacy.md section 5): the public shape, zeros before the first run, anonymous access, the cache
+ *      GET /api/stats/lifetime: the public shape, zeros before the first run, anonymous access, the cache
  *      header on both hosts, and no per-GPS-fix data anywhere in the answer. Sample numbers only.
  *
  * Author
@@ -140,7 +146,7 @@ public class StatsApiFacts
     [Fact]
     public async Task AStoredRecordIsServedAtOnceWhateverTheDelayAndAlwaysLive()
     {
-        // The miles are live (docs/architecture/tracking/gps-fix-privacy.md section 8): nothing holds a stored record back, however recent it is.
+        // The miles are live: nothing holds a stored record back, however recent it is.
         LifetimeStats recent = Sample() with { ComputedAt = _now.AddMinutes(-1) };
 
         LifetimeStatsResponse response = (await GetAsync(Api(await StoreWithAsync(recent)))).Value;

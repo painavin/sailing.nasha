@@ -1,5 +1,19 @@
-// The state behind the zone dialog, as plain functions so it is tested without a browser or a map: what a click on the
-// map writes into the fields, what typing does to the marker, and how the radius slider maps to nautical miles.
+/*
+ * Module Name
+ *
+ *      zone-draft.ts
+ *
+ * Abstract
+ *
+ *      The state behind the zone dialog, as plain functions so it is tested without a browser or a map: what a click
+ *      on the map writes into the fields, what typing does to the marker, and how the radius slider maps to nautical
+ *      miles.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import type { ZoneShape } from '../../map/zone-geo';
 import {
   zoneProblem,

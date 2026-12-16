@@ -3,10 +3,18 @@
  *
  *      LogbookStoreContract.cs
  *
+ * Reference
+ *
+ *      docs/architecture/boat/vessels.md section 1
+ *      docs/architecture/common/time-and-dates.md section 1
+ *      docs/architecture/logbook/photos-and-attachments.md section 1
+ *      docs/architecture/logbook/logbook.md section 6
+ *      docs/architecture/logbook/logbook.md section 7
+ *
  * Abstract
  *
  *      The contract every ILogbookStore keeps, run against each store by a derived class: ETag conflicts,
- *      not found, cascade delete of a project's tasks and notes, notes newest first, and vessels kept apart (docs/architecture/boat/vessels.md section 1).
+ *      not found, cascade delete of a project's tasks and notes, notes newest first, and vessels kept apart.
  *
  * Author
  *
@@ -92,7 +100,7 @@ public abstract class LogbookStoreContract : IAsyncLifetime
     public async Task EveryFieldReadsBackAsWritten()
     {
         ILogbookStore store = Store;
-        // Not UTC on purpose: the instant must survive, whatever offset it was written with. Whole milliseconds: docs/architecture/common/time-and-dates.md section 1 drops finer ticks.
+        // Not UTC on purpose: the instant must survive, whatever offset it was written with. Whole milliseconds: time-and-dates section 1 drops finer ticks.
         DateTimeOffset at = new(2026, 12, 8, 9, 30, 15, 123, TimeSpan.FromHours(-5));
         AuditStamp stamp = new("creator", at, "updater", at.AddHours(2));
         Project project = new(LogbookIds.NewId(), Real, "Rig check", "Mast, boom and standing rigging", "Rigging",
@@ -107,7 +115,7 @@ public abstract class LogbookStoreContract : IAsyncLifetime
             [
                 new NoteAttachment("photo-1", NoteAttachmentKind.Photo, "mast.heic", "image/heic", 3_000_000, false, NoteAttachmentStatus.Pending)
                 {
-                    // Design: docs/architecture/logbook/photos-and-attachments.md section 1: caption, capture and the request time survive the store exactly, accents included.
+                    // Caption, capture and the request time survive the store exactly, accents included.
                     Caption = "Mât — étai \"avant\" ✓",
                     Capture = new AttachmentCapture(at.AddHours(-3), 26.123456789012345, -80.98765432109876),
                     RequestedAt = at.AddMinutes(-1),
@@ -436,7 +444,7 @@ public abstract class LogbookStoreContract : IAsyncLifetime
         Assert.All(results.Where(result => result.IsFailure), result => Assert.Equal(ErrorKind.Conflict, result.Error!.Kind));
     }
 
-    // ---- Sections, counts and pages (docs/architecture/logbook/logbook.md section 6) ----
+    // ---- Sections, counts and pages ----
 
     private static DateTimeOffset Day(int day) => new DateTimeOffset(2026, 1, 1, 0, 0, 0, TimeSpan.Zero).AddDays(day);
 
@@ -512,7 +520,7 @@ public abstract class LogbookStoreContract : IAsyncLifetime
         Assert.Equal(15, seen.Count);
     }
 
-    // ---- Views of the single pane (docs/architecture/logbook/logbook.md section 6): filters, not partitions ----
+    // ---- Views of the single pane: filters, not partitions ----
 
     [StoreFact]
     public async Task EveryViewCountsAndPagesExactlyTheProjectsItsFilterMatchesAcrossPages()
@@ -809,7 +817,7 @@ public abstract class LogbookStoreContract : IAsyncLifetime
         Assert.Equal(4, (await Store.ListProjectsAsync(Real, ProjectFilter.Any, None)).Count);
     }
 
-    // Design: docs/architecture/logbook/logbook.md section 7: the same search data in every store, and the same answers from the one match rule.
+    // The same search data in every store, and the same answers from the one match rule.
     [StoreFact]
     public async Task SearchDataHoldsTheLiveProjectsTheirTasksAndTheNotesTextAndCostOfThisVesselOnly()
     {

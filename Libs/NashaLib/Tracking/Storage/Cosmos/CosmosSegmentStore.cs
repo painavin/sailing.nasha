@@ -3,6 +3,11 @@
  *
  *      CosmosSegmentStore.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/gps-fix-privacy.md section 9
+ *      docs/architecture/common/time-and-dates.md section 1
+ *
  * Abstract
  *
  *      Segments as `segment:{vessel}:{kind}:{startMs}` documents in the `logbook` container's vessel partition (no new
@@ -245,7 +250,7 @@ internal sealed class CosmosSegmentStore(ILogbookDocuments documents) : ISegment
         for (int attemptIdx = 0; attemptIdx < MaxWriteAttempts; attemptIdx++)
         {
             StoredDocument? stored = await documents.ReadAsync(vesselId, segment.Id, cancellationToken);
-            // docs/architecture/tracking/gps-fix-privacy.md section 9, #75: the splitter owns neither the public flag nor an Owner's Stay kind; a stored segment keeps its own.
+            // The splitter owns neither the public flag nor an Owner's Stay kind; a stored segment keeps its own.
             Segment? current = stored is null ? null : SegmentDocument.FromDocument(vesselId, stored.Body);
             Segment? wanted = current is null ? null : SegmentChecks.KeepOwnerChoices(segment, current);
             if (current is not null && current == wanted)
@@ -303,7 +308,7 @@ internal static class SegmentDocument
         return document;
     }
 
-    // Absent means a segment written before docs/architecture/tracking/gps-fix-privacy.md section 9 (visible); present but not a boolean reads as hidden, never as visible.
+    // Absent means a segment written before gps-fix-privacy section 9 (visible); present but not a boolean reads as hidden, never as visible.
     public static bool ReadPublicVisible(JsonObject document)
     {
         ArgumentNullException.ThrowIfNull(document);
@@ -409,7 +414,7 @@ internal static class SegmentDocument
         }
         catch (JsonException refused)
         {
-            // A date written as text is refused, never converted (docs/architecture/common/time-and-dates.md section 1).
+            // A date written as text is refused, never converted.
             throw new InvalidDataException($"In segment document {id} at {refused.Path}: {refused.Message}", refused);
         }
 

@@ -3,9 +3,19 @@
  *
  *      SettingsCatalog.cs
  *
+ * Reference
+ *
+ *      docs/architecture/settings/settings.md section 4
+ *      docs/architecture/people/people.md section 2
+ *      docs/architecture/people/people.md section 5
+ *      docs/architecture/site/public-site-values.md
+ *      docs/architecture/common/time-and-dates.md section 1
+ *      docs/architecture/common/time-and-dates.md section 3
+ *      docs/architecture/tracking/gps-fix-privacy.md section 6
+ *
  * Abstract
  *
- *      Every setting we have thought of, wired or "Coming soon" (settings/settings.md section 4). The only source of default values;
+ *      Every setting we have thought of, wired or "Coming soon". The only source of default values;
  *      SettingsCatalogFacts fails if a default here and its *Options default disagree. Values marked Provisional are
  *      the prototype's guesses, for the owner to correct.
  *
@@ -241,7 +251,7 @@ public static class SettingsCatalog
         Int(MediaOptions.SectionName + ":PhotoLongEdgePx", Media, "Limits", "Photo long edge", "The first size the browser tries when it shrinks a photo: its longest side is scaled to this many pixels, and it steps down to smaller sizes until the photo is under the largest photo. The browser reads it when a note form opens. The server does no image processing and does not check it.", LogbookLimits.DefaultPhotoLongEdgePx, "px", LogbookLimits.MinPhotoLongEdgePx, LogbookLimits.CeilingPhotoLongEdgePx, "MediaOptions.PhotoLongEdgePx; logbook/photos-and-attachments.md sections 1 and 2", provisional: false),
 
         // ---- People and access
-        // Roles and sign-up stay in Entra (docs/architecture/people/people.md section 2): read-only here, no write path, no "Coming soon" toggle (docs/architecture/settings/settings.md section 4).
+        // Roles and sign-up stay in Entra: read-only here, no write path, no "Coming soon" toggle.
         EntraRow(Link("Nasha:People:Roles", People, "Roles", "Roles", EntraHelp, "Open Entra admin center", "common/security.md section 1 and people/people.md section 2")),
         EntraRow(Make(SettingKeys.PeopleRoleList, People, "Roles", "Who has which role", EntraHelp, SettingType.List, new JsonArray(), "people/people.md sections 1 and 2; common/security.md section 1", false, false, false, ["people", "roles", "owner", "editor", "crew"]) with { Kind = SettingKind.Fact }),
         EntraRow(Fact("Nasha:People:SignupWindow", People, "Sign-up", "Sign-up window", EntraHelp, "Managed in Entra", "people/people.md section 2")),
@@ -293,7 +303,7 @@ public static class SettingsCatalog
         Fact("Nasha:About:AzureRegion", About, "How it is set up", "Azure region", "Everything runs in one resource group.", "East US 2", "tech-stack §6"),
     ];
 
-    // Read-only for the Owner and Editor (docs/architecture/people/people.md section 5): shown from what Entra and the sign-in records say, never saved from here.
+    // Read-only for the Owner and Editor: shown from what Entra and the sign-in records say, never saved from here.
     private static SettingDefinition EntraRow(SettingDefinition setting) =>
         setting with { ReadOnly = true, ReadRole = Role.Editor };
 
@@ -318,7 +328,7 @@ public static class SettingsCatalog
     private static SettingDefinition Bool(string key, SettingCategory cat, string section, string label, string help, bool value, string source, bool provisional = true) =>
         Make(key, cat, section, label, help, SettingType.Bool, JsonValue.Create(value), source, provisional, false, false, null);
 
-    // Off by default; published to the public site answer as a display switch (docs/architecture/site/public-site-values.md).
+    // Off by default; published to the public site answer as a display switch.
     private static SettingDefinition MapSwitch(string key, string companionLabel, string label, string help) =>
         Make(key, Map, "Basemap", label, help, SettingType.Bool, JsonValue.Create(false), "docs/architecture/site/public-site-values.md; basemap-and-places.md#kinds", false, true, true, ["map", "places", "seamarks"]) with { CompanionLabel = companionLabel };
 
@@ -341,7 +351,7 @@ public static class SettingsCatalog
     private static SettingDefinition Choice(string key, SettingCategory cat, string section, string label, string help, string[] choices, string value, string source, bool provisional = true) =>
         Make(key, cat, section, label, help, SettingType.Choice, JsonValue.Create(value), source, provisional, false, false, null) with { Choices = choices };
 
-    // docs/architecture/common/time-and-dates.md sections 1 and 3: written by the system from the last GPS fix a process run handled, so it is shown and never edited. A stay needs a midnight in the zone where it is; this zone is used for that only when no zone can be found from the position.
+    // Written by the system from the last GPS fix a process run handled, so it is shown and never edited. A stay needs a midnight in the zone where it is; this zone is used for that only when no zone can be found from the position.
     private static SettingDefinition BoatTimeZoneRow() =>
         Make(
             LogbookOptions.SectionName + ":BoatTimeZone",
@@ -368,7 +378,7 @@ public static class SettingsCatalog
         with
         { ListShape = ListShape.Toggles };
 
-    // Design: docs/architecture/tracking/gps-fix-privacy.md section 6: radiusNm defaults to 25 per zone, the list to empty, and the real zone is entered through the page, never committed.
+    // RadiusNm defaults to 25 per zone, the list to empty, and the real zone is entered through the page, never committed.
     private static SettingDefinition Zones() =>
         Make(SettingKeys.PublicPrivacyZones, Privacy, "Privacy zones", "Privacy zones", "Places trimmed out of every public track, such as a home marina. Owner only. Removing one or shrinking its radius needs a confirmation.", SettingType.List, new JsonArray(), "tracking/gps-fix-privacy.md section 6; settings/settings.md section 4", false, true, false, ["zone", "marina", "home"])
         with

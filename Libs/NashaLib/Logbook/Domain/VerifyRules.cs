@@ -3,6 +3,14 @@
  *
  *      VerifyRules.cs
  *
+ * Reference
+ *
+ *      docs/architecture/people/people.md section 1
+ *      docs/architecture/logbook/logbook.md section 6
+ *      docs/architecture/logbook/logbook.md section 5
+ *      docs/architecture/common/time-and-dates.md section 1
+ *      docs/architecture/logbook/logbook.md section 4
+ *
  * Abstract
  *
  *      The read-only consistency checks behind "NashaApp logbook verify": raw stored documents in, a report of counts and ids out.
@@ -49,7 +57,7 @@ public static class VerifyRules
 
     private static readonly HashSet<string> _statuses = new(Enum.GetNames<ProjectStatus>(), StringComparer.Ordinal);
 
-    // `otherPeople` are person ids held in another partition (people live in the Nasha vessel's, docs/architecture/people/people.md section 1).
+    // `otherPeople` are person ids held in another partition (people live in the Nasha vessel's, people section 1).
     public static VerifyReport Verify(string vesselId, IReadOnlyList<JsonObject> documents, IReadOnlyCollection<string>? otherPeople = null)
     {
         ArgumentNullException.ThrowIfNull(documents);
@@ -72,7 +80,7 @@ public static class VerifyRules
         ]);
     }
 
-    // 1: only the five current names; InProgress and Testing are the retired ones migrate-statuses rewrites (docs/architecture/logbook/logbook.md section 6).
+    // 1: only the five current names; InProgress and Testing are the retired ones migrate-statuses rewrites.
     private static VerifyCheck ProjectStatuses(List<JsonObject> projects)
     {
         List<JsonObject> bad = projects.Where(project => Text(project, "status") is not { } status || !_statuses.Contains(status)).ToList();
@@ -109,7 +117,7 @@ public static class VerifyRules
         return Check(4, "Every task and note has its project", orphans.Select(IdOf), []);
     }
 
-    // 5: the legacy actualCost is gone (docs/architecture/logbook/logbook.md section 5); a budget or a note cost needs a currency, and neither is negative.
+    // 5: the legacy actualCost is gone; a budget or a note cost needs a currency, and neither is negative.
     private static VerifyCheck Money(IReadOnlyList<JsonObject> documents, List<JsonObject> projects)
     {
         List<string> bad = new();
@@ -149,7 +157,7 @@ public static class VerifyRules
         return Check(6, "Unique ids, imported ids deterministic", duplicates.Concat(mismatched).Concat(badImports).Distinct(StringComparer.Ordinal), []);
     }
 
-    // 7: every date is epoch milliseconds (old ISO text is a problem, docs/architecture/common/time-and-dates.md section 1), created not after updated, and a count of Complete projects with no date (informational, docs/architecture/logbook/logbook.md section 4).
+    // 7: every date is epoch milliseconds (old ISO text is a problem, time-and-dates section 1), created not after updated, and a count of Complete projects with no date (informational, logbook section 4).
     private static VerifyCheck Dates(IReadOnlyList<JsonObject> documents)
     {
         List<string> bad = new();
@@ -266,7 +274,7 @@ public static class VerifyRules
 
     private static readonly string[] _dateFields = ["recordedAt", "startDate", "completedDate", "dueDate", "lastSeen", "createdAt", "updatedAt"];
 
-    // A stored date is epoch milliseconds (docs/architecture/common/time-and-dates.md section 1); absent is fine, any text (old ISO included) is not.
+    // A stored date is epoch milliseconds; absent is fine, any text (old ISO included) is not.
     private static bool IsUtcDate(JsonNode? node) => node is null || StoredInstant.TryRead(node, out _);
 
     private static IEnumerable<JsonObject> Of(IReadOnlyList<JsonObject> documents, string type) =>

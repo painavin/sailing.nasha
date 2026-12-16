@@ -1,4 +1,17 @@
-// The coarse clock the Where we are view needs.
+/*
+ * Module Name
+ *
+ *      where-hooks.ts
+ *
+ * Abstract
+ *
+ *      The coarse clock the Where we are view needs.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import { useEffect, useState } from 'react';
 
 // The age on the Live card is only ever a rough "minutes ago"; once a minute is enough.

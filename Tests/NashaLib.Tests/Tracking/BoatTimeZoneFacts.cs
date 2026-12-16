@@ -1,4 +1,23 @@
-// The boat time zone follows the boat (docs/architecture/common/time-and-dates.md sections 1 and 3): one lookup per run from the last GPS fix it handled, written only when it changes, audited by field name.
+/*
+ * Module Name
+ *
+ *      BoatTimeZoneFacts.cs
+ *
+ * Reference
+ *
+ *      docs/architecture/common/time-and-dates.md section 1
+ *      docs/architecture/common/time-and-dates.md section 3
+ *
+ * Abstract
+ *
+ *      The boat time zone follows the boat: one lookup per run from the last GPS fix it handled, written only when it
+ *      changes, audited by field name.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 using System;
 using System.Collections.Generic;
 using System.Linq;

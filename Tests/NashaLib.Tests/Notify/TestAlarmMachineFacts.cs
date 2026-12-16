@@ -3,9 +3,13 @@
  *
  *      TestAlarmMachineFacts.cs
  *
+ * Reference
+ *
+ *      docs/architecture/notify/alarm-delivery.md section 10
+ *
  * Abstract
  *
- *      The test alarm state machine (docs/architecture/notify/alarm-delivery.md section 10): everyone at once, each with their own receipt; a missed acknowledgement, a duplicate or
+ *      The test alarm state machine: everyone at once, each with their own receipt; a missed acknowledgement, a duplicate or
  *      late event, a clock that goes back, a value exactly on the threshold, Pushover down, nobody to ring, a dead key.
  *
  * Author

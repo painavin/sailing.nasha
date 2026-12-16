@@ -92,6 +92,8 @@ check_e2e() {
 run_e2e() {
   choose_e2e_mode
   step "site: end-to-end tests, $E2E_MODE"
+  # A preview server left in the background by an earlier run would serve an old dist/ (Astro 7 backgrounds it).
+  if [ "$E2E_MODE" = "preview server" ]; then pnpm exec astro preview stop >/dev/null 2>&1 || true; fi
   pnpm test:e2e --forbid-only
 }
 

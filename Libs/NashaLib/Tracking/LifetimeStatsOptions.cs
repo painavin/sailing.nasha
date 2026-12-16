@@ -3,9 +3,14 @@
  *
  *      LifetimeStatsOptions.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/gps-fix-serving.md section 6
+ *      docs/architecture/common/time-and-dates.md section 1
+ *
  * Abstract
  *
- *      Where "lifetime" starts (docs/architecture/tracking/gps-fix-serving.md section 6): the first real Nasha data. Bound from Nasha:Stats and validated at startup.
+ *      Where "lifetime" starts: the first real Nasha data. Bound from Nasha:Stats and validated at startup.
  *      The value is owned by docs/guides/settings-reference.md.
  *
  * Author
@@ -37,7 +42,7 @@ public sealed class LifetimeStatsOptionsValidator : IValidateOptions<LifetimeSta
     {
         ArgumentNullException.ThrowIfNull(options);
 
-        // Offset zero: stored and sent in UTC (docs/architecture/common/time-and-dates.md section 1), and a local offset would hide a wrong start.
+        // Offset zero: stored and sent in UTC, and a local offset would hide a wrong start.
         return options.Since.Offset != TimeSpan.Zero || options.Since < GpsFix.Earliest
             ? ValidateOptionsResult.Fail($"{LifetimeStatsOptions.SectionName}:Since must be a UTC time (ending in Z) from 1970 on.")
             : ValidateOptionsResult.Success;

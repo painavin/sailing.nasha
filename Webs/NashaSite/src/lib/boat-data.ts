@@ -1,5 +1,22 @@
-// The front end's boat data contract. Screens read only `boatData`; Phase 4a swaps the implementation.
-// Contract and the placeholder rules: docs/architecture/boat/boat-data.md.
+/*
+ * Module Name
+ *
+ *      boat-data.ts
+ *
+ * Reference
+ *
+ *      docs/architecture/boat/boat-data.md section 1
+ *
+ * Abstract
+ *
+ *      The front end's boat data contract. Screens read only `boatData`; Phase 4a swaps the implementation.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+// Contract and the placeholder rules: boat-data.
 
 /** A WGS 84 position in decimal degrees. */
 export interface GeoPoint {
@@ -7,7 +24,7 @@ export interface GeoPoint {
   readonly lon: number;
 }
 
-/** docs/architecture/boat/boat-data.md section 1 power figures for today: solar made and power used since local midnight, and the house bank. */
+/** boat-data section 1 power figures for today: solar made and power used since local midnight, and the house bank. */
 export interface PowerToday {
   readonly solarKwh: number;
   readonly usedKwh: number;

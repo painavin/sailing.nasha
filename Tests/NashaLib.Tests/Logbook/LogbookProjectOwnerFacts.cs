@@ -3,9 +3,13 @@
  *
  *      LogbookProjectOwnerFacts.cs
  *
+ * Reference
+ *
+ *      docs/architecture/people/people.md section 1
+ *
  * Abstract
  *
- *      A project's assignedTo (docs/architecture/people/people.md section 1): validated and stored like a task's assignee, named in every response,
+ *      A project's assignedTo: validated and stored like a task's assignee, named in every response,
  *      audited, and the caller's own key in the settings. Money rules stay as they were.
  *
  * Author

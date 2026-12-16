@@ -3,11 +3,17 @@
  *
  *      ISegmentStore.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/gps-fix-privacy.md section 9
+ *      docs/architecture/tracking/gps-fix-processing.md section 5.3
+ *      docs/architecture/common/time-and-dates.md section 1
+ *
  * Abstract
  *
  *      The derived Legs and Stays of a vessel (D0), one document each. Upsert writes by deterministic id and leaves an
  *      identical document alone, so a rerun over the same GPS fixes changes nothing. Upsert never changes the Owner's
- *      public flag (docs/architecture/tracking/gps-fix-privacy.md section 9) or an Owner-set Stay kind of a stored segment; only SetPublicVisibleAsync and SetStayKindAsync do. Segments are private data.
+ *      public flag or an Owner-set Stay kind of a stored segment; only SetPublicVisibleAsync and SetStayKindAsync do. Segments are private data.
  *
  * Author
  *
@@ -29,7 +35,7 @@ public sealed record SegmentRange(DateTimeOffset? From = null, DateTimeOffset? U
 
 public sealed record SegmentWriteCounts(int Created, int Updated, int Unchanged);
 
-// What a rebuild keeps of a stored segment (Leg or Stay): its id, the Owner's public flag (docs/architecture/tracking/gps-fix-privacy.md section 9) and, on a Stay, its kind and who set it. A flag that cannot be read as a boolean reads as false.
+// What a rebuild keeps of a stored segment (Leg or Stay): its id, the Owner's public flag and, on a Stay, its kind and who set it. A flag that cannot be read as a boolean reads as false.
 // Start and End are read tolerantly and are null when the stored document has no readable time span. A Stay's kind or source that is none of the allowed values is
 // StayKindUnreadable (both null), so a rebuild can warn rather than lose an Owner's choice silently.
 public sealed record StoredLegVisibility(string Id, bool PublicVisible, DateTimeOffset? Start = null, DateTimeOffset? End = null)
@@ -119,8 +125,8 @@ internal static class SegmentChecks
         ? segment.Place is null && segment.PlaceSource is null && segment.Country is null
         : segment.PlaceSource is null || (SegmentPlaces.OrNull(segment.Place) is not null && Enum.IsDefined(segment.PlaceSource.Value));
 
-    // docs/architecture/tracking/gps-fix-privacy.md section 9 and open item #75: the splitter owns neither the public flag nor an Owner's kind, so a stored segment keeps its own.
-    // Design: docs/architecture/tracking/gps-fix-processing.md section 5.3: the zones too are judged once, when the splitter first builds the segment; a stored zone this machine does not know counts as absent.
+    // gps-fix-privacy section 9 and open item #75: the splitter owns neither the public flag nor an Owner's kind, so a stored segment keeps its own.
+    // The zones too are judged once, when the splitter first builds the segment; a stored zone this machine does not know counts as absent.
     // A Leg's end zone follows its end: it is kept only while the stored end equals the new one. A Stay's country is kept once stored (a Leg has none).
     public static Segment KeepOwnerChoices(Segment incoming, Segment stored)
     {
@@ -165,7 +171,7 @@ internal static class SegmentChecks
     public static bool Overlaps(Segment segment, SegmentRange range) =>
         (range.From is not { } from || segment.End >= from) && (range.Until is not { } until || segment.Start < until);
 
-    // Stored times are epoch milliseconds (docs/architecture/common/time-and-dates.md section 1).
+    // Stored times are epoch milliseconds.
     // A Stay with no kind reads as Marina, Default.
     public static Segment ToStoredPrecision(Segment segment) => segment with
     {

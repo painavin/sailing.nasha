@@ -40,7 +40,7 @@ Each step follows the same four stages. Only stage 2 runs in parallel.
 **One worktree per agent, always:** the rules, the branch name and the first steps are in [CLAUDE.md](../../.claude/CLAUDE.md#working-with-agents). Give each agent its own ports and `.nasha-data/localdb` database.
 
 **What every agent's brief contains:**
-- The goal, the feature name (a link into [features](../features.md)) and the architecture document to build to.
+- The goal, the feature name (a link into [features](../features.md)) and the architecture document to build to (the code then cites it, with the section, in the `Reference` block of each file's header, not in comments).
 - The folders and files it owns.
 - The contract files it must not change (if it needs a change, it stops and reports back).
 - What counts as done ([definition of done](../../.claude/CLAUDE.md#definition-of-done)).

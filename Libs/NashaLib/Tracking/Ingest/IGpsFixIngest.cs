@@ -3,10 +3,13 @@
  *
  *      IGpsFixIngest.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/position-data.md section 9
+ *
  * Abstract
  *
- *      The single door every source goes through: validate, skip what is stored, write, keep the raw payload, audit
- *      (docs/architecture/tracking/position-data.md section 9).
+ *      The single door every source goes through: validate, skip what is stored, write, keep the raw payload, audit.
  *
  * Author
  *

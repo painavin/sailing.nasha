@@ -3,6 +3,14 @@
  *
  *      StorageOptions.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tech-stack.md section 8
+ *      docs/architecture/tracking/position-data.md section 3
+ *      docs/architecture/logbook/photos-and-attachments.md section 1
+ *      docs/architecture/tracking/position-data.md section 9
+ *      docs/architecture/common/storage.md section 1
+ *
  * Abstract
  *
  *      Where each environment keeps its data: the provider (Memory or Sqlite for Local, Cosmos for Test and Prod),
@@ -26,7 +34,7 @@ namespace NashaLib.Common;
 public enum StorageProvider
 {
     Memory = 1,
-    // A file on this machine; Local only (docs/architecture/tech-stack.md section 8).
+    // A file on this machine; Local only.
     Sqlite = 2,
     Cosmos = 3,
 }
@@ -40,25 +48,25 @@ public sealed class StorageOptions
     // Container names are fixed by Infra/modules/cosmos.bicep and storage.bicep, so they aren't settings.
     public const string LogbookContainer = "logbook";
 
-    // GPS fixes (docs/architecture/tracking/position-data.md section 3).
+    // GPS fixes.
     public const string TelemetryContainer = "telemetry";
 
     public const string AuditContainer = "audit";
 
-    // The private container for photos and PDFs (docs/architecture/logbook/photos-and-attachments.md section 1).
+    // The private container for photos and PDFs.
     public const string MediaContainer = "media";
 
-    // Raw payloads of position data, private and content-addressed (docs/architecture/tracking/position-data.md section 9).
+    // Raw payloads of position data, private and content-addressed.
     public const string RawContainer = "raw";
 
     public const string DefaultRawPath = LocalDbFolder + "/raw";
 
     public const string DefaultMediaPath = LocalDbFolder + "/media";
 
-    // Defaults and the Sqlite rule: docs/architecture/common/storage.md section 1.
+    // Defaults and the Sqlite rule: storage section 1.
     public const string DefaultSqlitePath = LocalDbFolder + "/nasha.db";
 
-    // Design: docs/architecture/tech-stack.md section 8: the private working folder, git-ignored.
+    // The private working folder, git-ignored.
     private const string LocalDbFolder = NashaDataFolder.Name + "/" + NashaDataFolder.LocalDbName;
 
     // Unset means the environment's default (Local: Memory; Test and Prod: Cosmos). A string, so an unknown value is a validation failure.
@@ -163,7 +171,7 @@ public sealed class StorageOptionsValidator : IValidateOptions<StorageOptions>
         }
         else if (provider != StorageProvider.Cosmos)
         {
-            // Never a fallback to memory, and never a file on the host (docs/architecture/tech-stack.md section 8).
+            // Never a fallback to memory, and never a file on the host.
             failures.Add($"{providerKey} '{provider}' is only for Local; Test and Prod use Cosmos.");
         }
 

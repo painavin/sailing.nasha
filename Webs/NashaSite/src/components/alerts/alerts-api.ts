@@ -1,5 +1,22 @@
-// The alarm channel calls (docs/architecture/notify/alarm-delivery.md), over the generated client. The server checks the role on every call;
-// nothing here ever holds a Pushover key, the application token or an unmasked email: the server never sends them.
+/*
+ * Module Name
+ *
+ *      alerts-api.ts
+ *
+ * Reference
+ *
+ *      docs/architecture/notify/alarm-delivery.md
+ *
+ * Abstract
+ *
+ *      The alarm channel calls, over the generated client. The server checks the role on every call; nothing here
+ *      ever holds a Pushover key, the application token or an unmasked email: the server never sends them.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import { api } from '../../api/client';
 import type { Schemas } from '../../api/client';
 import { settle, type ApiResult } from '../logbook/data/logbook-api';

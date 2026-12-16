@@ -3,15 +3,24 @@
  *
  *      PublicPassagesBuilder.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/gps-fix-privacy.md section 5
+ *      docs/architecture/tracking/gps-fix-privacy.md section 6
+ *      docs/architecture/tracking/timelapse.md section 1
+ *      docs/architecture/tracking/gps-fix-privacy.md section 9
+ *      docs/architecture/tracking/gps-fix-privacy.md section 8
+ *      docs/architecture/tracking/gps-fix-privacy.md section 11
+ *
  * Abstract
  *
- *      Picks the legs the public may see (docs/architecture/tracking/gps-fix-privacy.md sections 5 and 6 and docs/architecture/tracking/timelapse.md section 1), safety-critical for privacy. The legs are the stored Leg segments of the
+ *      Picks the legs the public may see, safety-critical for privacy. The legs are the stored Leg segments of the
  *      passage log, each with its cleaned line. A leg is public only if it is closed, ended by the cutoff, is not the latest leg,
  *      and no point or straight run of it is within the hold-back distance of the latest leg, of any GPS fix newer than the cutoff
  *      or of the newest GPS fix (the segments may be stale, so the newest GPS fix, not the clock, is the reference). Privacy zones are
  *      trimmed out with real GPS fixes only (ZoneTrimmer) and the simplified line is trimmed again. Each public passage is
- *      capped in points. With RulesOff (delay 0) none of that applies except the point caps and the data-hygiene cuts. Nothing about any other GPS fix leaves this class. A Leg the Owner hid (docs/architecture/tracking/gps-fix-privacy.md section 9, PublicLeg.PublicVisible false) is removed last. Pure: no I/O, no clock. Rules and limits:
- *      docs/architecture/tracking/gps-fix-privacy.md.
+ *      capped in points. With RulesOff (delay 0) none of that applies except the point caps and the data-hygiene cuts. Nothing about any other GPS fix leaves this class. A Leg the Owner hid (PublicLeg.PublicVisible false) is removed last. Pure: no I/O, no clock. Rules and limits:
+ *      gps-fix-privacy.
  *
  * Author
  *
@@ -27,10 +36,10 @@ using NashaLib.Settings;
 namespace NashaLib.Tracking;
 
 // A stored Leg segment and its line: the cleaned GPS fixes from Start to End, oldest first. Open means the segment is still
-// growing; it is never public. PublicVisible is the Owner's docs/architecture/tracking/gps-fix-privacy.md section 9 flag, with no default so a caller cannot forget it.
+// growing; it is never public. PublicVisible is the Owner's gps-fix-privacy section 9 flag, with no default so a caller cannot forget it.
 public sealed record PublicLeg(DateTimeOffset Start, DateTimeOffset End, bool Open, IReadOnlyList<GpsFix> Line, bool PublicVisible);
 
-// A stored Stay and what the rules need of it (open item #75): its span, centre, radius and the Owner's own flag (docs/architecture/tracking/gps-fix-privacy.md section 9), with no default so a caller cannot forget it.
+// A stored Stay and what the rules need of it (open item #75): its span, centre, radius and the Owner's own flag, with no default so a caller cannot forget it.
 public sealed record PublicStaySegment(
     DateTimeOffset Start, DateTimeOffset End, bool Open, double Latitude, double Longitude, double RadiusM, StayKind Kind, bool PublicVisible)
 {
@@ -65,10 +74,10 @@ public sealed class PublicPassagesRequest(IReadOnlyList<PublicLeg> legs, IReadOn
     public double HoldBackNm { get; init; } = PublicTrackingOptions.DefaultHoldBackNm;
 
     // Delay 0: the public privacy rules are off. Every leg is published, the open one included, with no cutoff, hold-back or
-    // zones; only GPS fixes dated ahead of the clock are left out. docs/architecture/tracking/gps-fix-privacy.md section 8.
+    // zones; only GPS fixes dated ahead of the clock are left out. gps-fix-privacy section 8.
     public bool RulesOff { get; init; }
 
-    // Design: docs/architecture/tracking/gps-fix-privacy.md section 6: everything inside any of these (plus the safety margin) is cut out. Empty means no zones.
+    // Everything inside any of these (plus the safety margin) is cut out. Empty means no zones.
     public IReadOnlyList<PrivacyZoneArea> Zones { get; init; } = [];
 }
 
@@ -95,7 +104,7 @@ public sealed record PublicPassagesResult(
     // Legs cut at an impossible speed or at the antimeridian.
     public int ImplausibleSplits { get; init; }
 
-    // Legs that passed every rule and were then removed because the Owner hid them (docs/architecture/tracking/gps-fix-privacy.md section 9). Never stored or served.
+    // Legs that passed every rule and were then removed because the Owner hid them. Never stored or served.
     public int HiddenByOwner { get; init; }
 
     // Open item #75: the Stays that passed the rules, oldest first.
@@ -147,7 +156,7 @@ public static class PublicPassagesBuilder
         List<GpsFix> recent = request.ReferenceGpsFixes.Where(gpsFix => gpsFix.Valid).OrderBy(gpsFix => gpsFix.Time).ToList();
         int ignoredFuture = recent.Count(gpsFix => gpsFix.Time > trusted);
 
-        // Design: docs/architecture/tracking/gps-fix-privacy.md section 11: a reference with a non-finite or out-of-range coordinate cannot say where the boat is, so nothing is published (fail closed, never skipped).
+        // A reference with a non-finite or out-of-range coordinate cannot say where the boat is, so nothing is published (fail closed, never skipped).
         if (recent.Any(gpsFix => !IsSane(gpsFix)) || (request.NewestSegmentEnd is { } end && !IsSane(end.Latitude, end.Longitude)))
         {
             return new PublicPassagesResult([], request.Legs.Count, 0, 0, request.Legs.Count, 0, 0, 0, 0);
@@ -187,7 +196,7 @@ public static class PublicPassagesBuilder
         int tooRecent = 0, latestLeg = 0, nearLatest = 0, hiddenByOwner = 0;
         foreach (LegLine item in real)
         {
-            // Design: docs/architecture/tracking/gps-fix-privacy.md section 9: decided after the rules above, which already used this Leg's line as a reference.
+            // Decided after the rules above, which already used this Leg's line as a reference.
             bool hidden = !item.Leg.PublicVisible;
             if (request.RulesOff)
             {
@@ -280,7 +289,7 @@ public static class PublicPassagesBuilder
                 }
             }
 
-            // Design: docs/architecture/tracking/gps-fix-privacy.md section 9: the Stay's own flag, decided after the rules above, like a Leg's.
+            // The Stay's own flag, decided after the rules above, like a Leg's.
             if (!stay.PublicVisible)
             {
                 continue;

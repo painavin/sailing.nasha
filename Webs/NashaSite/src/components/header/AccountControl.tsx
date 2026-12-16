@@ -1,3 +1,17 @@
+/*
+ * Module Name
+ *
+ *      AccountControl.tsx
+ *
+ * Abstract
+ *
+ *      Exports AccountControl, AccountView.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import { countedFetch } from '../../api/in-flight';
 import { useEffect, useId, useReducer, useRef, useState, type FocusEvent } from 'react';
 import {

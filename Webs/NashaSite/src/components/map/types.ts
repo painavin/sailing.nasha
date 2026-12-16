@@ -1,9 +1,28 @@
-// The map's contract: GeoJSON and our own types in, nothing from any map library out (docs/architecture/site/where-we-are.md#the-interface).
-// Any provider (MapLibre now; Azure Maps or Google later) implements TrackMapProps and nothing else.
-//
-// Markers (the last known GPS fix, the playhead), speed colouring, follow and an overlay-aware fit are props here; `stays`
-// (anchorage and marina points) arrive with the detector. Everything on this map is exact position data:
-// Crew and up only, fetched after sign-in, never built into a page (docs/architecture/tracking/gps-fix-serving.md section 2).
+/*
+ * Module Name
+ *
+ *      types.ts
+ *
+ * Reference
+ *
+ *      docs/architecture/site/where-we-are.md#the-interface
+ *      docs/architecture/tracking/gps-fix-serving.md section 2
+ *      docs/architecture/tracking/gps-fix-privacy.md section 9
+ *      docs/architecture/common/time-and-dates.md section 1
+ *
+ * Abstract
+ *
+ *      The map's contract: GeoJSON and our own types in, nothing from any map library out. Any provider (MapLibre
+ *      now; Azure Maps or Google later) implements TrackMapProps and nothing else.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+// Markers (the last known GPS fix, the playhead), speed colouring, follow and an overlay-aware fit
+// are props here; `stays` (anchorage and marina points) arrive with the detector. Everything on this
+// map is exact position data: Crew and up only, fetched after sign-in, never built into a page.
 
 import type { MapOverlays } from './map-overlays';
 
@@ -25,7 +44,7 @@ export interface TrackProperties {
   title?: string;
   // The leg's length in metres before it was simplified; absent when unknown.
   distanceM?: number;
-  // The Owner's choice to hide this passage from the public (docs/architecture/tracking/gps-fix-privacy.md section 9); sent to the Owner only, so absent for everyone else.
+  // The Owner's choice to hide this passage from the public; sent to the Owner only, so absent for everyone else.
   publicVisible?: boolean;
 }
 
@@ -61,7 +80,7 @@ export interface StayPoint {
   endedAt: string;
   radiusM?: number;
   approximate?: boolean;
-  // The Owner's choice to hide this Stay from the public (docs/architecture/tracking/gps-fix-privacy.md section 9); sent to the Owner only, so absent for everyone else.
+  // The Owner's choice to hide this Stay from the public; sent to the Owner only, so absent for everyone else.
   publicVisible?: boolean;
   // Nights spent there, counted in the boat's zone; absent where the page was not given enough to count them.
   nights?: number;
@@ -115,13 +134,13 @@ export interface TrackMapProps {
   selectedId?: string | null;
   onSelect?: (id: string | null) => void;
   theme: MapTheme;
-  // Base URL of the basemap files: `/basemap` locally, the blob container in Azure; no query. See docs/architecture/site/where-we-are.md.
+  // Base URL of the basemap files: `/basemap` locally, the blob container in Azure; no query. See where-we-are.
   basemapUrl: string;
   // The read token from GET /api/basemap/token, added to every basemap request; empty or absent locally. Change it to renew.
   basemapToken?: string;
   // The archive under basemapUrl (the token response's tilesFile); defaults to "tiles.pmtiles". A new name restyles the map.
   basemapTilesFile?: string;
-  // IANA zone for the times shown; the boat's zone (docs/architecture/common/time-and-dates.md section 1). Defaults to UTC.
+  // IANA zone for the times shown; the boat's zone. Defaults to UTC.
   timeZone?: string;
   // Which implementation draws it; defaults to the site's configured provider.
   provider?: MapProviderName;

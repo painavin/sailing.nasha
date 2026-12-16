@@ -1,6 +1,20 @@
-// One popup menu for the whole site: a button that opens a short list, closes on a pick, Escape (focus back on the
-// button), Tab or a click outside, and moves with the arrow keys, Home and End. The logbook's Attach control and the
-// Owner's Stay kind button both use it, so they behave alike on a keyboard and on a phone. Styling is passed in.
+/*
+ * Module Name
+ *
+ *      PopupMenu.tsx
+ *
+ * Abstract
+ *
+ *      One popup menu for the whole site: a button that opens a short list, closes on a pick, Escape (focus back on
+ *      the button), Tab or a click outside, and moves with the arrow keys, Home and End.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+// The logbook's Attach control and the Owner's Stay kind button both use it, so they behave alike on
+// a keyboard and on a phone. Styling is passed in.
 import {
   useEffect,
   useRef,

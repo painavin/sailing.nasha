@@ -1,6 +1,20 @@
-// The Live card, laid over the map's top-left corner. There is no live feed yet, so it says "Last known GPS fix" with the
-// time and age, and the speed, course and heading worked out from the last two points. Always an opaque navy panel, so
-// its text does not depend on the basemap behind it. Collapses to a one-line strip.
+/*
+ * Module Name
+ *
+ *      LiveCard.tsx
+ *
+ * Abstract
+ *
+ *      The Live card, laid over the map's top-left corner. There is no live feed yet, so it says "Last known GPS fix"
+ *      with the time and age, and the speed, course and heading worked out from the last two points.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+// Always an opaque navy panel, so its text does not depend on the basemap behind it. Collapses to a
+// one-line strip.
 import {
   boatTime,
   formatAge,

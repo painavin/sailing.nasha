@@ -3,11 +3,17 @@
  *
  *      CosmosLogbookStore.cs
  *
+ * Reference
+ *
+ *      docs/architecture/logbook/logbook.md section 1
+ *      docs/architecture/logbook/logbook.md section 11
+ *      docs/architecture/logbook/logbook.md section 6
+ *
  * Abstract
  *
- *      ILogbookStore on the Cosmos `logbook` container (partition /vesselId, docs/architecture/logbook/logbook.md section 1), with the same results
+ *      ILogbookStore on the Cosmos `logbook` container (partition /vesselId, logbook section 1), with the same results
  *      as InMemoryLogbookStore. ETags are Cosmos's _etag. Project delete marks, sweeps, then removes: see
- *      DeleteProjectAsync and docs/architecture/logbook/logbook.md section 11.
+ *      DeleteProjectAsync and logbook section 11.
  *
  * Author
  *
@@ -92,7 +98,7 @@ internal sealed class CosmosLogbookStore : ILogbookStore
     }
 
     // The total is a COUNT, so it stays cheap and exact; ordering needs the matching rows' sort fields (no documents, no
-    // composite index), and only the page's documents are then read (docs/architecture/logbook/logbook.md section 6).
+    // composite index), and only the page's documents are then read.
     public async Task<ProjectPage> QueryProjectsAsync(string vesselId, ProjectPageRequest request, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -309,7 +315,7 @@ internal sealed class CosmosLogbookStore : ILogbookStore
         }
     }
 
-    // Too big for one batch: mark it deleted (reads answer 404), sweep its children, then remove it (docs/architecture/logbook/logbook.md section 11).
+    // Too big for one batch: mark it deleted (reads answer 404), sweep its children, then remove it.
     public async Task<Result> DeleteProjectAsync(string vesselId, string projectId, string ifMatch, CancellationToken cancellationToken)
     {
         if (!IsUsable(ifMatch))
@@ -536,7 +542,7 @@ internal sealed class CosmosLogbookStore : ILogbookStore
     }
 
     // Idempotent, and bound to the marked version, so a project re-created with the same id is never touched.
-    // Runs on its own timeout, not the request's; a crash can still leave the mark (docs/architecture/logbook/logbook.md section 11).
+    // Runs on its own timeout, not the request's; a crash can still leave the mark.
     private async Task FinishDeleteAsync(string vesselId, string projectId, string markedETag)
     {
         using CancellationTokenSource finishing = new(FinishTimeout, _time);

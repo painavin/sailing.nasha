@@ -1,4 +1,21 @@
-// The pure side of the "Who is alerted" card (docs/architecture/settings/settings.md): the list order and what each person's channels say.
+/*
+ * Module Name
+ *
+ *      alert-people.ts
+ *
+ * Reference
+ *
+ *      docs/architecture/settings/settings.md
+ *
+ * Abstract
+ *
+ *      The pure side of the "Who is alerted" card: the list order and what each person's channels say.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import type { AlertPerson } from '../../alerts/alerts-api';
 import { NOT_SUBSCRIBED, subscribedSince } from '../../alerts/alerts-model';
 

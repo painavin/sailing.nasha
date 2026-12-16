@@ -1,5 +1,28 @@
-// The project's notes log (docs/architecture/logbook/logbook.md section 5): newest first, the latest few with the rest one click away,
-// Add, Edit and Delete for Editor and Owner (docs/architecture/site/site-design.md section 8), and the note's photos, PDFs and links (docs/architecture/logbook/photos-and-attachments.md sections 3, 1 and 2).
+/*
+ * Module Name
+ *
+ *      NotesLog.tsx
+ *
+ * Reference
+ *
+ *      docs/architecture/logbook/logbook.md section 5
+ *      docs/architecture/site/site-design.md section 8
+ *      docs/architecture/logbook/photos-and-attachments.md section 3
+ *      docs/architecture/logbook/photos-and-attachments.md section 1
+ *      docs/architecture/logbook/photos-and-attachments.md section 2
+ *      docs/architecture/common/security.md section 1
+ *      docs/architecture/logbook/logbook.md section 4
+ *
+ * Abstract
+ *
+ *      The project's notes log: newest first, the latest few with the rest one click away, Add, Edit and Delete for
+ *      Editor and Owner, and the note's photos, PDFs and links.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import { useEffect, useRef, useState, type RefObject, type SubmitEvent } from 'react';
 import { ConfirmDialog, FailureNote } from '../project/Dialogs';
 import {
@@ -125,7 +148,7 @@ export function NotesLog(props: NotesProps) {
   const [deleting, setDeleting] = useState<Note | null>(null);
 
   const expanded = allNotes !== null;
-  // Design: docs/architecture/common/security.md section 1: receipts and invoices are dropped here too, whatever the API sent.
+  // Receipts and invoices are dropped here too, whatever the API sent.
   const shown = (expanded ? allNotes : latestNotes).map((note) =>
     visibleNote(note, settings.canSeeMoney),
   );
@@ -332,7 +355,7 @@ interface CostFieldProps {
   onChange: (value: string) => void;
 }
 
-// The note's optional cost, for Editor and Owner only (docs/architecture/logbook/logbook.md section 5); the budget field's rules and wording.
+// The note's optional cost, for Editor and Owner only; the budget field's rules and wording.
 function CostField({ id, value, error, inputRef, onChange }: CostFieldProps) {
   return (
     <div className="lb-field lb-costfield">
@@ -373,7 +396,7 @@ function CostTag({ amount }: { amount: number }) {
 
 type NoteActionProps = NotesProps & { note: Note };
 
-// The Attach list and what follows a save: the note is stored first, then its files go up one at a time (docs/architecture/logbook/photos-and-attachments.md section 2).
+// The Attach list and what follows a save: the note is stored first, then its files go up one at a time.
 function useAttachments(initial: () => AttachItem[]) {
   const [items, dispatch] = useAttachItems(initial);
   const latest = useRef(items);
@@ -391,7 +414,7 @@ function attachSummary(failed: number): FailureView {
   };
 }
 
-// A note with no text and no stored file is removed by the server (docs/architecture/logbook/logbook.md section 4), so it may not be there to try again.
+// A note with no text and no stored file is removed by the server, so it may not be there to try again.
 function textlessSummary(failed: number): FailureView {
   return {
     message: `${plural(failed, 'file')} couldn’t be added, and the note has no text, so it may not have been kept. Close, check the list, and add it again if it is missing.`,

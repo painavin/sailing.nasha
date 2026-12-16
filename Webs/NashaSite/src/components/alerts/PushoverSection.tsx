@@ -1,4 +1,18 @@
-// The Pushover alarms section of the account page: only for Crew, Lookout, Editor and Owner (anyone else sees nothing at all).
+/*
+ * Module Name
+ *
+ *      PushoverSection.tsx
+ *
+ * Abstract
+ *
+ *      The Pushover alarms section of the account page: only for Crew, Lookout, Editor and Owner (anyone else sees
+ *      nothing at all).
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import { useEffect, useState } from 'react';
 import { api } from '../../api/client';
 import { settle } from '../logbook/data/logbook-api';

@@ -3,9 +3,13 @@
  *
  *      NoteMediaFacts.cs
  *
+ * Reference
+ *
+ *      docs/architecture/logbook/photos-and-attachments.md section 1
+ *
  * Abstract
  *
- *      The pure rules for photos and PDFs on a note (docs/architecture/logbook/photos-and-attachments.md section 1): types, sizes, names, captions, capture ranges, the
+ *      The pure rules for photos and PDFs on a note: types, sizes, names, captions, capture ranges, the
  *      magic numbers, the server-chosen blob name, and a note with 1000 attachments staying under Cosmos's 2 MB item limit.
  *
  * Author

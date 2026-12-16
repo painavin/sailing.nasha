@@ -3,6 +3,11 @@
  *
  *      ProjectSheetImportFacts.cs
  *
+ * Reference
+ *
+ *      docs/architecture/logbook/logbook.md section 6
+ *      docs/architecture/people/people.md section 1
+ *
  * Abstract
  *
  *      The sheet importer's mapping and its verb: made-up CSV text only, never the real sheet.
@@ -136,7 +141,7 @@ public class ProjectSheetImportFacts
         Assert.Equal("Status: Completed", planned.Notes[1].Text);
     }
 
-    // Design: docs/architecture/logbook/logbook.md section 6: renaming InProgress to Active changed no id; these are the ids the same row produced before the rename.
+    // Renaming InProgress to Active changed no id; these are the ids the same row produced before the rename.
     [Fact]
     public void TheRenameLeavesTheImportIdsAsTheyWere()
     {
@@ -352,7 +357,7 @@ public class ImportProjectsCommandFacts
         Assert.Contains("Navin (no match)", none.Console.OutWriter.ToString(), StringComparison.Ordinal);
     }
 
-    // Design: docs/architecture/people/people.md section 1: --assign-owners backfills assignedTo on imported projects and touches nothing else.
+    // --assign-owners backfills assignedTo on imported projects and touches nothing else.
     private static ImportProjectsOptions Backfill(bool apply = false) => new("x.csv") { AssignOwners = true, Apply = apply };
 
     private async Task<Fixture> ImportedAsync(params PortalPerson[] people)

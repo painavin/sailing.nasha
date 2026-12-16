@@ -1,5 +1,22 @@
-// Developer references (decision numbers, requirement ids, "see the guide") are for the code and the docs, never for the page:
-// nothing the API returns for a setting, and no message that can reach the page, may carry one (docs/architecture/settings/settings.md section 4).
+/*
+ * Module Name
+ *
+ *      SettingsTextFacts.cs
+ *
+ * Reference
+ *
+ *      docs/architecture/settings/settings.md section 4
+ *
+ * Abstract
+ *
+ *      Developer references (decision numbers, requirement ids, "see the guide") are for the code and the docs, never
+ *      for the page: nothing the API returns for a setting, and no message that can reach the page, may carry one.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 using System;
 using System.Collections.Generic;
 using System.Linq;

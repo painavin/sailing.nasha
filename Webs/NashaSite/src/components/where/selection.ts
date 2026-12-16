@@ -1,5 +1,18 @@
-// Which passage is picked: a Leg or a Stay. undefined: nothing chosen yet, so the newest Leg opens; null: the visitor put it
-// away, so none is open.
+/*
+ * Module Name
+ *
+ *      selection.ts
+ *
+ * Abstract
+ *
+ *      Which passage is picked: a Leg or a Stay. undefined: nothing chosen yet, so the newest Leg opens; null: the
+ *      visitor put it away, so none is open.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import type { StayPoint, TrackFeature } from '../map/types';
 
 export type Pick = string | null | undefined;

@@ -1,6 +1,25 @@
-// Sending one photo or PDF (docs/architecture/logbook/photos-and-attachments.md section 1): ask the API for a slot, write the file straight to the blob link it hands out,
-// then say it is done. A PDF goes up in blocks and a failed block is tried again; a link that has run out is renewed.
-// The browser pieces (XMLHttpRequest, the Azure SDK) are passed in, so this module is plain and tested without a network.
+/*
+ * Module Name
+ *
+ *      media-upload.ts
+ *
+ * Reference
+ *
+ *      docs/architecture/logbook/photos-and-attachments.md section 1
+ *      docs/architecture/common/observability.md section 1
+ *
+ * Abstract
+ *
+ *      Sending one photo or PDF: ask the API for a slot, write the file straight to the blob link it hands out, then
+ *      say it is done. A PDF goes up in blocks and a failed block is tried again; a link that has run out is renewed.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+// The browser pieces (XMLHttpRequest, the Azure SDK) are passed in, so this module is plain and
+// tested without a network.
 import type { ApiFailure, ApiResult, Attachment, Note } from '../data/logbook-api';
 import { toNumber } from '../data/logbook-api';
 import { errorNameOf, reportClientEvent, type ClientEvent } from '../../../lib/client-log';
@@ -62,7 +81,7 @@ export interface UploadApi {
 // A write to blob storage that was refused or lost; 403 means the link has run out.
 export class TransferError extends Error {
   readonly status: number | null;
-  // What the storage service or the browser called the failure; reported, never shown (docs/architecture/common/observability.md section 1).
+  // What the storage service or the browser called the failure; reported, never shown.
   readonly errorCode: string | undefined;
   readonly errorName: string | undefined;
   constructor(
@@ -80,7 +99,7 @@ export class TransferError extends Error {
 
 const PHOTO_OR_PDF = new Set(['image/jpeg', 'image/webp', 'application/pdf']);
 
-// Tells the server why a step failed (docs/architecture/common/observability.md section 1): coarse facts only, never the file name, link or caption.
+// Tells the server why a step failed: coarse facts only, never the file name, link or caption.
 function reportUpload(
   step: NonNullable<ClientEvent['step']>,
   error: unknown,

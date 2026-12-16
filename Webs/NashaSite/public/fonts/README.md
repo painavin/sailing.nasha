@@ -45,4 +45,4 @@ pyftsubset inst.ttf --unicodes=U+0061,U+006E,U+0161,U+0430,U+043D,U+0448 \
 
 The other two are the same, with their own characters from the table above (Naskh has only a `wght` axis). `--layout-features='*'` keeps the joining and shaping rules that Arabic script and Devanagari need.
 
-Then update `unicode-range` in `src/styles/fonts.css` and the table above. `pnpm test` fails if a word uses a character that its font file or `unicode-range` doesn't cover, or if a `unicode-range` lists a character no word uses (`src/content/meanings.test.ts`).
+Then update `unicode-range` in `src/styles/fonts.css` and the table above. `pnpm test` fails if a word uses a character that its font file or `unicode-range` doesn't cover, or if a `unicode-range` lists a character no word uses (`unit/content/meanings.test.ts`).

@@ -3,9 +3,13 @@
  *
  *      RequestAttachmentUpload.cs
  *
+ * Reference
+ *
+ *      docs/architecture/logbook/photos-and-attachments.md section 1
+ *
  * Abstract
  *
- *      POST /api/vessels/{vesselId}/projects/{projectId}/notes/{noteId}/attachments on the Functions host (docs/architecture/logbook/photos-and-attachments.md section 1);
+ *      POST /api/vessels/{vesselId}/projects/{projectId}/notes/{noteId}/attachments on the Functions host;
  *      LogbookApi does the work and the role checks.
  *
  * Author

@@ -3,9 +3,14 @@
  *
  *      ClientLogApi.cs
  *
+ * Reference
+ *
+ *      docs/architecture/common/observability.md section 1
+ *      docs/architecture/common/observability.md section 8
+ *
  * Abstract
  *
- *      POST /api/client-log (docs/architecture/common/observability.md section 1): the browser reports a failure the server can't see (a blob write refused,
+ *      POST /api/client-log: the browser reports a failure the server can't see (a blob write refused,
  *      a photo that wouldn't shrink, a network error). Every field is a fixed word, a bounded number or a short token
  *      matched against a strict pattern; nothing the page typed, no URL query, token, file name or location is accepted.
  *      Signed-in Owner, Editor, Crew and Lookout only; the answer is 204 and never more.
@@ -228,7 +233,7 @@ public sealed partial class ClientLogApi(RoleGuard roleGuard, TimeProvider timeP
     [GeneratedRegex(@"^[0-9a-f]{8}$", RegexOptions.CultureInvariant, matchTimeoutMilliseconds: 100)]
     private static partial Regex FingerprintPattern();
 
-    // The fixed template the KQL of docs/architecture/common/observability.md section 8 matches on; the values are all validated above.
+    // The fixed template the KQL of observability section 8 matches on; the values are all validated above.
     [LoggerMessage(Level = LogLevel.Warning, Message = "ClientEvent {Event} step {Step} operation {Operation} status {Status} errorCode {ErrorCode} errorName {ErrorName} block {BlockIndex} of {BlockCount} bytes {Bytes} attempt {Attempt} durationMs {DurationMs} page {Page} reference {Reference} fingerprint {Fingerprint} contentType {ContentType} browser {Browser} os {Os} serverTiming {ServerTiming} coldStart {ColdStart} online {Online}")]
     private static partial void LogClientEvent(
         ILogger logger, string @event, string step, string operation, int? status, string errorCode, string errorName, int? blockIndex, int? blockCount,

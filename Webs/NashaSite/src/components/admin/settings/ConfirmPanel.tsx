@@ -1,4 +1,17 @@
-// The amber "are you sure" panel shared by a setting that needs confirming and by the Rebuild button.
+/*
+ * Module Name
+ *
+ *      ConfirmPanel.tsx
+ *
+ * Abstract
+ *
+ *      The amber "are you sure" panel shared by a setting that needs confirming and by the Rebuild button.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import { button } from './ui';
 
 export function ConfirmPanel(props: {

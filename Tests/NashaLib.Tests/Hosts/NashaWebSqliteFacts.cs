@@ -3,10 +3,14 @@
  *
  *      NashaWebSqliteFacts.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tech-stack.md section 8
+ *
  * Abstract
  *
  *      NashaWeb in Local with Nasha:Storage:Provider=Sqlite shows what `NashaApp import projects --env local --apply`
- *      wrote to the same file, and dev sign-in records its users in that file's people list (docs/architecture/tech-stack.md section 8).
+ *      wrote to the same file, and dev sign-in records its users in that file's people list.
  *
  * Author
  *

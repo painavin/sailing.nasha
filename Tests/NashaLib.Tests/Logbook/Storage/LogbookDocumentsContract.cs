@@ -3,6 +3,10 @@
  *
  *      LogbookDocumentsContract.cs
  *
+ * Reference
+ *
+ *      docs/architecture/common/time-and-dates.md section 1
+ *
  * Abstract
  *
  *      What CosmosLogbookStore needs from any ILogbookDocuments, run against the in-memory fake and the SQLite
@@ -316,7 +320,7 @@ public abstract class LogbookDocumentsContract : IDisposable
         Assert.Equal(["p1"], due.Select(row => (string)row.Body["projectId"]!));
     }
 
-    // Design: docs/architecture/common/time-and-dates.md section 1: old ISO text is refused, naming the document and field, never skipped.
+    // Old ISO text is refused, naming the document and field, never skipped.
     [Fact]
     public async Task ADueDateOfIsoTextIsRefusedNamingTheDocument()
     {

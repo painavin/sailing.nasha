@@ -3,12 +3,17 @@
  *
  *      ProcessApi.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/gps-fix-processing.md section 3.5
+ *      docs/architecture/tracking/gps-fix-privacy.md section 9
+ *
  * Abstract
  *
  *      The Process positions buttons (D8): Owner only, checked first on every call. A press checks, records the request on the
- *      run record, queues one message and answers 202 at once; the queue handler is the only caller of ProcessRunner (docs/architecture/tracking/gps-fix-processing.md section 3.5).
+ *      run record, queues one message and answers 202 at once; the queue handler is the only caller of ProcessRunner.
  *      Answers are plain words with counts only: never a position, a zone or a time inside the log. A rebuild needs an explicit
- *      confirm, and a second one when it would make hidden passages visible again (docs/architecture/tracking/gps-fix-privacy.md section 9); both are checked before anything is queued.
+ *      confirm, and a second one when it would make hidden passages visible again; both are checked before anything is queued.
  *
  * Author
  *
@@ -43,7 +48,7 @@ public static class ProcessRoutes
     public const int MaxRequestBytes = 1024;
 }
 
-// ConfirmHidden (docs/architecture/tracking/gps-fix-privacy.md section 9) accepts that hidden passages with no matching leg after a rebuild become visible again.
+// ConfirmHidden accepts that hidden passages with no matching leg after a rebuild become visible again.
 public sealed record ProcessPositionsRequest(bool Rebuild = false, bool Confirm = false, bool ConfirmHidden = false);
 
 // The 202 answer: the request is queued, nothing has run yet. Message is composed here so both hosts and the page say the same thing.
@@ -109,7 +114,7 @@ public sealed class ProcessApi(
             return Error.Validation("confirm", ConfirmMessage);
         }
 
-        // Design: docs/architecture/tracking/gps-fix-privacy.md section 9: say how many hidden passages, hidden Stays and Stay kinds the rebuild would lose before anything is changed.
+        // Say how many hidden passages, hidden Stays and Stay kinds the rebuild would lose before anything is changed.
         if (request.Rebuild && !request.ConfirmHidden)
         {
             Result<OwnerChoiceLoss> lost = await runner.PreviewHiddenLossAsync(Vessels.Nasha, cancellationToken);

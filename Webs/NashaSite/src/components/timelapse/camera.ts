@@ -1,5 +1,19 @@
-// What the season timelapse's camera does, as pure steps: Play follows the playhead at the follow zoom, Pause (or the end of
-// the last Leg) stops following and zooms out to the whole year, and a hand move of the map ends Follow.
+/*
+ * Module Name
+ *
+ *      camera.ts
+ *
+ * Abstract
+ *
+ *      What the season timelapse's camera does, as pure steps: Play follows the playhead at the follow zoom, Pause
+ *      (or the end of the last Leg) stops following and zooms out to the whole year, and a hand move of the map ends
+ *      Follow.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 export interface CameraState {
   following: boolean;
   // Bumped each time the map should fit the whole year's track again.

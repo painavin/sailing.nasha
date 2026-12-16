@@ -3,9 +3,15 @@
  *
  *      GpsFixIngestFacts.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/position-data.md section 9
+ *      docs/architecture/tracking/position-data.md section 1
+ *      docs/architecture/common/security.md section 1
+ *
  * Abstract
  *
- *      The ingest core (docs/architecture/tracking/position-data.md sections 9 and 1 and docs/architecture/common/security.md section 1), step by step: validation, the bounded stored-GPS-fix read, the chunked
+ *      The ingest core, step by step: validation, the bounded stored-GPS-fix read, the chunked
  *      write, the raw payload, the audit entry, dry runs and repeated, late and racing delivery. Synthetic data only.
  *
  * Author
@@ -212,7 +218,7 @@ public class GpsFixIngestFacts
         Assert.Empty(_audit.Entries);
     }
 
-    // Repeated, late and racing delivery (docs/architecture/tracking/position-data.md section 9)
+    // Repeated, late and racing delivery
 
     [Fact]
     public async Task TheSameRequestTwiceWritesNothingTheSecondTimeAndAuditsOnce()

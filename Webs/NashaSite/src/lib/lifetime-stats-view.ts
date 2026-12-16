@@ -1,5 +1,18 @@
-// Fills the stats bar in the browser (StatsBar.astro). The markup is built with dashes; this swaps in the numbers,
-// or says in plain words that they could not be loaded and leaves the dashes.
+/*
+ * Module Name
+ *
+ *      lifetime-stats-view.ts
+ *
+ * Abstract
+ *
+ *      Fills the stats bar in the browser (StatsBar.astro). The markup is built with dashes; this swaps in the
+ *      numbers, or says in plain words that they could not be loaded and leaves the dashes.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import { createApiClient } from '../api/client';
 import { fetchLifetimeStats, LIFETIME_FAILED } from './lifetime-stats';
 import { statItems } from './stat-items';

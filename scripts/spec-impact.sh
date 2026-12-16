@@ -6,7 +6,7 @@
 #   scripts/spec-impact.sh --commit <rev>    files a commit changed (default HEAD)
 #   scripts/spec-impact.sh <file>...         the files named (changed text is taken from `git diff HEAD`)
 #
-# For each changed file under Webs/NashaSite/src it greps e2e/, src/**/*.test.* and dist-tests/ for:
+# For each changed file under Webs/NashaSite/src it greps e2e/, Tests/NashaSite.Tests/unit/**/*.test.* and dist-tests/ for:
 #   route     the page URL of src/pages/** (e.g. '/admin/')
 #   name      the file's name and its folder (e.g. 'LogbookHome', 'components/admin/settings')
 #   text      quoted strings and JSX text of 12+ characters on the changed lines
@@ -20,6 +20,7 @@ set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 SITE="Webs/NashaSite"
+SITE_TESTS="Tests/NashaSite.Tests"
 cd "$ROOT"
 
 mode=files
@@ -51,8 +52,8 @@ esac
 # Every test file that could reference the change.
 tests=()
 while IFS= read -r line; do tests+=("$line"); done < <(
-  { ls "$SITE"/e2e/*.ts "$SITE"/dist-tests/*.ts 2>/dev/null
-    find "$SITE/src" -name '*.test.*' 2>/dev/null; } | sort -u
+  { ls "$SITE_TESTS"/e2e/*.ts "$SITE_TESTS"/dist-tests/*.ts 2>/dev/null
+    find "$SITE_TESTS/unit" -name '*.test.*' 2>/dev/null; } | sort -u
 )
 
 terms=()   # "kind<TAB>term"

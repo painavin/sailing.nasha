@@ -1,6 +1,23 @@
 ---
-// docs/architecture/tracking/gps-fix-serving.md section 6 stats bar. Built with dashes only: the numbers are fetched from /api/stats/lifetime in the browser, so no
-// count is ever part of the built page (docs/architecture/tracking/gps-fix-serving.md section 6).
+/*
+ * Module Name
+ *
+ *      StatsBar.astro
+ *
+ * Reference
+ *
+ *      docs/architecture/tracking/gps-fix-serving.md section 6
+ *
+ * Abstract
+ *
+ *      gps-fix-serving section 6 stats bar. Built with dashes only: the numbers are fetched from /api/stats/lifetime
+ *      in the browser, so no count is ever part of the built page.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import { statItems } from '../lib/stat-items';
 
 interface Props {

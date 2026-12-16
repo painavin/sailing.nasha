@@ -1,4 +1,17 @@
-// What pages use: subscribe a React island to the shared store.
+/*
+ * Module Name
+ *
+ *      use-public-site.ts
+ *
+ * Abstract
+ *
+ *      What pages use: subscribe a React island to the shared store.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import { useSyncExternalStore } from 'react';
 import { SERVER_SNAPSHOT, publicSiteStore, type PublicSiteSnapshot } from './store';
 

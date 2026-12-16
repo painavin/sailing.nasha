@@ -3,9 +3,13 @@
  *
  *      InMemoryMediaStore.cs
  *
+ * Reference
+ *
+ *      docs/architecture/logbook/photos-and-attachments.md section 1
+ *
  * Abstract
  *
- *      The in-memory media store used locally by default and in tests (docs/architecture/logbook/photos-and-attachments.md section 1). Test code can put a blob straight in.
+ *      The in-memory media store used locally by default and in tests. Test code can put a blob straight in.
  *
  * Author
  *

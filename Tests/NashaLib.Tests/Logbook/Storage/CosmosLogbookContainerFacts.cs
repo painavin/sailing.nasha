@@ -3,6 +3,10 @@
  *
  *      CosmosLogbookContainerFacts.cs
  *
+ * Reference
+ *
+ *      docs/architecture/logbook/logbook.md section 6
+ *
  * Abstract
  *
  *      The queries the Cosmos store sends: fixed text with parameters, notes newest first on the composite
@@ -105,7 +109,7 @@ public class CosmosLogbookContainerFacts
         Assert.Equal(["@task", "@note", "@projectId"], query.GetQueryParameters().Select(parameter => parameter.Name));
     }
 
-    // Design: docs/architecture/logbook/logbook.md section 6: no query the page uses orders by more than one property, so none needs a composite index.
+    // No query the page uses orders by more than one property, so none needs a composite index.
     [Fact]
     public void NoSectionQueryNeedsACompositeIndex()
     {

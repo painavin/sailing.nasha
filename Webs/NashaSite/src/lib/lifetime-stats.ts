@@ -1,5 +1,24 @@
-// docs/architecture/tracking/gps-fix-serving.md section 6 lifetime counters from GET /api/stats/lifetime. Public and anonymous, fetched in the browser; never built into a page.
-// Meaning of each field: docs/architecture/tracking/gps-fix-processing.md section 7.
+/*
+ * Module Name
+ *
+ *      lifetime-stats.ts
+ *
+ * Reference
+ *
+ *      docs/architecture/tracking/gps-fix-serving.md section 6
+ *      docs/architecture/tracking/gps-fix-processing.md section 7
+ *
+ * Abstract
+ *
+ *      gps-fix-serving section 6 lifetime counters from GET /api/stats/lifetime. Public and anonymous, fetched in the
+ *      browser; never built into a page.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+// Meaning of each field: gps-fix-processing section 7.
 import type { Client } from 'openapi-fetch';
 import type { paths } from '../api/schema';
 import { settle, toNumber, type ApiResult } from '../components/logbook/data/logbook-api';

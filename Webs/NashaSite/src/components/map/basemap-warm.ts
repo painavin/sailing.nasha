@@ -1,6 +1,25 @@
-// Starts the basemap early for crew (docs/architecture/mapping/basemap-and-places.md "Warming"): as soon as the page shows the crew cards, ask
-// for the token and begin the connection and the PMTiles header read, instead of waiting for the map island to
-// hydrate. A signed-out visitor never gets here: nothing runs while the crew wrapper is hidden (docs/architecture/tracking/gps-fix-serving.md section 2).
+/*
+ * Module Name
+ *
+ *      basemap-warm.ts
+ *
+ * Reference
+ *
+ *      docs/architecture/mapping/basemap-and-places.md
+ *      docs/architecture/tracking/gps-fix-serving.md section 2
+ *
+ * Abstract
+ *
+ *      Starts the basemap early for crew (basemap-and-places "Warming"): as soon as the page shows the crew cards,
+ *      ask for the token and begin the connection and the PMTiles header read, instead of waiting for the map island
+ *      to hydrate.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+// A signed-out visitor never gets here: nothing runs while the crew wrapper is hidden.
 import type { Client } from 'openapi-fetch';
 import { createApiClient } from '../../api/client';
 import { createRequestScope } from '../../api/resilient-fetch';

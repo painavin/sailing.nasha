@@ -3,9 +3,13 @@
  *
  *      TestAlarmServiceFacts.cs
  *
+ * Reference
+ *
+ *      docs/architecture/notify/alarm-delivery.md section 10
+ *
  * Abstract
  *
- *      The test alarm service with fakes (docs/architecture/notify/alarm-delivery.md section 10): every key checked before anything is sent, a dead key cleared and reported, everyone
+ *      The test alarm service with fakes: every key checked before anything is sent, a dead key cleared and reported, everyone
  *      rung at once at emergency priority, the email as information only, receipts read no faster than every 5 seconds, the rest
  *      cancelled at the end, one test at a time with a cool-down, and no key, email or acknowledged_by in the record, the audit or the answer.
  *

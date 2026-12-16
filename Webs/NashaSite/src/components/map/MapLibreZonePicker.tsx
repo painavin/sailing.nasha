@@ -1,5 +1,20 @@
-// The MapLibre map for placing a privacy zone: click to set the centre, the circle is drawn to scale as a GeoJSON polygon.
-// Loaded on demand by ZonePickerMap, so the map library is not in the settings page's bundle until a zone dialog opens.
+/*
+ * Module Name
+ *
+ *      MapLibreZonePicker.tsx
+ *
+ * Abstract
+ *
+ *      The MapLibre map for placing a privacy zone: click to set the centre, the circle is drawn to scale as a
+ *      GeoJSON polygon.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+// Loaded on demand by ZonePickerMap, so the map library is not in the settings page's bundle until a
+// zone dialog opens.
 import 'maplibre-gl/dist/maplibre-gl.css';
 import './map.css';
 import {

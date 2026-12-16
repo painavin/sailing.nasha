@@ -1,6 +1,21 @@
-// A one-row picker that opens inline into a bounded, scrolling list: for choosing one of many (30, 50) where a native
-// drop-down would fill the screen. The row is a button (aria-expanded, aria-controls); the list is a labelled region of
-// buttons, the chosen one aria-current, with a roving tab stop. Styled with the site's tokens; Where we are uses it first.
+/*
+ * Module Name
+ *
+ *      AccordionPicker.tsx
+ *
+ * Abstract
+ *
+ *      A one-row picker that opens inline into a bounded, scrolling list: for choosing one of many (30, 50) where a
+ *      native drop-down would fill the screen.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+// The row is a button (aria-expanded, aria-controls); the list is a labelled region of buttons, the
+// chosen one aria-current, with a roving tab stop. Styled with the site's tokens; Where we are uses
+// it first.
 import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { chosenValue, LIST_KEYS, nextIndex, rowSpeech, type ListKey } from './accordion-picker-nav';
 

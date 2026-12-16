@@ -1,5 +1,23 @@
-// The text alternative to the map: every leg as a button with its start, end and distance. It also drives selection,
-// so a keyboard or screen-reader user does everything a pointer user can (WCAG 2.2 AA, docs/architecture/site/accessibility-and-performance.md section 1).
+/*
+ * Module Name
+ *
+ *      TrackLegList.tsx
+ *
+ * Reference
+ *
+ *      docs/architecture/site/accessibility-and-performance.md section 1
+ *
+ * Abstract
+ *
+ *      The text alternative to the map: every leg as a button with its start, end and distance.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+// It also drives selection, so a keyboard or screen-reader user does everything a pointer user can
+// (WCAG 2.2 AA, accessibility-and-performance section 1).
 import { useId } from 'react';
 import { formatDistance, formatLegTime, legTitle } from './geo';
 import type { TrackCollection } from './types';

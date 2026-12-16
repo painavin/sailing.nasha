@@ -1,5 +1,23 @@
 ---
-// Home's "Explore" cards: one into each of the other public tabs (docs/architecture/site/site-design.md section 8).
+/*
+ * Module Name
+ *
+ *      Explore.astro
+ *
+ * Reference
+ *
+ *      docs/architecture/site/site-design.md section 8
+ *      docs/architecture/tracking/gps-fix-privacy.md section 1
+ *
+ * Abstract
+ *
+ *      Home's "Explore" cards: one into each of the other public tabs.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import { site } from '../../content/site';
 import PublicText from '../PublicText';
 
@@ -14,7 +32,7 @@ const cards = [
   {
     href: '/where-we-are/',
     tab: 'Where we are',
-    // Design: docs/architecture/tracking/gps-fix-privacy.md section 1: the Owner's region text from the public site values, in the browser.
+    // The Owner's region text from the public site values, in the browser.
     title: null,
     summary: 'The region we’re cruising this season, never a pin on a map.',
     go: 'See the map',

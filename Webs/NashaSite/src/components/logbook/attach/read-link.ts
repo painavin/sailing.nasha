@@ -1,5 +1,23 @@
-// Short-lived read links for a note's files (docs/architecture/logbook/photos-and-attachments.md section 1): asked for when a thumbnail or a PDF row is about to be seen,
-// remembered until shortly before they run out, and never kept in storage. The files are private; a link is the only way in.
+/*
+ * Module Name
+ *
+ *      read-link.ts
+ *
+ * Reference
+ *
+ *      docs/architecture/logbook/photos-and-attachments.md section 1
+ *
+ * Abstract
+ *
+ *      Short-lived read links for a note's files: asked for when a thumbnail or a PDF row is about to be seen,
+ *      remembered until shortly before they run out, and never kept in storage. The files are private; a link is the
+ *      only way in.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import { useEffect, useRef, useState } from 'react';
 import type { LogbookApi } from '../data/logbook-api';
 

@@ -1,3 +1,26 @@
+/*
+ * Module Name
+ *
+ *      astro.config.mjs
+ *
+ * Reference
+ *
+ *      docs/architecture/site/site-design.md section 4
+ *      docs/architecture/site/site-design.md section 7.3
+ *      docs/architecture/site/site-plumbing.md
+ *      docs/architecture/logbook/photos-and-attachments.md section 1
+ *      docs/architecture/site/where-we-are.md#the-interface
+ *      docs/architecture/logbook/photos-and-attachments.md section 3
+ *
+ * Abstract
+ *
+ *      Static only: Static Web Apps links our own Functions app, so SSR adapters are out (tech-stack §3).
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 // @ts-check
 import { defineConfig } from 'astro/config';
 import react from '@astrojs/react';
@@ -8,8 +31,8 @@ import { SITE_URL, isSitemapPage } from './src/lib/seo.ts';
 import { rolesBootScript } from './src/lib/roles-cache.ts';
 import { themeBootScript } from './src/lib/theme.ts';
 
-// Astro doesn't hash `is:inline` scripts, so the theme boot script (docs/architecture/site/site-design.md section 4) and the tab-roles
-// boot script (docs/architecture/site/site-design.md section 7.3) are added by hand.
+// Astro doesn't hash `is:inline` scripts, so the theme boot script and the tab-roles
+// boot script are added by hand.
 const bootHash = (/** @type {string} */ script) =>
   /** @type {`sha256-${string}`} */ (
     `sha256-${createHash('sha256').update(script).digest('base64')}`
@@ -21,18 +44,18 @@ export default defineConfig({
   output: 'static',
   integrations: [react(), sitemap({ filter: isSitemapPage })],
   // Hashes every inline script and style into a per-page CSP meta tag; the header half is in
-  // public/staticwebapp.config.json (docs/architecture/site/site-plumbing.md §3).
+  // public/staticwebapp.config.json (site-plumbing §3).
   security: {
     csp: {
       directives: [
         "default-src 'self'",
-        // Uploads go straight to our own private media container (docs/architecture/logbook/photos-and-attachments.md section 1): preview blobs, then SAS reads and writes.
+        // Uploads go straight to our own private media container: preview blobs, then SAS reads and writes.
         "img-src 'self' data: blob: https://svnashastorage.blob.core.windows.net",
         "font-src 'self'",
-        // MapLibre runs its tile worker from a blob: URL (docs/architecture/site/where-we-are.md#the-interface).
+        // MapLibre runs its tile worker from a blob: URL.
         "worker-src 'self' blob:",
         "connect-src 'self' https://svnashastorage.blob.core.windows.net",
-        // Only the click-to-play YouTube player on a note's link (docs/architecture/logbook/photos-and-attachments.md section 3).
+        // Only the click-to-play YouTube player on a note's link.
         'frame-src https://www.youtube-nocookie.com',
         "object-src 'none'",
         "base-uri 'self'",

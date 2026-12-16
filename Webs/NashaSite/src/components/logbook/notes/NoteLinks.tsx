@@ -1,5 +1,23 @@
-// A link on a note, as shown (docs/architecture/logbook/photos-and-attachments.md sections 3 and 2): an anchor that opens a new tab, and for YouTube a Play video control.
-// Nothing here fetches an address; the player loads from youtube-nocookie.com only after Play is pressed.
+/*
+ * Module Name
+ *
+ *      NoteLinks.tsx
+ *
+ * Reference
+ *
+ *      docs/architecture/logbook/photos-and-attachments.md section 3
+ *      docs/architecture/logbook/photos-and-attachments.md section 2
+ *
+ * Abstract
+ *
+ *      A link on a note, as shown: an anchor that opens a new tab, and for YouTube a Play video control. Nothing here
+ *      fetches an address; the player loads from youtube-nocookie.com only after Play is pressed.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import { useState } from 'react';
 import { Icon } from '../project/Icons';
 import type { Attachment } from '../data/logbook-api';

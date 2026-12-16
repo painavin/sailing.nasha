@@ -3,9 +3,14 @@
  *
  *      LegStaySplitter.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/gps-fix-processing.md section 5.3
+ *      docs/architecture/tracking/gps-fix-privacy.md section 5
+ *
  * Abstract
  *
- *      Design: docs/architecture/tracking/gps-fix-processing.md section 5.3: cuts a vessel's GPS fixes into Legs and Stays. Clean (PositionLogCleaner), cut at gaps, label moving or stopped
+ *      Cuts a vessel's GPS fixes into Legs and Stays. Clean (PositionLogCleaner), cut at gaps, label moving or stopped
  *      with hysteresis, then find Stays in the stopped stretches with the stay-point method of Li et al. (2008): a run
  *      of GPS fixes within a radius of its first GPS fix for a minimum time. Everything between Stays is a Leg. Pure: no I/O,
  *      no clock. Distances are haversine on a sphere of 6,371,008.8 m (within about 0.5% of the ellipsoid).
@@ -417,7 +422,7 @@ public sealed class LegStaySplitter(IPositionZones zones) : ILegStaySplitter
         return false;
     }
 
-    // How many local 00:00s fall at or between the two times (closed at both ends); more than 0 exactly when SpansLocalMidnight is true. docs/architecture/tracking/gps-fix-privacy.md section 5: one night each.
+    // How many local 00:00s fall at or between the two times (closed at both ends); more than 0 exactly when SpansLocalMidnight is true. gps-fix-privacy section 5: one night each.
     internal static int LocalMidnightsBetween(DateTimeOffset start, DateTimeOffset end, TimeZoneInfo zone)
     {
         if (end < start)
@@ -473,7 +478,7 @@ public sealed class LegStaySplitter(IPositionZones zones) : ILegStaySplitter
                 nextIdx++;
             }
 
-            // Design: docs/architecture/tracking/gps-fix-processing.md section 5.3: the midnight is tested in the zone at the candidate's own centre, not in one zone for the whole log.
+            // The midnight is tested in the zone at the candidate's own centre, not in one zone for the whole log.
             // A candidate that reaches the end of the stretch lasts until the first GPS fix after a sat-still gap.
             DateTimeOffset endTime = (nextIdx == to ? LeaveTime(gpsFixes, options, nextIdx - 1) : null) ?? gpsFixes[nextIdx - 1].Time;
             bool isStay = endTime - gpsFixes[anchorIdx].Time >= options.StayMin

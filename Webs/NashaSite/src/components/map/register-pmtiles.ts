@@ -1,4 +1,17 @@
-// The one-time MapLibre setup both maps share: the worker URL and the pmtiles protocol.
+/*
+ * Module Name
+ *
+ *      register-pmtiles.ts
+ *
+ * Abstract
+ *
+ *      The one-time MapLibre setup both maps share: the worker URL and the pmtiles protocol.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import { addProtocol, setWorkerUrl } from 'maplibre-gl';
 // MapLibre 6 looks for its worker beside the bundle, where Vite doesn't put it, so the URL is given explicitly.
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';

@@ -1,6 +1,26 @@
-// Canonical addresses, link previews and structured data for public pages (docs/architecture/site/site-plumbing.md section 2 and docs/features.md#blog-and-journal).
+/*
+ * Module Name
+ *
+ *      seo.ts
+ *
+ * Reference
+ *
+ *      docs/architecture/site/site-plumbing.md section 2
+ *      docs/architecture/site/domain-and-email.md section 1
+ *      docs/architecture/people/people.md section 5
+ *
+ * Abstract
+ *
+ *      Canonical addresses, link previews and structured data for public pages (site-plumbing section 2 and
+ *      docs/features.md#blog-and-journal).
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 
-// svnasha.com serves the same pages (docs/architecture/site/domain-and-email.md section 1), so every canonical URL and sitemap entry uses this host, not the request host.
+// svnasha.com serves the same pages, so every canonical URL and sitemap entry uses this host, not the request host.
 export const SITE_URL = 'https://www.sailingnasha.com';
 export const SITE_NAME = 'SV Nasha';
 
@@ -33,7 +53,7 @@ export function isNotFoundPath(path: string): boolean {
 }
 
 // Only public pages are ever built (CLAUDE.md), so this only drops the error pages.
-// Signed-in areas (docs/architecture/people/people.md section 5): gated by route rules, so search engines have nothing to index there.
+// Signed-in areas: gated by route rules, so search engines have nothing to index there.
 const SIGNED_IN_PREFIXES = ['/account', '/alerts', '/logbook', '/documents', '/admin'];
 
 export function isSignedInPath(pathname: string): boolean {

@@ -3,9 +3,13 @@
  *
  *      CleanOrphansFacts.cs
  *
+ * Reference
+ *
+ *      docs/architecture/logbook/photos-and-attachments.md section 1
+ *
  * Abstract
  *
- *      Facts for "logbook clean-orphans" and the orphan count in "logbook verify" (docs/architecture/logbook/photos-and-attachments.md section 1): what counts as an orphan,
+ *      Facts for "logbook clean-orphans" and the orphan count in "logbook verify": what counts as an orphan,
  *      what is always kept, the safety stops, the dry run, the cap, the audit entry and the exit status.
  *
  * Author

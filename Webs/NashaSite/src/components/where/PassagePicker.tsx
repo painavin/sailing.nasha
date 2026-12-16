@@ -1,5 +1,19 @@
-// The phone's Passage picker: an accordion row at the top of the card in place of the Passages list. It shows the open
-// passage and opens into every loaded passage, newest first; choosing one does what a click on its list row does.
+/*
+ * Module Name
+ *
+ *      PassagePicker.tsx
+ *
+ * Abstract
+ *
+ *      The phone's Passage picker: an accordion row at the top of the card in place of the Passages list. It shows
+ *      the open passage and opens into every loaded passage, newest first; choosing one does what a click on its list
+ *      row does.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import type { ReactNode } from 'react';
 import { legTitle } from '../map/geo';
 import { STAY_KIND_LABEL, stayTitle } from '../map/stay-kind';

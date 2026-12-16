@@ -3,10 +3,15 @@
  *
  *      PublicTrackingOptions.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/gps-fix-privacy.md section 5
+ *      docs/architecture/tracking/gps-fix-privacy.md section 6
+ *
  * Abstract
  *
- *      The public delay (docs/architecture/tracking/gps-fix-privacy.md section 5): public figures count only GPS fixes older than now minus this. Bound from Nasha:Public and
- *      validated at startup: the delay, the hold-back and the privacy zones (docs/architecture/tracking/gps-fix-privacy.md).
+ *      The public delay: public figures count only GPS fixes older than now minus this. Bound from Nasha:Public and
+ *      validated at startup: the delay, the hold-back and the privacy zones.
  *
  * Author
  *
@@ -30,7 +35,7 @@ public sealed class PublicTrackingOptions
     public const string SectionName = NashaOptions.SectionName + ":Public";
 
     // 24:00. Any whole minute from 0 to MaxDelayMinutes (72:00) is valid; 0 switches the public privacy rules off
-    // (docs/architecture/tracking/gps-fix-privacy.md owns the rules).
+    // (gps-fix-privacy owns the rules).
     public const int DefaultDelayMinutes = 24 * 60;
 
     public const int MaxDelayMinutes = 72 * 60;
@@ -45,7 +50,7 @@ public sealed class PublicTrackingOptions
 
     public int DelayMinutes { get; set; } = DefaultDelayMinutes;
 
-    // Design: docs/architecture/tracking/gps-fix-privacy.md section 6: places that never appear. Empty by default; the real ones come from configuration, never from a file in the repository.
+    // Places that never appear. Empty by default; the real ones come from configuration, never from a file in the repository.
     public List<PrivacyZoneOptions> PrivacyZones { get; set; } = [];
 
     public double HoldBackNm { get; set; } = DefaultHoldBackNm;

@@ -1,5 +1,23 @@
-// Facts for docs/architecture/tracking/gps-fix-processing.md section 3.5's ETag rule: the ETag the page gets, the one a save checks and the one a save returns are all hashed
-// from the same normalised form, even when the stored value was written in some other spelling.
+/*
+ * Module Name
+ *
+ *      SettingsETagFacts.cs
+ *
+ * Reference
+ *
+ *      docs/architecture/tracking/gps-fix-processing.md section 3.5
+ *
+ * Abstract
+ *
+ *      Facts for gps-fix-processing section 3.5's ETag rule: the ETag the page gets, the one a save checks and the
+ *      one a save returns are all hashed from the same normalised form, even when the stored value was written in
+ *      some other spelling.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 using System;
 using System.Collections.Generic;
 using System.Linq;

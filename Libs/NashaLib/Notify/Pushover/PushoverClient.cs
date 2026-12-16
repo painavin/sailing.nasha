@@ -3,9 +3,13 @@
  *
  *      PushoverClient.cs
  *
+ * Reference
+ *
+ *      docs/architecture/notify/alarm-delivery.md section 8
+ *
  * Abstract
  *
- *      The Pushover API over a plain HttpClient (docs/architecture/notify/alarm-delivery.md section 8; docs/architecture/notify/alarm-delivery.md). The application token is read from the
+ *      The Pushover API over a plain HttpClient. The application token is read from the
  *      secret store on every call. Every failure is a Result carrying Pushover's own text with the token and the user key removed;
  *      nothing is swallowed and a 4xx is never retried (the resilience handler retries only 5xx and timeouts).
  *

@@ -3,9 +3,13 @@
  *
  *      EntraModels.cs
  *
+ * Reference
+ *
+ *      docs/architecture/people/people.md section 2
+ *
  * Abstract
  *
- *      The records and settings NashaApp's users verbs use with the svnasha External ID tenant (docs/architecture/people/people.md section 2).
+ *      The records and settings NashaApp's users verbs use with the svnasha External ID tenant.
  *
  * Author
  *

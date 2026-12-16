@@ -3,12 +3,19 @@
  *
  *      LifetimeStatsCalculator.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/gps-fix-serving.md section 6
+ *      docs/architecture/tracking/gps-fix-privacy.md section 5
+ *      docs/architecture/tracking/gps-fix-processing.md section 7.1
+ *      docs/architecture/mapping/basemap-and-places.md#index-format-and-the-country-lookup
+ *
  * Abstract
  *
- *      Works out the lifetime counters (docs/architecture/tracking/gps-fix-serving.md section 6 and docs/architecture/tracking/gps-fix-privacy.md section 5). Miles sailed and passages are measured today, both from the stored Leg segments,
+ *      Works out the lifetime counters. Miles sailed and passages are measured today, both from the stored Leg segments,
  *      the open one included, that start at or after the owner's start date: the miles are their summed distance and a passage is
- *      one Leg (docs/architecture/tracking/gps-fix-processing.md section 7.1). The nights are the local midnights inside each stored Stay, by kind (docs/architecture/tracking/gps-fix-processing.md section 7.1). No delay, zones or hold-back.
- *      Countries are the distinct stored countries of the Stays and of the Leg starts and ends (docs/architecture/mapping/basemap-and-places.md#index-format-and-the-country-lookup). Pure.
+ *      one Leg. The nights are the local midnights inside each stored Stay, by kind. No delay, zones or hold-back.
+ *      Countries are the distinct stored countries of the Stays and of the Leg starts and ends. Pure.
  *
  * Author
  *
@@ -20,7 +27,7 @@ using System.Collections.Generic;
 
 namespace NashaLib.Tracking;
 
-// A Leg counts, open or closed, when Since <= Start. A Stay counts for the nights it spans (docs/architecture/tracking/gps-fix-privacy.md section 5), when Since <= Start.
+// A Leg counts, open or closed, when Since <= Start. A Stay counts for the nights it spans, when Since <= Start.
 public sealed class LifetimeStatsRequest(IReadOnlyList<Segment> segments, DateTimeOffset since, DateTimeOffset computedAt)
 {
     public IReadOnlyList<Segment> Segments { get; } = segments ?? throw new ArgumentNullException(nameof(segments));
@@ -29,7 +36,7 @@ public sealed class LifetimeStatsRequest(IReadOnlyList<Segment> segments, DateTi
 
     public DateTimeOffset ComputedAt { get; } = computedAt;
 
-    // Design: docs/architecture/tracking/gps-fix-privacy.md section 5: a night is a local midnight in the Stay's own stored zone; this only derives one that an older document lacks.
+    // A night is a local midnight in the Stay's own stored zone; this only derives one that an older document lacks.
     public IPositionZones Zones { get; init; } = GeoPositionZones.Instance;
 }
 
@@ -64,11 +71,11 @@ public static class LifetimeStatsCalculator
                 metres += segment.DistanceM;
                 passages++;
 
-                // Design: docs/architecture/tracking/gps-fix-privacy.md section 5: a night on passage is a local midnight inside any stored Leg, open or hidden too, in the zone where the Leg starts (about one night off per zone change, and the ship's clocks are not modelled).
+                // A night on passage is a local midnight inside any stored Leg, open or hidden too, in the zone where the Leg starts (about one night off per zone change, and the ship's clocks are not modelled).
                 TimeZoneInfo legZone = SegmentZones.StartZone(segment, request.Zones);
                 onPassage += LegStaySplitter.LocalMidnightsBetween(segment.Start, segment.End, legZone);
 
-                // Design: docs/architecture/tracking/gps-fix-processing.md section 7.1: every local date from the Leg's start to its end, compared as plain calendar dates across zones.
+                // Every local date from the Leg's start to its end, compared as plain calendar dates across zones.
                 DateTime lastDay = TimeZoneInfo.ConvertTime(segment.End, legZone).Date;
                 for (DateTime day = TimeZoneInfo.ConvertTime(segment.Start, legZone).Date; day <= lastDay; day = day.AddDays(1))
                 {
@@ -78,7 +85,7 @@ public static class LifetimeStatsCalculator
                 continue;
             }
 
-            // Design: docs/architecture/tracking/gps-fix-privacy.md section 5: every stored Stay counts, the open one, a hidden one and one inside a privacy zone too; a Stay with no kind is a Marina.
+            // Every stored Stay counts, the open one, a hidden one and one inside a privacy zone too; a Stay with no kind is a Marina.
             int nights = LegStaySplitter.LocalMidnightsBetween(segment.Start, segment.End, SegmentZones.StartZone(segment, request.Zones));
             switch (segment.StayKind ?? StayKind.Marina)
             {

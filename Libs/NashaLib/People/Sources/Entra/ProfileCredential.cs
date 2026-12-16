@@ -3,10 +3,14 @@
  *
  *      ProfileCredential.cs
  *
+ * Reference
+ *
+ *      docs/architecture/people/people.md section 2
+ *
  * Abstract
  *
  *      A TokenCredential that points the Azure CLI at one login profile (AZURE_CONFIG_DIR) while it fetches a token. The
- *      variable is process-wide, so a lock covers the fetch and the old value is always put back (docs/architecture/people/people.md section 2).
+ *      variable is process-wide, so a lock covers the fetch and the old value is always put back.
  *
  * Author
  *

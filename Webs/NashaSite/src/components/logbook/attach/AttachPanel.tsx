@@ -1,5 +1,23 @@
-// A note's photos, PDFs and links share one list and one Attach button (docs/architecture/logbook/photos-and-attachments.md section 2). Photos are shrunk here, in the
-// browser, before anything is sent; nothing leaves the page until the note is saved (attach-run.ts sends the files).
+/*
+ * Module Name
+ *
+ *      AttachPanel.tsx
+ *
+ * Reference
+ *
+ *      docs/architecture/logbook/photos-and-attachments.md section 2
+ *      docs/architecture/common/security.md section 1
+ *
+ * Abstract
+ *
+ *      A note's photos, PDFs and links share one list and one Attach button. Photos are shrunk here, in the browser,
+ *      before anything is sent; nothing leaves the page until the note is saved (attach-run.ts sends the files).
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import { useEffect, useReducer, useRef, type Dispatch, type RefObject } from 'react';
 import { PopupMenu } from '../../ui/PopupMenu';
 import {
@@ -87,7 +105,7 @@ interface PanelProps {
   idPrefix: string;
   items: readonly AttachItem[];
   dispatch: Dispatch<AttachAction>;
-  // Only a person who sees money can tick a receipt (docs/architecture/common/security.md section 1).
+  // Only a person who sees money can tick a receipt.
   canSeeMoney: boolean;
   linkErrors: LinkErrors;
   // The note is saved: the fields are fixed, only the files still to go can be removed or tried again.

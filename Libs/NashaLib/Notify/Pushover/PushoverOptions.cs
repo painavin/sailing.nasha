@@ -3,9 +3,13 @@
  *
  *      PushoverOptions.cs
  *
+ * Reference
+ *
+ *      docs/architecture/notify/alarm-delivery.md section 8
+ *
  * Abstract
  *
- *      Where Pushover's API is, and Pushover's own limits (docs/architecture/notify/alarm-delivery.md section 8). Bound from Nasha:Pushover, validated at startup.
+ *      Where Pushover's API is, and Pushover's own limits. Bound from Nasha:Pushover, validated at startup.
  *      The application token is not here: it is a secret (ISecretStore, SecretNames.PushoverToken).
  *
  * Author
@@ -23,7 +27,7 @@ using NashaLib.Settings;
 
 namespace NashaLib.Notify;
 
-// Pushover's own limits and the retry rules, measured 2026-12-11 (docs/architecture/notify/alarm-delivery.md).
+// Pushover's own limits and the retry rules, measured 2026-12-11.
 public static class PushoverLimits
 {
     [FixedLimit(FixedLimitArea.Requests, "Longest message body Pushover accepts", "characters")]

@@ -1,10 +1,30 @@
 ---
+/*
+ * Module Name
+ *
+ *      BoatIntro.astro
+ *
+ * Reference
+ *
+ *      docs/architecture/site/site-design.md section 7.4
+ *      docs/architecture/tracking/gps-fix-privacy.md section 1
+ *
+ * Abstract
+ *
+ *      The top of The boat page, with its h1: the cruising area is the Owner's region text from the public site
+ *      values, in the browser.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import { Picture } from 'astro:assets';
 import PageHeader from '../PageHeader.astro';
 import PublicText from '../PublicText';
 import { aboutPhoto, site } from '../../content/site';
 
-// Design: docs/architecture/site/site-design.md section 7.4: the top of The boat page, with its <h1>. docs/architecture/tracking/gps-fix-privacy.md section 1: the cruising area is the Owner's region text from the public site values, in the browser.
+// The top of The boat page, with its <h1>. gps-fix-privacy section 1: the cruising area is the Owner's region text from the public site values, in the browser.
 const facts = [
   { term: 'Boat', detail: `${site.boat} sailing catamaran` },
   { term: 'Built', detail: String(site.year) },

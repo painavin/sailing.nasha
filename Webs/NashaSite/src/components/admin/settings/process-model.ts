@@ -1,4 +1,18 @@
-// What the Process positions row says, from the server's answers. Plain words and counts only; the server composes the result.
+/*
+ * Module Name
+ *
+ *      process-model.ts
+ *
+ * Abstract
+ *
+ *      What the Process positions row says, from the server's answers. Plain words and counts only; the server
+ *      composes the result.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import type { ProcessLast, ProcessOutcome, ProcessQueued, ProcessRun } from './process-api';
 
 export const REBUILD_QUESTION = 'Rebuild all stored segments with the current settings?';

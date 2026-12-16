@@ -3,9 +3,14 @@
  *
  *      PublicPassagesApiFacts.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/gps-fix-privacy.md section 5
+ *      docs/architecture/tracking/timelapse.md section 1
+ *
  * Abstract
  *
- *      GET /api/public/passages (docs/architecture/tracking/gps-fix-privacy.md section 5 and docs/architecture/tracking/timelapse.md section 1): the exact public fields, rounding, anonymous access and the cache header on success
+ *      GET /api/public/passages: the exact public fields, rounding, anonymous access and the cache header on success
  *      only on both hosts, no query input, one narrow source, and fail closed. The answer is computed at request time and kept
  *      in memory for a minute. Made-up open-ocean positions only.
  *

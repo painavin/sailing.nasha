@@ -1,4 +1,18 @@
-// "Who has which role": a summary, the four working roles as groups and Guests collapsed, with a name search and "Show 10 more" (admin settings guide, the people list).
+/*
+ * Module Name
+ *
+ *      PeopleList.tsx
+ *
+ * Abstract
+ *
+ *      "Who has which role": a summary, the four working roles as groups and Guests collapsed, with a name search and
+ *      "Show 10 more" (admin settings guide, the people list).
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { toNumber } from '../../logbook/data/logbook-api';
 import {

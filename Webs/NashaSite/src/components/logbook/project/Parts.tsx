@@ -1,4 +1,22 @@
-// Small pieces both logbook pages use. Status is always text plus a shape, never colour alone (docs/architecture/site/accessibility-and-performance.md section 1).
+/*
+ * Module Name
+ *
+ *      Parts.tsx
+ *
+ * Reference
+ *
+ *      docs/architecture/site/accessibility-and-performance.md section 1
+ *      docs/architecture/people/people.md section 3
+ *
+ * Abstract
+ *
+ *      Small pieces both logbook pages use. Status is always text plus a shape, never colour alone.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import type { ProjectPriority, ProjectStatus, TaskStatus } from '../data/logbook-api';
 import { Icon, type IconName } from './Icons';
 import { PRIORITY_LABELS, STATUS_LABELS, TASK_STATUS_LABELS, type Timing } from '../data/model';
@@ -88,7 +106,7 @@ export function Who({
   );
 }
 
-// "(former)" after the name of someone who has left (docs/architecture/people/people.md section 3); the name stays theirs.
+// "(former)" after the name of someone who has left; the name stays theirs.
 export function FormerTag() {
   return <span className="lb-former"> (former)</span>;
 }

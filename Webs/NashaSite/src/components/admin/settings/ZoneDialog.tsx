@@ -1,6 +1,20 @@
-// The dialog that adds or changes a privacy zone: a map to click the centre on, with the same position as plain number
-// fields (a keyboard or screen-reader user cannot click a map). The position is the owner's own and is shown only here,
-// to the signed-in Owner; it is never logged, put in a URL or stored beyond the settings save.
+/*
+ * Module Name
+ *
+ *      ZoneDialog.tsx
+ *
+ * Abstract
+ *
+ *      The dialog that adds or changes a privacy zone: a map to click the centre on, with the same position as plain
+ *      number fields (a keyboard or screen-reader user cannot click a map).
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+// The position is the owner's own and is shown only here, to the signed-in Owner; it is never
+// logged, put in a URL or stored beyond the settings save.
 import { useEffect, useId, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
 import { createApiClient } from '../../../api/client';
 import { createRequestScope } from '../../../api/resilient-fetch';

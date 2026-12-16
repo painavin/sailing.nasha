@@ -1,5 +1,24 @@
-// What a note's Attach list holds while the form is open (docs/architecture/logbook/photos-and-attachments.md section 2): photos, PDFs and links as one list, the rules for
-// saving it, and the one-at-a-time upload run. Plain functions, so the form's behaviour is tested without a browser.
+/*
+ * Module Name
+ *
+ *      attach.ts
+ *
+ * Reference
+ *
+ *      docs/architecture/logbook/photos-and-attachments.md section 2
+ *      docs/architecture/logbook/photos-and-attachments.md section 5
+ *
+ * Abstract
+ *
+ *      What a note's Attach list holds while the form is open: photos, PDFs and links as one list, the rules for
+ *      saving it, and the one-at-a-time upload run. Plain functions, so the form's behaviour is tested without a
+ *      browser.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import { checkLinkUrl, isLinkAttachment, LINK_LIMITS, type LinkRowErrors } from '../notes/links';
 import type { Attachment, NoteLinkBody } from '../data/logbook-api';
 import { toNumber } from '../data/logbook-api';
@@ -29,7 +48,7 @@ export interface AttachItem {
   caption: string;
   isMoney: boolean;
   capture: PhotoCapture | null;
-  // Design: docs/architecture/logbook/photos-and-attachments.md section 5: the prepared photo still carries its EXIF, GPS included.
+  // The prepared photo still carries its EXIF, GPS included.
   metadataKept: boolean;
   url: string;
   title: string;

@@ -1,5 +1,25 @@
-// The header's account control: who is signed in, and the disclosure menu's rules. Kept out of the
-// React island so Vitest can test it without a browser. Nothing here is ever built into a page.
+/*
+ * Module Name
+ *
+ *      account-control.ts
+ *
+ * Reference
+ *
+ *      docs/architecture/common/security.md section 1
+ *      docs/architecture/people/people.md section 3
+ *      docs/architecture/site/site-design.md section 7.3
+ *
+ * Abstract
+ *
+ *      The header's account control: who is signed in, and the disclosure menu's rules. Kept out of the React island
+ *      so Vitest can test it without a browser.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+// Nothing here is ever built into a page.
 import {
   API_ME_PATH,
   AUTH_ME_PATH,
@@ -24,7 +44,7 @@ export interface SignedInAccount {
   readonly name: string;
   readonly initial: string;
   readonly roleLabel: string;
-  // What the tabs and role-gated boxes are shown for; cosmetic only (docs/architecture/common/security.md section 1).
+  // What the tabs and role-gated boxes are shown for; cosmetic only.
   readonly roles: readonly string[];
 }
 
@@ -97,10 +117,10 @@ async function timedFetchJson(fetchFn: FetchLike, path: string): Promise<unknown
   }
 }
 
-// The menu's polite note for a Guest (docs/architecture/people/people.md section 3); text only.
+// The menu's polite note for a Guest; text only.
 export const GUEST_MENU_NOTE = 'Guest: private areas need a role from Navin.';
 
-// What the header chip draws, kept so the next page can draw it before the checks answer (docs/architecture/site/site-design.md section 7.3).
+// What the header chip draws, kept so the next page can draw it before the checks answer.
 function whoOf(state: AccountState): { name: string; initial: string } | undefined {
   return state.kind === 'signedIn' ? { name: state.name, initial: state.initial } : undefined;
 }
@@ -113,12 +133,12 @@ export interface AccountCheck {
   readonly fetchFn: FetchLike;
   readonly storage: RolesCacheStorage | null;
   readonly now: () => number;
-  // Draws the role-gated tabs for these roles (cosmetic only; the server enforces access, docs/architecture/common/security.md section 1).
+  // Draws the role-gated tabs for these roles (cosmetic only; the server enforces access, security section 1).
   readonly showTabs: (roles: readonly string[]) => void;
   // The menu: called as soon as /.auth/me answers, and again when /api/me answers with different roles.
   readonly showAccount: (account: AccountState) => void;
   readonly cancelled: () => boolean;
-  // Set when this page load is the return from sign-in (docs/architecture/people/people.md section 3); a Guest is then sent home.
+  // Set when this page load is the return from sign-in; a Guest is then sent home.
   readonly arrival?: {
     readonly fromSignIn: boolean;
     readonly pathname: string;

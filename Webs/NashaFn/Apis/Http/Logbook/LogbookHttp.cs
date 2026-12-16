@@ -3,9 +3,14 @@
  *
  *      LogbookHttp.cs
  *
+ * Reference
+ *
+ *      docs/architecture/logbook/logbook.md section 1
+ *      docs/architecture/logbook/logbook.md section 3
+ *
  * Abstract
  *
- *      What the logbook triggers share (docs/architecture/logbook/logbook.md section 1): reading the body and If-Match, and turning a Result into
+ *      What the logbook triggers share: reading the body and If-Match, and turning a Result into
  *      the same HTTP answer NashaWeb gives, with RFC 9457 problem details from ApiProblems.
  *
  * Author
@@ -50,7 +55,7 @@ internal static class LogbookHttp
         return ProblemResult(problem);
     }
 
-    // Triggers call this only after LogbookApi.CheckAccess, so an unauthorised caller's body is never read (docs/architecture/logbook/logbook.md section 3).
+    // Triggers call this only after LogbookApi.CheckAccess, so an unauthorised caller's body is never read.
     public static async Task<BodyRead<T>> ReadBodyAsync<T>(
         HttpRequest request, NashaPrincipal principal, CancellationToken cancellationToken, int maxBytes = LogbookApi.MaxRequestBytes)
         where T : class

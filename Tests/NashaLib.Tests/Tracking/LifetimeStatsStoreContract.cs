@@ -3,9 +3,13 @@
  *
  *      LifetimeStatsStoreContract.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/gps-fix-serving.md section 6
+ *
  * Abstract
  *
- *      The contract every ILifetimeStatsStore keeps (docs/architecture/tracking/gps-fix-serving.md section 6), run against memory, the Cosmos store over the in-memory
+ *      The contract every ILifetimeStatsStore keeps, run against memory, the Cosmos store over the in-memory
  *      document fake, and Sqlite. There is no live-Cosmos variant: that store is the same code over the same
  *      ILogbookDocuments seam the live logbook contract already exercises. Also the stored document's shape.
  *

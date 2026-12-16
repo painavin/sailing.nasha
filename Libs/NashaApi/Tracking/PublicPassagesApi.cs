@@ -3,11 +3,18 @@
  *
  *      PublicPassagesApi.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/gps-fix-privacy.md section 5
+ *      docs/architecture/tracking/timelapse.md section 1
+ *      docs/architecture/tracking/gps-fix-serving.md section 5
+ *      docs/architecture/tracking/gps-fix-privacy.md section 9
+ *
  * Abstract
  *
- *      GET /api/public/passages (docs/architecture/tracking/gps-fix-privacy.md section 5 and docs/architecture/tracking/timelapse.md section 1): the public passages as GeoJSON-like data, for anyone, computed at request time by
+ *      GET /api/public/passages: the public passages as GeoJSON-like data, for anyone, computed at request time by
  *      IPublicPassageSource. It is given that one source and no segment or GPS fix store, so it cannot reach a Leg or a GPS fix.
- *      Positions go out to four decimals and times to whole seconds. No parameter is read. Rules: docs/architecture/tracking/gps-fix-privacy.md; serving: tracking/gps-fix-serving.md section 5.
+ *      Positions go out to four decimals and times to whole seconds. No parameter is read. Rules: gps-fix-privacy; serving: gps-fix-serving section 5.
  *
  * Author
  *
@@ -67,7 +74,7 @@ public interface IPublicAnswerCache
     void Clear();
 }
 
-// docs/architecture/tracking/gps-fix-privacy.md section 5 to docs/architecture/tracking/gps-fix-privacy.md section 9 and docs/architecture/tracking/timelapse.md section 1: computed at request time by IPublicPassageSource, the only way in. This class holds no segment or GPS fix store.
+// gps-fix-privacy section 5 to gps-fix-privacy section 9 and timelapse section 1: computed at request time by IPublicPassageSource, the only way in. This class holds no segment or GPS fix store.
 public sealed class PublicPassagesApi(
     IPublicPassageSource source,
     IOptionsMonitor<SiteOptions> site,

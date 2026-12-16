@@ -1,5 +1,24 @@
-// The Process positions button (D8): Owner only on both hosts, role before body, a rebuild needs a confirm, a press queues and answers 202 even while a run is live,
-// counts and plain words only in the answer, and the owner's id in the audit entry. Made-up zone and ocean data only.
+/*
+ * Module Name
+ *
+ *      ProcessHostFacts.cs
+ *
+ * Reference
+ *
+ *      docs/architecture/tracking/gps-fix-privacy.md section 9
+ *      docs/architecture/tracking/gps-fix-privacy.md section 5
+ *
+ * Abstract
+ *
+ *      The Process positions button (D8): Owner only on both hosts, role before body, a rebuild needs a confirm, a
+ *      press queues and answers 202 even while a run is live, counts and plain words only in the answer, and the
+ *      owner's id in the audit entry. Made-up zone and ocean data only.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -507,7 +526,7 @@ public sealed class ProcessHostFacts
         Assert.Equal(expected == 202 ? 204 : expected, StatusOf(result));
     }
 
-    // ---- Passage visibility (docs/architecture/tracking/gps-fix-privacy.md section 9), both hosts
+    // ---- Passage visibility, both hosts
 
     private const string Visibility = "/api/tracking/passages/segment:nasha:leg:1/visibility";
 
@@ -589,7 +608,7 @@ public sealed class ProcessHostFacts
         { Role.Owner, 404 },
     };
 
-    // ---- Stay kind (docs/architecture/tracking/gps-fix-privacy.md section 5, open item #75), both hosts
+    // ---- Stay kind (open item #75), both hosts
 
     private const string StayKindPath = "/api/tracking/stays/segment:nasha:stay:1/kind";
 

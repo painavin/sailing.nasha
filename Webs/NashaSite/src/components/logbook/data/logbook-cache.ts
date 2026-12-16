@@ -1,7 +1,27 @@
-// What the logbook remembers between visits, in sessionStorage (this tab only): the landing page's last
-// answer (a snapshot) and the settings. Both hold exactly what the API sent to this role (money already
-// redacted by the server), are scoped to the role set, and leave with the roles cache on sign-out
-// (roles-cache.ts). They only decide what is drawn first; the real answer always replaces them.
+/*
+ * Module Name
+ *
+ *      logbook-cache.ts
+ *
+ * Reference
+ *
+ *      docs/architecture/logbook/logbook.md section 6
+ *      docs/architecture/site/site-design.md section 8
+ *      docs/architecture/logbook/logbook.md section 9
+ *
+ * Abstract
+ *
+ *      What the logbook remembers between visits, in sessionStorage (this tab only): the landing page's last answer
+ *      (a snapshot) and the settings.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+// Both hold exactly what the API sent to this role (money already redacted by the server), are
+// scoped to the role set, and leave with the roles cache on sign-out (roles-cache.ts). They only
+// decide what is drawn first; the real answer always replaces them.
 import {
   LOGBOOK_SETTINGS_KEY,
   LOGBOOK_SNAPSHOT_KEY,
@@ -10,15 +30,15 @@ import {
 } from '../../../lib/roles-cache';
 import type { Overview, Pane, ProjectView, Settings } from './logbook-api';
 
-// 2: docs/architecture/logbook/logbook.md section 6 renamed the InProgress status to Active, so a snapshot kept by the old build is dropped, not drawn.
+// 2: logbook section 6 renamed the InProgress status to Active, so a snapshot kept by the old build is dropped, not drawn.
 export const CACHE_VERSION = 2;
-// The one place these lifetimes and the size limit are stated; docs/architecture/site/site-design.md section 8 names them.
+// The one place these lifetimes and the size limit are stated; site-design section 8 names them.
 export const SNAPSHOT_TTL_MS = 5 * 60 * 1000;
 export const SETTINGS_TTL_MS = 30 * 60 * 1000;
 export const SNAPSHOT_MAX_CHARS = 512 * 1024;
 // A saved time this far ahead of the clock is treated as corrupt, not as fresh for longer.
 const CLOCK_SKEW_MS = 60 * 1000;
-// The API cuts a `limit` to this (docs/architecture/logbook/logbook.md section 9, MaxPageSize).
+// The API cuts a `limit` to this (MaxPageSize).
 export const MAX_PAGE_SIZE = 100;
 
 // "editor,owner": the sorted role set, or null when the header hasn't recorded one (nothing is trusted then).

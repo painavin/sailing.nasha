@@ -1,5 +1,23 @@
-// A fetch for the generated client (docs/architecture/common/observability.md section 5): reads get a per-attempt timeout and one retry; writes pass
-// through untouched. The numbers are owned by docs/architecture/site/site-design.md (API calls).
+/*
+ * Module Name
+ *
+ *      resilient-fetch.ts
+ *
+ * Reference
+ *
+ *      docs/architecture/common/observability.md section 5
+ *      docs/architecture/site/site-design.md
+ *
+ * Abstract
+ *
+ *      A fetch for the generated client: reads get a per-attempt timeout and one retry; writes pass through
+ *      untouched. The numbers are owned by site-design (API calls).
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 export const READ_TIMEOUT_MS = 20_000;
 export const SLOW_NOTICE_MS = 4_000;
 

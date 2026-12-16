@@ -1,5 +1,19 @@
-// The browser's position, used once to choose where a new zone's map starts. It is the owner's own location: it is kept in
-// memory only, never logged, stored, put in a URL or sent anywhere, and any failure just means the world view stays.
+/*
+ * Module Name
+ *
+ *      browser-position.ts
+ *
+ * Abstract
+ *
+ *      The browser's position, used once to choose where a new zone's map starts.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+// It is the owner's own location: it is kept in memory only, never logged, stored, put in a URL or
+// sent anywhere, and any failure just means the world view stays.
 export interface GeolocationLike {
   getCurrentPosition(
     onSuccess: (position: { coords: { latitude: number; longitude: number } }) => void,

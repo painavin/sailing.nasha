@@ -1,5 +1,22 @@
-// Which theme is showing: the .dark / .light class the boot script and the theme toggle set on <html> (docs/architecture/site/site-design.md section 4),
-// or the device setting when neither is there. Calls back on every change so the map can swap its style.
+/*
+ * Module Name
+ *
+ *      theme-watch.ts
+ *
+ * Reference
+ *
+ *      docs/architecture/site/site-design.md section 4
+ *
+ * Abstract
+ *
+ *      Which theme is showing: the.dark /.light class the boot script and the theme toggle set on <html>, or the
+ *      device setting when neither is there. Calls back on every change so the map can swap its style.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import type { MapTheme } from './types';
 
 export function currentTheme(root: HTMLElement, systemPrefersDark: boolean): MapTheme {

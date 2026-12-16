@@ -1,4 +1,18 @@
-// What the Test alarm row says, from the server's answers: plain words, times in the boat's zone, the server's own text for an error.
+/*
+ * Module Name
+ *
+ *      test-alarm-model.ts
+ *
+ * Abstract
+ *
+ *      What the Test alarm row says, from the server's answers: plain words, times in the boat's zone, the server's
+ *      own text for an error.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import type { ApiFailure } from '../../logbook/data/logbook-api';
 import type { TestAlarmPersonView, TestAlarmView } from './test-alarm-api';
 

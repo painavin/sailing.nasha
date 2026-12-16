@@ -3,9 +3,13 @@
  *
  *      CosmosGpsFixStore.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/position-data.md section 3
+ *
  * Abstract
  *
- *      IGpsFixStore over the Cosmos `telemetry` container (docs/architecture/tracking/position-data.md section 3): writes grouped by partition (vessel and the GPS fix's
+ *      IGpsFixStore over the Cosmos `telemetry` container: writes grouped by partition (vessel and the GPS fix's
  *      UTC day), a 409 counted as a duplicate, a 429 waited out and retried. The container is never created here.
  *
  * Author
@@ -30,7 +34,7 @@ namespace NashaLib.Tracking;
 
 internal sealed class CosmosGpsFixStore : IGpsFixStore
 {
-    // Limits and their reasons: docs/architecture/tracking/position-data.md.
+    // Limits and their reasons: position-data.
     [FixedLimit(FixedLimitArea.Retries, "Retries of a throttled GPS fix write or delete", "retries")]
     public const int MaxThrottleRetries = 6;
 

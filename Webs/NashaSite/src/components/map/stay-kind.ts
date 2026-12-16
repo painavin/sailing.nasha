@@ -1,4 +1,17 @@
-// The kinds of Stay in words, and the one place a kind is read from the server's text.
+/*
+ * Module Name
+ *
+ *      stay-kind.ts
+ *
+ * Abstract
+ *
+ *      The kinds of Stay in words, and the one place a kind is read from the server's text.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import type { StayKind, ValueSource, StayPoint } from './types';
 
 export const STAY_KINDS: readonly StayKind[] = ['Anchor', 'Mooring', 'Marina', 'LaidUp'];

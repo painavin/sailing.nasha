@@ -3,9 +3,14 @@
  *
  *      LogbookViewFacts.cs
  *
+ * Reference
+ *
+ *      docs/architecture/logbook/logbook.md section 6
+ *      docs/architecture/logbook/logbook.md section 5
+ *
  * Abstract
  *
- *      The single-pane projects list through LogbookApi (docs/architecture/logbook/logbook.md section 6): the view filters, their order, exact totals that
+ *      The single-pane projects list through LogbookApi: the view filters, their order, exact totals that
  *      equal the dashboard's tile counts, paging by cursor, bad queries, forged cursors and the Crew money filter.
  *
  * Author
@@ -44,7 +49,7 @@ public class LogbookViewFacts
             F.Stamp(F.OwnerId, Day(day)));
         Project stored = (await fixture.Store.CreateProjectAsync(project, None)).Value.Value;
 
-        // Design: docs/architecture/logbook/logbook.md section 5: what was spent comes from a note's cost, so a project with money gets one.
+        // What was spent comes from a note's cost, so a project with money gets one.
         if ((cost ?? (money is null ? (decimal?)null : 1234.5m)) is { } spent)
         {
             ProjectNote note = new(
@@ -185,7 +190,7 @@ public class LogbookViewFacts
         Assert.Equal(new[] { ProjectStatus.Blocked, ProjectStatus.Active, ProjectStatus.Planned }.Order(), high.Items.Select(item => item.Project.Status).Distinct().Order());
         Assert.Equal([late.Id], (await PaneAsync(fixture, "overdue")).Items.Select(item => item.Project.Id));
 
-        // Design: docs/architecture/logbook/logbook.md section 6: the Cancelled tile is the 6 Cancelled projects, a count with no list on the dashboard.
+        // The Cancelled tile is the 6 Cancelled projects, a count with no list on the dashboard.
         DashboardPanelResponse cancelled = dashboard.Panels.Single(entry => entry.Panel == DashboardPanel.Cancelled);
         Assert.Equal((6, 0), (cancelled.Total, cancelled.Projects.Count));
         ProjectPaneResponse cancelledPane = await PaneAsync(fixture, "cancelled");
