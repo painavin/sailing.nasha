@@ -10,6 +10,7 @@
  *      docs/architecture/tracking/gps-fix-privacy.md section 5
  *      docs/architecture/people/people.md section 3
  *      docs/architecture/logbook/photos-and-attachments.md section 1
+ *      docs/architecture/site/journal-design.md section 1
  *
  * Abstract
  *
@@ -125,6 +126,8 @@ describe('staticwebapp.config.json', () => {
   // Architecture §4's area table; the first matching rule wins, so the crew documents come first.
   it.each([
     ['/logbook*', ['crew', 'editor', 'owner']],
+    // The post editor: Editor and Owner.
+    ['/journal/edit*', ['editor', 'owner']],
     ['/documents/crew', ['crew', 'editor', 'owner']],
     ['/documents/crew/*', ['crew', 'editor', 'owner']],
     ['/documents*', ['editor', 'owner']],

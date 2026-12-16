@@ -192,3 +192,23 @@ export async function expectNoBlockingAxeViolations(page: Page): Promise<void> {
 
   expect(blocking).toEqual([]);
 }
+
+// The posts API sends enums as numbers (Draft 0, Published 1, Unpublished 2; Public 0, Crew 1, Editor 2, Owner 3).
+const POST_STATE_NAMES = ['Draft', 'Published', 'Unpublished'];
+const POST_AUDIENCE_NAMES = ['Public', 'Crew', 'Editor', 'Owner'];
+
+export function postToWire(post: { state: string; audience: string }): object {
+  return {
+    ...post,
+    state: POST_STATE_NAMES.indexOf(post.state),
+    audience: POST_AUDIENCE_NAMES.indexOf(post.audience),
+  };
+}
+
+export function postFromWire(post: { state: number | string; audience: number | string }): object {
+  return {
+    ...post,
+    state: POST_STATE_NAMES[Number(post.state)] ?? 'Draft',
+    audience: POST_AUDIENCE_NAMES[Number(post.audience)] ?? 'Owner',
+  };
+}

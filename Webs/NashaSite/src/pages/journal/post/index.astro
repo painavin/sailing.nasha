@@ -1,0 +1,28 @@
+---
+/*
+ * Module Name
+ *
+ *      index.astro
+ *
+ * Reference
+ *
+ *      docs/architecture/site/journal-design.md section 1
+ *
+ * Abstract
+ *
+ *      The post view: a static shell. The island reads ?slug= and fetches the one post from the API.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import PostPage from '../../../components/journal/PostPage';
+---
+
+<BaseLayout title="Post · Journal · SV Nasha" description="A post from the journal of SV Nasha.">
+  <div class="mx-auto max-w-6xl px-5 pt-10 pb-22">
+    <PostPage client:load />
+  </div>
+</BaseLayout>

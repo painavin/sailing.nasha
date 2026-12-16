@@ -1,0 +1,207 @@
+/*
+ * The post text of the journal pages (docs/architecture/site/journal-design.md section 9): the site's tokens only,
+ * so light and dark follow the theme. No colour is chosen here.
+ */
+
+.post-prose {
+  color: var(--nasha-ink);
+  font-size: 1.0625rem;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
+}
+
+.post-prose > * + * {
+  margin-top: 1.1em;
+}
+
+.post-prose h2,
+.post-prose h3,
+.post-prose h4,
+.post-prose h5,
+.post-prose h6 {
+  font-family: var(--font-display);
+  font-weight: 600;
+  line-height: 1.25;
+  margin-top: 1.8em;
+}
+
+.post-prose h2 {
+  font-size: 1.75rem;
+}
+
+.post-prose h3 {
+  font-size: 1.4rem;
+}
+
+.post-prose h4,
+.post-prose h5,
+.post-prose h6 {
+  font-size: 1.15rem;
+}
+
+.post-prose a {
+  color: var(--nasha-accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.post-prose ul,
+.post-prose ol {
+  padding-left: 1.5rem;
+}
+
+.post-prose ul {
+  list-style: disc;
+}
+
+.post-prose ol {
+  list-style: decimal;
+}
+
+.post-prose li + li {
+  margin-top: 0.3em;
+}
+
+.post-prose blockquote {
+  border-left: 4px solid var(--nasha-line);
+  padding-left: 1rem;
+  color: var(--nasha-ink-muted);
+}
+
+.post-prose code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.9em;
+  background: var(--nasha-page);
+  border: 1px solid var(--nasha-line);
+  border-radius: 0.25rem;
+  padding: 0.05em 0.3em;
+}
+
+.post-prose pre {
+  overflow-x: auto;
+  background: var(--nasha-page);
+  border: 1px solid var(--nasha-line);
+  border-radius: 0.5rem;
+  padding: 0.75rem 1rem;
+}
+
+.post-prose pre code {
+  border: 0;
+  padding: 0;
+  background: none;
+}
+
+.post-prose hr {
+  border: 0;
+  border-top: 1px solid var(--nasha-line);
+}
+
+.post-prose table {
+  display: block;
+  overflow-x: auto;
+  border-collapse: collapse;
+}
+
+.post-prose th,
+.post-prose td {
+  border: 1px solid var(--nasha-line);
+  padding: 0.4rem 0.7rem;
+  text-align: left;
+}
+
+.post-prose figure {
+  margin-top: 1.5em;
+}
+
+.post-prose figure img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  border-radius: 0.75rem;
+}
+
+.post-prose figure[data-align='center'] img {
+  margin-inline: auto;
+}
+
+.post-prose figure[data-align='right'] img {
+  margin-inline-start: auto;
+}
+
+.post-prose figcaption {
+  margin-top: 0.4rem;
+  font-size: 0.9rem;
+  color: var(--nasha-ink-muted);
+}
+
+.post-prose .post-photo-missing {
+  border: 1px dashed var(--nasha-ink-muted);
+  border-radius: 0.75rem;
+  padding: 1rem;
+  color: var(--nasha-ink-muted);
+}
+
+/* One link over the whole card: the title (or the date) is the link, its ::after covers the card. */
+.post-card {
+  position: relative;
+}
+
+.post-card a.post-card-link::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.post-card:focus-within {
+  outline: 3px solid var(--nasha-accent);
+  outline-offset: 2px;
+}
+
+.post-card a.post-card-link:focus-visible {
+  outline: none;
+}
+
+.post-card .post-prose a,
+.post-card .post-prose button {
+  position: relative;
+  z-index: 1;
+}
+
+/* Highlight: dark ink on a light mark in both themes (a colour in the text overrides the background). */
+.post-prose mark {
+  background-color: #fff3a3;
+  color: #10151c;
+  border-radius: 0.2em;
+  padding: 0 0.15em;
+}
+
+/* Task lists: a read-only checkbox in front of each item, no bullet. */
+.post-prose ul[data-type='taskList'] {
+  list-style: none;
+  padding-left: 0;
+}
+
+.post-prose li[data-type='taskItem'] {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.5rem;
+}
+
+.post-prose li[data-type='taskItem'] > input {
+  margin-top: 0.4em;
+}
+
+.post-prose li[data-type='taskItem'][data-checked='true'] > div {
+  text-decoration: line-through;
+  color: var(--nasha-ink-muted);
+}
+
+.post-prose h1 {
+  font-size: 2rem;
+  line-height: 1.2;
+}
+
+.post-prose sub,
+.post-prose sup {
+  font-size: 0.75em;
+}
