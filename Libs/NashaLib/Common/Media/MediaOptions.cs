@@ -24,9 +24,8 @@ using System.Collections.Generic;
 
 using Microsoft.Extensions.Options;
 
-using NashaLib.Common;
 
-namespace NashaLib.Logbook;
+namespace NashaLib.Common;
 
 public sealed class MediaOptions
 {
@@ -45,12 +44,12 @@ public sealed class MediaOptions
     public int StalePendingHours { get; set; } = 24;
 
     // Applies to new uploads only; a stored file is checked against the range ends (MediaLimits.Ceiling).
-    public int MaxPhotoBytes { get; set; } = LogbookLimits.DefaultMaxPhotoBytes;
+    public int MaxPhotoBytes { get; set; } = MediaLimits.DefaultMaxPhotoBytes;
 
-    public int MaxPdfMiB { get; set; } = LogbookLimits.DefaultMaxPdfMiB;
+    public int MaxPdfMiB { get; set; } = MediaLimits.DefaultMaxPdfMiB;
 
     // Served to the browser as the top rung of its shrink ladder; the server does no image processing.
-    public int PhotoLongEdgePx { get; set; } = LogbookLimits.DefaultPhotoLongEdgePx;
+    public int PhotoLongEdgePx { get; set; } = MediaLimits.DefaultPhotoLongEdgePx;
 
     public MediaLimits Limits => new(MaxPhotoBytes, MaxPdfMiB * 1024L * 1024);
 
@@ -72,9 +71,9 @@ public sealed class MediaOptionsValidator : IValidateOptions<MediaOptions>
         AddRange(failures, nameof(MediaOptions.ReadUrlMinutes), options.ReadUrlMinutes, 1, 60);
         AddRange(failures, nameof(MediaOptions.BlockSizeBytes), options.BlockSizeBytes, 256 * 1024, 16 * 1024 * 1024);
         AddRange(failures, nameof(MediaOptions.StalePendingHours), options.StalePendingHours, 1, 168);
-        AddRange(failures, nameof(MediaOptions.MaxPhotoBytes), options.MaxPhotoBytes, LogbookLimits.MinMaxPhotoBytes, LogbookLimits.CeilingMaxPhotoBytes);
-        AddRange(failures, nameof(MediaOptions.MaxPdfMiB), options.MaxPdfMiB, LogbookLimits.MinMaxPdfMiB, LogbookLimits.CeilingMaxPdfMiB);
-        AddRange(failures, nameof(MediaOptions.PhotoLongEdgePx), options.PhotoLongEdgePx, LogbookLimits.MinPhotoLongEdgePx, LogbookLimits.CeilingPhotoLongEdgePx);
+        AddRange(failures, nameof(MediaOptions.MaxPhotoBytes), options.MaxPhotoBytes, MediaLimits.MinMaxPhotoBytes, MediaLimits.CeilingMaxPhotoBytes);
+        AddRange(failures, nameof(MediaOptions.MaxPdfMiB), options.MaxPdfMiB, MediaLimits.MinMaxPdfMiB, MediaLimits.CeilingMaxPdfMiB);
+        AddRange(failures, nameof(MediaOptions.PhotoLongEdgePx), options.PhotoLongEdgePx, MediaLimits.MinPhotoLongEdgePx, MediaLimits.CeilingPhotoLongEdgePx);
         return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
     }
 

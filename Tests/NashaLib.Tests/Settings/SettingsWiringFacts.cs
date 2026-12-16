@@ -312,7 +312,7 @@ public sealed class SettingsWiringFacts
         using SettingsProcess process = new();
         LogbookApi api = ApiOver(fixture, process);
         UploadAttachmentRequest photo = F.UploadRequest(1_500_000);
-        UploadAttachmentRequest pdf = new(NoteAttachmentKind.Document, "manual.pdf", NoteMedia.PdfType, 60L * 1024 * 1024, false);
+        UploadAttachmentRequest pdf = new(NoteAttachmentKind.Document, "manual.pdf", MediaFiles.PdfType, 60L * 1024 * 1024, false);
         Assert.Equal(ErrorKind.Validation, (await api.RequestUploadAsync(F.Editor, new UploadAttachmentCommand(seed.NoteRef, photo), None)).Error?.Kind);
         Assert.Equal(ErrorKind.Validation, (await api.RequestUploadAsync(F.Editor, new UploadAttachmentCommand(seed.NoteRef, pdf), None)).Error?.Kind);
 

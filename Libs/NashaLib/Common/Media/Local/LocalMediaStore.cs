@@ -28,7 +28,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Options;
 
 
-namespace NashaLib.Logbook;
+namespace NashaLib.Common;
 
 public sealed class LocalMediaStore : LocalMediaStoreBase
 {
@@ -66,7 +66,7 @@ public sealed class LocalMediaStore : LocalMediaStoreBase
         {
             cancellationToken.ThrowIfCancellationRequested();
             string name = Path.GetRelativePath(_root, path).Replace(Path.DirectorySeparatorChar, '/');
-            if (name.StartsWith(prefix, StringComparison.Ordinal) && NoteMedia.IsValidBlobName(name))
+            if (name.StartsWith(prefix, StringComparison.Ordinal) && MediaBlobNames.IsValid(name))
             {
                 FileInfo info = new(path);
                 yield return new MediaBlobEntry(name, new DateTimeOffset(info.CreationTimeUtc, TimeSpan.Zero), info.Length);

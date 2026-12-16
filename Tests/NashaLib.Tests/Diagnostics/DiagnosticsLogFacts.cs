@@ -231,7 +231,7 @@ public class DiagnosticsLogFacts
 
     private static async Task<UploadAttachmentResponse> RequestAsync(F fixture, LogbookSeed seed, long size, string fileName = "winch.jpg", string? caption = null)
     {
-        UploadAttachmentRequest request = new(NoteAttachmentKind.Photo, fileName, NoteMedia.JpegType, size, false) { Caption = caption };
+        UploadAttachmentRequest request = new(NoteAttachmentKind.Photo, fileName, MediaFiles.JpegType, size, false) { Caption = caption };
         return (await fixture.Api.RequestUploadAsync(F.Editor, new UploadAttachmentCommand(seed.NoteRef, request), None)).Value;
     }
 
@@ -261,7 +261,7 @@ public class DiagnosticsLogFacts
         F fixture = new();
         LogbookSeed seed = await fixture.SeedAsync();
         UploadAttachmentResponse requested = await RequestAsync(fixture, seed, 900);
-        await PutAsync(fixture, requested.Upload, F.FileBytes(NoteMedia.JpegType, 900));
+        await PutAsync(fixture, requested.Upload, F.FileBytes(MediaFiles.JpegType, 900));
 
         await fixture.Api.CompleteUploadAsync(F.Editor, Ref(seed, requested.Attachment.Id), None);
 
@@ -289,7 +289,7 @@ public class DiagnosticsLogFacts
         F fixture = new();
         LogbookSeed seed = await fixture.SeedAsync();
         UploadAttachmentResponse requested = await RequestAsync(fixture, seed, 900);
-        await PutAsync(fixture, requested.Upload, F.FileBytes(NoteMedia.JpegType, 800));
+        await PutAsync(fixture, requested.Upload, F.FileBytes(MediaFiles.JpegType, 800));
 
         Result<ProjectNoteResponse> result = await fixture.Api.CompleteUploadAsync(F.Editor, Ref(seed, requested.Attachment.Id), None);
 

@@ -127,8 +127,8 @@ internal sealed class LogbookApiFixture
         byte[] bytes = new byte[size];
         byte[] head = contentType switch
         {
-            NoteMedia.JpegType => [0xFF, 0xD8, 0xFF, 0xE0],
-            NoteMedia.WebpType => [.. "RIFF"u8, 0, 0, 0, 0, .. "WEBP"u8],
+            MediaFiles.JpegType => [0xFF, 0xD8, 0xFF, 0xE0],
+            MediaFiles.WebpType => [.. "RIFF"u8, 0, 0, 0, 0, .. "WEBP"u8],
             _ => [.. "%PDF-1.7"u8],
         };
         head.CopyTo(bytes, 0);
@@ -201,7 +201,7 @@ internal sealed class LogbookApiFixture
 
     public static ProjectTaskRequest TaskRequest() => TaskRequest(KeyOf(OwnerId));
 
-    public static UploadAttachmentRequest UploadRequest(long size = 1000) => new(NoteAttachmentKind.Photo, "winch.jpg", NoteMedia.JpegType, size, false);
+    public static UploadAttachmentRequest UploadRequest(long size = 1000) => new(NoteAttachmentKind.Photo, "winch.jpg", MediaFiles.JpegType, size, false);
 
     public static ProjectNoteRequest NoteRequest(string text = "Membrane housing mounted.") => new(text, null);
 
@@ -239,9 +239,9 @@ internal sealed class LogbookApiFixture
             LogbookIds.NewId(), vesselId, project.Id, "Quote in from the rigger.", Now.AddDays(-9), attachments, Role.Owner,
             Stamp(OwnerId, Now.AddDays(-9)));
         Versioned<ProjectNote> storedNote = (await Store.CreateNoteAsync(note, CancellationToken.None)).Value;
-        Media.Put(NoteMedia.BlobName(vesselId, note.Id, ReceiptId), FileBytes(NoteMedia.PdfType, 2048));
-        Media.Put(NoteMedia.BlobName(vesselId, note.Id, PhotoId), FileBytes(NoteMedia.JpegType, 4096));
-        Media.Put(NoteMedia.BlobName(vesselId, note.Id, PendingId), FileBytes(NoteMedia.JpegType, 1000));
+        Media.Put(NoteMedia.BlobName(vesselId, note.Id, ReceiptId), FileBytes(MediaFiles.PdfType, 2048));
+        Media.Put(NoteMedia.BlobName(vesselId, note.Id, PhotoId), FileBytes(MediaFiles.JpegType, 4096));
+        Media.Put(NoteMedia.BlobName(vesselId, note.Id, PendingId), FileBytes(MediaFiles.JpegType, 1000));
 
         return new LogbookSeed(storedProject, storedTask, storedNote);
     }

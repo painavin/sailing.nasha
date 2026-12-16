@@ -27,7 +27,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Options;
 
 
-namespace NashaLib.Logbook;
+namespace NashaLib.Common;
 
 public sealed class InMemoryMediaStore : LocalMediaStoreBase
 {

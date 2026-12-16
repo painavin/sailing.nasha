@@ -91,7 +91,7 @@ public class LogbookMediaFacts
         Assert.False(requested.Upload.BlockUpload);
         Assert.Equal(fixture.MediaSettings.BlockSizeBytes, requested.Upload.BlockSizeBytes);
 
-        await UploadAsync(fixture, requested.Upload, F.FileBytes(NoteMedia.JpegType, 900));
+        await UploadAsync(fixture, requested.Upload, F.FileBytes(MediaFiles.JpegType, 900));
         Result<ProjectNoteResponse> completed = await fixture.Api.CompleteUploadAsync(F.Editor, Ref(seed, requested.Attachment.Id), None);
 
         NoteAttachmentResponse ready = completed.Value.Attachments.Single(attachment => attachment.Id == requested.Attachment.Id);
@@ -120,9 +120,9 @@ public class LogbookMediaFacts
         LogbookSeed seed = await fixture.SeedAsync();
 
         UploadAttachmentResponse webp = await RequestAsync(fixture, seed, new UploadAttachmentRequest(NoteAttachmentKind.Photo, "w.webp", "image/webp", 500, false));
-        await UploadAsync(fixture, webp.Upload, F.FileBytes(NoteMedia.WebpType, 500));
+        await UploadAsync(fixture, webp.Upload, F.FileBytes(MediaFiles.WebpType, 500));
         UploadAttachmentResponse pdf = await RequestAsync(fixture, seed, new UploadAttachmentRequest(NoteAttachmentKind.Document, "m.pdf", "application/pdf", 20_000_000, true));
-        await UploadAsync(fixture, pdf.Upload, F.FileBytes(NoteMedia.PdfType, 20_000_000));
+        await UploadAsync(fixture, pdf.Upload, F.FileBytes(MediaFiles.PdfType, 20_000_000));
 
         Assert.True((await fixture.Api.CompleteUploadAsync(F.Editor, Ref(seed, webp.Attachment.Id), None)).IsSuccess);
         Assert.True((await fixture.Api.CompleteUploadAsync(F.Editor, Ref(seed, pdf.Attachment.Id), None)).IsSuccess);
@@ -167,7 +167,7 @@ public class LogbookMediaFacts
     [InlineData("image/png", 100, "contentType")]
     [InlineData("image/heic", 100, "contentType")]
     [InlineData("image/jpeg", 0, "sizeBytes")]
-    [InlineData("image/jpeg", LogbookLimits.DefaultMaxPhotoBytes + 1, "sizeBytes")]
+    [InlineData("image/jpeg", MediaLimits.DefaultMaxPhotoBytes + 1, "sizeBytes")]
     public async Task ABadPhotoGetsNoSlotAndChangesNothing(string type, long size, string field)
     {
         F fixture = new();
@@ -207,7 +207,7 @@ public class LogbookMediaFacts
         F fixture = new();
         fixture.MediaSettings.MaxPdfMiB = limitMiB;
         LogbookSeed seed = await fixture.SeedAsync();
-        UploadAttachmentRequest pdf = new(NoteAttachmentKind.Document, "manual.pdf", NoteMedia.PdfType, 5L * 1024 * 1024, false);
+        UploadAttachmentRequest pdf = new(NoteAttachmentKind.Document, "manual.pdf", MediaFiles.PdfType, 5L * 1024 * 1024, false);
 
         Result<UploadAttachmentResponse> result = await fixture.Api.RequestUploadAsync(F.Editor, new UploadAttachmentCommand(seed.NoteRef, pdf), None);
 
@@ -301,7 +301,7 @@ public class LogbookMediaFacts
         UploadAttachmentResponse requested = await RequestAsync(fixture, seed);
 
         Result<ProjectNoteResponse> early = await fixture.Api.CompleteUploadAsync(F.Editor, Ref(seed, requested.Attachment.Id), None);
-        await UploadAsync(fixture, requested.Upload, F.FileBytes(NoteMedia.JpegType, 1000));
+        await UploadAsync(fixture, requested.Upload, F.FileBytes(MediaFiles.JpegType, 1000));
         Result<ProjectNoteResponse> later = await fixture.Api.CompleteUploadAsync(F.Editor, Ref(seed, requested.Attachment.Id), None);
 
         Assert.Equal(ErrorKind.Validation, early.Error?.Kind);
@@ -314,7 +314,7 @@ public class LogbookMediaFacts
         F fixture = new();
         LogbookSeed seed = await fixture.SeedAsync();
         UploadAttachmentResponse requested = await RequestAsync(fixture, seed);
-        await UploadAsync(fixture, requested.Upload, F.FileBytes(NoteMedia.JpegType, 1000));
+        await UploadAsync(fixture, requested.Upload, F.FileBytes(MediaFiles.JpegType, 1000));
 
         Result<ProjectNoteResponse> first = await fixture.Api.CompleteUploadAsync(F.Editor, Ref(seed, requested.Attachment.Id), None);
         Result<ProjectNoteResponse> second = await fixture.Api.CompleteUploadAsync(F.Editor, Ref(seed, requested.Attachment.Id), None);
@@ -331,7 +331,7 @@ public class LogbookMediaFacts
         F fixture = new();
         LogbookSeed seed = await fixture.SeedAsync();
         UploadAttachmentResponse requested = await RequestAsync(fixture, seed, F.UploadRequest(1000));
-        await UploadAsync(fixture, requested.Upload, F.FileBytes(NoteMedia.JpegType, 1001));
+        await UploadAsync(fixture, requested.Upload, F.FileBytes(MediaFiles.JpegType, 1001));
 
         Result<ProjectNoteResponse> result = await fixture.Api.CompleteUploadAsync(F.Editor, Ref(seed, requested.Attachment.Id), None);
 
@@ -357,7 +357,7 @@ public class LogbookMediaFacts
         F fixture = new();
         LogbookSeed seed = await fixture.SeedAsync();
         UploadAttachmentResponse requested = await RequestAsync(fixture, seed, new UploadAttachmentRequest(NoteAttachmentKind.Document, "x.pdf", "application/pdf", 64, false));
-        await UploadAsync(fixture, requested.Upload, F.FileBytes(NoteMedia.JpegType, 64));
+        await UploadAsync(fixture, requested.Upload, F.FileBytes(MediaFiles.JpegType, 64));
 
         Result<ProjectNoteResponse> result = await fixture.Api.CompleteUploadAsync(F.Editor, Ref(seed, requested.Attachment.Id), None);
 
@@ -386,7 +386,7 @@ public class LogbookMediaFacts
         Result expired = await fixture.Media.PutAsync(BlobOf(requested.Upload.Url), QueryOf(requested.Upload.Url), new MemoryStream([1]), None);
 
         Result<UploadAttachmentResponse> renewed = await fixture.Api.RenewUploadAsync(F.Editor, Ref(seed, requested.Attachment.Id), None);
-        await UploadAsync(fixture, renewed.Value.Upload, F.FileBytes(NoteMedia.JpegType, 1000));
+        await UploadAsync(fixture, renewed.Value.Upload, F.FileBytes(MediaFiles.JpegType, 1000));
         await fixture.Api.CompleteUploadAsync(F.Editor, Ref(seed, requested.Attachment.Id), None);
         Result<UploadAttachmentResponse> afterwards = await fixture.Api.RenewUploadAsync(F.Editor, Ref(seed, requested.Attachment.Id), None);
 
@@ -515,7 +515,7 @@ public class LogbookMediaFacts
         F fixture = new();
         LogbookSeed seed = await fixture.SeedAsync();
         UploadAttachmentResponse requested = await RequestAsync(fixture, seed, F.UploadRequest() with { Caption = "Winch", Capture = _capture });
-        await UploadAsync(fixture, requested.Upload, F.FileBytes(NoteMedia.JpegType, 1000));
+        await UploadAsync(fixture, requested.Upload, F.FileBytes(MediaFiles.JpegType, 1000));
         await fixture.Api.CompleteUploadAsync(F.Editor, Ref(seed, requested.Attachment.Id), None);
         await fixture.Api.GetAttachmentReadAsync(F.Crew, Ref(seed, requested.Attachment.Id), None);
         await fixture.Api.DeleteAttachmentAsync(F.Editor, Ref(seed, requested.Attachment.Id), None);

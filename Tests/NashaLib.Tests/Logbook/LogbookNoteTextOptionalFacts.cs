@@ -110,7 +110,7 @@ public class LogbookNoteTextOptionalFacts
         LogbookSeed seed = await fixture.SeedAsync();
         ProjectNoteResponse created = await CreateAsync(fixture, seed, F.NoteRequest("") with { FilesFollow = true });
         UploadAttachmentResponse requested = (await fixture.Api.RequestUploadAsync(F.Editor, new UploadAttachmentCommand(Ref(seed, created.Id), F.UploadRequest(900)), None)).Value;
-        fixture.Media.Put(NoteMedia.BlobName(Vessels.Nasha, created.Id, requested.Attachment.Id), F.FileBytes(NoteMedia.PdfType, 900));
+        fixture.Media.Put(NoteMedia.BlobName(Vessels.Nasha, created.Id, requested.Attachment.Id), F.FileBytes(MediaFiles.PdfType, 900));
 
         Result<ProjectNoteResponse> completed = await fixture.Api.CompleteUploadAsync(F.Editor, FileRef(seed, created.Id, requested.Attachment.Id), None);
 

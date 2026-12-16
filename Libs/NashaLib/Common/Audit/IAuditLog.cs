@@ -109,6 +109,13 @@ public static class AuditActions
 
     public const string NoteAttachmentRemove = "note.attachment.remove";
 
+    // Posts: a PUT that makes or keeps a post Published, a take-down, and a delete. Saves of a Draft are not audited.
+    public const string PostPublish = "post.publish";
+
+    public const string PostUnpublish = "post.unpublish";
+
+    public const string PostDelete = "post.delete";
+
     // A person document deleted by logbook reassign-person --retire-from.
     public const string PersonRetire = "person.retire";
 

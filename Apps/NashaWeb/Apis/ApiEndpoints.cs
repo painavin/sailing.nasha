@@ -102,6 +102,7 @@ public static class ApiEndpoints
         .Produces(StatusCodes.Status429TooManyRequests);
 
         api.MapLogbookApis();
+        api.MapContentApis();
         api.MapTrackingApis();
         api.MapStatsApis();
         api.MapPublicPassagesApis();

@@ -37,6 +37,7 @@ using NashaApi.Apis;
 using NashaApi.Helpers;
 
 using NashaLib.Common;
+using NashaLib.Content;
 using NashaLib.Mapping.GeoNames;
 using NashaLib.Notify;
 using NashaLib.Settings;
@@ -54,6 +55,7 @@ public static class NashaApiServices
         services.AddNashaLib(configuration);
         // The API hosts only: the CLI has no stores yet, so it needs no storage endpoints to start.
         services.AddNashaStorage(configuration);
+        services.AddNashaContent(configuration);
         // Open item 40: Pushover, the alarm email and the test alarm.
         services.AddNashaNotify(configuration);
         services.AddSingleton(identity);
@@ -71,6 +73,7 @@ public static class NashaApiServices
         services.AddSingleton<MeApi>();
 
         services.AddSingleton<LogbookApi>();
+        services.AddSingleton<ContentApi>();
         services.AddSingleton<TrackingApi>();
         services.AddSingleton<SegmentsApi>();
         services.AddSingleton<StatsApi>();

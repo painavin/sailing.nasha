@@ -29,10 +29,9 @@ using System.Threading.Tasks;
 
 using Microsoft.Extensions.Options;
 
-using NashaLib.Common;
 
 
-namespace NashaLib.Logbook;
+namespace NashaLib.Common;
 
 public abstract class LocalMediaStoreBase(TimeProvider timeProvider, IOptionsMonitor<MediaOptions> options) : IMediaStore, ILocalMediaEndpoint
 {
@@ -56,8 +55,8 @@ public abstract class LocalMediaStoreBase(TimeProvider timeProvider, IOptionsMon
         ArgumentNullException.ThrowIfNull(request);
 
         CheckName(request.BlobName);
-        DateTimeOffset expires = timeProvider.GetUtcNow() + options.CurrentValue.ReadUrlLifetime;
-        return Task.FromResult(new MediaGrant(Link(request.BlobName, Read, expires, request.ContentType, request.FileName), expires));
+        DateTimeOffset expires = request.ExpiresAt ?? timeProvider.GetUtcNow() + options.CurrentValue.ReadUrlLifetime;
+        return Task.FromResult(new MediaGrant(Link(request.BlobName, Read, expires, request.ContentType, request.FileName, request.CacheControl), expires));
     }
 
     public async Task<Result> PutAsync(string blobName, Func<string, string?> query, Stream body, CancellationToken cancellationToken)
@@ -76,7 +75,7 @@ public abstract class LocalMediaStoreBase(TimeProvider timeProvider, IOptionsMon
         int read;
         while ((read = await body.ReadAsync(chunk, cancellationToken)) > 0)
         {
-            if (buffer.Length + read > LogbookLimits.MaxAttachmentBytes)
+            if (buffer.Length + read > MediaLimits.MaxAttachmentBytes)
             {
                 return Error.Validation("The file is larger than any attachment can be.");
             }
@@ -100,7 +99,7 @@ public abstract class LocalMediaStoreBase(TimeProvider timeProvider, IOptionsMon
         byte[]? bytes = await LoadAsync(blobName, cancellationToken);
         return bytes is null
             ? Error.NotFound("There is no such file.")
-            : new LocalMediaFile(bytes, query("ct") ?? "application/octet-stream", query("fn") ?? string.Empty);
+            : new LocalMediaFile(bytes, query("ct") ?? "application/octet-stream", query("fn") ?? string.Empty) { CacheControl = query("cc") ?? MediaReadDefaults.CacheControl };
     }
 
     public async Task<MediaBlobInfo?> GetInfoAsync(string blobName, CancellationToken cancellationToken)
@@ -135,33 +134,35 @@ public abstract class LocalMediaStoreBase(TimeProvider timeProvider, IOptionsMon
     // Every name reaching a store was made by NoteMedia.BlobName; anything else is a bug and must not touch the disk.
     protected static void CheckName(string blobName)
     {
-        if (!NoteMedia.IsValidBlobName(blobName))
+        if (!MediaBlobNames.IsValid(blobName))
         {
             throw new ArgumentException("Not a media blob name.", nameof(blobName));
         }
     }
 
-    // The same prefix check for the prefix delete: `<vessel>/<note>/`.
+    // The same prefix check for the prefix delete: `<vessel>/<note>/` or `<vessel>/posts/<post>/`.
     protected static void CheckPrefix(string prefix)
     {
-        if (!NoteMedia.IsValidBlobName(prefix + new string('0', 32)))
+        if (!MediaBlobNames.IsValidPrefix(prefix))
         {
             throw new ArgumentException("Not a media blob prefix.", nameof(prefix));
         }
     }
 
-    private string Link(string blobName, string verb, DateTimeOffset expires, string contentType, string fileName)
+    private string Link(string blobName, string verb, DateTimeOffset expires, string contentType, string fileName, string? cacheControl = null)
     {
         long seconds = expires.ToUnixTimeSeconds();
-        string signature = Sign(blobName, verb, seconds, contentType, fileName);
+        string signature = Sign(blobName, verb, seconds, contentType, fileName, cacheControl ?? string.Empty);
         return $"/api/{ILocalMediaEndpoint.Route}/{blobName}?sp={verb}&se={seconds.ToString(CultureInfo.InvariantCulture)}"
-            + $"&ct={Uri.EscapeDataString(contentType)}&fn={Uri.EscapeDataString(fileName)}&sig={Uri.EscapeDataString(signature)}";
+            + $"&ct={Uri.EscapeDataString(contentType)}&fn={Uri.EscapeDataString(fileName)}"
+            + (cacheControl is null ? string.Empty : $"&cc={Uri.EscapeDataString(cacheControl)}")
+            + $"&sig={Uri.EscapeDataString(signature)}";
     }
 
     // Forbidden for anything wrong with the link, and it says nothing of which part, as Azure doesn't.
     private Error? Check(string blobName, string verb, Func<string, string?> query)
     {
-        if (!NoteMedia.IsValidBlobName(blobName)
+        if (!MediaBlobNames.IsValid(blobName)
             || query("sp") != verb
             || !long.TryParse(query("se"), NumberStyles.None, CultureInfo.InvariantCulture, out long seconds)
             || timeProvider.GetUtcNow().ToUnixTimeSeconds() >= seconds
@@ -170,15 +171,15 @@ public abstract class LocalMediaStoreBase(TimeProvider timeProvider, IOptionsMon
             return Error.Forbidden("The link is not valid.");
         }
 
-        string expected = Sign(blobName, verb, seconds, query("ct") ?? string.Empty, query("fn") ?? string.Empty);
+        string expected = Sign(blobName, verb, seconds, query("ct") ?? string.Empty, query("fn") ?? string.Empty, query("cc") ?? string.Empty);
         return CryptographicOperations.FixedTimeEquals(Encoding.UTF8.GetBytes(given), Encoding.UTF8.GetBytes(expected))
             ? null
             : Error.Forbidden("The link is not valid.");
     }
 
-    private string Sign(string blobName, string verb, long seconds, string contentType, string fileName)
+    private string Sign(string blobName, string verb, long seconds, string contentType, string fileName, string cacheControl)
     {
-        string text = string.Join('\n', verb, blobName, seconds.ToString(CultureInfo.InvariantCulture), contentType, fileName);
+        string text = string.Join('\n', verb, blobName, seconds.ToString(CultureInfo.InvariantCulture), contentType, fileName, cacheControl);
         return Convert.ToBase64String(HMACSHA256.HashData(_key, Encoding.UTF8.GetBytes(text)));
     }
 }

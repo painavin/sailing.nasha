@@ -49,7 +49,7 @@ public class CleanPendingFacts
             RequestedAt = F.Now - age,
         };
         await fixture.Store.ReplaceNoteAsync(stored.Value with { Attachments = [.. stored.Value.Attachments, stale] }, stored.ETag, None);
-        fixture.Media.Put(NoteMedia.BlobName(Vessels.Nasha, seed.Note.Value.Id, stale.Id), F.FileBytes(NoteMedia.JpegType, 10));
+        fixture.Media.Put(NoteMedia.BlobName(Vessels.Nasha, seed.Note.Value.Id, stale.Id), F.FileBytes(MediaFiles.JpegType, 10));
         return (seed, stale.Id);
     }
 
