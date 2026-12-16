@@ -8,6 +8,8 @@ The flow: a **feature** in [features](features.md) says what we build and why; a
 
 The site, the logbook, the passage log, the people and settings administration and the Pushover test alarm are built; each feature's Status line in [features](features.md) says what is built, partial or planned, and open items say what is deployed.
 
+Posts: the body is TipTap's JSON kept as one text the server never parses ([tiptap-switch](architecture/content/tiptap-switch.md)); the posts API, the stores, the photo routes and the pages (reader by TipTap's static renderer, TipTap editor, no preview pane) are built and merged into `main` (not yet pushed). The editor has no photo description dialog (the image node keeps TipTap's own `alt` and `title`); photos resize with TipTap's Image `resize` option and align with the toolbar's align buttons ([post editor](architecture/site/post-editor.md)).
+
 Planned and not built: the boat link (check-in, Signal K data, remote commands), real alarm sources and escalation, cameras, the blog, share links, documents, equipment and maintenance. What is open, and who each item waits on, is the numbered list in [instructions/open-items.md](instructions/open-items.md): start every session there. The dated history of changes is in git.
 
 Update this section at the end of each working session: one short paragraph, not a log.
@@ -40,6 +42,11 @@ Update this section at the end of each working session: one short paragraph, not
 | [Logbook](architecture/logbook/logbook.md) | The logbook API: routes, rules every operation follows, project notes and money, statuses, lists and paging, search, dashboard, limits, the generated client, storage |
 | [People](architecture/people/people.md) | The people list built from sign-ins, person keys, `NashaApp users`, leaving, merging and erasing, the Owner's step-by-step for the Entra tenant and the people, and sign-in and how roles reach the API |
 | [Photos and PDF attachments](architecture/logbook/photos-and-attachments.md) | The upload flow, the browser pipeline, the attachment rules and where photo location lives, and removing orphan files |
+| [Posts: the blog and the journal](architecture/content/posts.md) | The post schema (draft and published copies, audience), who may read and write, the API, the flow charts and the privacy rules; draft for review |
+| [Posts API: read, save, delete](architecture/content/post-api.md) | Routes 1 to 3 of posts: the public journal read with its cache rules, the save with its ETag, delete, and the audit actions |
+| [Post storage](architecture/content/post-storage.md) | How posts are stored in the Cosmos `content` container, listed with a cursor and updated (last write wins, with an internal retry); the indexing policy and the local stand-ins |
+| [TipTap switch](architecture/content/tiptap-switch.md) | What changes for the posts built so far when the body is TipTap's JSON text that the server never parses: what stays, what changes, what is deleted, the packages and the open questions |
+| [Post photos: upload routes, browser helper, media code move](architecture/content/post-media.md) | Routes 4 and 5 of posts, the `uploadPostPhoto` browser helper, and the move of the shared media code from Logbook to `Common/Media`; draft for review |
 | [Settings](architecture/settings/settings.md) | How the settings system works: catalog, storage, saving, the API, the page, export and import |
 | [Alarm delivery](architecture/notify/alarm-delivery.md) | Pushover, who is alerted, subscribing, the test alarm, escalation timing |
 | [Alarms](architecture/notify/alarms.md) | The planned alarm state machine, types, the server's own alarms, and what must not happen |
@@ -59,6 +66,8 @@ Update this section at the end of each working session: one short paragraph, not
 | [Domain and email](architecture/site/domain-and-email.md) | The addresses, DNS across subscriptions, how mail is sent |
 | [Accessibility and performance](architecture/site/accessibility-and-performance.md) | WCAG 2.2 AA checks, phones, speed |
 | [Site design](architecture/site/site-design.md) | Colour tokens, type, the theme switch, photos, the header, tabs and pages, the logbook pages |
+| [Journal pages](architecture/site/journal-design.md) | The Journal index, the post view and the editor: URLs, wireframes, lazy loading, the editor save queue (last write wins), the TipTap editor and its static-renderer reader, accessibility and contrast; draft for review |
+| [Post editor](architecture/site/post-editor.md) | The editor as one page like TipTap's Simple Editor: Title and Summary worked out from the document, the toolbar and its commands, the photo flow, the extensions and packages, the reader, the tests; draft for review |
 | [Site plumbing](architecture/site/site-plumbing.md) | Canonical addresses, link previews, the Static Web Apps config (CSP, caching, 404), analytics, the privacy policy |
 | [Boat data on the site](architecture/boat/boat-data.md) | The `BoatDataSource` contract and the placeholder "Sample data" rules |
 | [Settings reference](guides/settings-reference.md) | **Generated** (`NashaApp settings docs`): every setting with its default, range, unit, who may edit it and its design reference |
@@ -69,7 +78,7 @@ Update this section at the end of each working session: one short paragraph, not
 | [Importing the old projects sheet](guides/import-projects.md) | `NashaApp import projects` and the `logbook` verbs |
 | [Deploying and publishing](guides/deploy.md) | Routine Bicep deploys, rebuilding from nothing, DNS, rollback |
 | [Refreshing the basemap, GeoNames and Seamap files](guides/basemap-refresh.md) | The recurring chore as a checklist: commands in order, what to check, choosing the file in Settings |
-| [Parallel work with agents](instructions/parallel-work.md) | How work is split between agents, the briefing and progress rules |
+| [Parallel work with agents](instructions/parallel-work.md) | The rules for splitting work between agents; the procedure is the agent-orchestration skill |
 | [Trials](instructions/trials.md) | Only the trials not yet closed |
 | [Open items](instructions/open-items.md) | The numbered list of what is open and who each item waits on. Start every session here |
 | [Closed items](instructions/closed-items.md) | What was closed, one row per item, newest first |

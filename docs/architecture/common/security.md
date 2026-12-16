@@ -35,8 +35,9 @@ Roles are the same on every vessel, so the simulated vessel's data follows them 
   | Documents | manuals, invoices, surveys, papers | Editor, Owner | Editor, Owner | `/documents*` |
   | Crew documents | e.g. safety briefings | Crew, Editor, Owner | Editor, Owner | `/documents/crew/*` and `/documents/crew` (checked before `/documents*`) |
   | Admin | settings, alarm recipients | Owner | Owner | `/admin*` |
+  | Content | blog, journal and recipe posts (`Area.Content`) | everyone, then each post's audience (see below) | Editor, Owner | API: [posts API](../content/post-api.md) |
 
-  Blog and journal drafts are Editor and Owner only until published.
+  Blog and journal posts are the one exception to "items carry no visibility of their own" (Navin, 2026-12-16): each post carries an **audience** (`public`, `crew`, `editor` or `owner`, each including the roles above it; the Lookout sees only `public`), chosen by the Editor. Drafts and unpublished posts are Editor and Owner only. Only Owner and Editor can create or change posts ([posts](../content/posts.md#4-who-may-do-what)).
   The Lookout sees only its own pages (emergency information, float plans) and the exact position, always.
   `tracking/latest` and `tracking/segments` allow Crew **or** Lookout (`RoleGuard.RequireLocationAccess`; Editor and Owner include both); the full who-sees-what table for position data is [GPS fix serving §2](../tracking/gps-fix-serving.md#2-who-may-call-what).
   The crew cards on Where we are are shown to the Lookout.

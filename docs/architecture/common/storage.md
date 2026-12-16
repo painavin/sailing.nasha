@@ -1,7 +1,7 @@
 # Storage: Cosmos DB and Blob Storage
 
 > Feature: [Hosting and cost](../../features.md#hosting-and-cost), [Audit log](../../features.md#audit-log), [Photos and PDF attachments](../../features.md#photos-and-pdf-attachments), [Basemap and place names](../../features.md#basemap-and-place-names), [GPS fix intake](../../features.md#gps-fix-intake).
-> Last updated: 2026-12-15 (moved here from the architecture overview: the Cosmos containers and the Blob containers).
+> Last updated: 2026-12-16 (media stores now in Common/Media; moved here from the architecture overview: the Cosmos containers and the Blob containers).
 > The data model: what is stored where, how the stores are reached and which values are owned here. The overview is in [architecture](../architecture.md); the roles that guard the data are in [security](security.md).
 
 ## 1. Cosmos DB (`svnasha-cosmos`, database `nasha`, 1000 RU/s shared, free tier)
@@ -47,6 +47,10 @@ Containers group records **by owner on a sale**: boat records go with the boat, 
 - **No index change for the sectioned and view project lists:**
   - Its queries filter on `status`, `priority`, `projectId` and `dueDate`, which the default `/*` index covers, and none orders by more than one property, so the composite index above stays the only one.
   - Per-partition `COUNT` and `IN (...)` queries (parameters only) serve the totals and the shown projects' tasks and notes.
+
+### The `content` container as built
+
+- **`content` as built** (`Infra/modules/cosmos.bicep`, `Libs/NashaLib/Content/Storage/`): one document per post, id `post:{postId}`, `type` `post`, the record's own JSON plus a derived `sortAt`; the shared throughput, the body not indexed and one composite index (`sortAt` DESC, `postId` DESC) for the newest-first list. Layout, cursor and update rules: [post storage](../content/post-storage.md). Local uses memory or SQLite (`Nasha:Storage:Provider`), never Azure.
 
 ### Clients, warm-up and timeouts
 
@@ -113,7 +117,7 @@ How it works, and what to do when it is stuck: [GPS fix processing §3.7](../tra
 
 ### The media container
 
-**The media container (this section owns the values).** `Libs/NashaLib/Logbook/Media/Blob/BlobMediaStore.cs`; the settings are `Nasha:Media` (`MediaOptions`), validated at startup:
+**The media container (this section owns the values).** `Libs/NashaLib/Common/Media/Blob/BlobMediaStore.cs`; the settings are `Nasha:Media` (`MediaOptions`), validated at startup:
 
 | Setting | Default | Why |
 |---|---|---|

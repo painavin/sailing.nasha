@@ -1,6 +1,6 @@
 # SV Nasha: features
 
-> Last updated: 2026-12-15. The one list of what we build and why.
+> Last updated: 2026-12-16. The one list of what we build and why.
 > Replaces the requirements list and the decision log, which are history in git.
 > Flow: **feature** (this document: what we build and why) -> **architecture document** (how it is built, under [`docs/architecture/`](architecture/)) -> **code and tests**, which cite the architecture document and section in the `Reference` block of their file header.
 > Reopen nothing recorded in a Why line without Navin. A change goes in as a dated note on the feature, never as a silent edit; a reversed choice keeps the old reasoning under a "Was:" line.
@@ -19,7 +19,7 @@ The system is:
 
 **Order of work.** Planned features are picked one at a time by Navin; the numbered list in [open items](instructions/open-items.md) says what is next. Until the server raises alarms itself, the alarms on board the boat are the only alarm path.
 
-**How to read an entry.** Status is Built, Partial, Planned or Dropped, with the date it was last checked against the code. "Who sees it" names the roles ([roles and area access](#roles-and-area-access)): Public, Guest (signed in with no role; same as Public), Crew, Editor, Owner, Lookout.
+**How to read an entry.** Status is Built, Partial or Planned, with the date it was last checked against the code. "Who sees it" names the roles ([roles and area access](#roles-and-area-access)): Public, Guest (signed in with no role; same as Public), Crew, Editor, Owner, Lookout.
 
 Why holds the reasoning and the options that were rejected, with the date of the choice. Design links to the architecture document that says how it is built; Code names the main folders.
 
@@ -36,7 +36,6 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 - [Boat link and alarms](#boat-link-and-alarms): alarm delivery, alarm rules and escalation, float plans and emergency page, boat check-in, Signal K data and charts, remote commands and boat state, cameras
 - [Platform and ways of working](#platform-and-ways-of-working): audit log, export and backups, vessels and sale, owner settings, monitoring and diagnostics, time and dates, domain and email, accessibility and speed, hosting and cost, ways of working
 - [Planned later](#planned-later): recipes, AI assistant connector, other later phases
-- [Dropped](#dropped): named-storm watch, units per user
 - [Open questions](#open-questions)
 
 ---
@@ -203,16 +202,18 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
   - **Email sign-up** for new posts and journal entries: people confirm their address before being added and every email has a one-click unsubscribe.
   - **No blog comments at launch.** They may be added later if readers ask, and would need moderation and spam filtering.
   - **Hold a post until after departure:** a post or journal entry can wait to publish until the boat has left the place it describes, plus the usual public delay.
+  - **The editor** is TipTap's own Simple Editor template: one page with a toolbar, photos uploaded in place, no title or summary fields (the browser works them out of the first heading and the first paragraph) and no slug (a post's page is found by its id).
   - **Publishing tools:** drafts, scheduled publishing, preview, revision history, and autosave that survives a dropped connection.
   - Recipes will share the editor, categories, search, RSS and email sign-up ([recipes](#recipes)).
 - **Why:** No comments (2026-12-07): moderation and spam work; rejected comments with moderation. The settings rows for hold-until-departure and for email sign-up and RSS were removed from the catalog until the feature is built (2026-12-15).
-- **Design:** none yet (write it when building); the public location rule is [gps-fix-privacy](architecture/tracking/gps-fix-privacy.md).
+- **Design:** [posts](architecture/content/posts.md) (draft for review) for the pages, [journal pages](architecture/site/journal-design.md), and for the editor, [post editor](architecture/site/post-editor.md); the public location rule is [gps-fix-privacy](architecture/tracking/gps-fix-privacy.md).
 - **Code:**
 
   ```text
   Webs/NashaSite/src/
-    pages/journal/index.astro
-    components/landing/JournalComingSoon.astro
+    pages/journal/index.astro, post/index.astro, edit/index.astro
+    components/journal/
+    lib/post-extensions.ts, post-text.ts, ulid.ts
   ```
 
 ### Share links
@@ -399,9 +400,9 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 - **What:**
   - **Photos:** before and after shots, installation records, equipment photos; a gallery view and automatic thumbnails (later). Browsers upload files directly to storage; files larger than a typical phone photo must upload reliably.
   - **Uploading from a phone:** many photos at once, **uploads that resume** after a dropped connection, and conversion of iPhone HEIC photos (and HEVC video where needed) into formats browsers can show, done **in the browser**, which also shrinks each photo to under 1 MB. **The originals are not kept.**
-  - **Strip location data (EXIF GPS) from photos that are Public or Crew.** The browser re-encodes every photo before upload, so the stored file has none.
+  - **Strip location data (EXIF GPS) from photos that are Public** (2026-12-16, Navin: only Public; post photos are re-encoded in the browser at upload, which drops location and metadata, because an audience can change to public later; photos for every other audience are not required to be stripped). The browser's note-photo pipeline still re-encodes every photo it prepares.
     - Where and when a photo was taken is kept as separate capture data that only Owner and Editors can see. **Exception (2026-12-10, Navin's explicit choice):** photos attached to logbook project notes keep their EXIF, GPS included, so every Logbook role can read the location from the file; Guests and the public still see nothing.
-    - The rule is **not repealed**: every Public photo and every Crew photo outside the Logbook notes must still be stripped, and the keep mode must not be reused for them.
+    - Every Public photo must still be stripped before it is shown; Crew photos outside the Logbook notes are no longer covered by the rule (2026-12-16).
   - A note holds up to 1000 attachments (files and links together). One Attach control with Photo or camera, PDF or document and Link; files go up after the note exists and one at a time. Plain https addresses in a note's text become links.
 - **Why:** No server image work (2026-12-09): Navin wants the simplest thing that keeps originals out of the site, with no image-processing service to run or pay for on the Flex free grant; rejected server-side processing with Event Grid, keeping originals (location risk and storage for little use), a limit of 10 (a refit's photos exceed it), account-key SAS (keys are off).
   - One Attach control and sequential uploads (2026-12-09): each upload rewrites the note document, so parallel uploads would race; rejected separate Links and files sections, parallel uploads, uploading the original when the browser can't decode it (it would carry GPS).
@@ -411,7 +412,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 - **Code:**
 
   ```text
-  Libs/NashaLib/Logbook/Media/
+  Libs/NashaLib/Common/Media/  (the stores, shared with posts)
   Libs/NashaApi/Logbook/LogbookApi.Media.cs
   Webs/NashaSite/src/components/logbook/attach/
   ```
@@ -426,7 +427,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 - **Code:**
 
   ```text
-  Libs/NashaLib/Logbook/Media/  (note PDFs only)
+  Libs/NashaLib/Common/Media/  (note PDFs only)
   ```
 
 ### Equipment register
@@ -961,7 +962,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 
 - **Status:** Built (2026-12-15).
 - **Who sees it:** everyone.
-- **What:** Pages work well on phones. **WCAG 2.2 AA:** photos have descriptions; videos have captions; everything works with a keyboard alone; timelapse and background video calm down for people who reduce motion; text colours meet contrast rules, which **matters for teal on white**.
+- **What:** Pages work well on phones. **WCAG 2.2 AA:** videos have captions; everything works with a keyboard alone; timelapse and background video calm down for people who reduce motion; text colours meet contrast rules, which **matters for teal on white**.
   - **Speed:** images in modern formats (AVIF/WebP) at sizes to fit each screen, served through a CDN; pages load quickly on a slow or satellite connection, and the timelapse loads quickly too.
 - **Why:** The boat's connection is often slow, and the site must be usable by everyone.
 - **Design:** [accessibility-and-performance](architecture/site/accessibility-and-performance.md), [site-design](architecture/site/site-design.md#2-colour-tokens).
@@ -1056,20 +1057,6 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
   - **Performance polars** (speed for each wind speed and angle) from logged passages.
   - **PredictWind integration:** import tracks and position from a PredictWind tracking link.
   - **Itinerary and calendar:** planned trips and maintenance due dates, with an iCal feed phones can subscribe to, shared at the Crew or Public level following the location rules.
-
----
-
-## Dropped
-
-### Named-storm watch
-
-- **Status:** Dropped (2026-12-15). Storm watch is not going on the website.
-- **What it was:** follow National Hurricane Center forecasts, alert when the boat's position or a planned destination falls inside a storm's forecast cone or wind-probability area, and link to the boat's hurricane plan (where to go, haul-out or tie-down arrangements, the insurer's rules).
-- **Why it was wanted (2026-12-06):** the boat is in Florida; rejected making it a later phase. Navin has since decided it is not wanted on the website; the settings row `Nasha:Alerts:StormWatch` is removed with it. The hurricane-season conditions of the insurance remain part of [maintenance and safety expiry](#maintenance-and-safety-expiry).
-
-### Units per user
-
-- **Status:** Dropped (Navin, 2026-12-11). Units are no longer each user's choice; the site shows one fixed set. The old requirement id is not reused.
 
 ---
 

@@ -22,7 +22,7 @@ What they do:
 - The Owner can **hide** one passage or Stay (the eye). The text-override half is not built.
 - Crew and the Lookout see exact positions, inside a zone too: zones apply to the public only. That is the [serving](gps-fix-serving.md) side.
 - **A delay of 00:00 switches the public rules off.** That is the owner's deliberate, confirmed choice, never a default and never changed as a side effect ([section 8](#8-the-rules-off-mode-delay-0)).
-- Public camera, journal and photo features must not get around any of this; photos have their own rule (strip GPS and EXIF).
+- Public camera, journal and photo features must not get around any of this; photos have their own rule (Public photos are stripped of GPS and EXIF; [photos and attachments, section 5](../logbook/photos-and-attachments.md#5-where-the-photo-location-lives-privacy)).
 
 The rules stay simple so that they are easy to read, test and keep correct.
 Limits, in plain words: [section 13](#13-known-limits).
