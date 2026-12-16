@@ -104,7 +104,7 @@ export const cats: (CrewMember & { photo: Photo })[] = [
     role: 'Ship’s cat',
     pronunciation: 'SEER-sha',
     // PLACEHOLDER bio: Navin to write. The meaning of the name is confirmed.
-    bio: 'Our medium-haired tabby. Her name is Irish for “freedom”.',
+    bio: 'Our medium-haired tabby. Her name is Gaeilge for “freedom”.',
     photo: {
       src: saoirsePhoto,
       alt: 'Saoirse, a medium-haired brown tabby cat with green eyes, curled up on a plaid blanket.',

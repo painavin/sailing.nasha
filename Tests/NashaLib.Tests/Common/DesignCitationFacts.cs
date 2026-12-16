@@ -37,7 +37,12 @@ public sealed partial class DesignCitationFacts
     // The open items list names old items by their old words; the generated API files and the lockfile are not ours to edit.
     private static readonly string[] _skipFiles =
     [
-        "docs/instructions/open-items.md", "Webs/NashaSite/pnpm-lock.yaml", "Webs/NashaSite/src/api/openapi.json", "Webs/NashaSite/src/api/schema.d.ts", "Tests/NashaLib.Tests/Common/DesignCitationFacts.cs",
+        "docs/instructions/open-items.md",
+        "docs/instructions/closed-items.md",
+        "Webs/NashaSite/pnpm-lock.yaml",
+        "Webs/NashaSite/src/api/openapi.json",
+        "Webs/NashaSite/src/api/schema.d.ts",
+        "Tests/NashaLib.Tests/Common/DesignCitationFacts.cs",
     ];
 
     // The import sheet's own priority column (P1 to P4) is data, not a requirement.

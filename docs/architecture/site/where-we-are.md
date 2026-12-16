@@ -1,7 +1,7 @@
 # Where we are
 
 > Feature: [Where we are](../../features.md#where-we-are).
-> Last updated: 2026-12-15 (the phone Passage picker is an accordion, a prototype awaiting Navin). The page `/where-we-are/` (Prototype D, approved by Navin as is).
+> Last updated: 2026-12-15 (the dark map colours, below; the phone Passage picker is an accordion, a prototype awaiting Navin). The page `/where-we-are/` (Prototype D, approved by Navin as is).
 > What is processed and stored is owned by [GPS fix processing](../tracking/gps-fix-processing.md), what may be published by [GPS fix privacy](../tracking/gps-fix-privacy.md), and how it is served and who may see which data by [GPS fix serving](../tracking/gps-fix-serving.md); this page keeps the page's own behaviour.
 
 One page, one grid, two audiences.
@@ -147,6 +147,7 @@ MapLibre GL JS is the only implementation today.
 | `TrackMap.tsx` | The island: picks the implementation (config `PUBLIC_MAP_PROVIDER`, default `maplibre`), lazy-loads it, and renders the text alternative under it. |
 | `MapLibreTrackMap.tsx` | The MapLibre implementation: pmtiles protocol (registered once), track layers, selection, popup, fit to bounds, theme swap, reduced motion. |
 | `style.ts` | Pure: builds the MapLibre style (Protomaps layers for light or dark, glyphs, sprites, track layers). Tested without a browser. |
+| `dark-palette.ts` | Pure: the dark map's colours (see Dark map colours), the dark base-map layers with the coast line, and the dark Seamap and GeoNames colours. |
 | `TrackLegList.tsx` | The text alternative: one button per leg with start, end and distance; it also drives selection. |
 | `tracks-api.ts`, `use-renewed-basemap.ts` | Failure messages for the page's loads; the hook that renews the basemap token. The page that uses them is [Where we are](where-we-are.md). |
 | `ZonePickerMap.tsx`, `MapLibreZonePicker.tsx`, `zone-geo.ts`, `zone-style.ts`, `register-pmtiles.ts` | The privacy-zone picker (see below): the lazy island, the MapLibre map, the pure circle geometry and style, and the one-time pmtiles setup both maps share. |
@@ -238,6 +239,22 @@ It reuses the same basemap, token (`GET /api/basemap/token`, renewed by `use-ren
   - The wrapper's `data-start-view` says `browser` or `world` (never a coordinate), for tests.
 - With no centre and no start view the map shows the whole world; with one it fits the circle. It refits only when the circle leaves the view, and respects reduced motion.
 - `onProblem(true)` means the map could not start (no WebGL); `false` means a tile or style piece failed. The dialog turns either into plain words and keeps the number fields.
+
+### Dark map colours
+
+One palette, `DARK_HSL` in `dark-palette.ts` (hue, saturation, lightness; Navin chose it from three prototypes), is the dark colour of every map that builds its style with `buildStyle` or `buildZoneStyle`: Where we are, the Stats timelapse, the zone picker and the splitter analyzer.
+Light is the stock Protomaps light flavour, unchanged.
+
+| Part | Colour |
+| --- | --- |
+| Land, water | `#41526c`, `#102f50` |
+| Coast line (`dark-coast`, above the water) | `#cedfee` |
+| Minor and major roads | `#5d6f89`, `#7589a3` |
+| Place labels, ocean labels, halo | `#ffffff`, `#9ec8e0`, `#1c2735` |
+
+- Land use, buildings and road casings follow the land lightness, minor labels the label, and the Seamap chart's text and lines the brightness (`sea`, 90).
+- `darkSeamapLayers` recolours the chart's dark text, lines and 80% white halo, and brightens its magenta and green; the GeoNames dots and names use the label and halo colours.
+- Contrast, checked in `dark-palette.test.ts`: land against water 1.71 (at least 1.5), labels against the halo 15.1 and the land 7.9 (at least 4.5), ocean labels against the water 7.6, coast against the water 10.0, the track line against the water 7.4 and the land 4.3 (at least 3).
 
 ### Accessibility (WCAG 2.2 AA)
 

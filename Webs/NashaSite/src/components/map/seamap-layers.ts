@@ -18,6 +18,8 @@
  *
  */
 import { layers, sources, sprite } from '@openwaters/seamap';
+import { darkSeamapLayers } from './dark-palette';
+import type { MapTheme } from './types';
 
 export const SEAMAP_SOURCE = 'seamap';
 export const SEAMAP_CREDIT = '© Open Waters: Seamap, © OpenStreetMap contributors';
@@ -53,8 +55,17 @@ export interface SeamapParts {
 }
 
 // `base` is where the files are served ("/basemap" or the container), `spriteBase` the folder holding the sprite sheet.
-export function seamapParts(base: string, file: string, spriteBase: string): SeamapParts {
-  const { areas, symbols } = layers({ font: seamapFont });
+export function seamapParts(
+  base: string,
+  file: string,
+  spriteBase: string,
+  theme: MapTheme = 'light',
+): SeamapParts {
+  const chart = layers({ font: seamapFont });
+  // The chart is drawn for a light map; the dark map recolours its text, lines and halos.
+  const dark = theme === 'dark';
+  const areas = dark ? darkSeamapLayers(chart.areas) : chart.areas;
+  const symbols = dark ? darkSeamapLayers(chart.symbols) : chart.symbols;
   const source = sources({ url: `pmtiles://${base}/${file}` });
   const vector = source[SEAMAP_SOURCE] as Record<string, unknown>;
   return {

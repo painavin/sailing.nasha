@@ -72,6 +72,7 @@ Update this section at the end of each working session: one short paragraph, not
 | [Parallel work with agents](instructions/parallel-work.md) | How work is split between agents, the briefing and progress rules |
 | [Trials](instructions/trials.md) | Only the trials not yet closed |
 | [Open items](instructions/open-items.md) | The numbered list of what is open and who each item waits on. Start every session here |
+| [Closed items](instructions/closed-items.md) | What was closed, one row per item, newest first |
 
 ## Source material
 
