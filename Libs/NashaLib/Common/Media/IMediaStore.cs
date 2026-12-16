@@ -24,9 +24,8 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 
-using NashaLib.Common;
 
-namespace NashaLib.Logbook;
+namespace NashaLib.Common;
 
 // Url works for one blob and one verb until ExpiresAt; Local urls are relative to the NashaWeb host.
 public sealed record MediaGrant(string Url, DateTimeOffset ExpiresAt);
@@ -37,7 +36,14 @@ public sealed record MediaBlobInfo(long SizeBytes);
 public sealed record MediaBlobEntry(string Name, DateTimeOffset CreatedAt, long SizeBytes);
 
 // What the server tells the browser to send back when it reads: the stored type and a name for "save as".
-public sealed record MediaReadRequest(string BlobName, string ContentType, string FileName);
+public sealed record MediaReadRequest(string BlobName, string ContentType, string FileName)
+{
+    // Both optional: a fixed expiry (so posts can round links to the half hour) and the Cache-Control the answer carries.
+    // Unset, a link lives MediaOptions.ReadUrlLifetime and is `private, no-store`.
+    public DateTimeOffset? ExpiresAt { get; init; }
+
+    public string? CacheControl { get; init; }
+}
 
 public interface IMediaStore
 {
@@ -47,7 +53,7 @@ public interface IMediaStore
     // Write-only (create and write) for ONE blob; never list, read or delete.
     Task<MediaGrant> GrantUploadAsync(string blobName, CancellationToken cancellationToken);
 
-    // Read-only for ONE blob; the answer carries the given type and name and `Cache-Control: private, no-store`.
+    // Read-only for ONE blob; the answer carries the given type and name and the request's Cache-Control (default `private, no-store`).
     Task<MediaGrant> GrantReadAsync(MediaReadRequest request, CancellationToken cancellationToken);
 
     // Null when nothing was uploaded under that name.
@@ -77,4 +83,12 @@ public interface ILocalMediaEndpoint
     Task<Result<LocalMediaFile>> GetAsync(string blobName, Func<string, string?> query, CancellationToken cancellationToken);
 }
 
-public sealed record LocalMediaFile(byte[] Bytes, string ContentType, string FileName);
+public sealed record LocalMediaFile(byte[] Bytes, string ContentType, string FileName)
+{
+    public string CacheControl { get; init; } = MediaReadDefaults.CacheControl;
+}
+
+public static class MediaReadDefaults
+{
+    public const string CacheControl = "private, no-store";
+}

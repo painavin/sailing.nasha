@@ -288,16 +288,16 @@ public class LogbookRulesFacts
     [InlineData(0L, false)]
     [InlineData(-1L, false)]
     [InlineData(1L, true)]
-    [InlineData(LogbookLimits.CeilingMaxPhotoBytes, true)]
-    [InlineData(LogbookLimits.CeilingMaxPhotoBytes + 1, false)]
+    [InlineData(MediaLimits.CeilingMaxPhotoBytes, true)]
+    [InlineData(MediaLimits.CeilingMaxPhotoBytes + 1, false)]
     public void StoredPhotoSizeIsLimitedAtTheRangeEnd(long size, bool valid) =>
         Assert.Equal(valid, LogbookRules.ValidateNote(ValidNote(Photo(size))).IsSuccess);
 
     [Theory]
     [InlineData(0L, false)]
     [InlineData(1L, true)]
-    [InlineData(LogbookLimits.MaxAttachmentBytes, true)]
-    [InlineData(LogbookLimits.MaxAttachmentBytes + 1, false)]
+    [InlineData(MediaLimits.MaxAttachmentBytes, true)]
+    [InlineData(MediaLimits.MaxAttachmentBytes + 1, false)]
     public void StoredPdfSizeIsLimitedAtTheRangeEnd(long size, bool valid) =>
         Assert.Equal(valid, LogbookRules.ValidateNote(ValidNote(Pdf() with { SizeBytes = size })).IsSuccess);
 

@@ -48,6 +48,9 @@ public sealed class StorageOptions
     // Container names are fixed by Infra/modules/cosmos.bicep and storage.bicep, so they aren't settings.
     public const string LogbookContainer = "logbook";
 
+    // Posts (blog, journal, recipes).
+    public const string ContentContainer = "content";
+
     // GPS fixes.
     public const string TelemetryContainer = "telemetry";
 

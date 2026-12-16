@@ -45,61 +45,26 @@ public sealed class NoteUploadInput(NoteAttachmentKind kind, string? fileName, s
     public AttachmentCapture? Capture { get; init; }
 }
 
-// The largest photo and PDF a new upload may be (the Nasha:Media settings).
-public sealed record MediaLimits(long MaxPhotoBytes, long MaxDocumentBytes)
-{
-    public static MediaLimits Default { get; } = new(LogbookLimits.DefaultMaxPhotoBytes, LogbookLimits.DefaultMaxPdfMiB * 1024L * 1024);
-
-    // The range ends: what a stored file is checked against, so a lowered setting leaves existing notes valid.
-    public static MediaLimits Ceiling { get; } = new(LogbookLimits.CeilingMaxPhotoBytes, LogbookLimits.CeilingMaxPdfMiB * 1024L * 1024);
-}
-
 public static class NoteMedia
 {
-    public const string JpegType = "image/jpeg";
-
-    public const string WebpType = "image/webp";
-
-    public const string PdfType = "application/pdf";
-
-    // Enough bytes for every signature below (WebP's is the longest: 12).
-    public const int HeadBytes = 16;
-
-    private static readonly byte[] _jpeg = [0xFF, 0xD8, 0xFF];
-
-    private static readonly byte[] _pdf = "%PDF-"u8.ToArray();
-
     // The server picks it, so a caller can never aim an upload at another note's or vessel's file.
     public static string BlobName(string vesselId, string noteId, string attachmentId) => $"{NotePrefix(vesselId, noteId)}{attachmentId}";
 
     public static string NotePrefix(string vesselId, string noteId) => $"{vesselId}/{noteId}/";
 
-    // The shape BlobName makes; Local stores check it so a path can never leave their folder.
-    public static bool IsValidBlobName(string? name)
-    {
-        string[]? parts = name?.Split('/');
-        return parts is [string vessel, string note, string attachment]
-            && Vessels.IsKnown(vessel)
-            && IsId(note)
-            && IsId(attachment);
-    }
-
     // The ids of a name BlobName made, or false for any other shape.
     public static bool TryParseBlobName(string? name, out string noteId, out string attachmentId)
     {
         noteId = attachmentId = string.Empty;
-        if (!IsValidBlobName(name))
+        string[]? parts = name?.Split('/');
+        if (parts is not [string vessel, string note, string attachment] || !Vessels.IsKnown(vessel) || !IsId(note) || !IsId(attachment))
         {
             return false;
         }
 
-        string[] parts = name!.Split('/');
-        (noteId, attachmentId) = (parts[1], parts[2]);
+        (noteId, attachmentId) = (note, attachment);
         return true;
     }
-
-    // RFC 6266: inline, with the name percent-encoded so no header can be injected through it.
-    public static string ContentDisposition(string fileName) => $"inline; filename*=UTF-8''{Uri.EscapeDataString(fileName)}";
 
     private static bool IsId(string text) => text.Length == 32 && text.All(char.IsAsciiHexDigitLower);
 
@@ -122,7 +87,7 @@ public static class NoteMedia
             errors["kind"] = ["A file is a Photo or a Document."];
         }
 
-        AddProblem(errors, "fileName", FileNameProblem(input.FileName));
+        AddProblem(errors, "fileName", MediaFiles.FileNameProblem(input.FileName));
         AddProblem(errors, "contentType", ContentTypeProblem(input.Kind, input.ContentType));
         AddProblem(errors, "sizeBytes", SizeProblem(input.Kind, input.SizeBytes, limits));
         AddProblem(errors, "caption", CaptionProblem(input.Caption));
@@ -139,40 +104,25 @@ public static class NoteMedia
     {
         ArgumentNullException.ThrowIfNull(file);
 
-        return FileNameProblem(file.FileName)
+        return MediaFiles.FileNameProblem(file.FileName)
             ?? ContentTypeProblem(file.Kind, file.ContentType)
             ?? SizeProblem(file.Kind, file.SizeBytes, MediaLimits.Ceiling)
             ?? CaptionProblem(file.Caption)
             ?? CaptureProblems(file.Capture).Select(problem => problem.Message).FirstOrDefault();
     }
 
-    public static string? FileNameProblem(string? fileName)
-    {
-        if (string.IsNullOrWhiteSpace(fileName))
-        {
-            return "Each file needs a file name.";
-        }
-
-        return fileName.Length > LogbookLimits.MaxFileNameLength || HasControl(fileName)
-            ? $"A file name can be at most {LogbookLimits.MaxFileNameLength} characters, with no control characters."
-            : null;
-    }
-
     // A photo is JPEG or WebP (the browser re-encodes everything else, photos-and-attachments section 1); MIME types are case-insensitive (RFC 2045).
     public static string? ContentTypeProblem(NoteAttachmentKind kind, string? contentType) => kind switch
     {
-        NoteAttachmentKind.Photo when IsType(contentType, JpegType) || IsType(contentType, WebpType) => null,
-        NoteAttachmentKind.Photo => "A photo must be image/jpeg or image/webp.",
-        NoteAttachmentKind.Document when IsType(contentType, PdfType) => null,
+        NoteAttachmentKind.Photo => MediaFiles.PhotoTypeProblem(contentType),
+        NoteAttachmentKind.Document when MediaFiles.IsType(contentType, MediaFiles.PdfType) => null,
         NoteAttachmentKind.Document => "A document must be a PDF (application/pdf).",
         _ => "A file is a photo or a PDF.",
     };
 
     public static string? SizeProblem(NoteAttachmentKind kind, long sizeBytes, MediaLimits limits) => kind switch
     {
-        NoteAttachmentKind.Photo => sizeBytes >= 1 && sizeBytes <= limits.MaxPhotoBytes
-            ? null
-            : $"A photo must be between 1 byte and {limits.MaxPhotoBytes:N0} bytes; the browser shrinks it first.",
+        NoteAttachmentKind.Photo => MediaFiles.PhotoSizeProblem(sizeBytes, limits),
         NoteAttachmentKind.Document => sizeBytes >= 1 && sizeBytes <= limits.MaxDocumentBytes
             ? null
             : $"A PDF must be between 1 byte and {limits.MaxDocumentBytes / (1024 * 1024)} MiB.",
@@ -220,22 +170,6 @@ public static class NoteMedia
     public static AttachmentCapture? Normalise(AttachmentCapture? capture) =>
         capture is { CapturedAt: null, Latitude: null, Longitude: null } ? null : capture;
 
-    // Magic numbers, so a renamed file can't pass as a photo or a PDF: JPEG FFD8FF, WebP RIFF....WEBP, PDF %PDF-.
-    public static bool SignatureMatches(string? contentType, ReadOnlySpan<byte> head)
-    {
-        if (IsType(contentType, JpegType))
-        {
-            return head.StartsWith(_jpeg);
-        }
-
-        if (IsType(contentType, WebpType))
-        {
-            return head.Length >= 12 && head[..4].SequenceEqual("RIFF"u8) && head.Slice(8, 4).SequenceEqual("WEBP"u8);
-        }
-
-        return IsType(contentType, PdfType) && head.StartsWith(_pdf);
-    }
-
     // What a stored attachment costs in a note document, so a note stays under Cosmos's 2 MB item limit.
     public static long EstimatedBytes(NoteAttachment attachment)
     {
@@ -246,8 +180,6 @@ public static class NoteMedia
     }
 
     private static int Utf8(string? text) => text is null ? 0 : Encoding.UTF8.GetByteCount(text);
-
-    private static bool IsType(string? contentType, string expected) => string.Equals(contentType, expected, StringComparison.OrdinalIgnoreCase);
 
     private static bool HasControl(string text) => text.Any(char.IsControl);
 

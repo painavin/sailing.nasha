@@ -25,6 +25,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Web;
 using NashaLib.Common;
+using NashaLib.Content;
 using NashaLib.Logbook;
 using Xunit;
 
@@ -190,7 +191,7 @@ public abstract class MediaStoreContract
         string name = Blob();
         MediaGrant grant = await store.GrantUploadAsync(name, CancellationToken.None);
 
-        Result result = await store.PutAsync(name, QueryOf(grant.Url), new MemoryStream(new byte[LogbookLimits.MaxAttachmentBytes + 1]), CancellationToken.None);
+        Result result = await store.PutAsync(name, QueryOf(grant.Url), new MemoryStream(new byte[MediaLimits.MaxAttachmentBytes + 1]), CancellationToken.None);
 
         Assert.Equal(ErrorKind.Validation, result.Error?.Kind);
         Assert.Null(await store.GetInfoAsync(name, CancellationToken.None));
@@ -275,6 +276,48 @@ public abstract class MediaStoreContract
     [InlineData("nasha/zzzz/")]
     public async Task APrefixThatIsNotANoteFolderIsRefused(string prefix) =>
         await Assert.ThrowsAsync<ArgumentException>(() => Create().DeletePrefixAsync(prefix, CancellationToken.None));
+
+    private static string PostBlob() => PostBlobNames.For(Vessels.Nasha, "01JF3K8Z4Q", Guid.CreateVersion7().ToString("N"));
+
+    [Fact]
+    public async Task APostPhotoNameUploadsReadsAndDeletesLikeANoteFile()
+    {
+        LocalMediaStoreBase store = Create();
+        string name = PostBlob();
+        MediaGrant grant = await store.GrantUploadAsync(name, CancellationToken.None);
+
+        Assert.True((await store.PutAsync(name, QueryOf(grant.Url), Body(0xFF, 0xD8, 0xFF), CancellationToken.None)).IsSuccess);
+        Assert.Equal(3, (await store.GetInfoAsync(name, CancellationToken.None))!.SizeBytes);
+        await store.DeletePrefixAsync(PostBlobNames.PrefixOf(Vessels.Nasha, "01JF3K8Z4Q"), CancellationToken.None);
+        Assert.Null(await store.GetInfoAsync(name, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task AReadLinkWithAnExpiryAndCacheControlHonoursThemAndTheOthersKeepTheDefaults()
+    {
+        (LocalMediaStoreBase? store, string? name) = await UploadedAsync(Create(), 1, 2, 3);
+        DateTimeOffset fixedExpiry = Start.AddMinutes(25);
+
+        MediaGrant custom = await store.GrantReadAsync(new MediaReadRequest(name, "image/jpeg", "a.jpg") { ExpiresAt = fixedExpiry, CacheControl = "public, max-age=1800" }, CancellationToken.None);
+        MediaGrant plain = await store.GrantReadAsync(new MediaReadRequest(name, "image/jpeg", "a.jpg"), CancellationToken.None);
+
+        Assert.Equal(fixedExpiry, custom.ExpiresAt);
+        Assert.Equal("public, max-age=1800", (await store.GetAsync(name, QueryOf(custom.Url), CancellationToken.None)).Value.CacheControl);
+        Assert.Equal(Start.AddMinutes(Options.ReadUrlMinutes), plain.ExpiresAt);
+        Assert.Equal("private, no-store", (await store.GetAsync(name, QueryOf(plain.Url), CancellationToken.None)).Value.CacheControl);
+    }
+
+    [Fact]
+    public async Task ACacheControlOnTheLinkCannotBeChangedWithoutBreakingTheSignature()
+    {
+        (LocalMediaStoreBase? store, string? name) = await UploadedAsync(Create(), 1, 2, 3);
+        MediaGrant grant = await store.GrantReadAsync(new MediaReadRequest(name, "image/jpeg", "a.jpg"), CancellationToken.None);
+        Func<string, string?> original = QueryOf(grant.Url);
+
+        Result<LocalMediaFile> result = await store.GetAsync(name, key => key == "cc" ? "public, max-age=999999" : original(key), CancellationToken.None);
+
+        Assert.Equal(ErrorKind.Forbidden, result.Error?.Kind);
+    }
 }
 
 public sealed class InMemoryMediaStoreFacts : MediaStoreContract

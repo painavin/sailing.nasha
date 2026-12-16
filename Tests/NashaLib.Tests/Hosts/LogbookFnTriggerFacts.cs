@@ -177,6 +177,10 @@ public class LogbookFnTriggerFacts
     private static void AssertNoStore(HttpContext context) =>
         Assert.Equal(PerUserResponse.CacheControl, context.Response.Headers.CacheControl.ToString());
 
+    // The posts routes share the vessel prefix; they are covered by the Content tests.
+    private static bool IsContentRoute(string route) =>
+        route.EndsWith("/journal", StringComparison.Ordinal) || route.Contains("/posts/", StringComparison.Ordinal);
+
     [Fact]
     public void TheListCoversEveryLogbookTrigger()
     {
@@ -184,7 +188,7 @@ public class LogbookFnTriggerFacts
             .Where(type => type.GetMethod("Run")?.GetCustomAttribute<FunctionAttribute>() is not null)
             .Where(type => type.GetMethod("Run")!.GetParameters()
                 .Select(parameter => parameter.GetCustomAttribute<HttpTriggerAttribute>()?.Route)
-                .Any(route => route?.StartsWith("vessels/", StringComparison.Ordinal) == true))
+                .Any(route => route?.StartsWith("vessels/", StringComparison.Ordinal) == true && !IsContentRoute(route)))
             .Select(type => type.Name)
             .Order(StringComparer.Ordinal);
 

@@ -79,7 +79,7 @@ public class LocalMediaHostFacts
         return (await response.Content.ReadFromJsonAsync<T>(_web))!;
     }
 
-    private static byte[] Jpeg(int size) => LogbookApiFixture.FileBytes(NoteMedia.JpegType, size);
+    private static byte[] Jpeg(int size) => LogbookApiFixture.FileBytes(MediaFiles.JpegType, size);
 
     [Fact]
     public async Task APhotoGoesUpThroughTheSignedLinkIsCompletedAndIsReadBack()

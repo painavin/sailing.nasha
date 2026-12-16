@@ -436,10 +436,10 @@ These limits are **fixed in the code and are not settings**: the settings page d
 | `LogbookApi.MaxRequestBytes` | 32768 bytes | Largest body the logbook calls accept |
 | `LogbookApi.SearchesPerMinute` | 20 searches | Logbook searches one signed-in person may run per minute, per server instance |
 | `LogbookLimits.DashboardPanelSize` | 10 items | Items on each logbook dashboard panel |
-| `LogbookLimits.MaxAttachmentBytes` | 209715200 bytes | Largest PDF the local development upload endpoint accepts, whatever the Largest PDF setting says |
 | `LogbookSearch.MaxQueryLength` | 100 characters | Longest logbook search text |
 | `LogbookSearch.MaxResults` | 500 projects | Most projects one logbook search returns |
 | `LogbookSearch.MaxWords` | 8 words | Most words in one logbook search |
+| `MediaLimits.MaxAttachmentBytes` | 209715200 bytes | Largest PDF the local development upload endpoint accepts, whatever the Largest PDF setting says |
 | `PassageVisibilityRoutes.MaxRequestBytes` | 256 bytes | Largest body the passage visibility call accepts |
 | `PassageVisibilityRoutes.MaxSegmentIdLength` | 128 characters | Longest segment id the passage visibility call accepts |
 | `PeopleListings.MaxTake` | 50 people | Most people one people list call returns |
@@ -488,7 +488,6 @@ These limits are **fixed in the code and are not settings**: the settings page d
 | `LogbookLimits.MaxBlockedReasonLength` | 500 characters | Longest blocked reason |
 | `LogbookLimits.MaxCaptionLength` | 300 characters | Longest attachment caption |
 | `LogbookLimits.MaxDescriptionLength` | 4000 characters | Longest project description |
-| `LogbookLimits.MaxFileNameLength` | 255 characters | Longest attachment file name |
 | `LogbookLimits.MaxLinkTitleLength` | 120 characters | Longest note link title |
 | `LogbookLimits.MaxLinkUrlLength` | 2048 characters | Longest web address in a note link |
 | `LogbookLimits.MaxNoteTextLength` | 4000 characters | Longest note text |
@@ -497,6 +496,7 @@ These limits are **fixed in the code and are not settings**: the settings page d
 | `LogbookLimits.MaxTaskNotesLength` | 4000 characters | Longest task notes |
 | `LogbookLimits.MaxTasksPerProject` | 100 tasks | Most tasks one project can hold |
 | `LogbookLimits.MaxTitleLength` | 200 characters | Longest project title |
+| `MediaFiles.MaxFileNameLength` | 255 characters | Longest attachment file name |
 
 ### Timeouts and retries
 

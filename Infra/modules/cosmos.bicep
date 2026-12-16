@@ -94,6 +94,36 @@ resource logbook 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@
   }
 }
 
+// Posts (blog, journal, recipes) today; pages and series later (docs/architecture/content/post-storage.md section 7).
+// No throughput of its own: it shares the database's 1000 RU/s. The body is never filtered or ordered on, so it is not indexed.
+resource content 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@2025-04-15' = {
+  parent: database
+  name: 'content'
+  properties: {
+    resource: {
+      id: 'content'
+      partitionKey: {
+        paths: ['/vesselId']
+        kind: 'Hash'
+        version: 2
+      }
+      indexingPolicy: {
+        indexingMode: 'consistent'
+        automatic: true
+        includedPaths: [{ path: '/*' }]
+        excludedPaths: [{ path: '/"_etag"/?' }, { path: '/body/?' }]
+        // The list order: newest first by sortAt, ties by postId (ORDER BY c.sortAt DESC, c.postId DESC needs this index).
+        compositeIndexes: [
+          [
+            { path: '/sortAt', order: 'descending' }
+            { path: '/postId', order: 'descending' }
+          ]
+        ]
+      }
+    }
+  }
+}
+
 // GPS fixes from every source (docs/architecture/tracking/position-data.md section 3, docs/architecture/tracking/position-data.md). Hierarchical key vessel + UTC day of the GPS fix.
 // Only /time and /source are indexed (the write cost matters on 1000 RU/s shared with `logbook`).
 // NO TTL, item or default: the archive tier that makes expiry safe does not exist yet, and imported history must never expire.
@@ -148,4 +178,5 @@ output name string = account.name
 output endpoint string = account.properties.documentEndpoint
 output databaseName string = database.name
 output logbookContainerName string = logbook.name
+output contentContainerName string = content.name
 output telemetryContainerName string = telemetry.name

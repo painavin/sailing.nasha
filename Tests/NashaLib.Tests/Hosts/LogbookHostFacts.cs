@@ -348,6 +348,7 @@ public class LogbookHostFacts
         List<RouteEndpoint> logbook = ((IEndpointRouteBuilder)app).DataSources.SelectMany(source => source.Endpoints)
             .OfType<RouteEndpoint>()
             .Where(endpoint => endpoint.RoutePattern.RawText?.Contains("/vessels/", StringComparison.Ordinal) == true)
+            .Where(endpoint => endpoint.RoutePattern.RawText?.EndsWith("/journal", StringComparison.Ordinal) != true && endpoint.RoutePattern.RawText?.Contains("/posts/", StringComparison.Ordinal) != true)
             .ToList();
 
         Assert.Equal(20, logbook.Count);

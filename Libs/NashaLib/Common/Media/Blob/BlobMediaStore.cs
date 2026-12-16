@@ -37,7 +37,7 @@ using Microsoft.Extensions.Options;
 
 using NashaLib.Settings;
 
-namespace NashaLib.Logbook;
+namespace NashaLib.Common;
 
 internal sealed class BlobMediaStore(BlobServiceClient service, BlobContainerClient container, TimeProvider timeProvider, IOptionsMonitor<MediaOptions> options) : IMediaStore
 {
@@ -66,12 +66,12 @@ internal sealed class BlobMediaStore(BlobServiceClient service, BlobContainerCli
     {
         ArgumentNullException.ThrowIfNull(request);
 
-        DateTimeOffset expires = timeProvider.GetUtcNow() + options.CurrentValue.ReadUrlLifetime;
+        DateTimeOffset expires = request.ExpiresAt ?? timeProvider.GetUtcNow() + options.CurrentValue.ReadUrlLifetime;
         BlobSasBuilder sas = new(BlobSasPermissions.Read, expires)
         {
             ContentType = request.ContentType,
-            ContentDisposition = NoteMedia.ContentDisposition(request.FileName),
-            CacheControl = "private, no-store",
+            ContentDisposition = MediaFiles.ContentDisposition(request.FileName),
+            CacheControl = request.CacheControl ?? MediaReadDefaults.CacheControl,
         };
         return await SignAsync(request.BlobName, sas, expires, cancellationToken);
     }
@@ -120,7 +120,7 @@ internal sealed class BlobMediaStore(BlobServiceClient service, BlobContainerCli
 
     private async Task<MediaGrant> SignAsync(string blobName, BlobSasBuilder sas, DateTimeOffset expires, CancellationToken cancellationToken)
     {
-        if (!NoteMedia.IsValidBlobName(blobName))
+        if (!MediaBlobNames.IsValid(blobName))
         {
             throw new ArgumentException("Not a media blob name.", nameof(blobName));
         }

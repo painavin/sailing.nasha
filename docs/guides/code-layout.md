@@ -1,6 +1,6 @@
 # Code layout: one folder per feature
 
-> Last updated: 2026-12-10. Checked by `Tests/NashaLib.Tests/Common/DomainPurityFacts.cs`.
+> Last updated: 2026-12-16. Checked by `Tests/NashaLib.Tests/Common/DomainPurityFacts.cs`.
 
 Code is organised by **feature**, not by technical layer.
 Everything about the logbook is under `Logbook/`, everything about position tracking under `Tracking/`.
@@ -17,7 +17,7 @@ Inside a feature the sub-folders come from a small fixed vocabulary:
 | `Storage/` | The store interface and its implementations, in sub-folders `Cosmos/`, `Sqlite/`, `InMemory/`, `Blob/`, `Local/` only when the feature has one. | `Logbook/Storage/ILogbookStore.cs`, `Logbook/Storage/Cosmos/CosmosLogbookStore.cs` |
 | `Sources/<Name>/` | Adapters for an outside system, one folder per system. | `Tracking/Sources/Garmin/GarminKmlParser.cs`, `People/Sources/Entra/GraphEntraDirectory.cs` |
 | `Commands/` | The NashaApp verbs of the feature. | `Logbook/Commands/VerifyCommand.cs`, `People/Commands/UsersWindowCommands.cs` |
-| other, only if needed | Named for what they hold. | `Tracking/Ingest/` (the ingest core), `Logbook/Media/` (photo and PDF stores), `People/Admin/`, `People/Mail/` |
+| other, only if needed | Named for what they hold. | `Tracking/Ingest/` (the ingest core), `Common/Media/` (photo and PDF stores), `People/Admin/`, `People/Mail/` |
 | `Common/` | Shared by more than one feature (what it holds is listed below the table). | `Common/Result.cs`, `Common/Audit/IAuditLog.cs` |
 
 What `Common/` holds:

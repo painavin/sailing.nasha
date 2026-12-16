@@ -81,6 +81,12 @@ internal sealed class OrphanScanner(ILogbookStore store, IMediaStore media, Time
         List<MediaBlobEntry> blobs = new();
         await foreach (MediaBlobEntry blob in media.ListAsync(vesselId + "/", cancellationToken))
         {
+            // Post photos live under <vessel>/posts/ and are owned by the posts, never judged here.
+            if (blob.Name.StartsWith(vesselId + "/posts/", StringComparison.Ordinal))
+            {
+                continue;
+            }
+
             blobs.Add(blob);
         }
 

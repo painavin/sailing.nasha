@@ -31,6 +31,9 @@ public enum Area
     Documents = 3,
     CrewDocuments = 4,
     Admin = 5,
+
+    // Blog and journal posts: anyone may read (the post's own audience decides), Editor and Owner write.
+    Content = 6,
 }
 
 public static class AreaRules
@@ -43,6 +46,7 @@ public static class AreaRules
         Area.Documents => Role.Editor,
         Area.CrewDocuments => Role.Crew,
         Area.Admin => Role.Owner,
+        Area.Content => Role.Public,
         _ => throw new ArgumentOutOfRangeException(nameof(area), area, "Unknown area."),
     };
 

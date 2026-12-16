@@ -271,8 +271,8 @@ public sealed partial class LogbookApi
             return new UploadProblem("size", "The uploaded file isn't the size it was announced as.");
         }
 
-        byte[] head = await media.ReadHeadAsync(blobName, NoteMedia.HeadBytes, cancellationToken);
-        return NoteMedia.SignatureMatches(file.ContentType, head)
+        byte[] head = await media.ReadHeadAsync(blobName, MediaFiles.HeadBytes, cancellationToken);
+        return MediaFiles.SignatureMatches(file.ContentType, head)
             ? null
             : new UploadProblem("signature", file.Kind == NoteAttachmentKind.Photo ? "The file isn't a genuine JPEG or WebP photo." : "The file isn't a genuine PDF.");
     }

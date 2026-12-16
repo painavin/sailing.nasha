@@ -6,6 +6,7 @@
  * Reference
  *
  *      docs/architecture/logbook/photos-and-attachments.md section 1
+ *      docs/architecture/content/post-media.md section 1
  *
  * Abstract
  *
@@ -53,7 +54,7 @@ public class CleanOrphansFacts
         foreach (string? fileId in new[] { F.ReceiptId, F.PhotoId, F.PendingId })
         {
             string name = NoteMedia.BlobName(Vessels.Nasha, seed.Note.Value.Id, fileId);
-            fixture.Media.Put(name, F.FileBytes(NoteMedia.JpegType, 10), _old);
+            fixture.Media.Put(name, F.FileBytes(MediaFiles.JpegType, 10), _old);
         }
 
         return seed;
@@ -62,7 +63,7 @@ public class CleanOrphansFacts
     private static string PutOrphan(F fixture, string noteId, DateTimeOffset createdAt, int size = 10)
     {
         string name = NoteMedia.BlobName(Vessels.Nasha, noteId, LogbookIds.NewId());
-        fixture.Media.Put(name, F.FileBytes(NoteMedia.JpegType, size), createdAt);
+        fixture.Media.Put(name, F.FileBytes(MediaFiles.JpegType, size), createdAt);
         return name;
     }
 
@@ -119,6 +120,20 @@ public class CleanOrphansFacts
         OrphanReport report = (await Scanner(fixture).ScanAsync(Vessels.Nasha, TimeSpan.FromHours(24), None)).Value;
 
         Assert.Empty(report.Orphans);
+    }
+
+    [Fact]
+    public async Task APostPhotoUnderThePostsPrefixIsNeverScannedOrDeleted()
+    {
+        F fixture = new();
+        await SeedOldAsync(fixture);
+        string name = NashaLib.Content.PostBlobNames.For(Vessels.Nasha, "01JF3K8Z4Q", "photo0000000000000001");
+        fixture.Media.Put(name, F.FileBytes(MediaFiles.JpegType, 10), _old);
+
+        OrphanReport report = (await Scanner(fixture).ScanAsync(Vessels.Nasha, TimeSpan.FromHours(24), None)).Value;
+
+        Assert.Empty(report.Orphans);
+        Assert.Equal(3, report.Scanned);
     }
 
     [Theory]

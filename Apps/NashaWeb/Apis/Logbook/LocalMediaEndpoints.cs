@@ -44,7 +44,7 @@ public static class LocalMediaEndpoints
         {
             Result result = await endpoint.PutAsync(blobName, name => http.Request.Query[name].ToString() is { Length: > 0 } value ? value : null, http.Request.Body, cancellationToken);
             return result.IsSuccess ? Results.StatusCode(StatusCodes.Status201Created) : Refused(result.Error!);
-        }).WithMetadata(new RequestSizeLimitAttribute(LogbookLimits.MaxAttachmentBytes)).ExcludeFromDescription();
+        }).WithMetadata(new RequestSizeLimitAttribute(MediaLimits.MaxAttachmentBytes)).ExcludeFromDescription();
 
         api.MapGet(route, async (string blobName, HttpContext http, ILocalMediaEndpoint endpoint, CancellationToken cancellationToken) =>
         {
@@ -54,8 +54,8 @@ public static class LocalMediaEndpoints
                 return Refused(result.Error!);
             }
 
-            http.Response.Headers.CacheControl = "private, no-store";
-            http.Response.Headers.ContentDisposition = NoteMedia.ContentDisposition(result.Value.FileName);
+            http.Response.Headers.CacheControl = result.Value.CacheControl;
+            http.Response.Headers.ContentDisposition = MediaFiles.ContentDisposition(result.Value.FileName);
             return Results.Bytes(result.Value.Bytes, result.Value.ContentType);
         }).ExcludeFromDescription();
 
