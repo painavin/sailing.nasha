@@ -13,6 +13,7 @@ SV Nasha (sailingnasha.com) is the website, logbook and boat-monitoring system f
 ## Documentation Requirements
 - Update the docs in `docs/` as part of every code change, not afterwards. New docs go in the right folder (`architecture/<code area>/` (one sub-folder per top-level folder of `Libs/NashaLib`, plus `site/`; only `architecture.md` and `tech-stack.md` sit at the top), `instructions/`, `guides/`; `docs/features.md` sits at the docs root) and are added to the table of contents in `docs/README.md`.
 - Every doc starts with a **Last updated** line with the date it was last changed.
+- **When a feature is dropped, remove every trace of it from the docs, as if it had never existed** (Navin, 2026-12-16): the entry, mentions, links, tables and "was dropped" notes. There is no "Dropped" section. Settings, code and generated docs that still carry it are reported and handled in the same change.
 - Include specific file paths, examples and implementation details.
 - State a tunable value (a constant, a default, a threshold or limit) **in one doc only**, the one that owns it. Elsewhere, name it and link to it.
 - Link between docs with relative links.
@@ -49,7 +50,7 @@ This covers alarms, the watchdog, escalation, float plans, anchor watch, command
   - Exact places become public only after departure, with the agreed delay. A delay of 00:00 switches the public privacy rules off: a deliberate choice by the owner, never a default and never changed as a side effect.
   - While the rules are on, privacy zones are always trimmed out.
   - Public camera, journal and photo features must not get around these rules.
-- Strip GPS and EXIF data from every photo that is Public or Crew.
+- **Public photos are stripped of GPS and EXIF** (Navin, 2026-12-16): post photos are re-encoded in the browser at upload, which drops location and metadata, because a post's audience can change to public later. Photos for any other audience are not required to be stripped. The browser's note-photo pipeline strips by default and keeps its single `NOTE_PHOTO_METADATA` switch for the logbook.
 - **Never commit secrets** (keys, tokens, connection strings, certificates or private keys) or **people's personal data** (crew passports, medical details, emails). Use Key Vault and `local.settings.json` (gitignored), and use managed identity rather than keys.
 - **Development sign-in in NashaWeb must never run against production data.** `NashaApp` actions on production need `--env prod`, Navin's own Azure sign-in and a confirmation. Don't create anything that bypasses this.
 - **Don't change the Claude Code sandbox, the domain or tool allowlists, or permission settings.** If something is blocked, say what was blocked and let Navin decide.
@@ -81,7 +82,7 @@ This covers alarms, the watchdog, escalation, float plans, anchor watch, command
 - The API client is **generated** from NashaApi's OpenAPI document. Never edit the generated files by hand.
 - **Brand:** follow page 4 of Shannon's design (`docs/site-design/concepts/`). **Never use pages 6 and 7** (the red, orange and purple scheme).
 - **Light and dark themes** on every page and component. Follow the visitor's device setting by default, offer a switch, and check contrast in both themes.
-- **Accessibility to WCAG 2.2 AA**: image descriptions, captions, keyboard use, reduced-motion support, and contrast (teal on white often fails).
+- **Accessibility to WCAG 2.2 AA**: keyboard use, reduced-motion support, and contrast (teal on white often fails).
 
 ## Thoroughness and Completeness
 - **Before a change that touches many files, find every file of that type** (for example `**/*.cs`, `**/*.astro`, `**/*.bicep`) and make a checklist of the affected files before starting.
@@ -111,13 +112,14 @@ A feature is done only when all of these hold (the commands are in [dev-setup §
 
 ## Working with agents
 - **If a step can be split into streams, agents do it in parallel. Small work stays in the main session** (Navin's rule, 2026-12-07). The streams for each phase, what counts as small, and the briefing rules are in `docs/instructions/parallel-work.md`.
-- The main session always does the **shared contract** first (records, interfaces, containers, tokens), then the **integration** (merge, full build and tests), then has a **separate agent review** the result. Review is required for safety-critical, visibility and location-privacy code.
+- The main session always does the **shared contract** first (records, interfaces, containers, tokens). **A separate integration agent does the integration** (Navin's rule, 2026-12-16): it merges the streams' branches into a new branch (never `main`), removes the stubs and temporary members they left, regenerates the generated files, hooks the pieces together and runs the full build and checks, and the main session reads its report. A **separate review agent** then reviews the result. Review is required for safety-critical, visibility and location-privacy code.
 - **Every agent works in its own git worktree and on its own branch** (Navin's rule, 2026-12-09, branches added 2026-12-11; launch with `isolation: "worktree"`). Never run an agent in the main working tree, and never ask an agent to edit files there.
   - **The branch is named `agent/<title>`**, where `<title>` is a short kebab-case name of the work the agent is assigned (for example `agent/passage-visibility`, `agent/settings-export-import`). The agent's first step is to rename its worktree branch to that name (`git branch -m agent/<title>`) and to say it in its first progress line. One branch per assignment; a follow-up to the same assignment stays on the same branch.
   - A worktree starts from the last **pushed** commit (`origin/main`), not from local commits. The agent's second step is `git merge --ff-only main` to pick up the local `main`, and the brief says so when the work builds on unpushed commits.
   - **The agent commits its own work on its branch** (small commits are fine), runs its checks there and finishes the work there: code, tests, docs. It never commits to `main`, never merges into `main`, and never pushes any branch. Its report names the branch, its last commit and the output of `git diff --stat main...agent/<title>`; no patch files.
+  - **The merge of several agents' branches into a new integration branch is done by an integration agent** (Navin's rule, 2026-12-16), in its own worktree, when he asks for it; it never merges into `main` and never pushes. If a permission check refuses it a deletion, it stops and reports.
   - **The main session merges a branch into `main` only when Navin says so, for that branch** (Navin's rule, 2026-12-11): `git merge agent/<title>`, conflicts resolved in the main session, then the full checks. Navin's merge instruction covers that merge commit; pushing is a separate approval. Until then the main session may read the branch (`git diff main...agent/<title>`) and review it, but never merges it unasked.
-  - **Keep an agent's worktree and branch after its work is merged**, so the agent can be resumed for follow-ups; **delete them (`git worktree remove`, `git branch -D`) only when Navin says that stream is done** (Navin's rule, 2026-12-10). Agent branches are never pushed.
+  - **Keep an agent's worktree and branch after its work is merged**, so the agent can be resumed for follow-ups; **delete them (`git worktree remove`, `git branch -D`) only when Navin says that stream is done** (Navin's rule, 2026-12-10; when he asks for a merge into an integration branch he may ask for the streams' worktrees and branches to be deleted with it). Agent branches are never pushed.
   - Each agent gets its own ports for servers and e2e (for example 7181, 7182) and its own `.nasha-data/localdb` database, so nothing is shared. Never use `git stash`, `checkout` or `reset` to move work between trees; a branch is moved only by a merge.
   - To continue a finished agent's work after `main` has moved, resume the same agent: it merges `main` into its own branch (`git merge main`) and settles any conflict there.
 - **Follow-up work goes to the agent that did the related work** (Navin's rule, 2026-12-10, replacing "small tasks only"): resume it with SendMessage instead of launching a new one, because it already knows the code and its worktree is still there (see above). If that agent is busy with another task, launch a new agent; a new agent starts from the last pushed commit, so its first step is `git merge --ff-only main` to pick up unpushed local commits.
