@@ -3,10 +3,19 @@
  *
  *      LogbookOptions.cs
  *
+ * Reference
+ *
+ *      docs/architecture/logbook/logbook.md section 1
+ *      docs/architecture/people/people.md section 1
+ *      docs/architecture/common/time-and-dates.md section 1
+ *      docs/architecture/common/time-and-dates.md section 3
+ *      docs/architecture/logbook/logbook.md section 6
+ *      docs/architecture/logbook/logbook.md section 9
+ *
  * Abstract
  *
- *      Settings for project tracking (docs/architecture/logbook/logbook.md section 1): the project categories, which app roles make someone
- *      assignable (the people themselves come from Entra, docs/architecture/people/people.md section 1), and the boat's time zone (docs/architecture/common/time-and-dates.md section 1).
+ *      Settings for project tracking: the project categories, which app roles make someone
+ *      assignable (the people themselves come from Entra, people section 1), and the boat's time zone.
  *      Bound from Nasha:Logbook and validated at startup.
  *
  * Author
@@ -33,14 +42,14 @@ public sealed class LogbookOptions
     // The category the one-off sheet import gives every project (`NashaApp import projects`).
     public const string ImportedCategory = "Imported";
 
-    // PLACEHOLDER categories for Navin to edit (docs/architecture/logbook/logbook.md section 1).
+    // PLACEHOLDER categories for Navin to edit.
     public static readonly IReadOnlyList<string> DefaultCategories =
         ["Electrical", "Plumbing", "Rigging", "Engines", "Electronics", "Hull", "Interior", "Safety", "Housekeeping", "Exterior", "Miscellaneous", ImportedCategory];
 
-    // App role values (RoleRules site names): whoever holds one can be assigned tasks (docs/architecture/people/people.md section 1).
+    // App role values (RoleRules site names): whoever holds one can be assigned tasks.
     public static readonly IReadOnlyList<string> DefaultAssignableRoles = ["owner", "editor", "crew"];
 
-    // Design: docs/architecture/common/time-and-dates.md section 1: the site shows crew dates in the boat's zone. Used until the system has derived one from a GPS fix (docs/architecture/common/time-and-dates.md section 3).
+    // The site shows crew dates in the boat's zone. Used until the system has derived one from a GPS fix.
     public const string DefaultBoatTimeZone = "America/New_York";
 
     // Configuration replaces a default list rather than adding to it, so an empty bound list means "use the defaults".
@@ -54,10 +63,10 @@ public sealed class LogbookOptions
 
     public IReadOnlyList<string> EffectiveAssignableRoles => AssignableRoles.Count > 0 ? AssignableRoles : DefaultAssignableRoles;
 
-    // An IANA time zone id, set by the system from the last GPS fix a process run handled (docs/architecture/common/time-and-dates.md section 3).
+    // An IANA time zone id, set by the system from the last GPS fix a process run handled.
     public string BoatTimeZone { get; set; } = DefaultBoatTimeZone;
 
-    // The projects page's section sizes (docs/architecture/logbook/logbook.md section 6; the values are owned by docs/architecture/logbook/logbook.md section 9).
+    // The projects page's section sizes (the values are owned by logbook section 9).
     public int PlannedPageSize { get; set; } = DefaultPageSize;
 
     public int CompletedPageSize { get; set; } = DefaultPageSize;
@@ -92,7 +101,7 @@ public sealed class LogbookOptions
         _ => OpenSectionLimit,
     };
 
-    // The same for a view of the single pane (docs/architecture/logbook/logbook.md section 6); a tile of open work carries every project up to the limit.
+    // The same for a view of the single pane; a tile of open work carries every project up to the limit.
     public int PageSizeFor(ProjectView view) => view switch
     {
         ProjectView.Open or ProjectView.All or ProjectView.Planned => PlannedPageSize,

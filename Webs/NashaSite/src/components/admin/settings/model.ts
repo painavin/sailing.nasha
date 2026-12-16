@@ -1,4 +1,22 @@
-// The settings page's view of the API (docs/architecture/settings/settings.md section 4): types from the generated schema, and the pure helpers around them.
+/*
+ * Module Name
+ *
+ *      model.ts
+ *
+ * Reference
+ *
+ *      docs/architecture/settings/settings.md section 4
+ *      docs/architecture/tracking/gps-fix-privacy.md section 6
+ *
+ * Abstract
+ *
+ *      The settings page's view of the API: types from the generated schema, and the pure helpers around them.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import type { Schemas } from '../../../api/client';
 import { toNumber } from '../../logbook/data/logbook-api';
 
@@ -22,7 +40,7 @@ export interface ListItem {
   on?: boolean;
 }
 
-// The zone radius limits and the default; the server checks the same range (docs/architecture/settings/settings.md, privacy zones).
+// The zone radius limits and the default; the server checks the same range (privacy zones).
 export const ZONE_MIN_RADIUS_NM = 0.1;
 export const ZONE_MAX_RADIUS_NM = 500;
 export const ZONE_DEFAULT_RADIUS_NM = 25;
@@ -211,7 +229,7 @@ export interface ZoneDiff {
   shrunk: string[];
 }
 
-// The same rule as the server's PrivacyZones.Diff: removing, moving or shrinking a zone can make positions public (docs/architecture/tracking/gps-fix-privacy.md section 6).
+// The same rule as the server's PrivacyZones.Diff: removing, moving or shrinking a zone can make positions public.
 export function zoneRisk(before: readonly Zone[], after: readonly Zone[]): ZoneDiff {
   const kept = new Map(after.map((zone) => [zone.name.toLowerCase(), zone]));
   const removed: string[] = [];

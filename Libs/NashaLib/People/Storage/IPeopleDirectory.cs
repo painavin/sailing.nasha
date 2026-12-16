@@ -3,10 +3,16 @@
  *
  *      IPeopleDirectory.cs
  *
+ * Reference
+ *
+ *      docs/architecture/people/people.md section 1
+ *      docs/architecture/common/observability.md section 1
+ *      docs/architecture/people/people.md section 3
+ *
  * Abstract
  *
  *      The people who have signed in and their app roles as of their last sign-in, and the side that records
- *      them (docs/architecture/people/people.md section 1). Entra's Graph directory needs a premium add-on, so the list is built from sign-ins.
+ *      them. Entra's Graph directory needs a premium add-on, so the list is built from sign-ins.
  *
  * Author
  *
@@ -20,8 +26,8 @@ using System.Threading.Tasks;
 
 namespace NashaLib.People;
 
-// Email is personal data: the API returns it to the Owner only, never in a public response. Logs may carry it (docs/architecture/common/observability.md section 1).
-// LeftAt marks a former person (docs/architecture/people/people.md section 3): kept so their name still reads on their history, but not offered for new assignments.
+// Email is personal data: the API returns it to the Owner only, never in a public response. Logs may carry it.
+// LeftAt marks a former person: kept so their name still reads on their history, but not offered for new assignments.
 public sealed record PortalPerson(string ObjectId, string DisplayName, IReadOnlyList<string> Roles, string? Email = null, DateTimeOffset? LeftAt = null);
 
 // What one sign-in tells us about someone. Roles are the app role values the token carried.

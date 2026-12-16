@@ -3,9 +3,13 @@
  *
  *      GpsFixStoreContract.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/position-data.md section 3
+ *
  * Abstract
  *
- *      The contract every IGpsFixStore keeps (docs/architecture/tracking/position-data.md section 3), run against InMemory and Sqlite by derived classes:
+ *      The contract every IGpsFixStore keeps, run against InMemory and Sqlite by derived classes:
  *      duplicates ignored and counted, ordered time-range reads, counts by day, vessels kept apart, and a bad
  *      GPS fix refusing its whole batch.
  *

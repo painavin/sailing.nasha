@@ -3,6 +3,10 @@
  *
  *      CosmosLifetimeStatsStore.cs
  *
+ * Reference
+ *
+ *      docs/architecture/common/time-and-dates.md section 1
+ *
  * Abstract
  *
  *      The lifetime-stats record as one `lifetime-stats:{vessel}` document in the `logbook` container's vessel
@@ -119,7 +123,7 @@ internal static class LifetimeStatsDocument
         }
         catch (JsonException refused)
         {
-            // A date written as text is refused, never converted (docs/architecture/common/time-and-dates.md section 1).
+            // A date written as text is refused, never converted.
             throw new InvalidDataException($"In document {document[CosmosDocumentMapping.IdProperty]} at {refused.Path}: {refused.Message}", refused);
         }
     }

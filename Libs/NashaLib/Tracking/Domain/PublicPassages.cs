@@ -3,10 +3,15 @@
  *
  *      PublicPassages.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/gps-fix-privacy.md section 5
+ *      docs/architecture/tracking/timelapse.md section 1
+ *
  * Abstract
  *
- *      The derived public passages (docs/architecture/tracking/gps-fix-privacy.md section 5 and docs/architecture/tracking/timelapse.md section 1): the legs the public may see, nothing else. A public passage holds its own
- *      points and times and no GPS fix id, source or anything about a GPS fix outside it. Rules: docs/architecture/tracking/gps-fix-privacy.md.
+ *      The derived public passages: the legs the public may see, nothing else. A public passage holds its own
+ *      points and times and no GPS fix id, source or anything about a GPS fix outside it. Rules: gps-fix-privacy.
  *      Pure data.
  *
  * Author

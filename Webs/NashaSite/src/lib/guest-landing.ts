@@ -1,5 +1,22 @@
-// Where a signed-in Guest lands (docs/architecture/people/people.md section 3): on the home page, right after signing in. Nothing here is
-// access control; a Guest has the public's rights, so the redirect only picks a friendlier first page.
+/*
+ * Module Name
+ *
+ *      guest-landing.ts
+ *
+ * Reference
+ *
+ *      docs/architecture/people/people.md section 3
+ *
+ * Abstract
+ *
+ *      Where a signed-in Guest lands: on the home page, right after signing in. Nothing here is access control; a
+ *      Guest has the public's rights, so the redirect only picks a friendlier first page.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import { isGuest } from '../pages/account/_account';
 import type { RolesCacheStorage } from './roles-cache';
 

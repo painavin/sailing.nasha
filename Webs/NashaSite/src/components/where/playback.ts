@@ -1,5 +1,23 @@
-// Pure helpers for the crew cards: what a leg's points say about time, speed and course, and how the numbers are
-// written. Speed per point is derived here from distance and time; nothing is stored. No I/O, no clock.
+/*
+ * Module Name
+ *
+ *      playback.ts
+ *
+ * Reference
+ *
+ *      docs/architecture/common/time-and-dates.md section 1
+ *
+ * Abstract
+ *
+ *      Pure helpers for the crew cards: what a leg's points say about time, speed and course, and how the numbers are
+ *      written. Speed per point is derived here from distance and time; nothing is stored.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+// No I/O, no clock.
 import { bearingDeg, formatLegTime, haversineM, isTimeZone } from '../map/geo';
 import type { TrackFeature } from '../map/types';
 
@@ -149,7 +167,7 @@ export function formatAge(ageMs: number): string {
   return `${Math.floor(hours / 24).toString()} days ago`;
 }
 
-// The boat's own clock (docs/architecture/common/time-and-dates.md section 1), always naming the zone: "8 Dec 2026, 14:20 EST".
+// The boat's own clock, always naming the zone: "8 Dec 2026, 14:20 EST".
 export function boatTime(tMs: number, timeZone: string): string {
   return formatLegTime(new Date(tMs).toISOString(), timeZone);
 }

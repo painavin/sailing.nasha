@@ -3,9 +3,16 @@
  *
  *      LogbookRulesFacts.cs
  *
+ * Reference
+ *
+ *      docs/architecture/logbook/logbook.md section 1
+ *      docs/architecture/logbook/logbook.md section 4
+ *      docs/architecture/logbook/logbook.md section 5
+ *      docs/architecture/people/people.md section 1
+ *
  * Abstract
  *
- *      The pure logbook rules (docs/architecture/logbook/logbook.md sections 1, 4 and 5): validation at every limit's exact boundary,
+ *      The pure logbook rules: validation at every limit's exact boundary,
  *      dates in UTC and in order, note authors, money attachments and the dashboard panels.
  *
  * Author
@@ -202,7 +209,7 @@ public class LogbookRulesFacts
     public void TaskNotesAreLimitedExactly(int length, bool valid) =>
         Assert.Equal(valid, LogbookRules.ValidateTask(ValidTask() with { Notes = new string('n', length) }).IsSuccess);
 
-    // Design: docs/architecture/people/people.md section 1: the stored assignee is an object id (the API resolves person keys first); nothing else is stored.
+    // The stored assignee is an object id (the API resolves person keys first); nothing else is stored.
     [Theory]
     [InlineData(null, true)]
     [InlineData("", true)]
@@ -318,7 +325,7 @@ public class LogbookRulesFacts
     public void TheContentTypeMatchesTheKind(NoteAttachmentKind kind, string contentType, bool valid) =>
         Assert.Equal(valid, LogbookRules.ValidateNote(ValidNote(Photo() with { Kind = kind, ContentType = contentType })).IsSuccess);
 
-    // ---- People: AuthorName, AssigneeOf, LogbookPeople (docs/architecture/people/people.md section 1) ----
+    // ---- People: AuthorName, AssigneeOf, LogbookPeople ----
 
     private static readonly Guid _navinId = new("cccccccc-0000-4000-8000-000000000001");
 

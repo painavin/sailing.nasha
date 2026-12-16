@@ -3,6 +3,10 @@
  *
  *      Program.cs
  *
+ * Reference
+ *
+ *      docs/architecture/common/observability.md section 3
+ *
  * Abstract
  *
  *      Azure Functions isolated worker with ASP.NET Core integration. Triggers stay thin.
@@ -36,7 +40,7 @@ internal static class Program
         builder.UseMiddleware<ApiTimingMiddleware>();
         builder.UseMiddleware<UnhandledFailureMiddleware>();
 
-        // Design: docs/architecture/common/observability.md section 3: worker-side Application Insights sends Cosmos and Blob dependencies (host.json's sampling doesn't reach it).
+        // Worker-side Application Insights sends Cosmos and Blob dependencies (host.json's sampling doesn't reach it).
         AppContext.SetSwitch("Azure.Experimental.EnableActivitySource", true);
         builder.Services.AddApplicationInsightsTelemetryWorkerService(options => options.EnableAdaptiveSampling = false);
         builder.Services.ConfigureFunctionsApplicationInsights();

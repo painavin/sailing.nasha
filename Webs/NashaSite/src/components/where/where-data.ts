@@ -1,6 +1,24 @@
-// What the Where we are page is built from, whoever is looking: one shape, filled by the crew's calls (exact segments and
-// the last GPS fix, fetched after sign-in) or by the public call (the stored passages the server chose to send). The view
-// never asks which it is; it draws what is here and leaves out what is not.
+/*
+ * Module Name
+ *
+ *      where-data.ts
+ *
+ * Reference
+ *
+ *      docs/architecture/common/time-and-dates.md section 1
+ *
+ * Abstract
+ *
+ *      What the Where we are page is built from, whoever is looking: one shape, filled by the crew's calls (exact
+ *      segments and the last GPS fix, fetched after sign-in) or by the public call (the stored passages the server
+ *      chose to send).
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+// The view never asks which it is; it draws what is here and leaves out what is not.
 import { useEffect, useState } from 'react';
 import { createApiClient, NASHA_VESSEL } from '../../api/client';
 import { createRequestScope } from '../../api/resilient-fetch';
@@ -93,7 +111,7 @@ export function useCrewData(shown: boolean): WhereState {
         }
         return;
       }
-      // The boat's zone (docs/architecture/common/time-and-dates.md section 1); if the settings can't be read the times say UTC rather than guess.
+      // The boat's zone; if the settings can't be read the times say UTC rather than guess.
       const timeZone = settings?.ok === true ? boatTimeZoneOf(settings.data) : 'UTC';
       const pages: SegmentPage[] = [first.data];
       let loading = false;

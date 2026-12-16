@@ -1,4 +1,22 @@
-// The dated files the Owner chooses between (docs/architecture/mapping/basemap-and-places.md#dated-map-files): the one filter, the lists, the notices, and the GeoNames file choice.
+/*
+ * Module Name
+ *
+ *      DatedFilesFacts.cs
+ *
+ * Reference
+ *
+ *      docs/architecture/mapping/basemap-and-places.md#dated-map-files
+ *
+ * Abstract
+ *
+ *      The dated files the Owner chooses between: the one filter, the lists, the notices, and the GeoNames file
+ *      choice.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 using System;
 using System.Collections.Generic;
 using System.IO;

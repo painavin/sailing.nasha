@@ -1,6 +1,25 @@
-// The Passage card: one tall card, one scrolling list of Legs and Stays in time order, the same for crew and the public.
-// Each row is a button; the picked one carries aria-current and shows its details; clicking it again puts it away. What a
-// visitor lacks is decided by the data (no flag, no eye; no radius, no ring) and by the calls the page hands in, never here.
+/*
+ * Module Name
+ *
+ *      PassageCard.tsx
+ *
+ * Reference
+ *
+ *      docs/architecture/tracking/gps-fix-privacy.md section 9
+ *
+ * Abstract
+ *
+ *      The Passage card: one tall card, one scrolling list of Legs and Stays in time order, the same for crew and the
+ *      public.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+// Each row is a button; the picked one carries aria-current and shows its details; clicking it again
+// puts it away. What a visitor lacks is decided by the data (no flag, no eye; no radius, no ring)
+// and by the calls the page hands in, never here.
 import { useId, useReducer, type ReactNode } from 'react';
 import { formatLegTime, formatNights, formatStayDuration, legTitle } from '../map/geo';
 import { STAY_KIND_LABEL, stayTitle } from '../map/stay-kind';
@@ -42,7 +61,7 @@ interface Props {
   // Shown instead of the list when there is nothing: "Loading…", a failure, or "no track for this period".
   message?: ReactNode;
   messageRole?: 'status' | 'alert';
-  // The Owner's hide/show call (docs/architecture/tracking/gps-fix-privacy.md section 9). Absent for everyone else: then no card has an eye. A card also needs the server's
+  // The Owner's hide/show call. Absent for everyone else: then no card has an eye. A card also needs the server's
   // publicVisible flag, which only the Owner is sent.
   onSetVisible?: (id: string, visible: boolean) => Promise<VisibilityOutcome>;
   // The Owner's kind call. Absent for everyone else: then a Stay's kind is plain text.

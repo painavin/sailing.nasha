@@ -3,9 +3,13 @@
  *
  *      CosmosGpsFixContainer.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/position-data.md section 3
+ *
  * Abstract
  *
- *      The Cosmos `telemetry` container for CosmosGpsFixStore (docs/architecture/tracking/position-data.md): items keyed by the
+ *      The Cosmos `telemetry` container for CosmosGpsFixStore: items keyed by the
  *      hierarchical partition /vesselId + /day, over the SDK's stream API. Expected answers (404, 409, 429) become a
  *      GpsFixItemStatus; anything else throws. The queries are fixed text with parameters.
  *
@@ -185,7 +189,7 @@ internal sealed class CosmosGpsFixContainer : IGpsFixContainer
         return query.Source is null ? definition : definition.WithParameter("@source", query.Source);
     }
 
-    // day is not indexed (docs/architecture/tracking/position-data.md section 3), so this is a projection scan with the grouping done by the caller.
+    // day is not indexed, so this is a projection scan with the grouping done by the caller.
     public static QueryDefinition BuildCountQuery(string? source) => source is null
         ? new QueryDefinition("SELECT c.source, c.day FROM c")
         : new QueryDefinition("SELECT c.source, c.day FROM c WHERE c.source = @source").WithParameter("@source", source);

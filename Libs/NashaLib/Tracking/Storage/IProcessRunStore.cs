@@ -3,6 +3,10 @@
  *
  *      IProcessRunStore.cs
  *
+ * Reference
+ *
+ *      docs/architecture/common/time-and-dates.md section 1
+ *
  * Abstract
  *
  *      The run record of a vessel, with its ETag so the lock and the "requested" flag are taken with a checked write: a
@@ -38,7 +42,7 @@ internal static class ProcessRunChecks
     public static Error? CheckVessel(string vesselId) =>
         Vessels.IsKnown(vesselId) ? null : Error.NotFound("There is no such vessel.");
 
-    // Stored times are epoch milliseconds (docs/architecture/common/time-and-dates.md section 1).
+    // Stored times are epoch milliseconds.
     public static TrackingRun ToStoredPrecision(TrackingRun run) => run with
     {
         StartedAt = Trim(run.StartedAt),

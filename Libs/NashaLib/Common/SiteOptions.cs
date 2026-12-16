@@ -3,10 +3,14 @@
  *
  *      SiteOptions.cs
  *
+ * Reference
+ *
+ *      docs/architecture/settings/settings.md
+ *
  * Abstract
  *
  *      Limits that apply to the whole site. Bound from Nasha:Site and validated at startup; the owner's stored value
- *      replaces the configured one (docs/architecture/settings/settings.md).
+ *      replaces the configured one.
  *
  * Author
  *

@@ -1,4 +1,18 @@
-// The island that lazy-loads the zone picker, so the map library reaches the settings page only when a zone dialog opens.
+/*
+ * Module Name
+ *
+ *      ZonePickerMap.tsx
+ *
+ * Abstract
+ *
+ *      The island that lazy-loads the zone picker, so the map library reaches the settings page only when a zone
+ *      dialog opens.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import { lazy, Suspense } from 'react';
 import type { ZonePickerProps } from './types';
 

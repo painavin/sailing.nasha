@@ -3,6 +3,11 @@
  *
  *      InfraSettingsFacts.cs
  *
+ * Reference
+ *
+ *      docs/architecture/logbook/photos-and-attachments.md section 1
+ *      docs/architecture/site/domain-and-email.md section 1
+ *
  * Abstract
  *
  *      Pins the Owner's data roles in Infra/ (deploy runbook §3): optional, least-privilege, and no identifier committed.
@@ -79,7 +84,7 @@ public class InfraSettingsFacts
         Assert.Contains("ba92f5b4-2d11-453d-a403-e96b0029c9fe", storage, StringComparison.Ordinal);
     }
 
-    // Design: docs/architecture/logbook/photos-and-attachments.md section 1: photos and PDFs go straight to the private `media` container through short-lived SAS links.
+    // Photos and PDFs go straight to the private `media` container through short-lived SAS links.
     [Fact]
     public void TheMediaContainerIsPrivateAndTheAccountStaysKeyless()
     {
@@ -119,7 +124,7 @@ public class InfraSettingsFacts
         string storage = Read("modules", "storage.bicep");
 
         Assert.Contains("['https://www.${dnsZoneName}', 'https://${dnsZoneName}']", main, StringComparison.Ordinal);
-        // Design: docs/architecture/site/domain-and-email.md section 1: the second domain's origins join only while extraDomainName is set (default empty).
+        // The second domain's origins join only while extraDomainName is set (default empty).
         Assert.Contains("extraDomainLive ? ['https://www.${extraDomainName}', 'https://${extraDomainName}'] : []", main, StringComparison.Ordinal);
         Assert.Matches(new Regex(@"^param extraDomainName string = ''$", RegexOptions.Multiline), main);
         Assert.Matches(new Regex(@"^param extraApexValidationToken string = ''$", RegexOptions.Multiline), main);

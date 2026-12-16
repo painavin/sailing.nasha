@@ -1,4 +1,22 @@
-// Facts that keep the local splitter analyzer local (docs/architecture/tracking/gps-fix-processing.md section 5.3): nothing that is deployed names it, and the guards stay in the routes. Reads source files only.
+/*
+ * Module Name
+ *
+ *      LocalSplitterGuardFacts.cs
+ *
+ * Reference
+ *
+ *      docs/architecture/tracking/gps-fix-processing.md section 5.3
+ *
+ * Abstract
+ *
+ *      Facts that keep the local splitter analyzer local: nothing that is deployed names it, and the guards stay in
+ *      the routes. Reads source files only.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 using System;
 using System.Collections.Generic;
 using System.IO;

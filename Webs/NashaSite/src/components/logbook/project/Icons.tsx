@@ -1,4 +1,17 @@
-// Inline SVG icons from prototype D. Each is decorative (aria-hidden): the text beside it carries the meaning.
+/*
+ * Module Name
+ *
+ *      Icons.tsx
+ *
+ * Abstract
+ *
+ *      Inline SVG icons from prototype D. Each is decorative (aria-hidden): the text beside it carries the meaning.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import type { ReactNode } from 'react';
 
 export type IconName =

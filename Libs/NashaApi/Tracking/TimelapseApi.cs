@@ -3,12 +3,16 @@
  *
  *      TimelapseApi.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/timelapse.md section 1
+ *
  * Abstract
  *
- *      GET /api/timelapse/years and /api/timelapse/years/{year} (docs/architecture/tracking/timelapse.md section 1): the Legs of a calendar year (in the boat's time
+ *      GET /api/timelapse/years and /api/timelapse/years/{year}: the Legs of a calendar year (in the boat's time
  *      zone) as one consolidated track. The caller's role picks the source on the server: Crew, Lookout and up read the
  *      stored Legs through SegmentsApi, everyone else reads the public passages through the one seam ITimelapsePublicLegs. This
- *      class filters nothing for privacy and never touches a GPS fix. Rules: docs/architecture/tracking/timelapse.md.
+ *      class filters nothing for privacy and never touches a GPS fix. Rules: timelapse.
  *
  * Author
  *

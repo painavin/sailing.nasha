@@ -3,6 +3,10 @@
  *
  *      DesignCitationFacts.cs
  *
+ * Reference
+ *
+ *      docs/features.md
+ *
  * Abstract
  *
  *      Guards the flow feature -> architecture document -> code (docs/features.md): every architecture document and
@@ -239,5 +243,80 @@ public sealed partial class DesignCitationFacts
         }
 
         Assert.True(found.Count == 0, "Cite the architecture document and section instead (docs/architecture/<folder>/<document>.md section N), never a decision number, a requirement id or a retired document:\n" + string.Join("\n", found));
+    }
+
+    private static readonly string[] _codeExtensions = [".cs", ".ts", ".tsx", ".astro", ".mjs"];
+
+    [GeneratedRegex(@"^\s*\*\s+[A-Z][A-Za-z ]*$")]
+    private static partial Regex HeaderHeading();
+
+    private static bool CitesArchitecture(string line, string root)
+    {
+        if (line.Contains("docs/architecture/", StringComparison.Ordinal))
+        {
+            return true;
+        }
+
+        return SectionCitation().Matches(line).Cast<Match>().Any(match => File.Exists(Path.Combine(root, "docs", "architecture", match.Groups["doc"].Value)));
+    }
+
+    [Fact]
+    public void CodeCitesItsArchitectureDocumentsInTheHeaderReferenceBlockOnly()
+    {
+        string root = RepoRoot();
+        List<string> found = new();
+        foreach ((string relative, string[] lines) in Scanned(root))
+        {
+            if (!_codeExtensions.Contains(Path.GetExtension(relative), StringComparer.Ordinal))
+            {
+                continue;
+            }
+
+            bool inHeader = false;
+            bool headerDone = false;
+            bool inReference = false;
+            for (int lineIdx = 0; lineIdx < lines.Length; lineIdx++)
+            {
+                string line = lines[lineIdx];
+                string trimmed = line.TrimStart();
+                if (!headerDone && !inHeader && lineIdx < 6 && trimmed.StartsWith("/*", StringComparison.Ordinal) && !trimmed.Contains("*/", StringComparison.Ordinal))
+                {
+                    inHeader = true;
+                    continue;
+                }
+
+                bool citation = CitesArchitecture(line, root);
+                if (inHeader)
+                {
+                    if (trimmed.StartsWith("*/", StringComparison.Ordinal))
+                    {
+                        inHeader = false;
+                        headerDone = true;
+                        continue;
+                    }
+
+                    if (HeaderHeading().IsMatch(line))
+                    {
+                        inReference = trimmed.TrimStart('*', ' ') == "Reference";
+                        continue;
+                    }
+
+                    if (citation && !inReference)
+                    {
+                        found.Add($"{relative}:{lineIdx + 1}: a citation outside the Reference block: {trimmed[..Math.Min(trimmed.Length, 100)]}");
+                    }
+
+                    continue;
+                }
+
+                bool comment = trimmed.StartsWith("//", StringComparison.Ordinal) || trimmed.StartsWith("{/*", StringComparison.Ordinal) || trimmed.StartsWith("/*", StringComparison.Ordinal) || trimmed.StartsWith("* ", StringComparison.Ordinal);
+                if (comment && citation)
+                {
+                    found.Add($"{relative}:{lineIdx + 1}: a citation in a comment: {trimmed[..Math.Min(trimmed.Length, 100)]}");
+                }
+            }
+        }
+
+        Assert.True(found.Count == 0, "Cite architecture documents once, in the file header's Reference block (docs/architecture/<folder>/<document>.md section N, one per line), not in comments:\n" + string.Join("\n", found));
     }
 }

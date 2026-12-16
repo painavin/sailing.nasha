@@ -1,5 +1,22 @@
-// The Test alarm row (docs/architecture/notify/alarm-delivery.md): one button with a plain confirmation, live status while the phones ring,
-// the last results, and the server's own words for any error. Times are in the boat's zone.
+/*
+ * Module Name
+ *
+ *      TestAlarmCtl.tsx
+ *
+ * Reference
+ *
+ *      docs/architecture/notify/alarm-delivery.md
+ *
+ * Abstract
+ *
+ *      The Test alarm row: one button with a plain confirmation, live status while the phones ring, the last results,
+ *      and the server's own words for any error. Times are in the boat's zone.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ConfirmPanel } from './ConfirmPanel';
 import { Icon } from './icons';

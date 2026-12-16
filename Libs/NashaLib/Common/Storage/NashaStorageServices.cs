@@ -3,11 +3,23 @@
  *
  *      NashaStorageServices.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tech-stack.md section 8
+ *      docs/architecture/logbook/logbook.md section 1
+ *      docs/architecture/common/storage.md section 2
+ *      docs/architecture/tracking/position-data.md section 3
+ *      docs/architecture/people/people.md section 1
+ *      docs/architecture/tracking/gps-fix-serving.md section 6
+ *      docs/architecture/settings/settings.md section 4
+ *      docs/architecture/tracking/position-data.md section 9
+ *      docs/architecture/logbook/photos-and-attachments.md section 1
+ *
  * Abstract
  *
  *      Which stores each environment gets: Local is in memory, or a SQLite file when Nasha:Storage:Provider is Sqlite
- *      (docs/architecture/tech-stack.md section 8), and never creates an Azure client (design rule 2: never production data); Test and Prod use the Cosmos `logbook` container and the write-once `audit`
- *      blob container, signed in with the app's managed identity (docs/architecture/logbook/logbook.md section 1 and docs/architecture/common/storage.md section 2); GPS fixes use the `telemetry` container (docs/architecture/tracking/position-data.md section 3).
+ *      and never creates an Azure client (design rule 2: never production data); Test and Prod use the Cosmos `logbook` container and the write-once `audit`
+ *      blob container, signed in with the app's managed identity; GPS fixes use the `telemetry` container.
  *
  * Author
  *
@@ -80,21 +92,21 @@ public static class NashaStorageServices
             provider.GetRequiredService<ILogbookDocuments>(), provider.GetRequiredService<TimeProvider>()));
         services.TryAddSingleton<IStorageWarmUp>(provider => new CosmosWarmUp(
             provider.GetRequiredService<CosmosClient>().GetContainer(Options(provider).CosmosDatabase, StorageOptions.LogbookContainer)));
-        // Design: docs/architecture/people/people.md section 1: the people list is built from sign-ins, in the same container.
+        // The people list is built from sign-ins, in the same container.
         services.TryAddSingleton<CosmosPeopleStore>(provider => new CosmosPeopleStore(
             provider.GetRequiredService<ILogbookDocuments>(), provider.GetRequiredService<TimeProvider>()));
         services.TryAddSingleton<IPeopleDirectory>(provider => provider.GetRequiredService<CosmosPeopleStore>());
         services.TryAddSingleton<IPeopleRecorder>(provider => provider.GetRequiredService<CosmosPeopleStore>());
         services.TryAddSingleton<IPeopleAlertStore>(provider => provider.GetRequiredService<CosmosPeopleStore>());
-        // Design: docs/architecture/tracking/gps-fix-serving.md section 6: the derived lifetime stats are one document in the same container, in the vessel's partition.
+        // The derived lifetime stats are one document in the same container, in the vessel's partition.
         services.TryAddSingleton<ILifetimeStatsStore>(provider => new CosmosLifetimeStatsStore(provider.GetRequiredService<ILogbookDocuments>()));
         // D0: track segments (legs and stays), private, the same way.
         services.TryAddSingleton<ISegmentStore>(provider => new CosmosSegmentStore(provider.GetRequiredService<ILogbookDocuments>()));
         // D8: the run record (lock, lease, requested flag) in the same container.
         services.TryAddSingleton<IProcessRunStore>(provider => new CosmosProcessRunStore(provider.GetRequiredService<ILogbookDocuments>()));
-        // Design: docs/architecture/settings/settings.md section 4: owner settings, one document per area in the same container.
+        // Owner settings, one document per area in the same container.
         services.TryAddSingleton<ISettingsStore>(provider => new CosmosSettingsStore(provider.GetRequiredService<ILogbookDocuments>()));
-        // Design: docs/architecture/tracking/position-data.md section 3: GPS fixes in their own container, which this never creates.
+        // GPS fixes in their own container, which this never creates.
         services.TryAddSingleton<IGpsFixStore>(provider => new CosmosGpsFixStore(
             new CosmosGpsFixContainer(provider.GetRequiredService<CosmosClient>().GetContainer(Options(provider).CosmosDatabase, StorageOptions.TelemetryContainer)),
             provider.GetRequiredService<TimeProvider>()));
@@ -118,7 +130,7 @@ public static class NashaStorageServices
             provider.GetRequiredService<TimeProvider>(),
             provider.GetRequiredService<IOptionsMonitor<MediaOptions>>()));
 
-        // Design: docs/architecture/tracking/position-data.md section 9: raw position payloads in the private `raw` container.
+        // Raw position payloads in the private `raw` container.
         services.TryAddSingleton<IRawPayloadStore>(provider => new BlobRawPayloadStore(
             provider.GetRequiredService<BlobServiceClient>().GetBlobContainerClient(StorageOptions.RawContainer)));
         services.TryAddSingleton<IGpsFixIngest>(provider => new GpsFixIngest(
@@ -141,7 +153,7 @@ public static class NashaStorageServices
     }
 
     // Memory or Sqlite, chosen by Nasha:Storage:Provider on first use, so a bad value fails loudly (validation) and never falls back.
-    // SqliteDatabase is registered only here: Test and Prod have no way to reach it (docs/architecture/tech-stack.md section 8).
+    // SqliteDatabase is registered only here: Test and Prod have no way to reach it.
     private static IServiceCollection AddLocalStorage(IServiceCollection services, IConfiguration configuration)
     {
         AddMediaOptions(services, configuration);
@@ -198,7 +210,7 @@ public static class NashaStorageServices
             ? new CosmosTestAlarmStore(provider.GetRequiredService<SqliteLogbookDocuments>())
             : new InMemoryTestAlarmStore());
 
-        // Design: docs/architecture/logbook/photos-and-attachments.md section 1: files under `.nasha-data/localdb/media` with Sqlite, else in memory; NashaWeb's Local-only route is the other half.
+        // Files under `.nasha-data/localdb/media` with Sqlite, else in memory; NashaWeb's Local-only route is the other half.
         services.TryAddSingleton<LocalMediaStoreBase>(provider => IsSqlite(provider)
             ? new LocalMediaStore(
                 SqliteDatabase.ResolvePath(Options(provider).MediaPath, Environment.CurrentDirectory, AppContext.BaseDirectory),
@@ -208,7 +220,7 @@ public static class NashaStorageServices
         services.TryAddSingleton<IMediaStore>(provider => provider.GetRequiredService<LocalMediaStoreBase>());
         services.TryAddSingleton<ILocalMediaEndpoint>(provider => provider.GetRequiredService<LocalMediaStoreBase>());
 
-        // Design: docs/architecture/tracking/position-data.md section 9: files under `.nasha-data/localdb/raw` with Sqlite, else in memory.
+        // Files under `.nasha-data/localdb/raw` with Sqlite, else in memory.
         services.TryAddSingleton<IRawPayloadStore>(provider => IsSqlite(provider)
             ? new LocalRawPayloadStore(SqliteDatabase.ResolvePath(Options(provider).RawPath, Environment.CurrentDirectory, AppContext.BaseDirectory))
             : new InMemoryRawPayloadStore());

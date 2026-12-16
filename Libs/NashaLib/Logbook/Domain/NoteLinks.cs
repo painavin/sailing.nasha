@@ -3,9 +3,13 @@
  *
  *      NoteLinks.cs
  *
+ * Reference
+ *
+ *      docs/architecture/logbook/photos-and-attachments.md section 3
+ *
  * Abstract
  *
- *      Pure rules for the links on a project note (docs/architecture/logbook/photos-and-attachments.md section 3): https only, never fetched, and a
+ *      Pure rules for the links on a project note: https only, never fetched, and a
  *      YouTube link gets its video id so the site can play it after a click.
  *
  * Author

@@ -1,4 +1,17 @@
-// The keyboard moves inside an accordion picker's list; pure so they can be tested without a browser.
+/*
+ * Module Name
+ *
+ *      accordion-picker-nav.ts
+ *
+ * Abstract
+ *
+ *      The keyboard moves inside an accordion picker's list; pure so they can be tested without a browser.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 export type ListKey = 'ArrowDown' | 'ArrowUp' | 'Home' | 'End';
 
 export const LIST_KEYS: readonly string[] = ['ArrowDown', 'ArrowUp', 'Home', 'End'];

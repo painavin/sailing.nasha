@@ -1,6 +1,24 @@
-// The island that picks the map implementation (docs/architecture/site/where-we-are.md#the-interface). Callers pass GeoJSON and our own types and get a map
-// plus its text alternative; which library draws it is one config value, PUBLIC_MAP_PROVIDER (default "maplibre").
-// To add a provider: implement TrackMapProps in a new file, then add it to PROVIDERS and MapProviderName.
+/*
+ * Module Name
+ *
+ *      TrackMap.tsx
+ *
+ * Reference
+ *
+ *      docs/architecture/site/where-we-are.md#the-interface
+ *
+ * Abstract
+ *
+ *      The island that picks the map implementation. Callers pass GeoJSON and our own types and get a map plus its
+ *      text alternative; which library draws it is one config value, PUBLIC_MAP_PROVIDER (default "maplibre").
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+// To add a provider: implement TrackMapProps in a new file, then add it to PROVIDERS and
+// MapProviderName.
 import { lazy, Suspense, type ComponentType } from 'react';
 import { TrackLegList } from './TrackLegList';
 import type { MapProviderName, TrackMapProps } from './types';

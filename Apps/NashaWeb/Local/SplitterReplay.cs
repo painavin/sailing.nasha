@@ -3,11 +3,15 @@
  *
  *      SplitterReplay.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/gps-fix-processing.md section 5.3
+ *
  * Abstract
  *
  *      Local development only: runs the real LegStaySplitter on a window of the local database's GPS fixes, once with a trace
  *      (the full run) and on the first K accepted GPS fixes (a prefix: what a live run would have shown when the data ended
- *      there, known limits included). Results are cached for a few minutes. Reads only; saves nothing. docs/architecture/tracking/gps-fix-processing.md section 5.3.
+ *      there, known limits included). Results are cached for a few minutes. Reads only; saves nothing. gps-fix-processing section 5.3.
  *
  * Author
  *

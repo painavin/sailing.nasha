@@ -3,9 +3,13 @@
  *
  *      ILifetimeStatsStore.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/gps-fix-serving.md section 6
+ *
  * Abstract
  *
- *      The derived lifetime-stats record, one per vessel (docs/architecture/tracking/gps-fix-serving.md section 6). Get returns null when nothing has been computed yet.
+ *      The derived lifetime-stats record, one per vessel. Get returns null when nothing has been computed yet.
  *      Upsert replaces the whole record; the last writer wins, because every writer derives it from the same GPS fixes.
  *
  * Author

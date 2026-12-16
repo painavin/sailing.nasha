@@ -1,6 +1,25 @@
-// The logbook landing page (/logbook/): prototype D's count tiles, the Tasks-for filter and one list pane
-// whose contents the selected tile picks, loading more on request or as the page is scrolled
-// (docs/architecture/logbook/logbook.md section 6), and Recently updated. Everything is fetched after sign-in.
+/*
+ * Module Name
+ *
+ *      LogbookHome.tsx
+ *
+ * Reference
+ *
+ *      docs/architecture/logbook/logbook.md section 6
+ *      docs/architecture/logbook/logbook.md section 7
+ *      docs/architecture/common/security.md section 1
+ *
+ * Abstract
+ *
+ *      The logbook landing page (/logbook/): prototype D's count tiles, the Tasks-for filter and one list pane whose
+ *      contents the selected tile picks, loading more on request or as the page is scrolled, and Recently updated.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+// Everything is fetched after sign-in.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 import { browserStorage, ROLES_CHECKED_ATTRIBUTE, readRolesCache } from '../../../lib/roles-cache';
 import { TABS_CHANGED_EVENT } from '../../../lib/site-tabs';
@@ -382,7 +401,7 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
   );
 
   // One more page. A button press also moves focus to the first new row; the scroll trigger never moves
-  // focus. Only the latest answer counts (docs/architecture/logbook/logbook.md section 6).
+  // focus. Only the latest answer counts.
   const loadMore = useCallback(
     (via: 'button' | 'scroll') => {
       const before = pane.current;
@@ -648,11 +667,11 @@ interface ViewProps {
   onRetry?: () => void;
   onOpen?: (projectId: string) => void;
   onCreate?: () => void;
-  // The box searching the logbook (docs/architecture/logbook/logbook.md section 7) is drawn only when this is given.
+  // The box searching the logbook is drawn only when this is given.
   searchApi?: Pick<LogbookApi, 'search' | 'loadPane'>;
 }
 
-// What the landing page draws; money only when settings say so (canSeeMoney, docs/architecture/common/security.md section 1).
+// What the landing page draws; money only when settings say so (canSeeMoney, security section 1).
 export function ProjectsView({
   overview,
   state,

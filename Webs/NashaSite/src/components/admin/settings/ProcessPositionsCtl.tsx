@@ -1,4 +1,22 @@
-// The Process positions row (docs/architecture/tracking/gps-fix-processing.md section 3.7): two buttons that queue the work and answer at once, then a status line that follows it (queued, running, finished).
+/*
+ * Module Name
+ *
+ *      ProcessPositionsCtl.tsx
+ *
+ * Reference
+ *
+ *      docs/architecture/tracking/gps-fix-processing.md section 3.7
+ *
+ * Abstract
+ *
+ *      The Process positions row: two buttons that queue the work and answer at once, then a status line that follows
+ *      it (queued, running, finished).
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ConfirmPanel } from './ConfirmPanel';
 import { Icon } from './icons';

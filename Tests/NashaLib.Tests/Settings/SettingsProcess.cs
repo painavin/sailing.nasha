@@ -1,5 +1,22 @@
-// A process composed as a host composes it (fresh dependency injection, its own reader), over a shared settings store, so a test can save
-// through SettingsService and see what an IOptionsMonitor consumer sees afterwards.
+/*
+ * Module Name
+ *
+ *      SettingsProcess.cs
+ *
+ * Reference
+ *
+ *      docs/architecture/common/time-and-dates.md section 3
+ *
+ * Abstract
+ *
+ *      A process composed as a host composes it (fresh dependency injection, its own reader), over a shared settings
+ *      store, so a test can save through SettingsService and see what an IOptionsMonitor consumer sees afterwards.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 using System;
 using System.Collections.Generic;
 using System.Text.Json.Nodes;
@@ -77,7 +94,7 @@ internal sealed class SettingsProcess : IDisposable
         Assert.True(saved.IsSuccess, saved.ToString());
     }
 
-    // The boat time zone as the system writes it (docs/architecture/common/time-and-dates.md section 3): through the deriver, never through the Owner's save path.
+    // The boat time zone as the system writes it: through the deriver, never through the Owner's save path.
     public async Task SetBoatTimeZoneAsync(string zone)
     {
         BoatTimeZoneDeriver deriver = new(Store, Reader, FakeZones.Always(zone), _provider.GetRequiredService<IAuditLog>(), _provider.GetRequiredService<TimeProvider>());

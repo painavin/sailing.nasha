@@ -1,6 +1,25 @@
-// The Season timelapse card (docs/architecture/tracking/timelapse.md section 1): a year dropdown, the map with the Live panel over its corner, and the Play bar below.
-// One calendar year in the boat's zone plays as one voyage: the Legs back to back with every Stay cut out. The server picks
-// the source from the caller's role (delayed public passages, or the exact Legs for crew), so the card never chooses it.
+/*
+ * Module Name
+ *
+ *      SeasonTimelapse.tsx
+ *
+ * Reference
+ *
+ *      docs/architecture/tracking/timelapse.md section 1
+ *
+ * Abstract
+ *
+ *      The Season timelapse card: a year dropdown, the map with the Live panel over its corner, and the Play bar
+ *      below. One calendar year in the boat's zone plays as one voyage: the Legs back to back with every Stay cut
+ *      out.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+// The server picks the source from the caller's role (delayed public passages, or the exact Legs for
+// crew), so the card never chooses it.
 import { useEffect, useId, useMemo, useState } from 'react';
 import { createApiClient } from '../../api/client';
 import { createRequestScope } from '../../api/resilient-fetch';

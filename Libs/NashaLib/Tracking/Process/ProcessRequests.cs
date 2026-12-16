@@ -3,6 +3,10 @@
  *
  *      ProcessRequests.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/gps-fix-privacy.md section 9
+ *
  * Abstract
  *
  *      "New positions arrived": sets the vessel's requested flag with a checked write and sends ONE queue message with the
@@ -44,7 +48,7 @@ public interface IProcessRequests
     Task RequestPressAsync(string vesselId, ProcessPress press, CancellationToken cancellationToken);
 }
 
-// What the Owner's button press leaves on the run record. Rebuild is the Rebuild button; ConfirmHiddenLoss is the answer to the docs/architecture/tracking/gps-fix-privacy.md section 9 warning.
+// What the Owner's button press leaves on the run record. Rebuild is the Rebuild button; ConfirmHiddenLoss is the answer to the gps-fix-privacy section 9 warning.
 public sealed class ProcessPress(string actor)
 {
     public string Actor { get; } = actor ?? throw new ArgumentNullException(nameof(actor));

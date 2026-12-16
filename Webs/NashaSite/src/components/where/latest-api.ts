@@ -1,5 +1,23 @@
-// The "newest GPS fix" call over the generated client (docs/architecture/logbook/logbook.md section 1). Crew and up; exact position (docs/architecture/tracking/gps-fix-serving.md section 2), so it is fetched
-// after sign-in and never cached or built into a page.
+/*
+ * Module Name
+ *
+ *      latest-api.ts
+ *
+ * Reference
+ *
+ *      docs/architecture/logbook/logbook.md section 1
+ *      docs/architecture/tracking/gps-fix-serving.md section 2
+ *
+ * Abstract
+ *
+ *      The "newest GPS fix" call over the generated client. Crew and up; exact position, so it is fetched after
+ *      sign-in and never cached or built into a page.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import type { Client } from 'openapi-fetch';
 import type { paths } from '../../api/schema';
 import { settle, type ApiResult } from '../logbook/data/logbook-api';

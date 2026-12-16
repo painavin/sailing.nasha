@@ -3,9 +3,14 @@
  *
  *      AlertsIntegrationFacts.cs
  *
+ * Reference
+ *
+ *      docs/architecture/notify/alarm-delivery.md section 6
+ *      docs/architecture/notify/alarm-delivery.md section 10
+ *
  * Abstract
  *
- *      The two halves of open item 40 together (docs/architecture/notify/alarm-delivery.md sections 6 and 10): the real recipients list, in the order of the setting, feeds the test alarm
+ *      The two halves of open item 40 together: the real recipients list, in the order of the setting, feeds the test alarm
  *      service, and a key Pushover refuses is cleared from the real people store. Fake keys only; nothing leaves the process.
  *
  * Author

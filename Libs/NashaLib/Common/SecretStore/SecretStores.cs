@@ -3,6 +3,10 @@
  *
  *      SecretStores.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tech-stack.md section 8
+ *
  * Abstract
  *
  *      The three secret stores: Key Vault in Azure, a `secrets` table in the local SQLite database for development
@@ -108,7 +112,7 @@ internal static class SecretNameChecks
         string.IsNullOrWhiteSpace(value) ? Error.Validation("A secret's value cannot be empty.") : null;
 }
 
-// Local development only: the value is plain text in the developer's own database file, never in Test or Prod (docs/architecture/tech-stack.md section 8).
+// Local development only: the value is plain text in the developer's own database file, never in Test or Prod.
 internal sealed class SqliteSecretStore(SqliteDatabase database, TimeProvider timeProvider) : ISecretStore
 {
     public async Task<Result<string?>> GetAsync(string name, CancellationToken cancellationToken)

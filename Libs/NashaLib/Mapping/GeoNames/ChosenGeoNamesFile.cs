@@ -3,9 +3,13 @@
  *
  *      ChosenGeoNamesFile.cs
  *
+ * Reference
+ *
+ *      docs/architecture/mapping/basemap-and-places.md#dated-map-files
+ *
  * Abstract
  *
- *      Which GeoNames PMTiles file the country lookup reads: in Azure the one the Owner chose in Settings (docs/architecture/mapping/basemap-and-places.md#dated-map-files), in
+ *      Which GeoNames PMTiles file the country lookup reads: in Azure the one the Owner chose in Settings, in
  *      the basemap container, with no fallback; locally a fixed file. A changed choice gets a new reader, so no stale directory is used.
  *
  * Author

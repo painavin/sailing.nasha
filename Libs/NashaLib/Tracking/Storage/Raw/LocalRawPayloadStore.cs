@@ -3,9 +3,13 @@
  *
  *      LocalRawPayloadStore.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/position-data.md section 9
+ *
  * Abstract
  *
- *      Raw payloads as files under a folder (`.nasha-data/localdb/raw`, gitignored), laid out as the names are (docs/architecture/tracking/position-data.md section 9). Written
+ *      Raw payloads as files under a folder (`.nasha-data/localdb/raw`, gitignored), laid out as the names are. Written
  *      through a temporary file and moved into place without overwriting, then marked read-only.
  *
  * Author

@@ -1,3 +1,17 @@
+/*
+ * Module Name
+ *
+ *      HealthBadge.tsx
+ *
+ * Abstract
+ *
+ *      Exports HealthBadge.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import { useEffect, useState } from 'react';
 import { apiInFlight } from '../api/in-flight';
 import {

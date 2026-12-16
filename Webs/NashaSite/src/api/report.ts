@@ -1,5 +1,23 @@
-// Reports API calls that end in a network error, a timeout or a 5xx (docs/architecture/common/observability.md section 1), through openapi-fetch's own middleware, so
-// no call site changes. It sees the route template (never the real path), the status, the time taken and the server's
+/*
+ * Module Name
+ *
+ *      report.ts
+ *
+ * Reference
+ *
+ *      docs/architecture/common/observability.md section 1
+ *
+ * Abstract
+ *
+ *      Reports API calls that end in a network error, a timeout or a 5xx, through openapi-fetch's own middleware, so
+ *      no call site changes.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+// It sees the route template (never the real path), the status, the time taken and the server's
 // reference, and nothing of the request or response body.
 import type { Middleware } from 'openapi-fetch';
 import { errorNameOf, reportClientEvent, type ClientEvent } from '../lib/client-log';

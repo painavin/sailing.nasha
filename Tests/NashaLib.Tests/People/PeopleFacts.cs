@@ -3,10 +3,15 @@
  *
  *      PeopleFacts.cs
  *
+ * Reference
+ *
+ *      docs/architecture/people/people.md section 1
+ *      docs/architecture/common/observability.md section 1
+ *
  * Abstract
  *
- *      The people list built from sign-ins (docs/architecture/people/people.md section 1): name derivation, when a sign-in is written, the Cosmos
- *      document, recording in the roles function, and that the stored email never reaches an API response (it may reach logs, docs/architecture/common/observability.md section 1).
+ *      The people list built from sign-ins: name derivation, when a sign-in is written, the Cosmos
+ *      document, recording in the roles function, and that the stored email never reaches an API response (it may reach logs, observability section 1).
  *
  * Author
  *

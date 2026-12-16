@@ -3,6 +3,10 @@
  *
  *      InMemorySegmentStore.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/gps-fix-privacy.md section 9
+ *
  * Abstract
  *
  *      Local (the default) and tests. Segments are immutable records, so what is stored can't be changed by a caller.
@@ -78,7 +82,7 @@ internal sealed class InMemorySegmentStore : ISegmentStore
                     updated++;
                 }
 
-                // docs/architecture/tracking/gps-fix-privacy.md section 9, #75: the splitter owns neither the public flag nor an Owner's Stay kind; a stored segment keeps its own.
+                // The splitter owns neither the public flag nor an Owner's Stay kind; a stored segment keeps its own.
                 _segments[key] = stored is null ? segment : SegmentChecks.KeepOwnerChoices(segment, stored);
             }
         }

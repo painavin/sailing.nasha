@@ -3,9 +3,13 @@
  *
  *      LogbookApiFacts.Tasks.cs
  *
+ * Reference
+ *
+ *      docs/architecture/boat/vessels.md section 1
+ *
  * Abstract
  *
- *      LogbookApi task facts, including reaching tasks and notes only through their own parent (docs/architecture/boat/vessels.md section 1; part of LogbookApiFacts).
+ *      LogbookApi task facts, including reaching tasks and notes only through their own parent (part of LogbookApiFacts).
  *
  * Author
  *
@@ -30,7 +34,7 @@ namespace NashaLib.Tests;
 
 public partial class LogbookApiFacts
 {
-    // ---- Cross-parent reach (docs/architecture/boat/vessels.md section 1) ----
+    // ---- Cross-parent reach ----
 
     public static TheoryData<string, string> TaskAndNoteWritesThroughTheWrongParent()
     {

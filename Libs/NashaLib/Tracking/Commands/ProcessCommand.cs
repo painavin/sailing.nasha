@@ -3,11 +3,16 @@
  *
  *      ProcessCommand.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/gps-fix-processing.md section 5.3
+ *      docs/architecture/tracking/gps-fix-privacy.md section 9
+ *
  * Abstract
  *
- *      "NashaApp tracking process": cuts the stored GPS fixes into Legs and Stays (D0, docs/architecture/tracking/gps-fix-processing.md section 5.3). A dry run unless --apply; prints
+ *      "NashaApp tracking process": cuts the stored GPS fixes into Legs and Stays (D0, gps-fix-processing section 5.3). A dry run unless --apply; prints
  *      counts and durations only, never a position, a place or a GPS fix time. --rebuild first removes every stored segment
- *      and works them all out again, and keeps the Owner's hidden Legs hidden by id; it warns about those it cannot (docs/architecture/tracking/gps-fix-privacy.md section 9); --apply accepts that.
+ *      and works them all out again, and keeps the Owner's hidden Legs hidden by id; it warns about those it cannot; --apply accepts that.
  *
  * Author
  *

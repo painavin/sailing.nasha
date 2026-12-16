@@ -1,5 +1,18 @@
-// The kind of a GeoNames place, ported from PlaceKinds in Libs/NashaLib/Mapping/GeoNames/Domain/PlaceKind.cs; the test
-// place-kinds.test.ts reads that file and fails when the two tables differ.
+/*
+ * Module Name
+ *
+ *      place-kinds.ts
+ *
+ * Abstract
+ *
+ *      The kind of a GeoNames place, ported from PlaceKinds in Libs/NashaLib/Mapping/GeoNames/Domain/PlaceKind.cs;
+ *      the test place-kinds.test.ts reads that file and fails when the two tables differ.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 export type PlaceKindWord =
   'marina' | 'anchorage' | 'harbour' | 'bay' | 'island' | 'point' | 'town' | 'region' | 'other';
 

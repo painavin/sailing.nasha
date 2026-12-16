@@ -3,9 +3,13 @@
  *
  *      TimelapseEndpoints.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/timelapse.md section 1
+ *
  * Abstract
  *
- *      GET /api/timelapse/years and /api/timelapse/years/{year} in NashaWeb (docs/architecture/tracking/timelapse.md section 1). Open to everyone: TimelapseApi picks the
+ *      GET /api/timelapse/years and /api/timelapse/years/{year} in NashaWeb. Open to everyone: TimelapseApi picks the
  *      source from the caller's role. The answer differs by role on one URL, so it is never cached (the host's no-store stays).
  *
  * Author

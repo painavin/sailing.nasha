@@ -1,4 +1,22 @@
 ---
+/*
+ * Module Name
+ *
+ *      SiteFooter.astro
+ *
+ * Reference
+ *
+ *      docs/architecture/site/site-design.md section 7.4
+ *
+ * Abstract
+ *
+ *      The footer: social links and email sign-up (both coming soon), plus the API status.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import HealthBadge from '../HealthBadge';
 import Emblem from '../brand/Emblem.astro';
 import Wordmark from '../brand/Wordmark.astro';
@@ -7,7 +25,7 @@ import { site, socialLinks } from '../../content/site';
 const year = new Date().getFullYear();
 ---
 
-{/* Design: docs/architecture/site/site-design.md section 7.4: social links and email sign-up (both coming soon), plus the API status Navin asked for.
+{/* Social links and email sign-up (both coming soon), plus the API status Navin asked for.
      Navy in both themes, so the focus ring uses light teal (docs/architecture/site/accessibility-and-performance.md section 1). */}
 <footer class="bg-linear-to-br from-nasha-navy via-nasha-navy to-nasha-indigo text-nasha-mist [--emblem-gap:var(--color-nasha-navy)] [--emblem-ribbon:var(--color-nasha-mist)] [--color-accent:var(--color-nasha-teal)]">
   <div class="mx-auto grid max-w-6xl gap-12 px-5 py-14 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr]">

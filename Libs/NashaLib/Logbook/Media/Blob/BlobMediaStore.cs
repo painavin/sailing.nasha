@@ -3,9 +3,13 @@
  *
  *      BlobMediaStore.cs
  *
+ * Reference
+ *
+ *      docs/architecture/logbook/photos-and-attachments.md section 1
+ *
  * Abstract
  *
- *      The media store in Azure (docs/architecture/logbook/photos-and-attachments.md section 1): the private `media` container, blobs named `<vessel>/<note>/<attachment>`.
+ *      The media store in Azure: the private `media` container, blobs named `<vessel>/<note>/<attachment>`.
  *      Upload and read links are user-delegation SAS (signed with an Entra-issued key, never the account key, which is
  *      off): upload is Create and Write on one blob over https, read is Read on one blob with the type, name and
  *      `Cache-Control: private, no-store` set by the SAS.

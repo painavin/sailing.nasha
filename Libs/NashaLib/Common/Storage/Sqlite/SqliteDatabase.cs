@@ -3,9 +3,13 @@
  *
  *      SqliteDatabase.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tech-stack.md section 8
+ *
  * Abstract
  *
- *      The local SQLite file behind SqliteLogbookDocuments and SqliteAuditLog (docs/architecture/tech-stack.md section 8): Local only, so
+ *      The local SQLite file behind SqliteLogbookDocuments and SqliteAuditLog: Local only, so
  *      NashaWeb and NashaApp can share data that survives a restart. One short-lived connection per operation
  *      (no pool, so the file can be deleted any time); WAL and a busy timeout let two processes use it at once.
  *

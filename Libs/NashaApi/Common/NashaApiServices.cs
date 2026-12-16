@@ -3,6 +3,12 @@
  *
  *      NashaApiServices.cs
  *
+ * Reference
+ *
+ *      docs/architecture/notify/alarm-delivery.md section 6
+ *      docs/architecture/common/observability.md section 3
+ *      docs/architecture/boat/boat-checkin.md section 2
+ *
  * Abstract
  *
  *      DI registration for the API operations, shared by every host.
@@ -79,7 +85,7 @@ public static class NashaApiServices
         services.AddSingleton<SettingsApi>();
         services.AddSingleton<TestAlarmApi>();
 
-        // Design: docs/architecture/notify/alarm-delivery.md section 6: who can be alerted and how a person subscribes. The people store is storage's; the Pushover client and the secret store come with the alarm
+        // Who can be alerted and how a person subscribes. The people store is storage's; the Pushover client and the secret store come with the alarm
         // delivery. Built on first use, so a host without them still starts and only these routes fail.
         services.TryAddSingleton<IAlertRecipients>(provider => ActivatorUtilities.CreateInstance<AlertRecipients>(provider));
         services.TryAddSingleton(provider => ActivatorUtilities.CreateInstance<PushoverSubscriptions>(provider));
@@ -120,7 +126,7 @@ public static class NashaApiServices
         services.AddHostedService<GeoNamesWarmUpService>();
         services.AddSingleton<ClientLogApi>();
 
-        // Request timing and the host-start line (docs/architecture/common/observability.md section 3).
+        // Request timing and the host-start line.
         services.AddSingleton(provider => new ProcessInfo(
             Process.GetCurrentProcess().StartTime.ToUniversalTime(),
             configuration["WEBSITE_INSTANCE_ID"] ?? Environment.MachineName,
@@ -129,7 +135,7 @@ public static class NashaApiServices
         services.AddSingleton<DependencyTimingListener>();
         services.AddHostedService<HostStartLogger>();
 
-        // Design: docs/architecture/boat/boat-checkin.md section 2: boats sign in to Entra; a malformed tenant or client ID stops startup.
+        // Boats sign in to Entra; a malformed tenant or client ID stops startup.
         services.AddOptions<BoatAuthOptions>()
             .Bind(configuration.GetSection(BoatAuthOptions.SectionName))
             .ValidateOnStart();

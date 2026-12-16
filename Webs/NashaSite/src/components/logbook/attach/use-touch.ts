@@ -1,4 +1,18 @@
-// Whether the main pointer is a finger: only then does a camera input open the camera (a desktop would open a file chooser).
+/*
+ * Module Name
+ *
+ *      use-touch.ts
+ *
+ * Abstract
+ *
+ *      Whether the main pointer is a finger: only then does a camera input open the camera (a desktop would open a
+ *      file chooser).
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import { useSyncExternalStore } from 'react';
 
 const TOUCH_QUERY = '(pointer: coarse)';

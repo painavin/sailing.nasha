@@ -86,7 +86,7 @@ The scripts for the meanings section are Stream B's.
 ## 4. Light and dark
 
 - `src/lib/theme.ts` holds the rules: the stored preference (`system`, `light`, `dark`; key `nasha-theme` in `localStorage`) and how it resolves against the device setting.
-  Tested in `src/lib/theme.test.ts`.
+  Tested in `unit/lib/theme.test.ts`.
 - `BaseLayout.astro` inlines `themeBootScript` in `<head>`, before any CSS paints, so there is no flash of the wrong theme.
   It sets `.light` or `.dark` on `<html>`.
 - Tailwind's `dark:` variant (`@custom-variant dark` in `global.css`) matches `.dark`, and also the device's dark setting when the script hasn't run, so the page still follows the device without JavaScript.
@@ -402,7 +402,7 @@ Layout and access:
   - A read that fails for good (a second timeout, or an error) shows the failure note with a **Try again** button that runs the load again (`FailureView.actionLabel`).
   - Leaving the page (`useEffect` cleanup, `LogbookApi.abortReads()`) cancels the page's reads; a cancelled read is marked `aborted` and never clears the remembered list.
   - Sign-in and the roles check (`/.auth/me`, `/api/me`) use their own plain fetches and are unchanged.
-  - Tests: `src/api/resilient-fetch.test.ts` and `e2e/logbook-timeouts.spec.ts`.
+  - Tests: `unit/api/resilient-fetch.test.ts` and `e2e/logbook-timeouts.spec.ts`.
 - Only the latest answer is applied (`createRequestSequence()` in `model.ts`): a slow earlier load, reload or older-notes list that arrives after a newer one is dropped.
   While a reload is on its way the edit buttons are disabled.
 - Every change sends the record's `etag` as `If-Match` (architecture §8).

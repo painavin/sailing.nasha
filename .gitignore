@@ -31,7 +31,7 @@ __queuestorage__/
 azurite/
 
 # ---- Node / Astro ----
-node_modules/
+node_modules
 dist/
 .astro/
 .pnpm-store/

@@ -1,6 +1,24 @@
-// Design: docs/architecture/logbook/photos-and-attachments.md section 5: copies the camera's EXIF (GPS included) into the re-encoded JPEG of a logbook note photo. Rebuilds the
-// TIFF block from the original so every offset is right, sets Orientation to 1 and the pixel sizes to the new ones, and
-// drops the thumbnail and MakerNote. It only copies bytes; nothing is sent anywhere by this file.
+/*
+ * Module Name
+ *
+ *      photo-exif.ts
+ *
+ * Reference
+ *
+ *      docs/architecture/logbook/photos-and-attachments.md section 5
+ *
+ * Abstract
+ *
+ *      Copies the camera's EXIF (GPS included) into the re-encoded JPEG of a logbook note photo.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+// Rebuilds the TIFF block from the original so every offset is right, sets Orientation to 1 and the
+// pixel sizes to the new ones, and drops the thumbnail and MakerNote. It only copies bytes; nothing
+// is sent anywhere by this file.
 
 export class ExifError extends Error {
   constructor(message: string) {

@@ -3,9 +3,15 @@
  *
  *      PublicStaysFacts.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/gps-fix-privacy.md section 5
+ *      docs/architecture/tracking/gps-fix-privacy.md section 6
+ *      docs/architecture/tracking/gps-fix-privacy.md section 9
+ *
  * Abstract
  *
- *      Open item #75: a Stay goes through the same rules as a Leg, in the same order (docs/architecture/tracking/gps-fix-privacy.md sections 5, 6 and 9): the cutoff, the newest and open
+ *      Open item #75: a Stay goes through the same rules as a Leg, in the same order: the cutoff, the newest and open
  *      exclusions, the hold-back from the Stay's centre, the Owner's own flag, privacy zones and their margin plus the Stay's radius,
  *      the delay-0 mode and untrusted times. Nothing but the kind, two times and one rounded position leaves. Made-up open-ocean
  *      positions only.

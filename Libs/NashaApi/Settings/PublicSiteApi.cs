@@ -3,12 +3,16 @@
  *
  *      PublicSiteApi.cs
  *
+ * Reference
+ *
+ *      docs/architecture/site/public-site-values.md
+ *
  * Abstract
  *
  *      GET /api/public/site: the stored settings the public site shows, for anyone. A fixed record, not a view of
  *      GET /api/settings: a field exists only for a catalog row that publishes and is wired, plus the named computed fields
  *      (the region of the last public GPS fix). No parameter is read.
- *      Rules and how to add a value: docs/architecture/site/public-site-values.md.
+ *      Rules and how to add a value: public-site-values.
  *
  * Author
  *

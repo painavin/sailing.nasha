@@ -3,9 +3,24 @@
  *
  *      LogbookContracts.cs
  *
+ * Reference
+ *
+ *      docs/architecture/logbook/logbook.md section 1
+ *      docs/architecture/logbook/logbook.md section 5
+ *      docs/architecture/logbook/logbook.md section 7
+ *      docs/architecture/logbook/photos-and-attachments.md section 1
+ *      docs/architecture/common/security.md section 1
+ *      docs/architecture/people/people.md section 1
+ *      docs/architecture/people/people.md section 3
+ *      docs/architecture/logbook/logbook.md section 6
+ *      docs/architecture/logbook/photos-and-attachments.md section 3
+ *      docs/architecture/tracking/gps-fix-privacy.md section 1
+ *      docs/architecture/logbook/logbook.md section 4
+ *      docs/architecture/common/time-and-dates.md section 1
+ *
  * Abstract
  *
- *      The logbook API's routes, requests and responses (docs/architecture/logbook/logbook.md sections 1 and 5). NashaWeb publishes them as
+ *      The logbook API's routes, requests and responses. NashaWeb publishes them as
  *      OpenAPI, and the site's TypeScript types are generated from that document (never hand-written).
  *
  * Author
@@ -27,7 +42,7 @@ public static class LogbookRoutes
 
     public const string Dashboard = "vessels/{vesselId}/logbook/dashboard";
 
-    // GET with `q`: search over projects, tasks and notes (docs/architecture/logbook/logbook.md section 7).
+    // GET with `q`: search over projects, tasks and notes.
     public const string Search = "vessels/{vesselId}/logbook/search";
 
     public const string QueryParameter = "q";
@@ -53,7 +68,7 @@ public static class LogbookRoutes
 
     public const string Note = "vessels/{vesselId}/projects/{projectId}/notes/{noteId}";
 
-    // Photos and PDFs (docs/architecture/logbook/photos-and-attachments.md section 1): POST asks for an upload slot, GET gives a read link, DELETE removes the file.
+    // Photos and PDFs: POST asks for an upload slot, GET gives a read link, DELETE removes the file.
     public const string Attachments = "vessels/{vesselId}/projects/{projectId}/notes/{noteId}/attachments";
 
     public const string Attachment = "vessels/{vesselId}/projects/{projectId}/notes/{noteId}/attachments/{attachmentId}";
@@ -68,9 +83,9 @@ public static class LogbookRoutes
     public const string IfMatchHeader = "If-Match";
 }
 
-// Money is null unless the caller may read the Money area (docs/architecture/common/security.md section 1), whatever is stored. Money.Spent is the sum of the
-// project's notes' costs, computed on read, null when no note has a cost (docs/architecture/logbook/logbook.md section 5); it is never an input.
-// AssignedTo is an opaque person key and AssignedToName "Former member" once they leave, as for tasks (docs/architecture/people/people.md section 1).
+// Money is null unless the caller may read the Money area, whatever is stored. Money.Spent is the sum of the
+// project's notes' costs, computed on read, null when no note has a cost; it is never an input.
+// AssignedTo is an opaque person key and AssignedToName "Former member" once they leave, as for tasks.
 public sealed record ProjectResponse(
     string Id,
     string VesselId,
@@ -90,11 +105,11 @@ public sealed record ProjectResponse(
     DateTimeOffset UpdatedAt,
     string Etag)
 {
-    // Present (true) only when the owner has left; the name is still theirs (docs/architecture/people/people.md section 3).
+    // Present (true) only when the owner has left; the name is still theirs.
     public bool? AssignedToFormer { get; init; }
 }
 
-// AssignedTo is an opaque person key (docs/architecture/people/people.md section 1), never an object id; AssignedToName is "Former member" once they leave.
+// AssignedTo is an opaque person key, never an object id; AssignedToName is "Former member" once they leave.
 public sealed record ProjectTaskResponse(
     string Id,
     string ProjectId,
@@ -107,7 +122,7 @@ public sealed record ProjectTaskResponse(
     DateTimeOffset UpdatedAt,
     string Etag)
 {
-    // Present (true) only when the assignee has left (docs/architecture/people/people.md section 3).
+    // Present (true) only when the assignee has left.
     public bool? AssignedToFormer { get; init; }
 }
 
@@ -120,7 +135,7 @@ public sealed record ProjectTaskSummaryResponse(
     string? AssignedToName,
     DateTimeOffset? DueDate)
 {
-    // Present (true) only when the assignee has left (docs/architecture/people/people.md section 3).
+    // Present (true) only when the assignee has left.
     public bool? AssignedToFormer { get; init; }
 }
 
@@ -134,7 +149,7 @@ public sealed record ProjectListItemResponse(
     int PhotoCount,
     int DocumentCount);
 
-// One section of the projects page (docs/architecture/logbook/logbook.md section 6). Total counts every project in the section; Items holds a page of them.
+// One section of the projects page. Total counts every project in the section; Items holds a page of them.
 // NextCursor is opaque: send it back as `cursor` with `section` for the next page, or null when there is none.
 public sealed record ProjectSectionResponse(
     ProjectSection Section,
@@ -142,7 +157,7 @@ public sealed record ProjectSectionResponse(
     int Total,
     string? NextCursor);
 
-// The one list pane a tile or the Show select picks (docs/architecture/logbook/logbook.md section 6): a page of the view's projects with the view's exact
+// The one list pane a tile or the Show select picks: a page of the view's projects with the view's exact
 // Total. NextCursor is opaque: send it back as `cursor` with the same `view`, or null when there is none.
 public sealed record ProjectPaneResponse(
     ProjectView View,
@@ -177,7 +192,7 @@ public sealed record LogbookSearchResponse(IReadOnlyList<LogbookSearchResultResp
 // Q is the raw query string, parsed by LogbookApi so both hosts answer a bad one the same way.
 public sealed record SearchLogbookQuery(string VesselId, string? Q);
 
-// IsMoney attachments are left out for anyone who can't read the Money area. A file is read through its own route (docs/architecture/logbook/photos-and-attachments.md section 1).
+// IsMoney attachments are left out for anyone who can't read the Money area. A file is read through its own route.
 public sealed record NoteAttachmentResponse(
     string Id,
     NoteAttachmentKind Kind,
@@ -187,20 +202,20 @@ public sealed record NoteAttachmentResponse(
     bool IsMoney,
     NoteAttachmentStatus Status)
 {
-    // Links only (docs/architecture/logbook/photos-and-attachments.md section 3): an https address that is never fetched; Title is optional, VideoId is set for Kind YouTube.
+    // Links only: an https address that is never fetched; Title is optional, VideoId is set for Kind YouTube.
     public string? Url { get; init; }
 
     public string? Title { get; init; }
 
     public string? VideoId { get; init; }
 
-    // Files only. Capture (when and where a photo was taken) is sent to Owner and Editors only: null for everyone else, whatever is stored (docs/architecture/tracking/gps-fix-privacy.md section 1 and docs/architecture/logbook/photos-and-attachments.md section 1).
+    // Files only. Capture (when and where a photo was taken) is sent to Owner and Editors only: null for everyone else, whatever is stored.
     public string? Caption { get; init; }
 
     public AttachmentCapture? Capture { get; init; }
 }
 
-// AuthorName is the author display name (docs/architecture/people/people.md section 1), else "Owner" or "Editor"; the object id isn't sent.
+// AuthorName is the author display name, else "Owner" or "Editor"; the object id isn't sent.
 public sealed record ProjectNoteResponse(
     string Id,
     string ProjectId,
@@ -211,10 +226,10 @@ public sealed record ProjectNoteResponse(
     DateTimeOffset UpdatedAt,
     string Etag)
 {
-    // Null for anyone who can't read the Money area (docs/architecture/common/security.md section 1), and when the note has no cost (docs/architecture/logbook/logbook.md section 5).
+    // Null for anyone who can't read the Money area, and when the note has no cost.
     public decimal? Cost { get; init; }
 
-    // Present (true) only when the author has left; AuthorName is still theirs (docs/architecture/people/people.md section 3).
+    // Present (true) only when the author has left; AuthorName is still theirs.
     public bool? AuthorFormer { get; init; }
 }
 
@@ -244,7 +259,7 @@ public sealed record ProjectRequest(
     ProjectMoney? Money,
     string? AssignedTo = null);
 
-// AssignedTo is a person key from the settings' assignees, or empty for no one (docs/architecture/people/people.md section 1).
+// AssignedTo is a person key from the settings' assignees, or empty for no one.
 public sealed record ProjectTaskRequest(
     string Name,
     ProjectTaskStatus Status,
@@ -260,7 +275,7 @@ public sealed record NoteAttachmentRequest(
     long SizeBytes,
     bool IsMoney);
 
-// A photo or PDF to upload (docs/architecture/logbook/photos-and-attachments.md section 1): the browser has already shrunk and re-encoded a photo. Capture is refused (400) from a caller who can't see it.
+// A photo or PDF to upload: the browser has already shrunk and re-encoded a photo. Capture is refused (400) from a caller who can't see it.
 public sealed record UploadAttachmentRequest(NoteAttachmentKind Kind, string FileName, string ContentType, long SizeBytes, bool IsMoney)
 {
     public string? Caption { get; init; }
@@ -284,10 +299,10 @@ public sealed record UploadAttachmentResponse(NoteAttachmentResponse Attachment,
 // A read-only link to one Ready file, good until ExpiresAt; the answer is served `Cache-Control: private, no-store`. Never a public address.
 public sealed record AttachmentReadResponse(string Url, DateTimeOffset ExpiresAt);
 
-// A link on a note (docs/architecture/logbook/photos-and-attachments.md section 3): the server sets the id, the kind (Link or YouTube) and the video id.
+// A link on a note: the server sets the id, the kind (Link or YouTube) and the video id.
 public sealed record NoteLinkRequest(string Url, string? Title);
 
-// The server sets RecordedAt and the author. File attachments are refused (400) here: photos and PDFs go through the upload routes (docs/architecture/logbook/photos-and-attachments.md section 1). Links are accepted.
+// The server sets RecordedAt and the author. File attachments are refused (400) here: photos and PDFs go through the upload routes. Links are accepted.
 // Cost is optional, not negative, in the project's currency; a caller who can't edit the Money area is refused (400).
 public sealed record ProjectNoteRequest(string Text, IReadOnlyList<NoteAttachmentRequest>? Attachments)
 {
@@ -295,11 +310,11 @@ public sealed record ProjectNoteRequest(string Text, IReadOnlyList<NoteAttachmen
 
     public IReadOnlyList<NoteLinkRequest>? Links { get; init; }
 
-    // Design: docs/architecture/logbook/logbook.md section 4: true when photos or PDFs are uploaded right after this call; lets the text be blank when there are no links.
+    // True when photos or PDFs are uploaded right after this call; lets the text be blank when there are no links.
     public bool FilesFollow { get; init; }
 }
 
-// The text, the cost and the links can change (null cost clears it, docs/architecture/logbook/logbook.md section 5; null Links leaves the links alone, an empty list removes them);
+// The text, the cost and the links can change (null cost clears it, logbook section 5; null Links leaves the links alone, an empty list removes them);
 // RecordedAt, the author and the file attachments stay as they were.
 public sealed record ProjectNoteUpdateRequest(string Text)
 {
@@ -311,7 +326,7 @@ public sealed record ProjectNoteUpdateRequest(string Text)
 // Total counts every project in the panel; Projects holds at most LogbookLimits.DashboardPanelSize of them.
 public sealed record DashboardPanelResponse(DashboardPanel Panel, int Total, IReadOnlyList<ProjectResponse> Projects);
 
-// Prototype D's money tile, over open projects, one entry per currency (docs/architecture/common/security.md section 1: Money readers only).
+// Prototype D's money tile, over open projects, one entry per currency (security section 1: Money readers only).
 public sealed record DashboardMoneyResponse(string Currency, decimal Budget, decimal Spent, int ProjectCount);
 
 // Every panel, in DashboardPanel order. OverdueTaskCount counts the tasks (the OverdueTasks panel counts their projects).
@@ -321,14 +336,14 @@ public sealed record DashboardResponse(
     int OverdueTaskCount,
     IReadOnlyList<DashboardMoneyResponse>? Money);
 
-// Someone tasks can be assigned to: Key is the opaque person key tasks carry, Name their display name (docs/architecture/people/people.md section 1).
+// Someone tasks can be assigned to: Key is the opaque person key tasks carry, Name their display name.
 public sealed record LogbookAssigneeResponse(string Key, string Name);
 
 // The upload limits the browser shrinks and checks against before it sends (Nasha:Media settings); the server enforces them again.
 public sealed record MediaLimitsResponse(long MaxPhotoBytes, long MaxPdfBytes, int PhotoLongEdgePx);
 
 // What the site needs to draw forms and hide what the caller can't do; the server checks again on every call.
-// Assignees are everyone holding an assignable role, sorted by name. BoatTimeZone is an IANA id: the site shows every date in it (docs/architecture/common/time-and-dates.md section 1).
+// Assignees are everyone holding an assignable role, sorted by name. BoatTimeZone is an IANA id: the site shows every date in it.
 // CurrentAssignee is the caller as an assignee (key and name), or null when they aren't assignable; forms start on them.
 public sealed record LogbookSettingsResponse(
     IReadOnlyList<string> Categories,

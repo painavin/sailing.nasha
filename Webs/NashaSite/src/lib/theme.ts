@@ -1,4 +1,21 @@
-// Design: docs/architecture/site/site-design.md section 4: follow the device's light/dark setting unless the visitor picks one.
+/*
+ * Module Name
+ *
+ *      theme.ts
+ *
+ * Reference
+ *
+ *      docs/architecture/site/site-design.md section 4
+ *
+ * Abstract
+ *
+ *      Follow the device's light/dark setting unless the visitor picks one.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 export const THEME_STORAGE_KEY = 'nasha-theme';
 
 export type ThemePreference = 'system' | 'light' | 'dark';

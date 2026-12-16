@@ -3,9 +3,13 @@
  *
  *      RenewAttachmentUpload.cs
  *
+ * Reference
+ *
+ *      docs/architecture/logbook/photos-and-attachments.md section 1
+ *
  * Abstract
  *
- *      POST .../notes/{noteId}/attachments/{attachmentId}/upload on the Functions host (docs/architecture/logbook/photos-and-attachments.md section 1): a fresh upload
+ *      POST.../notes/{noteId}/attachments/{attachmentId}/upload on the Functions host: a fresh upload
  *      link for a file still Pending. LogbookApi does the work and the role checks.
  *
  * Author

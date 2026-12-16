@@ -3,9 +3,13 @@
  *
  *      PeopleListings.cs
  *
+ * Reference
+ *
+ *      docs/architecture/common/security.md section 1
+ *
  * Abstract
  *
- *      The settings page's "Who has which role" list as a query (docs/architecture/common/security.md section 1): counts for every role plus a page of
+ *      The settings page's "Who has which role" list as a query: counts for every role plus a page of
  *      names for one role or for all, filtered by a name search. Names only, so the answer never carries an
  *      email, an object id or a sign-in time. Pure: no I/O.
  *

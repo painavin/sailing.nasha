@@ -3,9 +3,13 @@
  *
  *      LocalMediaEndpoints.cs
  *
+ * Reference
+ *
+ *      docs/architecture/logbook/photos-and-attachments.md section 1
+ *
  * Abstract
  *
- *      Local only (docs/architecture/logbook/photos-and-attachments.md section 1): PUT and GET of a signed `/api/local-media/<blob>` link, NashaWeb's stand-in for Azure
+ *      Local only: PUT and GET of a signed `/api/local-media/<blob>` link, NashaWeb's stand-in for Azure
  *      Blob's SAS endpoints so the upload flow works without Azure. The signature in the link is the only credential, as with
  *      a SAS; mapped only when the environment is Local and never in the OpenAPI document.
  *

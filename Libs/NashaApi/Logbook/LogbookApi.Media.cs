@@ -3,9 +3,16 @@
  *
  *      LogbookApi.Media.cs
  *
+ * Reference
+ *
+ *      docs/architecture/logbook/photos-and-attachments.md section 1
+ *      docs/architecture/tracking/gps-fix-privacy.md section 1
+ *      docs/architecture/logbook/logbook.md section 4
+ *      docs/architecture/common/observability.md section 1
+ *
  * Abstract
  *
- *      Photos and PDFs on project notes (docs/architecture/logbook/photos-and-attachments.md section 1): ask for an upload slot, complete it after the browser's upload,
+ *      Photos and PDFs on project notes: ask for an upload slot, complete it after the browser's upload,
  *      read and delete. The browser talks to blob storage directly through links this API hands out after its role checks;
  *      the server names the blob, never the caller. Capture data (where and when a photo was taken) is Owner and Editor only.
  *
@@ -58,7 +65,7 @@ public sealed partial class LogbookApi
             return money.Error;
         }
 
-        // Design: docs/architecture/tracking/gps-fix-privacy.md section 1: defence in depth; today only Editor and Owner reach this far.
+        // Defence in depth; today only Editor and Owner reach this far.
         AttachmentCapture? capture = NoteMedia.Normalise(request.Capture);
         if (capture is not null && !NoteMedia.CanSeeCapture(roles))
         {
@@ -316,7 +323,7 @@ public sealed partial class LogbookApi
         }
     }
 
-    // Design: docs/architecture/logbook/logbook.md section 4: a Ready file can't be the last thing on a text-less note (400), but a Pending one that never arrived takes the empty note with it.
+    // A Ready file can't be the last thing on a text-less note (400), but a Pending one that never arrived takes the empty note with it.
     private async Task<Result<Versioned<ProjectNote>>> RemoveFileAsync(NashaPrincipal principal, NoteRef target, NoteAttachment file, CancellationToken cancellationToken)
     {
         Result<Versioned<ProjectNote>> removed = await MutateNoteAsync(target, note => WithoutFile(note, file.Id), cancellationToken);
@@ -402,7 +409,7 @@ public sealed partial class LogbookApi
 
     private static Error AttachmentNotFound() => Error.NotFound("The attachment was not found.");
 
-    // Step lines for the attachment flow (docs/architecture/common/observability.md section 1): ids, kinds, counts and sizes only, never a file name, caption, link or SAS.
+    // Step lines for the attachment flow: ids, kinds, counts and sizes only, never a file name, caption, link or SAS.
     [LoggerMessage(Level = LogLevel.Information, Message = "UploadRequested attachment {AttachmentId} on note {NoteId}: kind {Kind}, {ContentType}, {SizeBytes} bytes, {BlockCount} block(s), money {IsMoney}, {NoteAttachmentCount} attachment(s) on the note")]
     private static partial void LogUploadRequested(ILogger logger, string attachmentId, string noteId, NoteAttachmentKind kind, string contentType, long sizeBytes, int blockCount, bool isMoney, int noteAttachmentCount);
 

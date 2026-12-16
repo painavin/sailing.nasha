@@ -3,10 +3,18 @@
  *
  *      LogbookHostFacts.cs
  *
+ * Reference
+ *
+ *      docs/architecture/people/people.md section 5
+ *      docs/architecture/logbook/logbook.md section 6
+ *      docs/architecture/people/people.md section 1
+ *      docs/architecture/common/security.md section 1
+ *      docs/architecture/logbook/logbook.md section 3
+ *
  * Abstract
  *
  *      The logbook routes through NashaWeb over HTTP: no-store on every answer, problem details, If-Match and 412,
- *      and a failed audit append reaching the caller as a 500 (docs/architecture/people/people.md section 5), with the development sign-in for roles.
+ *      and a failed audit append reaching the caller as a 500, with the development sign-in for roles.
  *
  * Author
  *
@@ -109,7 +117,7 @@ public class LogbookHostFacts
         }
     }
 
-    // Design: docs/architecture/logbook/logbook.md section 6: NashaWeb passes the query string on, so load more works end to end.
+    // NashaWeb passes the query string on, so load more works end to end.
     [Fact]
     public async Task TheProjectListPagesByQueryStringAndRefusesBadOnesAsProblemDetails()
     {
@@ -145,7 +153,7 @@ public class LogbookHostFacts
         Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
     }
 
-    // Design: docs/architecture/logbook/logbook.md section 6: NashaWeb passes `view` on, so the single pane's tiles and load more work end to end.
+    // NashaWeb passes `view` on, so the single pane's tiles and load more work end to end.
     [Fact]
     public async Task TheProjectListPagesAViewByQueryStringAndRefusesBadOnesAsProblemDetails()
     {
@@ -193,7 +201,7 @@ public class LogbookHostFacts
         Assert.Equal(HttpStatusCode.Forbidden, write.StatusCode);
     }
 
-    // Design: docs/architecture/people/people.md section 1: the owner travels through the host as a key; one nobody can be assigned is a 400 on assignedTo.
+    // The owner travels through the host as a key; one nobody can be assigned is a 400 on assignedTo.
     [Fact]
     public async Task AProjectOwnerThatCannotBeAssignedIsA400OnAssignedTo()
     {
@@ -238,7 +246,7 @@ public class LogbookHostFacts
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
 
-    // Design: docs/architecture/common/security.md section 1: an edit that can't be audited never looks successful. The failure leaves the pipeline unhandled, which
+    // An edit that can't be audited never looks successful. The failure leaves the pipeline unhandled, which
     // Kestrel and Functions answer with a 500; the test server rethrows it to the client instead.
     [Fact]
     public async Task AFailedAuditAppendFailsTheRequestUnhandled()
@@ -251,7 +259,7 @@ public class LogbookHostFacts
         Assert.Equal("The audit container refused the append.", failure.Message);
     }
 
-    // ---- docs/architecture/logbook/logbook.md section 3: vessel, roles, then the request; and no-store on every answer, binding failures included ----
+    // ---- logbook section 3: vessel, roles, then the request; and no-store on every answer, binding failures included ----
 
     private static HttpRequestMessage Message(HttpMethod method, string path, string? json)
     {

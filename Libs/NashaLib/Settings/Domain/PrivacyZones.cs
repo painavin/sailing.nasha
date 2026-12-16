@@ -3,8 +3,12 @@
  *
  *      PrivacyZones.cs
  *
- *      Privacy zones (docs/architecture/tracking/gps-fix-privacy.md section 6): parsing, validation and the diff that decides whether a change needs confirmation.
+ *      Privacy zones: parsing, validation and the diff that decides whether a change needs confirmation.
  *      Pure rules; the values are made-up in every test and never logged.
+ *
+ * Reference
+ *
+ *      docs/architecture/tracking/gps-fix-privacy.md section 6
  *
  * Author
  *
@@ -28,7 +32,7 @@ public sealed record PrivacyZone(string Name, double Lat, double Lon, decimal Ra
 // Names only: a change set never carries a coordinate, so it is safe to audit and log.
 public sealed record ZoneChanges(IReadOnlyList<string> Added, IReadOnlyList<string> Removed, IReadOnlyList<string> Changed, IReadOnlyList<string> Shrunk)
 {
-    // Removing a zone or shrinking its radius can make positions public (docs/architecture/tracking/gps-fix-privacy.md section 6).
+    // Removing a zone or shrinking its radius can make positions public.
     public bool NeedsConfirmation => Removed.Count > 0 || Shrunk.Count > 0;
 
     public bool Any => Added.Count + Removed.Count + Changed.Count > 0;

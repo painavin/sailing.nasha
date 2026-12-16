@@ -3,6 +3,10 @@
  *
  *      ProjectSheetImport.cs
  *
+ * Reference
+ *
+ *      docs/architecture/common/time-and-dates.md section 1
+ *
  * Abstract
  *
  *      The one-off import of the old projects spreadsheet (Date, Task, Priority, Assigned, Status, Notes): one project per
@@ -285,7 +289,7 @@ public static partial class ProjectSheetImport
         return new ReadSheet(rows, flags, skipped, rowCount);
     }
 
-    // A sheet date is a calendar day; it becomes noon on the boat (docs/architecture/common/time-and-dates.md section 1), so no zone moves it to another day.
+    // A sheet date is a calendar day; it becomes noon on the boat, so no zone moves it to another day.
     private static bool TryBoatNoon(string text, TimeZoneInfo zone, out DateTimeOffset utc)
     {
         utc = default;

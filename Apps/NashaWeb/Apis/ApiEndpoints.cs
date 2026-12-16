@@ -3,6 +3,10 @@
  *
  *      ApiEndpoints.cs
  *
+ * Reference
+ *
+ *      docs/architecture/common/observability.md section 1
+ *
  * Abstract
  *
  *      Maps /api routes onto NashaApi operations; the local counterpart of NashaFn's HTTP triggers.
@@ -74,7 +78,7 @@ public static class ApiEndpoints
             return TypedResults.Ok(meApi.Get(reader.Read(context.Request)));
         }).WithName("GetMe");
 
-        // Design: docs/architecture/common/observability.md section 1: the browser's failure reports; 204 and nothing else.
+        // The browser's failure reports; 204 and nothing else.
         api.MapPost(ClientLogApi.Route, (ClientLogRequest request, HttpContext context, PrincipalReader reader, ClientLogApi clientLogApi) =>
         {
             PerUserResponse.MarkNoStore(context.Response);

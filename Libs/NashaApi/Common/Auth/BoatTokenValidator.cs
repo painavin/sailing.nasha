@@ -3,9 +3,13 @@
  *
  *      BoatTokenValidator.cs
  *
+ * Reference
+ *
+ *      docs/architecture/boat/boat-checkin.md section 2
+ *
  * Abstract
  *
- *      Checks a boat's Entra access token (docs/architecture/boat/boat-checkin.md section 2) with Microsoft.IdentityModel:
+ *      Checks a boat's Entra access token with Microsoft.IdentityModel:
  *      signature, issuer, audience and lifetime, then an app-only token carrying the
  *      Boat.CheckIn role from an allowed device client ID.
  *

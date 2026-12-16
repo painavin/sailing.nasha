@@ -3,6 +3,11 @@
  *
  *      LogbookApiFacts.Projects.cs
  *
+ * Reference
+ *
+ *      docs/architecture/common/time-and-dates.md section 1
+ *      docs/architecture/boat/vessels.md section 1
+ *
  * Abstract
  *
  *      LogbookApi project facts: server-set fields, UTC, validation, per-field 400s and delete cascades (part of LogbookApiFacts).
@@ -52,7 +57,7 @@ public partial class LogbookApiFacts
         Assert.Equal(F.EditorId.ToString("D"), stored.Value.Stamp.UpdatedBy);
     }
 
-    // Design: docs/architecture/common/time-and-dates.md section 1: whatever offset the site sends, the instant is kept and stored in UTC.
+    // Whatever offset the site sends, the instant is kept and stored in UTC.
     [Fact]
     public async Task DatesAreStoredInUtc()
     {
@@ -158,7 +163,7 @@ public partial class LogbookApiFacts
         Assert.Empty(fixture.Audit.Entries);
     }
 
-    // Design: docs/architecture/boat/vessels.md section 1: a project of the real boat isn't reachable through the simulator's vessel id.
+    // A project of the real boat isn't reachable through the simulator's vessel id.
     [Fact]
     public async Task VesselsAreKeptApart()
     {

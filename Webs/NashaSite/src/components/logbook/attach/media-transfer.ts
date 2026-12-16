@@ -1,4 +1,18 @@
-// The browser's half of an upload (media-upload.ts): an XMLHttpRequest write with progress, and Azure's own SDK for block upload.
+/*
+ * Module Name
+ *
+ *      media-transfer.ts
+ *
+ * Abstract
+ *
+ *      The browser's half of an upload (media-upload.ts): an XMLHttpRequest write with progress, and Azure's own SDK
+ *      for block upload.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import { TransferError, type BlockTarget, type Transfer, type UploadGrant } from './media-upload';
 
 function put(

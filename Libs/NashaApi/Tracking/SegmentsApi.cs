@@ -3,9 +3,16 @@
  *
  *      SegmentsApi.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/gps-fix-serving.md section 2
+ *      docs/architecture/tracking/gps-fix-privacy.md section 9
+ *      docs/architecture/tracking/timelapse.md section 1
+ *      docs/architecture/people/people.md section 5
+ *
  * Abstract
  *
- *      The stored Legs and Stays for a time range, or the whole log newest first a page at a time, with each Leg's simplified track as GeoJSON (D0, docs/architecture/tracking/gps-fix-serving.md section 2). Crew, Editor and
+ *      The stored Legs and Stays for a time range, or the whole log newest first a page at a time, with each Leg's simplified track as GeoJSON (D0, gps-fix-serving section 2). Crew, Editor and
  *      Owner only, checked here on every call: segments are exact positions and never anonymous. Positions are never
  *      logged, only counts.
  *
@@ -152,7 +159,7 @@ public sealed class SegmentsApi(
             return tracks.Error;
         }
 
-        // Design: docs/architecture/tracking/gps-fix-privacy.md section 9: only the Owner, who can change it, is told which Legs and Stays are hidden from the public; nobody else gets the flag.
+        // Only the Owner, who can change it, is told which Legs and Stays are hidden from the public; nobody else gets the flag.
         bool owner = roleGuard.RequireRole(principal, Role.Owner).IsSuccess;
 
         logger.LogInformation("Segments read: {Segments} segments, {Tracks} tracks", segments.Count, tracks.Value.Count);
@@ -161,7 +168,7 @@ public sealed class SegmentsApi(
             OlderStay: olderStay is null ? null : ToResponse(olderStay, null, owner));
     }
 
-    // The Legs only (no tracks) of the whole log, under the same guards; the timelapse reads its years from them (docs/architecture/tracking/timelapse.md section 1).
+    // The Legs only (no tracks) of the whole log, under the same guards; the timelapse reads its years from them.
     public async Task<Result<IReadOnlyList<Segment>>> ListLegsAsync(NashaPrincipal principal, CancellationToken cancellationToken)
     {
         ArgumentNullException.ThrowIfNull(principal);
@@ -177,7 +184,7 @@ public sealed class SegmentsApi(
         return listed.IsFailure ? listed.Error : Result.Success<IReadOnlyList<Segment>>([.. listed.Value.Where(segment => segment.Kind == SegmentKind.Leg)]);
     }
 
-    // Same guards as the tracks (docs/architecture/people/people.md section 5 and docs/architecture/tracking/gps-fix-serving.md section 2): Crew and Lookout and up; Guest is refused, and sim needs Editor.
+    // Same guards as the tracks: Crew and Lookout and up; Guest is refused, and sim needs Editor.
     private Result<IReadOnlySet<Role>> Authorise(NashaPrincipal principal, string vesselId)
     {
         if (!Vessels.IsKnown(vesselId))

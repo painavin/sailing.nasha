@@ -61,7 +61,7 @@ This covers alarms, the watchdog, escalation, float plans, anchor watch, command
   - If a comment is longer than the code beneath it, cut it. The reasoning belongs in the commit message and in `docs/`; the comment gets the conclusion only.
   - A `<summary>` that just paraphrases the method name adds nothing, so delete it.
   - Keep the standard file header (Module Name / Abstract / Author) short.
-  - Cite the architecture document and section where they explain why, for example `// Design: docs/architecture/tracking/gps-fix-privacy.md section 9`. Tests cite it in the header comment, never in a test name.
+  - Cite the architecture document and section in the file header's `Reference` block (one path per line, for example `docs/architecture/tracking/gps-fix-privacy.md section 9`), not in comments. Tests cite it in their header too, never in a test name.
 - **Write the type, not `var`** (Navin's rule, 2026-12-11). Use `var` only where it is necessary: anonymous types, types that cannot be written (a lambda or a tuple projection with no clear name), or `await using`/`using` forms that need it. Everywhere else name the type (`List<Segment> segments = ...`, `string name = ...`; use target-typed `new()` where the type is on the left). `.editorconfig` enforces it.
 - **Never use `i` or `j` as loop variables.** Name them for what they index: `gpsFixIdx`, `passageIdx`, `alarmIdx`.
 - **Say "GPS fix" for a position report, never a bare "fix"** (Navin's rule, 2026-12-11), so it is never confused with a bug fix. Code: `GpsFix`, `gpsFix`, `gpsFixes`; files and URLs: `gps-fix`; prose and text shown to people: "GPS fix". The stored sequence stays the "position log". Stored and wire names that already say `fix` stay until a rename is approved.
@@ -92,7 +92,7 @@ This covers alarms, the watchdog, escalation, float plans, anchor watch, command
 - **Always run `dotnet build -m:1` at the solution root after changes**, before reporting the work as done. Report the result honestly; if it fails, say so and show the output.
   - `-m:1` is required: without it, MSBuild's worker nodes try to open a socket that the Claude Code sandbox blocks, and the build hangs, then fails with 0 errors.
 - **Run long-running commands in the background** (`run_in_background`): builds of the whole solution, test runs, deploys, uploads, servers. The chat stays interactive, and you're told when they finish.
-- **Before handing over, run `scripts/check.sh` at the repo root**: everything CI runs, in CI's order. Inside the Claude Code sandbox, run `scripts/check.sh --skip-e2e` and say plainly what wasn't run (the end-to-end tests). **Navin runs the full `scripts/check.sh` before pushing.** A rule every built page must follow gets a check in `Webs/NashaSite/dist-tests/`.
+- **Before handing over, run `scripts/check.sh` at the repo root**: everything CI runs, in CI's order. Inside the Claude Code sandbox, run `scripts/check.sh --skip-e2e` and say plainly what wasn't run (the end-to-end tests). **Navin runs the full `scripts/check.sh` before pushing.** A rule every built page must follow gets a check in `Tests/NashaSite.Tests/dist-tests/`.
 - Front-end changes: `pnpm build` in `Webs/NashaSite`. NashaWeb serves the built `dist/`.
 - Track multi-step work with a todo list, and mark each item done as soon as it's finished.
 - **Committing and pushing is Navin's call.** Build and verify, then hand over. **For now, commit directly to `main`** (Navin's choice). Branches and pull requests come in once the code matures.
@@ -127,7 +127,7 @@ A feature is done only when all of these hold (the commands are in [dev-setup §
 ## Tests move with the code (Navin's rule, 2026-12-10)
 CI has failed again and again because a page changed and a spec did not, or because a spec was written without ever running. A change is not done until its tests are.
 - **Same patch, same change.** Any change to a page, component, route, role rule, setting or API response updates the unit tests **and every e2e spec that touches it**. Never leave a spec for later.
-- **Find the affected specs before finishing.** Search `Webs/NashaSite/e2e/`, the unit tests and the dist-tests for the route, the component names, the visible text and the API paths you changed. List each spec in your report with what you changed in it, or why it needed nothing.
+- **Find the affected specs before finishing.** Search `Tests/NashaSite.Tests/e2e/`, the unit tests and the dist-tests for the route, the component names, the visible text and the API paths you changed. List each spec in your report with what you changed in it, or why it needed nothing.
 - **CI has no API behind the site.** Every `/api/*` call a spec depends on is stubbed in the spec (see `e2e/support.ts` and the stubs in `e2e/where-we-are.spec.ts`), or the spec says why a failure is fine. A spec that needs data stubs it.
 - **Say what ran.** The agents' sandbox cannot run Playwright. Every report names the tests that were actually run, and flags each e2e edit that was only read. Read every spec edit against the page code before delivering.
 - **No exact-number layout assertions** (scroll positions, pixel sizes) unless the test creates the content that makes them true, for example a spacer that forces overflow. Test behaviour, not the font.

@@ -1,5 +1,20 @@
-// The public delay row: a slider from Off (00:00) to 72:00 and a field that shows and accepts the same time as hh:mm. Both save
-// through the page's one save path (ETag, audit-first); 00:00 switches the public privacy rules off, so the server asks first.
+/*
+ * Module Name
+ *
+ *      DelayCtl.tsx
+ *
+ * Abstract
+ *
+ *      The public delay row: a slider from Off (00:00) to 72:00 and a field that shows and accepts the same time as
+ *      hh:mm.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+// Both save through the page's one save path (ETag, audit-first); 00:00 switches the public privacy
+// rules off, so the server asks first.
 import { useEffect, useRef, useState } from 'react';
 import {
   DELAY_MAX_MINUTES,

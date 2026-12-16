@@ -3,9 +3,13 @@
  *
  *      CliActor.cs
  *
+ * Reference
+ *
+ *      docs/architecture/common/security.md section 1
+ *
  * Abstract
  *
- *      The person named in the audit entry and the run record of an applied hand run (docs/architecture/common/security.md section 1).
+ *      The person named in the audit entry and the run record of an applied hand run.
  *
  * Author
  *

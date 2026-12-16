@@ -3,6 +3,12 @@
  *
  *      CosmosDocumentMapping.cs
  *
+ * Reference
+ *
+ *      docs/architecture/logbook/logbook.md section 5
+ *      docs/architecture/logbook/logbook.md section 4
+ *      docs/architecture/common/time-and-dates.md section 1
+ *
  * Abstract
  *
  *      How projects, tasks and notes are stored in the `logbook` container: the record's own JSON, flat, with an
@@ -132,8 +138,8 @@ internal static class CosmosDocumentMapping
             : [];
     }
 
-    // From the NoteTallies projection; notes written before docs/architecture/logbook/logbook.md section 5 have no cost.
-    // From the NoteSearchRows projection; a note with no text (docs/architecture/logbook/logbook.md section 4) has "" here.
+    // From the NoteTallies projection; notes written before logbook section 5 have no cost.
+    // From the NoteSearchRows projection; a note with no text has "" here.
     public static string NoteTextOf(JsonObject row)
     {
         ArgumentNullException.ThrowIfNull(row);
@@ -153,7 +159,7 @@ internal static class CosmosDocumentMapping
             ? text
             : throw new InvalidDataException($"A logbook row has no '{name}'.");
 
-    // Epoch milliseconds only (docs/architecture/common/time-and-dates.md section 1); absent or null is null, text throws naming the project and field.
+    // Epoch milliseconds only; absent or null is null, text throws naming the project and field.
     private static DateTimeOffset? Instant(JsonObject row, string name) =>
         StoredInstant.ReadField(row[name], $"projectId {Text(row, "projectId")}", name);
 
@@ -211,7 +217,7 @@ internal static class CosmosDocumentMapping
         return document;
     }
 
-    // A date the converter refused is reported with the document it is in; never swallowed (docs/architecture/common/time-and-dates.md section 1).
+    // A date the converter refused is reported with the document it is in; never swallowed.
     private static T? Deserialize<T>(JsonNode? node, string where)
     {
         try

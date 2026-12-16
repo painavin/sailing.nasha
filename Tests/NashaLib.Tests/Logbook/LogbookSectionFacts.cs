@@ -3,9 +3,14 @@
  *
  *      LogbookSectionFacts.cs
  *
+ * Reference
+ *
+ *      docs/architecture/logbook/logbook.md section 6
+ *      docs/architecture/logbook/logbook.md section 5
+ *
  * Abstract
  *
- *      The projects page's sections, cursors and "load more" through LogbookApi (docs/architecture/logbook/logbook.md section 6), and the dashboard's
+ *      The projects page's sections, cursors and "load more" through LogbookApi, and the dashboard's
  *      counts: sizes, order, accurate totals, bad queries, forged cursors and the Crew money filter.
  *
  * Author
@@ -45,7 +50,7 @@ public class LogbookSectionFacts
             F.Stamp(F.OwnerId, Day(day)));
         Project stored = (await fixture.Store.CreateProjectAsync(project, None)).Value.Value;
 
-        // Design: docs/architecture/logbook/logbook.md section 5: what was spent comes from a note's cost, so a project with money gets one.
+        // What was spent comes from a note's cost, so a project with money gets one.
         if ((cost ?? (money is null ? (decimal?)null : 1234.5m)) is { } spent)
         {
             ProjectNote note = new(
@@ -344,7 +349,7 @@ public class LogbookSectionFacts
         Assert.Equal((1, 1), (editor.PhotoCount, editor.DocumentCount));
     }
 
-    // ---- Dashboard counts (docs/architecture/logbook/logbook.md section 6) ----
+    // ---- Dashboard counts ----
 
     [Fact]
     public async Task DashboardTotalsAreAccurateBeyondThePanelSizeAndMatchTheSections()

@@ -3,9 +3,13 @@
  *
  *      SqliteStorageFacts.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tech-stack.md section 8
+ *
  * Abstract
  *
- *      Local's SQLite store (docs/architecture/tech-stack.md section 8): the shared store contract over it, two connections writing at once,
+ *      Local's SQLite store: the shared store contract over it, two connections writing at once,
  *      data that outlives the object that wrote it, the people list, and the audit log with BlobAuditLog's limits.
  *
  * Author

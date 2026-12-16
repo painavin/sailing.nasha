@@ -3,9 +3,13 @@
  *
  *      PassageVisibilityFacts.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/gps-fix-privacy.md section 9
+ *
  * Abstract
  *
- *      Hiding one passage (docs/architecture/tracking/gps-fix-privacy.md section 9), the flag stored on the Leg: the builder leaves a hidden Leg out (rules off too) and still
+ *      Hiding one passage, the flag stored on the Leg: the builder leaves a hidden Leg out (rules off too) and still
  *      holds other Legs back near it, the stamp changes with the flag, a run and a rebuild keep the flag by Leg id, a rebuild
  *      warns and needs a confirm when a hidden Leg's id is gone, and the toggle API is Owner only. Made-up positions near 10, 20.
  *

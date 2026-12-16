@@ -3,6 +3,16 @@
  *
  *      NashaLibServices.cs
  *
+ * Reference
+ *
+ *      docs/architecture/logbook/logbook.md section 1
+ *      docs/architecture/tracking/gps-fix-privacy.md section 5
+ *      docs/architecture/tracking/gps-fix-serving.md section 6
+ *      docs/architecture/tracking/gps-fix-processing.md section 7
+ *      docs/architecture/tracking/gps-fix-processing.md section 5.3
+ *      docs/architecture/settings/settings.md section 4
+ *      docs/architecture/mapping/basemap-and-places.md#index-format-and-the-country-lookup
+ *
  * Abstract
  *
  *      DI registration for the shared basics every host needs: options and the clock.
@@ -40,7 +50,7 @@ public static class NashaLibServices
             .ValidateOnStart();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<NashaOptions>, NashaOptionsValidator>());
 
-        // Design: docs/architecture/logbook/logbook.md section 1: categories and assignees for project tracking.
+        // Categories and assignees for project tracking.
         services.AddOptions<LogbookOptions>()
             .Bind(configuration.GetSection(LogbookOptions.SectionName))
             .ValidateOnStart();
@@ -51,7 +61,7 @@ public static class NashaLibServices
             .ValidateOnStart();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<SiteOptions>, SiteOptionsValidator>());
 
-        // Design: docs/architecture/tracking/gps-fix-privacy.md section 5 and docs/architecture/tracking/gps-fix-serving.md section 6: the public delay and where lifetime starts (docs/architecture/tracking/gps-fix-processing.md section 7).
+        // The public delay and where lifetime starts.
         services.AddOptions<PublicTrackingOptions>()
             .Bind(configuration.GetSection(PublicTrackingOptions.SectionName))
             .ValidateOnStart();
@@ -60,7 +70,7 @@ public static class NashaLibServices
             .Bind(configuration.GetSection(LifetimeStatsOptions.SectionName))
             .ValidateOnStart();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<LifetimeStatsOptions>, LifetimeStatsOptionsValidator>());
-        // Design: docs/architecture/tracking/gps-fix-processing.md section 5.3: the leg and stay splitter's thresholds (docs/architecture/tracking/gps-fix-processing.md section 5.3).
+        // The leg and stay splitter's thresholds.
         services.AddOptions<SegmentOptions>()
             .Bind(configuration.GetSection(SegmentOptions.SectionName))
             .ValidateOnStart();
@@ -71,7 +81,7 @@ public static class NashaLibServices
             .ValidateOnStart();
         services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<ProcessOptions>, ProcessOptionsValidator>());
 
-        // Design: docs/architecture/settings/settings.md section 4: owner settings; a stored value replaces the appsettings one for these two (IOptionsMonitor consumers).
+        // Owner settings; a stored value replaces the appsettings one for these two (IOptionsMonitor consumers).
         // The store is the host's (Cosmos, SQLite or memory); a host with no storage at all reads defaults from an empty in-memory one.
         services.TryAddSingleton<ISettingsReader>(provider => new SettingsReader(
             provider.GetService<ISettingsStore>() ?? new InMemorySettingsStore(), provider.GetRequiredService<TimeProvider>(), provider.GetService<Microsoft.Extensions.Logging.ILogger<SettingsReader>>()));
@@ -89,7 +99,7 @@ public static class NashaLibServices
 
         // The two steps and the service that runs them in order; the command line has no queue, so it asks for nothing.
         services.TryAddSingleton<IPositionZones>(GeoPositionZones.Instance);
-        // Design: docs/architecture/mapping/basemap-and-places.md#index-format-and-the-country-lookup: the country of a segment is the country of the nearest GeoNames place, read by range from the PMTiles file.
+        // The country of a segment is the country of the nearest GeoNames place, read by range from the PMTiles file.
         services.AddOptions<PlacesOptions>()
             .Bind(configuration.GetSection(PlacesOptions.SectionName))
             .ValidateOnStart();

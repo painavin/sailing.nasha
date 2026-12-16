@@ -1,4 +1,22 @@
-// The country and the place name of a Stay (docs/architecture/mapping/basemap-and-places.md#kinds, narrowing #131): what the processor stores for a Stay from its centre, none for a Leg, and the rules an ordinary run and a Rebuild keep. Positions are made up.
+/*
+ * Module Name
+ *
+ *      PositionCountriesFacts.cs
+ *
+ * Reference
+ *
+ *      docs/architecture/mapping/basemap-and-places.md#kinds
+ *
+ * Abstract
+ *
+ *      The country and the place name of a Stay (narrowing #131): what the processor stores for a Stay from its
+ *      centre, none for a Leg, and the rules an ordinary run and a Rebuild keep. Positions are made up.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 using System;
 using System.Collections.Generic;
 using System.Linq;

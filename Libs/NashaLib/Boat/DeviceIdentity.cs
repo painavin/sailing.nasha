@@ -3,9 +3,13 @@
  *
  *      DeviceIdentity.cs
  *
+ * Reference
+ *
+ *      docs/architecture/boat/boat-checkin.md section 2
+ *
  * Abstract
  *
- *      Who a boat request comes from, once its credential has been checked (docs/architecture/boat/boat-checkin.md section 2).
+ *      Who a boat request comes from, once its credential has been checked.
  *
  * Author
  *

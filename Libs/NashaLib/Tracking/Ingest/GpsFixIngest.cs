@@ -3,10 +3,16 @@
  *
  *      GpsFixIngest.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/position-data.md section 9
+ *      docs/architecture/tracking/position-data.md section 1
+ *      docs/architecture/common/security.md section 1
+ *
  * Abstract
  *
- *      The one ingest core (docs/architecture/tracking/position-data.md section 9): every door (import, check-in, poller, simulator) hands it parsed GPS fixes and gets
- *      the same validation, dedupe, chunked write, raw payload and audit rules (docs/architecture/tracking/position-data.md sections 1 and 9 and docs/architecture/common/security.md section 1). Out-of-order, late and repeated
+ *      The one ingest core: every door (import, check-in, poller, simulator) hands it parsed GPS fixes and gets
+ *      the same validation, dedupe, chunked write, raw payload and audit rules. Out-of-order, late and repeated
  *      delivery is harmless: ids are deterministic, time is the GPS fix's own, and a repeat writes nothing.
  *
  * Author
@@ -261,7 +267,7 @@ public sealed partial class GpsFixIngest(
         return stored.IsFailure ? stored.Error : (StoredRawPayload?)stored.Value;
     }
 
-    // Design: docs/architecture/common/security.md section 1: one entry per request that wrote, counts only; a failed append throws so the caller sees it.
+    // One entry per request that wrote, counts only; a failed append throws so the caller sees it.
     internal async Task AppendAuditAsync(GpsFixIngestRequest request, int written, int late, DateTimeOffset now, CancellationToken cancellationToken)
     {
         if (written == 0)

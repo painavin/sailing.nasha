@@ -3,9 +3,13 @@
  *
  *      GetLifetimeStats.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/gps-fix-serving.md section 6
+ *
  * Abstract
  *
- *      GET /api/stats/lifetime for Azure: anonymous, the public lifetime counters (docs/architecture/tracking/gps-fix-serving.md section 6). Cache header on success only.
+ *      GET /api/stats/lifetime for Azure: anonymous, the public lifetime counters. Cache header on success only.
  *
  * Author
  *

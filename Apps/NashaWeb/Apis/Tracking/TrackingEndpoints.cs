@@ -3,6 +3,11 @@
  *
  *      TrackingEndpoints.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/gps-fix-privacy.md section 9
+ *      docs/architecture/tracking/gps-fix-privacy.md section 5
+ *
  * Abstract
  *
  *      The tracking routes in NashaWeb. Thin: read the principal, call TrackingApi, turn the Result into a typed result.
@@ -102,7 +107,7 @@ public static class TrackingEndpoints
             }
         }).WithName("ProcessPositions").Accepts<ProcessPositionsRequest>("application/json").ProducesProblem(StatusCodes.Status413PayloadTooLarge);
 
-        // Design: docs/architecture/tracking/gps-fix-privacy.md section 9: Owner only; the role is checked before the body is read, and the read is bounded.
+        // Owner only; the role is checked before the body is read, and the read is bounded.
         tracking.MapPut(PassageVisibilityRoutes.Visibility, async (
             string segmentId,
             HttpContext http,
@@ -132,7 +137,7 @@ public static class TrackingEndpoints
             }
         }).WithName("SetPassageVisibility").Accepts<PassageVisibilityRequest>("application/json").ProducesProblem(StatusCodes.Status413PayloadTooLarge);
 
-        // docs/architecture/tracking/gps-fix-privacy.md section 5, open item #75: Owner only; the role is checked before the body is read, and the read is bounded.
+        // gps-fix-privacy section 5, open item #75: Owner only; the role is checked before the body is read, and the read is bounded.
         tracking.MapPut(StayKindRoutes.Kind, async (
             string segmentId,
             HttpContext http,

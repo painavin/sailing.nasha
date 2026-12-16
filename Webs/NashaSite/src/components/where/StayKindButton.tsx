@@ -1,6 +1,20 @@
-// The Owner's choice of what kind of stop a Stay was: a button the size of the eye's, to its left, showing the current
-// kind's icon and opening a short menu of the kinds (the same PopupMenu as the logbook's Attach). One pick saves at once;
-// the parent restores the old kind if the save fails. Everyone else is shown the kind as plain text, not this.
+/*
+ * Module Name
+ *
+ *      StayKindButton.tsx
+ *
+ * Abstract
+ *
+ *      The Owner's choice of what kind of stop a Stay was: a button the size of the eye's, to its left, showing the
+ *      current kind's icon and opening a short menu of the kinds (the same PopupMenu as the logbook's Attach).
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+// One pick saves at once; the parent restores the old kind if the save fails. Everyone else is shown
+// the kind as plain text, not this.
 import { PopupMenu } from '../ui/PopupMenu';
 import { STAY_KIND_LABEL, STAY_KINDS } from '../map/stay-kind';
 import { StayKindIcon } from '../map/stay-kind-icons';

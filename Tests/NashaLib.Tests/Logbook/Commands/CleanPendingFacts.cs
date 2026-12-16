@@ -3,9 +3,13 @@
  *
  *      CleanPendingFacts.cs
  *
+ * Reference
+ *
+ *      docs/architecture/logbook/photos-and-attachments.md section 1
+ *
  * Abstract
  *
- *      "logbook clean-pending" (docs/architecture/logbook/photos-and-attachments.md section 1): a dry run changes nothing, only uploads Pending for longer than the stale age go,
+ *      "logbook clean-pending": a dry run changes nothing, only uploads Pending for longer than the stale age go,
  *      their blobs go with them, Ready files and links stay, a rerun finds nothing, and the audit log gets one entry per note.
  *
  * Author

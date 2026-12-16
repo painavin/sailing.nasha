@@ -3,11 +3,16 @@
  *
  *      MediaOptions.cs
  *
+ * Reference
+ *
+ *      docs/architecture/logbook/photos-and-attachments.md section 1
+ *      docs/architecture/common/storage.md section 2
+ *
  * Abstract
  *
- *      Settings for photos and PDFs on project notes (docs/architecture/logbook/photos-and-attachments.md section 1): how long upload and read links live, the block size
+ *      Settings for photos and PDFs on project notes: how long upload and read links live, the block size
  *      the browser uploads in, the largest photo and PDF, and when an unfinished upload counts as stale. Bound from Nasha:Media, validated at startup.
- *      The values are owned by docs/architecture/common/storage.md section 2.
+ *      The values are owned by storage section 2.
  *
  * Author
  *
@@ -44,7 +49,7 @@ public sealed class MediaOptions
 
     public int MaxPdfMiB { get; set; } = LogbookLimits.DefaultMaxPdfMiB;
 
-    // Served to the browser as the top rung of its shrink ladder; the server does no image processing (docs/architecture/logbook/photos-and-attachments.md section 1).
+    // Served to the browser as the top rung of its shrink ladder; the server does no image processing.
     public int PhotoLongEdgePx { get; set; } = LogbookLimits.DefaultPhotoLongEdgePx;
 
     public MediaLimits Limits => new(MaxPhotoBytes, MaxPdfMiB * 1024L * 1024);

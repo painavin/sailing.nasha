@@ -199,6 +199,18 @@
 
 - Navin: `docs/architecture/architecture.md` has far too much detail (contracts and the like). It should be the 30,000-foot view of the project and point to the relevant document; the detail belongs to the feature's own architecture document. The docs-formatting agent (`agent/docs-formatting`) moves every detail to the owning document (no fact lost), cuts `architecture.md` to the overview (what the system is, the main pieces and how they connect, the Azure layout at a glance, a map of the architecture documents), and re-points every citation of its old sections in code and docs. **Waits on:** the agent, then Navin's go to stage.
 
+### 154. File headers carry the references; headers on the site's TypeScript; the site tests move to Tests/NashaSite.Tests (Navin, 2026-12-15)
+
+- Navin: (1) the C# file header gets a "Reference" block above "Abstract" listing the architecture documents the file implements (`docs/architecture/tracking/<name>`, `docs/architecture/people/<name>` and so on) instead of `// Design:` comments scattered through the code; (2) the same kind of header on the TypeScript files; (3) the site's tests move out of `Webs/NashaSite` into `Tests/NashaSite.Tests`. The docs-formatting agent (`agent/docs-formatting`) does all three, in this order, with the checks once at the end; the citation guard reads the headers; `CLAUDE.md` rules (citation form, test paths) change to match. Done on `agent/docs-formatting` (last commit `4de0846c`) and STAGED in `main`: 350 C# files have a Reference block, 308 site files a header, the 118 site test files moved to `Tests/NashaSite.Tests` (unit, e2e, dist-tests; one install through a `postinstall` link), and the `Code:` lines of `docs/features.md` are trees. Passed in the worktree and in `main`: build, format, 5,627 NashaLib tests, `astro check`, lint, prettier, the site build, 1,190 unit tests, 339 dist tests. NOT run: Playwright. **Waits on:** Navin's go to commit, and a full `scripts/check.sh` before the push (the e2e config and the CI install step changed).
+
+### 155. Leftovers from the headers and the test move (agent `agent/docs-formatting`, 2026-12-15)
+
+- Playwright reads `@site/*` from `Tests/NashaSite.Tests/tsconfig.json`: if CI fails on the e2e imports, check that first. The `postinstall` script (`Webs/NashaSite/scripts/link-test-modules.mjs`) links `Tests/NashaSite.Tests/node_modules` to the site's; the CI step `pnpm install --frozen-lockfile` was not tested.
+- About 85 site files have a mechanical Abstract ("Exports A, B, C." or "Tests: ..."): say which want prose. A few C# and TS comments have a slightly clipped sentence where a citation was removed. About 60 comments now say "logbook section 5" and the like instead of a path.
+- A few template comments still cite a `docs/features.md` anchor with the word "Design:"; the new guard does not cover them. Only about 10 of the 350 C# header diffs were spot-checked (30 asked).
+- `Apps/NashaWeb/Local/ui/vite.config.ts` (the analyzer) still names the old glob; it is a separate local tool.
+**Waits on:** Navin's choices.
+
 ## Closed
 
 | # | Item | Closed |

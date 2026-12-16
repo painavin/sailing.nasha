@@ -3,6 +3,10 @@
  *
  *      BasemapApiFacts.cs
  *
+ * Reference
+ *
+ *      docs/architecture/mapping/basemap-and-places.md#dated-map-files
+ *
  * Abstract
  *
  *      The basemap token: a read-only container SAS, cached and renewed on the injected clock, nothing signed in Local,
@@ -162,7 +166,7 @@ public sealed class BasemapApiFacts
         }, CancellationToken.None);
     }
 
-    // Design: docs/architecture/mapping/basemap-and-places.md#dated-map-files: the Owner's choice is the only source; no blob is ever read, only the container is listed.
+    // The Owner's choice is the only source; no blob is ever read, only the container is listed.
     [Fact]
     public async Task TheOwnersChosenFileIsAnsweredAndNoBlobIsRead()
     {

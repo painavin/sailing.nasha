@@ -3,9 +3,16 @@
  *
  *      Segment.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/gps-fix-processing.md section 5
+ *      docs/architecture/tracking/gps-fix-privacy.md section 9
+ *      docs/architecture/tracking/gps-fix-processing.md section 5.3
+ *      docs/architecture/tracking/gps-fix-privacy.md section 5
+ *
  * Abstract
  *
- *      A stretch of the track that is either underway (Leg) or stopped (Stay), with its metrics (docs/architecture/tracking/gps-fix-processing.md section 5).
+ *      A stretch of the track that is either underway (Leg) or stopped (Stay), with its metrics.
  *      Private data: positions are exact. Times are UTC (epoch ms in storage), distances metres, speeds metres per second.
  *
  * Author
@@ -103,10 +110,10 @@ public sealed record Segment(
 
     public ValueSource? PlaceSource { get; init; }
 
-    // Design: docs/architecture/tracking/gps-fix-privacy.md section 9: the Owner's choice, stored on the Leg or the Stay (each has its own). False keeps it out of every public record, rules off included.
+    // The Owner's choice, stored on the Leg or the Stay (each has its own). False keeps it out of every public record, rules off included.
     public bool PublicVisible { get; init; } = true;
 
-    // Design: docs/architecture/tracking/gps-fix-processing.md section 5.3 and docs/architecture/tracking/gps-fix-privacy.md section 5: the IANA zone where the segment starts and ends (a Stay: its centre, both the same). Set once by the splitter, kept by an ordinary run,
+    // The IANA zone where the segment starts and ends (a Stay: its centre, both the same). Set once by the splitter, kept by an ordinary run,
     // never in a public answer (a zone is coarse location). Absent on older documents; SegmentZones derives it from the stored position.
     public string? StartTimeZone { get; init; }
 

@@ -3,10 +3,14 @@
  *
  *      BasemapEndpoints.cs
  *
+ * Reference
+ *
+ *      docs/architecture/mapping/basemap-and-places.md
+ *
  * Abstract
  *
  *      Local only: /basemap/tiles.pmtiles (with Range), glyph PBFs and sprites from the folder in Nasha:Basemap. Public map
- *      data; in Azure these come from a private blob container behind short-lived tokens (docs/architecture/mapping/basemap-and-places.md).
+ *      data; in Azure these come from a private blob container behind short-lived tokens.
  *
  * Author
  *

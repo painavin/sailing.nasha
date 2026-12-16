@@ -1,5 +1,23 @@
-// The place name and region lookups (docs/architecture/mapping/basemap-and-places.md#kinds) on a tiny archive of made-up places: the kind priority, each radius, the town cut-off,
-// the region at 3 and 22 km, the country-name fallback and the name rules. Positions are made up in open ocean.
+/*
+ * Module Name
+ *
+ *      GeoNamesNamesFacts.cs
+ *
+ * Reference
+ *
+ *      docs/architecture/mapping/basemap-and-places.md#kinds
+ *
+ * Abstract
+ *
+ *      The place name and region lookups on a tiny archive of made-up places: the kind priority, each radius, the
+ *      town cut-off, the region at 3 and 22 km, the country-name fallback and the name rules. Positions are made up
+ *      in open ocean.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 using System;
 using System.Collections.Generic;
 using System.Linq;

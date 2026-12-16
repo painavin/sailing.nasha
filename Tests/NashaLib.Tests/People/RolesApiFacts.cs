@@ -3,10 +3,16 @@
  *
  *      RolesApiFacts.cs
  *
+ * Reference
+ *
+ *      docs/architecture/common/security.md section 1
+ *      docs/architecture/people/people.md section 5
+ *      docs/architecture/common/observability.md section 1
+ *
  * Abstract
  *
  *      The roles function Static Web Apps calls at sign-in (POST /api/GetRoles): it passes on the Entra app
- *      roles from the roles claim (docs/architecture/common/security.md section 1), keeps only the four known names, and refuses bad requests.
+ *      roles from the roles claim, keeps only the four known names, and refuses bad requests.
  *
  * Author
  *
@@ -78,7 +84,7 @@ public class RolesApiFacts
         Assert.Equal(["guest"], (await GetRolesAsync(harness, SignIn(SignInProviders.Entra, ApiHarness.CrewId))).Roles);
     }
 
-    // Design: docs/architecture/people/people.md section 5: "guest" is never an Entra role, so a token naming it grants nothing and the person is still just a Guest.
+    // "guest" is never an Entra role, so a token naming it grants nothing and the person is still just a Guest.
     [Theory]
     [InlineData("guest")]
     [InlineData("shorecontact")]
@@ -300,7 +306,7 @@ public class RolesApiFacts
             SignInWith("entra", objectId, ("name", "Sam Secret"), ("email", "sam@example.invalid"), ("roles", "owner")), cancelFirst?.Token ?? CancellationToken.None);
 
         string lines = string.Join("\n", logger.Collector.GetSnapshot().Where(record => record.Level == Microsoft.Extensions.Logging.LogLevel.Warning).Select(record => record.Message));
-        // Design: docs/architecture/common/observability.md section 1: the person is named in the log; the exception's message never is.
+        // The person is named in the log; the exception's message never is.
         Assert.DoesNotContain(SecretMessage, lines, StringComparison.Ordinal);
         Assert.Contains(objectId.ToString("D"), lines, StringComparison.OrdinalIgnoreCase);
         Assert.Contains("Sam Secret", lines, StringComparison.Ordinal);

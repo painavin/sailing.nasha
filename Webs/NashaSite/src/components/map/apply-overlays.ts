@@ -1,5 +1,23 @@
-// Draws or removes the Owner's extra layers on a site map (GeoNames places, Seamap seamarks) from the overlays the page worked out
-// (map-overlays.ts). Kept apart from the map component so it is tested with a recording fake and no browser.
+/*
+ * Module Name
+ *
+ *      apply-overlays.ts
+ *
+ * Reference
+ *
+ *      docs/architecture/mapping/basemap-and-places.md
+ *
+ * Abstract
+ *
+ *      Draws or removes the Owner's extra layers on a site map (GeoNames places, Seamap seamarks) from the overlays
+ *      the page worked out (map-overlays.ts).
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+// Kept apart from the map component so it is tested with a recording fake and no browser.
 import { NO_OVERLAYS, type MapOverlays } from './map-overlays';
 import { addPlaces, removePlaces, type PlacesTarget } from './place-layers';
 import { addSeamap, removeSeamap, seamapParts, type SeamapTarget } from './seamap-layers';
@@ -24,7 +42,7 @@ export function applyOverlays(
   register: (base: string, file: string, token: string) => void,
 ): void {
   const wanted = request.overlays ?? NO_OVERLAYS;
-  // The chart's sprite sheet and glyphs are under the same base (docs/architecture/mapping/basemap-and-places.md), never another site.
+  // The chart's sprite sheet and glyphs are under the same base, never another site.
   const parts = seamapParts(request.base, wanted.seamap ?? '', `${request.base}/sprites`);
   if (wanted.geoNames === null) {
     removePlaces(map);

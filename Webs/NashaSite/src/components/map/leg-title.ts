@@ -1,5 +1,19 @@
-// A Leg's title from the places of the Stays around it (open item #122), derived when read and never stored.
-// The same rules as the server's LegTitles; the public title is built there from public Stays only and arrives ready.
+/*
+ * Module Name
+ *
+ *      leg-title.ts
+ *
+ * Abstract
+ *
+ *      A Leg's title from the places of the Stays around it (open item #122), derived when read and never stored. The
+ *      same rules as the server's LegTitles; the public title is built there from public Stays only and arrives
+ *      ready.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import { placeOf } from './stay-kind';
 
 const MAX_TITLE = 260;

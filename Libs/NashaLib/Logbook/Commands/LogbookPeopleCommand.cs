@@ -3,9 +3,13 @@
  *
  *      LogbookPeopleCommand.cs
  *
+ * Reference
+ *
+ *      docs/architecture/people/people.md section 3
+ *
  * Abstract
  *
- *      "NashaApp logbook people" (docs/architecture/people/people.md section 3): one line per recorded person, read-only. Emails show in full (the operator's own
+ *      "NashaApp logbook people": one line per recorded person, read-only. Emails show in full (the operator's own
  *      terminal); object ids are cut to a short prefix.
  *
  * Author

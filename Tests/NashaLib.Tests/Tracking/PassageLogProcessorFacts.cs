@@ -1,4 +1,22 @@
-// The segment processor, its verb and its options (D0, docs/architecture/tracking/gps-fix-processing.md section 5.3): dry run, apply, rerun, rebuild, audit and validation. Positions are synthetic.
+/*
+ * Module Name
+ *
+ *      PassageLogProcessorFacts.cs
+ *
+ * Reference
+ *
+ *      docs/architecture/tracking/gps-fix-processing.md section 5.3
+ *
+ * Abstract
+ *
+ *      The segment processor, its verb and its options (D0, gps-fix-processing section 5.3): dry run, apply, rerun,
+ *      rebuild, audit and validation. Positions are synthetic.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 using System;
 using System.Collections.Generic;
 using System.Linq;

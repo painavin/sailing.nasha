@@ -3,10 +3,14 @@
  *
  *      Areas.cs
  *
+ * Reference
+ *
+ *      docs/architecture/common/security.md section 1
+ *
  * Abstract
  *
- *      Visibility by area and role (docs/architecture/common/security.md section 1): each area has a fixed list of roles that may read
- *      and edit it. The area table is in docs/architecture/common/security.md section 1.
+ *      Visibility by area and role: each area has a fixed list of roles that may read
+ *      and edit it. The area table is in security section 1.
  *
  * Author
  *

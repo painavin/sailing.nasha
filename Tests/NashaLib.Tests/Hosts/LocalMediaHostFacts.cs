@@ -3,9 +3,13 @@
  *
  *      LocalMediaHostFacts.cs
  *
+ * Reference
+ *
+ *      docs/architecture/logbook/photos-and-attachments.md section 1
+ *
  * Abstract
  *
- *      Photos and PDFs through NashaWeb in Local (docs/architecture/logbook/photos-and-attachments.md section 1): the whole flow over HTTP with the signed local-media links,
+ *      Photos and PDFs through NashaWeb in Local: the whole flow over HTTP with the signed local-media links,
  *      the HTTP answers (Cache-Control, status codes, the Location-free JSON), Capture left out of Crew's responses, and the
  *      local-media route refusing an unsigned, wrong-verb or expired link.
  *

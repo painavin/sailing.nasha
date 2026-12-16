@@ -3,10 +3,14 @@
  *
  *      BoatAuthOptions.cs
  *
+ * Reference
+ *
+ *      docs/architecture/boat/boat-checkin.md section 2
+ *
  * Abstract
  *
  *      The "Nasha:Boat" section: which Entra tenant, API and device client IDs a boat token must
- *      name (docs/architecture/boat/boat-checkin.md section 2), and its startup validation.
+ *      name, and its startup validation.
  *
  * Author
  *

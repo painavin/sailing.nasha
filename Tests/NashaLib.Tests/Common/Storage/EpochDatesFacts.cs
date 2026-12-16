@@ -3,9 +3,13 @@
  *
  *      EpochDatesFacts.cs
  *
+ * Reference
+ *
+ *      docs/architecture/common/time-and-dates.md section 1
+ *
  * Abstract
  *
- *      Design: docs/architecture/common/time-and-dates.md section 1: stored dates are UTC epoch milliseconds and only that form is read; ISO text is refused naming the document. The converter, the readers of stored
+ *      Stored dates are UTC epoch milliseconds and only that form is read; ISO text is refused naming the document. The converter, the readers of stored
  *      text, the SQLite columns and verify.
  *
  * Author

@@ -3,9 +3,13 @@
  *
  *      TestAlarmStores.cs
  *
+ * Reference
+ *
+ *      docs/architecture/notify/alarm-delivery.md section 10
+ *
  * Abstract
  *
- *      The test alarm's small stored record (docs/architecture/notify/alarm-delivery.md section 10): the test that is running or last ran, and a few finished ones. One document
+ *      The test alarm's small stored record: the test that is running or last ran, and a few finished ones. One document
  *      `test-alarm:{vessel}` in the logbook container, written with an ETag so two hosts cannot both advance it. It holds names,
  *      outcomes and times only: never a Pushover key, an email address or Pushover's acknowledged_by (it does hold receipts, which
  *      only the application token can use).

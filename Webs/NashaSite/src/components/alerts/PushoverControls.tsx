@@ -1,5 +1,19 @@
-// Pushover alarms for one person: the status, and the Subscribe or Unsubscribe button that sends the browser to Pushover's own page.
-// Used on the account page and on the Owner's "Who is alerted" card. The server never sends the key, only whether there is one.
+/*
+ * Module Name
+ *
+ *      PushoverControls.tsx
+ *
+ * Abstract
+ *
+ *      Pushover alarms for one person: the status, and the Subscribe or Unsubscribe button that sends the browser to
+ *      Pushover's own page. Used on the account page and on the Owner's "Who is alerted" card.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+// The server never sends the key, only whether there is one.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { button } from '../admin/settings/ui';
 import {

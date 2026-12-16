@@ -1,6 +1,24 @@
-// The privacy-zone list editor (docs/architecture/tracking/gps-fix-privacy.md section 6): add, change or remove a zone. Add and Edit open a dialog with a map (ZoneDialog). The
-// server asks for confirmation when a change can make positions public; its answer shows under the row, with the zones
-// concerned named here (names only, never coordinates in a log).
+/*
+ * Module Name
+ *
+ *      ZonesEditor.tsx
+ *
+ * Reference
+ *
+ *      docs/architecture/tracking/gps-fix-privacy.md section 6
+ *
+ * Abstract
+ *
+ *      The privacy-zone list editor: add, change or remove a zone. Add and Edit open a dialog with a map
+ *      (ZoneDialog).
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+// The server asks for confirmation when a change can make positions public; its answer shows under
+// the row, with the zones concerned named here (names only, never coordinates in a log).
 import { useState } from 'react';
 import type { CtlProps } from './controls';
 import { Icon } from './icons';

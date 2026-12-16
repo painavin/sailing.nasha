@@ -1,5 +1,22 @@
-// The page Pushover sends the person back to (docs/architecture/notify/alarm-delivery.md): it takes what is on the address out of the address bar
-// at once, tells the server, and says what happened. Nothing is stored from a half finished attempt.
+/*
+ * Module Name
+ *
+ *      SubscribedReturn.tsx
+ *
+ * Reference
+ *
+ *      docs/architecture/notify/alarm-delivery.md
+ *
+ * Abstract
+ *
+ *      The page Pushover sends the person back to: it takes what is on the address out of the address bar at once,
+ *      tells the server, and says what happened. Nothing is stored from a half finished attempt.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import { useEffect, useRef, useState } from 'react';
 import { returnFromPushover } from './alerts-api';
 import {

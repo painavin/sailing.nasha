@@ -3,6 +3,11 @@
  *
  *      VerifyCommand.cs
  *
+ * Reference
+ *
+ *      docs/architecture/people/people.md section 1
+ *      docs/architecture/common/time-and-dates.md section 1
+ *
  * Abstract
  *
  *      "NashaApp logbook verify": read-only consistency report over the raw stored logbook documents. Writes nothing and has no
@@ -65,7 +70,7 @@ internal sealed class VerifyCommand(INashaConsole console, ILogbookDocuments? do
 
         IReadOnlyList<StoredDocument> stored = await documents.QueryAsync(options.VesselId, new LogbookQuery(LogbookQueryKind.All), cancellationToken);
 
-        // People are portal-wide and live in the Nasha partition (docs/architecture/people/people.md section 1), so another vessel's owners resolve there.
+        // People are portal-wide and live in the Nasha partition, so another vessel's owners resolve there.
         List<string> otherPeople = options.VesselId == Vessels.Nasha
             ? []
             : (await documents.QueryAsync(Vessels.Nasha, new LogbookQuery(LogbookQueryKind.People), cancellationToken))
@@ -106,7 +111,7 @@ internal sealed class VerifyCommand(INashaConsole console, ILogbookDocuments? do
         }
         catch (System.IO.InvalidDataException unreadable)
         {
-            // Reported and counted as a failure, not hidden: the app cannot read this document (docs/architecture/common/time-and-dates.md section 1).
+            // Reported and counted as a failure, not hidden: the app cannot read this document.
             await console.Out.WriteLineAsync($"  [PROBLEM] Orphan media files: a document could not be read: {unreadable.Message}");
             return true;
         }

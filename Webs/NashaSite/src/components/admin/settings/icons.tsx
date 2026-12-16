@@ -1,4 +1,17 @@
-// Small stroke icons, decorative (aria-hidden).
+/*
+ * Module Name
+ *
+ *      icons.tsx
+ *
+ * Abstract
+ *
+ *      Small stroke icons, decorative (aria-hidden).
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 const PATHS: Record<string, string> = {
   boat: 'M3 17l2 3h14l2-3H3zM12 3v11M12 4l6 8h-6M12 6L7 12h5',
   shield: 'M12 3l7 3v5c0 4.5-3 8-7 10-4-2-7-5.5-7-10V6l7-3z',

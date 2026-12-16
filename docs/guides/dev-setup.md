@@ -171,7 +171,7 @@ The site's Attach control ([site-design §8](../architecture/site/site-design.md
 4. Open a project and use Add note > Attach.
 
 Curl below shows the same calls by hand.
-The end-to-end spec `Webs/NashaSite/e2e/logbook-attachments.spec.ts` runs against it: start NashaWeb on your own port and run `E2E_BASE_URL=http://localhost:7181 pnpm exec playwright test e2e/logbook-attachments.spec.ts` (it skips itself without `E2E_BASE_URL`).
+The end-to-end spec `Tests/NashaSite.Tests/e2e/logbook-attachments.spec.ts` runs against it: start NashaWeb on your own port and run `E2E_BASE_URL=http://localhost:7181 pnpm exec playwright test e2e/logbook-attachments.spec.ts` (it skips itself without `E2E_BASE_URL`).
 Local never uses block upload, so a PDF goes up in one write; block upload and CORS are only exercised against Azure.
 
 Sign in with the development cookie (`nasha_dev_user=editor`, `crew`, `owner`).
@@ -300,9 +300,14 @@ In VS Code, the **check (as CI)** task runs it.
 
 To fix what the checks report: `dotnet format Nasha.sln` and `pnpm format` (in `Webs/NashaSite`) rewrite formatting.
 
-**The site's three kinds of test:**
-- **Unit** (`pnpm test`, `src/**/*.test.ts`): logic in `src/lib/`, and components rendered with Astro's container API. Runs before the build.
-- **Built pages** (`pnpm test:dist`, [`dist-tests/built-pages.test.ts`](../../Webs/NashaSite/dist-tests/built-pages.test.ts), config `vitest.dist.config.ts`): no browser and no server, so it runs anywhere, including the Claude Code sandbox.
+**The site's three kinds of test** live in [`Tests/NashaSite.Tests/`](../../Tests/NashaSite.Tests/), next to `Tests/NashaLib.Tests/`, and run through `Webs/NashaSite/package.json`:
+- The folders are `unit/` (mirrors `Webs/NashaSite/src/`), `e2e/` and `dist-tests/`.
+- It has no `package.json` of its own: `pnpm install` in `Webs/NashaSite` links `Tests/NashaSite.Tests/node_modules` to the site's (`scripts/link-test-modules.mjs`), so there is one install.
+- The tests reach the site's code through the `@site/*` alias (`Webs/NashaSite/src/*`), set in `tsconfig.json`, `vitest.config.ts` and `vitest.dist.config.ts`.
+- `pnpm check`, `pnpm lint` and `pnpm format:check` cover the tests too.
+
+- **Unit** (`pnpm test`, `Tests/NashaSite.Tests/unit/**/*.test.ts`): logic in `src/lib/`, and components rendered with Astro's container API. Runs before the build.
+- **Built pages** (`pnpm test:dist`, [`dist-tests/built-pages.test.ts`](../../Tests/NashaSite.Tests/dist-tests/built-pages.test.ts), config `vitest.dist.config.ts`): no browser and no server, so it runs anywhere, including the Claude Code sandbox.
   - It reads every `dist/**/*.html` and checks:
     - A `lang`.
     - Exactly one non-empty `<title>` in the head.
@@ -311,7 +316,7 @@ To fix what the checks report: `dotnet format Nasha.sln` and `pnpm format` (in `
     - A canonical link or `noindex`.
     - Every inline script and style's SHA-256 in the page's CSP meta tag.
     - No `style=` attributes ([site plumbing §3](../architecture/site/site-plumbing.md#3-static-web-apps-config-and-the-content-security-policy)).
-  - [`dist-tests/site-shell.test.ts`](../../Webs/NashaSite/dist-tests/site-shell.test.ts) checks the site shell on every page ([site design §7](../architecture/site/site-design.md#7-the-header-the-tabs-and-the-pages)):
+  - [`dist-tests/site-shell.test.ts`](../../Tests/NashaSite.Tests/dist-tests/site-shell.test.ts) checks the site shell on every page ([site design §7](../architecture/site/site-design.md#7-the-header-the-tabs-and-the-pages)):
     - The tab pages exist with unique titles and descriptions.
     - The shared header and every public tab link.
     - The right tab (and only it) marked current.
@@ -354,7 +359,7 @@ scripts/check.sh site                                            # picks the har
 - In a normal terminal `scripts/check.sh` uses the preview server and is unaffected.
 - In the sandbox, run `scripts/check.sh site --skip-e2e` for the rest and the e2e command above for the browser tests.
 
-How it works ([`e2e/serverless.ts`](../../Webs/NashaSite/e2e/serverless.ts), [`e2e/support.ts`](../../Webs/NashaSite/e2e/support.ts), [`playwright.config.ts`](../../Webs/NashaSite/playwright.config.ts)):
+How it works ([`e2e/serverless.ts`](../../Tests/NashaSite.Tests/e2e/serverless.ts), [`e2e/support.ts`](../../Tests/NashaSite.Tests/e2e/support.ts), [`playwright.config.ts`](../../Webs/NashaSite/playwright.config.ts)):
 - With `NASHA_E2E_SERVERLESS=1` the base URL is `http://nasha.test`, which has no DNS, and every browser context answers requests to it from `dist/` the way `astro preview` does: the exact file, then `<path>/index.html`, else `404.html` with status 404, with content types by extension.
   - Any other origin is refused, so a page that calls out (YouTube, blob storage) must be stubbed by the spec, as in CI.
 - `/api/*` and `/.auth/*` are **never** served: they get a 404 problem answer unless the spec stubs them, as in CI (next section).
@@ -377,7 +382,7 @@ How it works ([`e2e/serverless.ts`](../../Webs/NashaSite/e2e/serverless.ts), [`e
 - `ignoreApi(page, pattern)` marks calls a test is deliberately not about.
 
 **Which specs does a change touch?**
-- `scripts/spec-impact.sh --staged` (or `--commit <rev>`, or file names) greps `e2e/`, `src/**/*.test.*` and `dist-tests/` for the changed routes, component names, visible text and API paths, so those can be run first.
+- `scripts/spec-impact.sh --staged` (or `--commit <rev>`, or file names) greps `e2e/`, `Tests/NashaSite.Tests/unit/**/*.test.*` and `dist-tests/` for the changed routes, component names, visible text and API paths, so those can be run first.
 - It is a grep: its header says what it misses.
 - Writing specs: [e2e-specs.md](e2e-specs.md).
 

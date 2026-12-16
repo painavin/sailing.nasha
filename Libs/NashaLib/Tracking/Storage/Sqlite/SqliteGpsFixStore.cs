@@ -3,9 +3,13 @@
  *
  *      SqliteGpsFixStore.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tech-stack.md section 8
+ *
  * Abstract
  *
- *      IGpsFixStore on Local's SQLite file (docs/architecture/tech-stack.md section 8): the `gps_fixes` table, one row per GPS fix with the document as its body.
+ *      IGpsFixStore on Local's SQLite file: the `gps_fixes` table, one row per GPS fix with the document as its body.
  *      The primary key is vessel, day and id, matching the Cosmos partition and item id.
  *
  * Author

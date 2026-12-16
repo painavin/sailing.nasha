@@ -1,9 +1,29 @@
 ---
+/*
+ * Module Name
+ *
+ *      index.astro
+ *
+ * Reference
+ *
+ *      docs/architecture/common/security.md section 1
+ *      docs/architecture/settings/settings.md section 4
+ *
+ * Abstract
+ *
+ *      The settings app, Owner only: the /admin* route rule refuses everyone else, and the settings load from the API
+ *      after sign-in.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import SettingsApp from '../../components/admin/settings/SettingsApp';
 
-// Owner only (docs/architecture/common/security.md section 1): the /admin* route rule refuses everyone else before this page loads, and the API checks the role again
-// on every call. This page is the settings app (docs/architecture/settings/settings.md section 4); nothing about the boat is built into it, the settings load
+// Owner only: the /admin* route rule refuses everyone else before this page loads, and the API checks the role again
+// on every call. This page is the settings app; nothing about the boat is built into it, the settings load
 // from the API after sign-in. /admin/settings/ redirects here (staticwebapp.config.json).
 ---
 

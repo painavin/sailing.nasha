@@ -1,8 +1,26 @@
-// Links on a note (docs/architecture/logbook/photos-and-attachments.md section 3): the same checks as the server's NoteLinks, so a bad address is caught before sending.
-// The server checks again; nothing here fetches an address.
+/*
+ * Module Name
+ *
+ *      links.ts
+ *
+ * Reference
+ *
+ *      docs/architecture/logbook/photos-and-attachments.md section 3
+ *      docs/architecture/logbook/logbook.md section 9
+ *
+ * Abstract
+ *
+ *      Links on a note: the same checks as the server's NoteLinks, so a bad address is caught before sending. The
+ *      server checks again; nothing here fetches an address.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import type { Attachment } from '../data/logbook-api';
 
-// The values are owned by docs/architecture/logbook/logbook.md section 9 (LogbookLimits).
+// The values are owned by logbook section 9 (LogbookLimits).
 export const LINK_LIMITS = { url: 2048, title: 120, perNote: 1000 } as const;
 
 const YOUTUBE_HOSTS = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be']);

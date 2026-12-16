@@ -3,10 +3,14 @@
  *
  *      RoleGuardFacts.cs
  *
+ * Reference
+ *
+ *      docs/architecture/people/people.md section 5
+ *
  * Abstract
  *
  *      RoleGuard: roles come only from the signed-in principal (the app roles Static Web Apps set at
- *      sign-in, docs/architecture/people/people.md section 5); anonymous callers get Public only; higher roles include lower ones.
+ *      sign-in, people section 5); anonymous callers get Public only; higher roles include lower ones.
  *
  * Author
  *
@@ -106,7 +110,7 @@ public class RoleGuardFacts
     [Fact]
     public void ARoleRemovedInEntraCountsUntilTheNextSignIn()
     {
-        // Design: docs/architecture/people/people.md section 5: the principal is fixed for the session; a new sign-in brings the new roles.
+        // The principal is fixed for the session; a new sign-in brings the new roles.
         NashaPrincipal beforeRemoval = ApiHarness.SignedIn(ApiHarness.OwnerId, Role.Owner);
         NashaPrincipal afterSignInAgain = ApiHarness.SignedIn(ApiHarness.OwnerId);
 

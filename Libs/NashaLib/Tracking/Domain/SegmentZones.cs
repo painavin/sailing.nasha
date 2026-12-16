@@ -3,6 +3,10 @@
  *
  *      SegmentZones.cs
  *
+ * Reference
+ *
+ *      docs/architecture/mapping/basemap-and-places.md#index-format-and-the-country-lookup
+ *
  * Abstract
  *
  *      The time zone of a position (GeoTimeZone, an offline lookup) and what a Leg or Stay stores of it. The splitter sets a segment's
@@ -45,7 +49,7 @@ public sealed class GeoPositionZones : IPositionZones
 
 public interface IPositionCountries
 {
-    // The ISO 3166-1 alpha-2 code of the country of the nearest GeoNames place (docs/architecture/mapping/basemap-and-places.md#index-format-and-the-country-lookup), or null when the lookup cannot say.
+    // The ISO 3166-1 alpha-2 code of the country of the nearest GeoNames place, or null when the lookup cannot say.
     Task<string?> CountryAtAsync(double latitude, double longitude, CancellationToken cancellationToken);
 
     // The name of the most useful GeoNames place near a Stay's centre (a marina, an anchorage, a bay, a town), or null; trimmed and capped by the caller.

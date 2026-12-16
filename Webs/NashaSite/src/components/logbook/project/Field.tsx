@@ -1,4 +1,17 @@
-// Labelled form fields with their errors tied to them (aria-describedby, aria-invalid).
+/*
+ * Module Name
+ *
+ *      Field.tsx
+ *
+ * Abstract
+ *
+ *      Labelled form fields with their errors tied to them (aria-describedby, aria-invalid).
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import type { ReactNode } from 'react';
 
 interface FieldProps {

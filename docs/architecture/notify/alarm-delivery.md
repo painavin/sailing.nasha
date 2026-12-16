@@ -633,9 +633,9 @@ Light and dark themes, keyboard use, and a status region that announces changes.
 | `Tests/NashaLib.Tests/Notify/AlertsIntegrationFacts.cs`, `Tests/NashaLib.Tests/Logbook/FormerPersonFacts.cs` | The real recipients list feeding the test alarm service in the setting's order, with a dead key cleared from the people store; `--erase` clearing the key, the alert email and a pending subscribe |
 | `Tests/NashaLib.Tests/Notify/AlertsApiFacts.cs` | The role matrix, self only, no body |
 | `Tests/NashaLib.Tests/Hosts/AlertsHostFacts.cs` | Both hosts: roles, no-store, role before body, the body limits |
-| `Webs/NashaSite/src/lib/swa-config.test.ts` | The `/alerts/*` and `/api/alerts*` rules |
+| `Tests/NashaSite.Tests/unit/lib/swa-config.test.ts` | The `/alerts/*` and `/api/alerts*` rules |
 | `Webs/NashaSite/src/components/alerts/*.test.*`, `.../admin/settings/alert-people.test.ts`, `test-alarm-model.test.ts`, `TestAlarmCtl.test.tsx` | The return query, the words, the card's list rules, the test alarm card |
-| `Webs/NashaSite/e2e/account-pushover.spec.ts`, `alert-people.spec.ts`, `test-alarm.spec.ts` | The Account section, the return page's every outcome (light and dark, axe), the Who is alerted card, the Test alarm card |
+| `Tests/NashaSite.Tests/e2e/account-pushover.spec.ts`, `alert-people.spec.ts`, `test-alarm.spec.ts` | The Account section, the return page's every outcome (light and dark, axe), the Who is alerted card, the Test alarm card |
 
 The Who is alerted card's stateful behaviour is covered by `e2e/alert-people.spec.ts`; there is no jsdom test library, so there is no component unit test for it.
 

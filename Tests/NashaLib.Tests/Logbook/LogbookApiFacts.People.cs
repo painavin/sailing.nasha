@@ -3,9 +3,13 @@
  *
  *      LogbookApiFacts.People.cs
  *
+ * Reference
+ *
+ *      docs/architecture/people/people.md section 1
+ *
  * Abstract
  *
- *      LogbookApi people facts: person keys, the directory and former members (docs/architecture/people/people.md section 1; part of LogbookApiFacts).
+ *      LogbookApi people facts: person keys, the directory and former members (part of LogbookApiFacts).
  *
  * Author
  *
@@ -31,7 +35,7 @@ namespace NashaLib.Tests;
 
 public partial class LogbookApiFacts
 {
-    // ---- People (docs/architecture/people/people.md section 1): person keys, the directory, former members ----
+    // ---- People: person keys, the directory, former members ----
 
     // An unknown key, a name, an email, the object id itself, or someone who can't be assigned (Lookout): all 400.
     public static TheoryData<string> UnassignableKeys() =>
@@ -157,7 +161,7 @@ public partial class LogbookApiFacts
         Assert.Equal(["Navin", "Sam Shore"], settings.Assignees.Select(assignee => assignee.Name));
     }
 
-    // A directory failure is the host's 5xx, never an empty or made-up list (docs/architecture/people/people.md section 1).
+    // A directory failure is the host's 5xx, never an empty or made-up list.
     public static TheoryData<string> CallsThatNeedPeople() =>
         ["GetSettings", "ListProjects", "GetProject", "ListNotes", "CreateTask", "UpdateTask", "CreateNote", "UpdateNote"];
 

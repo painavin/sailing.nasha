@@ -3,13 +3,17 @@
  *
  *      ProcessRequestHandler.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/gps-fix-processing.md section 3.5
+ *
  * Abstract
  *
  *      What happens to a queue message: take the lock (clearing the requested flag in the same write), run the steps, release.
  *      The run is a Rebuild when the Owner's press left RebuildRequested on the run record (as that Owner), else an incremental
  *      run as "system". A held lock puts the message back after the delay setting and stops. A failed step throws so the
  *      queue retries it (3 tries) and then moves it to the poison queue; a log line names the vessel and step (counts only).
- *      A failed Rebuild is the exception: it is aborted at once (no retry) with the same alert line (docs/architecture/tracking/gps-fix-processing.md section 3.5).
+ *      A failed Rebuild is the exception: it is aborted at once (no retry) with the same alert line.
  *      No Functions types here: NashaFn's trigger and the local worker both call this.
  *
  * Author
@@ -93,7 +97,7 @@ public sealed class ProcessRequestHandler(
         ProcessRunSummary summary = ran.Value;
         if (ProcessRunner.RebuildAborted(summary))
         {
-            // Design: docs/architecture/tracking/gps-fix-processing.md section 3.5: no retry. Returning normally deletes the message, so the queue never runs the Rebuild again; the alert line is raised now and the run record carries the failure for the Owner.
+            // No retry. Returning normally deletes the message, so the queue never runs the Rebuild again; the alert line is raised now and the run record carries the failure for the Owner.
             _logger.LogError("ProcessRequestPoisoned: the Rebuild for {Vessel} failed and is aborted, not retried: {Message}", vesselId, ProcessRunner.FailureWords(summary));
             return ProcessHandling.Handled;
         }

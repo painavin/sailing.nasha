@@ -3,6 +3,10 @@
  *
  *      BasemapApi.cs
  *
+ * Reference
+ *
+ *      docs/architecture/mapping/basemap-and-places.md#dated-map-files
+ *
  * Abstract
  *
  *      GET /api/basemap/token: a short-lived read-only SAS for the private basemap container (Local: no token, same-origin files).
@@ -103,7 +107,7 @@ public sealed class BasemapApi(
             return Error.RateLimited("Too many map token requests; try again in a minute.");
         }
 
-        // Design: docs/architecture/mapping/basemap-and-places.md#dated-map-files: the Owner's choice and nothing else; with none, or one that is gone, there is no map.
+        // The Owner's choice and nothing else; with none, or one that is gone, there is no map.
         Result<string> chosen = await ChosenFileAsync(settings, now, cancellationToken);
         if (chosen.IsFailure)
         {

@@ -3,9 +3,13 @@
  *
  *      StoredInstant.cs
  *
+ * Reference
+ *
+ *      docs/architecture/common/time-and-dates.md section 1
+ *
  * Abstract
  *
- *      How a stored date is written and read (docs/architecture/common/time-and-dates.md section 1): UTC epoch milliseconds only.
+ *      How a stored date is written and read: UTC epoch milliseconds only.
  *      Sub-millisecond ticks are dropped on write. The old fixed-width ISO text is recognised only to be refused with a
  *      message naming the document.
  *
@@ -23,7 +27,7 @@ namespace NashaLib.Common;
 
 internal static class StoredInstant
 {
-    // The text the stores wrote before docs/architecture/common/time-and-dates.md section 1; the migration recognises exactly this and nothing looser.
+    // The text the stores wrote before time-and-dates section 1; the migration recognises exactly this and nothing looser.
     public const string IsoFormat = "yyyy-MM-dd'T'HH:mm:ss.fffffff'Z'";
 
     public static long ToEpochMilliseconds(DateTimeOffset value) => value.ToUnixTimeMilliseconds();

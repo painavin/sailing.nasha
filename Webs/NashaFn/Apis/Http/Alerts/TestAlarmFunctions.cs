@@ -3,9 +3,13 @@
  *
  *      TestAlarmFunctions.cs
  *
+ * Reference
+ *
+ *      docs/architecture/notify/alarm-delivery.md section 10
+ *
  * Abstract
  *
- *      POST and GET /api/alerts/test on the Functions host (docs/architecture/notify/alarm-delivery.md section 10), plus the once-a-minute timer that keeps a running test alarm
+ *      POST and GET /api/alerts/test on the Functions host, plus the once-a-minute timer that keeps a running test alarm
  *      moving when no page is open. Owner only: the role is checked before the body is read. TestAlarmApi does the work.
  *
  * Author

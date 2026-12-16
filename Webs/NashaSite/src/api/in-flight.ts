@@ -1,5 +1,22 @@
-// Counts the page's /api calls that are in flight, so background work (the footer health check) never joins a
-// burst of page-load calls. The limit and its reason are owned by docs/architecture/site/site-design.md (API calls).
+/*
+ * Module Name
+ *
+ *      in-flight.ts
+ *
+ * Reference
+ *
+ *      docs/architecture/site/site-design.md
+ *
+ * Abstract
+ *
+ *      Counts the page's /api calls that are in flight, so background work (the footer health check) never joins a
+ *      burst of page-load calls. The limit and its reason are owned by site-design (API calls).
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 export interface InFlightTracker {
   begin: () => () => void;
   count: () => number;

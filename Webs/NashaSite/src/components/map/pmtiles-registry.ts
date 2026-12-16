@@ -1,6 +1,23 @@
-// The PMTiles archives and the newest read token for each basemap base, in a module of its own so the early warm-up
-// (basemap-warm.ts) can start the header read without loading the map library, and the map then reuses the same
-// PMTiles instance, so the header and root directory are fetched once (docs/architecture/mapping/basemap-and-places.md).
+/*
+ * Module Name
+ *
+ *      pmtiles-registry.ts
+ *
+ * Reference
+ *
+ *      docs/architecture/mapping/basemap-and-places.md
+ *
+ * Abstract
+ *
+ *      The PMTiles archives and the newest read token for each basemap base, in a module of its own so the early
+ *      warm-up (basemap-warm.ts) can start the header read without loading the map library, and the map then reuses
+ *      the same PMTiles instance, so the header and root directory are fetched once.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import { PMTiles, Protocol } from 'pmtiles';
 import { TokenisedSource } from './basemap-access';
 

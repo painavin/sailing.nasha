@@ -3,9 +3,13 @@
  *
  *      SiteFilesFacts.cs
  *
+ * Reference
+ *
+ *      docs/architecture/site/site-design.md section 8
+ *
  * Abstract
  *
- *      The logbook's static pages are served with the same Cache-Control as staticwebapp.config.json (docs/architecture/site/site-design.md section 8).
+ *      The logbook's static pages are served with the same Cache-Control as staticwebapp.config.json.
  *
  * Author
  *

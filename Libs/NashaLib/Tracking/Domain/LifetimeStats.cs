@@ -3,10 +3,18 @@
  *
  *      LifetimeStats.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/gps-fix-serving.md section 6
+ *      docs/architecture/boat/boat-data.md section 1
+ *      docs/architecture/tracking/gps-fix-privacy.md section 5
+ *      docs/architecture/tracking/gps-fix-processing.md section 7
+ *      docs/architecture/tracking/gps-fix-processing.md section 7.1
+ *
  * Abstract
  *
- *      The derived "Nasha by the numbers" record (docs/architecture/tracking/gps-fix-serving.md section 6 and docs/architecture/boat/boat-data.md section 1 and docs/architecture/tracking/gps-fix-privacy.md section 5): six public counters plus what produced each. No position
- *      and no per-GPS-fix time is ever in it. Definitions: docs/architecture/tracking/gps-fix-processing.md section 7. Pure data.
+ *      The derived "Nasha by the numbers" record: six public counters plus what produced each. No position
+ *      and no per-GPS-fix time is ever in it. Definitions: gps-fix-processing section 7. Pure data.
  *
  * Author
  *
@@ -53,10 +61,10 @@ public sealed record LifetimeStats(
     // The `type` of the stored document in the logbook container.
     public const string DocumentType = "lifetime-stats";
 
-    // Local midnights inside every stored Leg (docs/architecture/tracking/gps-fix-privacy.md section 5); a record stored before the counter existed reads 0 until the next recount.
+    // Local midnights inside every stored Leg; a record stored before the counter existed reads 0 until the next recount.
     public int NightsOnPassage { get; init; }
 
-    // Distinct local dates on which any stored Leg was underway (docs/architecture/tracking/gps-fix-processing.md section 7.1); a record stored before the counter existed reads 0 until the next recount.
+    // Distinct local dates on which any stored Leg was underway; a record stored before the counter existed reads 0 until the next recount.
     public int DaysSailed { get; init; }
 
     // Same numbers, whatever the times: ComputedAt moves with the clock, so it is not a change in the result.

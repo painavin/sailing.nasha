@@ -21,7 +21,7 @@ pnpm install
 | `pnpm dev`          | Dev server on http://localhost:4321 with hot reload. `/api` is proxied (below). |
 | `pnpm build`        | Static build into `dist/`, which NashaWeb and Static Web Apps serve.            |
 | `pnpm preview`      | Serves the built `dist/` (add `--port 4400` to avoid other servers).            |
-| `pnpm test`         | Vitest, run once (`src/**/*.test.ts`).                                          |
+| `pnpm test`         | Vitest, run once (`Tests/NashaSite.Tests/unit/**/*.test.ts`).                   |
 | `pnpm test:dist`    | Vitest over the built `dist/` pages (`dist-tests/`). Run `pnpm build` first.    |
 | `pnpm test:e2e`     | Playwright and axe-core on the built `dist/` (`e2e/`). Not part of `pnpm test`. |
 | `pnpm check`        | `astro check`: type-checks `.astro`, `.ts` and `.tsx` files.                    |
@@ -75,8 +75,8 @@ Both pages are built empty and fetch everything from `/api` after sign-in. Edit 
 
 | Folder                                       | What is in it                                                                                                                                                                            |
 | -------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `dist-tests/`                                | Checks every built page in `dist/` without a browser: title, `h1`, `main`, canonical, CSP hashes, the shared header and tabs, nothing role-gated shown, no personal data or coordinates. |
-| `e2e/`                                       | Playwright end-to-end and axe-core tests. Both test folders are explained in [dev-setup section 4](../../docs/guides/dev-setup.md#4-tests-and-checks).                                   |
+| `../../Tests/NashaSite.Tests/dist-tests/`    | Checks every built page in `dist/` without a browser: title, `h1`, `main`, canonical, CSP hashes, the shared header and tabs, nothing role-gated shown, no personal data or coordinates. |
+| `../../Tests/NashaSite.Tests/e2e/`           | Playwright end-to-end and axe-core tests. Both test folders are explained in [dev-setup section 4](../../docs/guides/dev-setup.md#4-tests-and-checks).                                   |
 | `src/components/Seo.astro`, `src/lib/seo.ts` | Canonical URL, link previews, JSON-LD.                                                                                                                                                   |
 | `public/staticwebapp.config.json`            | Security headers, caching and the 404 page.                                                                                                                                              |
 | `scripts/make-og-image.mjs`                  | Redraws `public/og/default.png`.                                                                                                                                                         |

@@ -1,4 +1,21 @@
-// Facts about the settings catalog: complete, consistent with the *Options defaults, and every default valid.
+/*
+ * Module Name
+ *
+ *      SettingsCatalogFacts.cs
+ *
+ * Reference
+ *
+ *      docs/architecture/settings/settings.md section 4
+ *
+ * Abstract
+ *
+ *      Facts about the settings catalog: complete, consistent with the *Options defaults, and every default valid.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -71,7 +88,7 @@ public sealed class SettingsCatalogFacts
     }
 
     // A wired setting is one something reads. Add a key here, with its consumer, in the same change that wires it: a new wired
-    // key with no entry fails, so a row can never look live while nothing reads it (review of docs/architecture/settings/settings.md section 4, finding 3).
+    // key with no entry fails, so a row can never look live while nothing reads it (review of settings section 4, finding 3).
     private static readonly Dictionary<string, Type> _consumers = new(StringComparer.Ordinal)
     {
         [SettingKeys.PublicDelayMinutes] = typeof(PublicPassageSource),
@@ -213,7 +230,7 @@ public sealed class SettingsCatalogFacts
         Assert.Equal(ListShape.Zones, zones.ListShape);
     }
 
-    // The catalog is the only source of defaults: each *Options default must equal it (docs/architecture/settings/settings.md section 4).
+    // The catalog is the only source of defaults: each *Options default must equal it.
     [Fact]
     public void CatalogDefaultsMatchTheOptionsDefaults()
     {
@@ -284,7 +301,7 @@ public sealed class SettingsCatalogFacts
         }
     }
 
-    // The catalog range and the Options validator must agree at both ends (docs/architecture/settings/settings.md section 4: the catalog owns the range).
+    // The catalog range and the Options validator must agree at both ends (settings section 4: the catalog owns the range).
     [Fact]
     public void TheCatalogRangesAgreeWithTheOptionsValidators()
     {

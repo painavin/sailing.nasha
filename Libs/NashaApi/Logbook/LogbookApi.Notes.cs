@@ -3,6 +3,12 @@
  *
  *      LogbookApi.Notes.cs
  *
+ * Reference
+ *
+ *      docs/architecture/logbook/photos-and-attachments.md section 1
+ *      docs/architecture/logbook/photos-and-attachments.md section 3
+ *      docs/architecture/logbook/logbook.md section 5
+ *
  * Abstract
  *
  *      Listing, creating, updating and deleting a project's notes, part of LogbookApi.
@@ -50,7 +56,7 @@ public sealed partial class LogbookApi
         return new ProjectNoteListResponse([.. notes.Value.Select(note => ToResponse(note, access.Value, people))]);
     }
 
-    // File attachments are refused (400): they go through the upload routes (docs/architecture/logbook/photos-and-attachments.md section 1); links are stored (docs/architecture/logbook/photos-and-attachments.md section 3).
+    // File attachments are refused (400): they go through the upload routes; links are stored.
     public async Task<Result<ProjectNoteResponse>> CreateNoteAsync(
         NashaPrincipal principal, CreateNoteCommand command, CancellationToken cancellationToken)
     {
@@ -120,7 +126,7 @@ public sealed partial class LogbookApi
         return ToResponse(created.Value, roles, await PeopleAsync(cancellationToken));
     }
 
-    // Replaces the text, the cost (docs/architecture/logbook/logbook.md section 5) and, when sent, the links (docs/architecture/logbook/photos-and-attachments.md section 3); RecordedAt, AuthorRole, file attachments and Stamp.CreatedBy/CreatedAt come from the stored note.
+    // Replaces the text, the cost and, when sent, the links; RecordedAt, AuthorRole, file attachments and Stamp.CreatedBy/CreatedAt come from the stored note.
     public async Task<Result<ProjectNoteResponse>> UpdateNoteAsync(
         NashaPrincipal principal, UpdateNoteCommand command, CancellationToken cancellationToken)
     {

@@ -3,6 +3,10 @@
  *
  *      InMemoryLifetimeStatsStore.cs
  *
+ * Reference
+ *
+ *      docs/architecture/common/time-and-dates.md section 1
+ *
  * Abstract
  *
  *      Local (the default) and tests. Keeps a copy, so a caller can't change what is stored.
@@ -67,7 +71,7 @@ internal static class LifetimeStatsChecks
     public static Error? CheckVessel(string vesselId) =>
         Vessels.IsKnown(vesselId) ? null : Error.NotFound("There is no such vessel.");
 
-    // Stored dates are epoch milliseconds (docs/architecture/common/time-and-dates.md section 1).
+    // Stored dates are epoch milliseconds.
     public static LifetimeStats ToStoredPrecision(LifetimeStats stats) => stats with
     {
         Since = Trim(stats.Since),

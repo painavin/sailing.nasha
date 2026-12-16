@@ -1,5 +1,18 @@
-// The Owner's call that sets a Stay's kind, and the small state the Passages list runs on it. The server is the only
-// authority: nothing changes until it says yes, and a failure puts the old kind back.
+/*
+ * Module Name
+ *
+ *      stay-kind-api.ts
+ *
+ * Abstract
+ *
+ *      The Owner's call that sets a Stay's kind, and the small state the Passages list runs on it. The server is the
+ *      only authority: nothing changes until it says yes, and a failure puts the old kind back.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import type { Client } from 'openapi-fetch';
 import type { paths } from '../../api/schema';
 import { settle, type ApiFailure } from '../logbook/data/logbook-api';

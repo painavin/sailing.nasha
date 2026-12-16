@@ -3,10 +3,14 @@
  *
  *      PushoverAttempts.cs
  *
+ * Reference
+ *
+ *      docs/architecture/notify/alarm-delivery.md section 6
+ *
  * Abstract
  *
- *      The rules for one subscribe or unsubscribe attempt (docs/architecture/notify/alarm-delivery.md section 6): the random value that ties Pushover's return to the person who
- *      started it, how long it lives, and the shape of a key. No I/O; the clock is a parameter. Flow: docs/architecture/notify/alarm-delivery.md.
+ *      The rules for one subscribe or unsubscribe attempt: the random value that ties Pushover's return to the person who
+ *      started it, how long it lives, and the shape of a key. No I/O; the clock is a parameter. Flow: alarm-delivery.
  *
  * Author
  *

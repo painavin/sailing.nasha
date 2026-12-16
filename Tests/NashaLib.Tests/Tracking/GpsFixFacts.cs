@@ -3,9 +3,13 @@
  *
  *      GpsFixFacts.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/position-data.md section 3
+ *
  * Abstract
  *
- *      GpsFix and its stored document (docs/architecture/tracking/position-data.md section 3): the deterministic id, the day taken from the GPS fix time and
+ *      GpsFix and its stored document: the deterministic id, the day taken from the GPS fix time and
  *      never the clock, the time as epoch milliseconds, the checks, and nothing about the device on the document.
  *
  * Author

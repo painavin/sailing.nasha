@@ -1,7 +1,27 @@
-// A note's photos, PDFs and links as shown in the notes log (docs/architecture/logbook/photos-and-attachments.md sections 3, 1 and 2): photos in a grid below the text, then
-// PDFs, then links; the first dozen, the rest behind "Show all". Files are private: each thumbnail and PDF row asks the API
-// for a short-lived read link when it comes into view. Capture data arrives only for Owner and Editors, so it is shown whenever
-// it is there and never hinted at when it isn't.
+/*
+ * Module Name
+ *
+ *      NoteAttachments.tsx
+ *
+ * Reference
+ *
+ *      docs/architecture/logbook/photos-and-attachments.md section 3
+ *      docs/architecture/logbook/photos-and-attachments.md section 1
+ *      docs/architecture/logbook/photos-and-attachments.md section 2
+ *
+ * Abstract
+ *
+ *      A note's photos, PDFs and links as shown in the notes log: photos in a grid below the text, then PDFs, then
+ *      links; the first dozen, the rest behind "Show all".
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+// Files are private: each thumbnail and PDF row asks the API for a short-lived read link when it
+// comes into view. Capture data arrives only for Owner and Editors, so it is shown whenever it is
+// there and never hinted at when it isn't.
 import { useState } from 'react';
 import { Modal } from '../project/Dialogs';
 import { Icon } from '../project/Icons';

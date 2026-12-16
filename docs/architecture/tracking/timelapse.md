@@ -56,7 +56,7 @@ The crew year is bounded by the segments call's simplification to 5,000 points i
 ## 4. Tests
 
 - .NET: [`TimelapseApiFacts.cs`](../../../Tests/NashaLib.Tests/Hosts/TimelapseApiFacts.cs): the source per role, a year only the other source holds, no read of the segments or GPS fixes for an anonymous caller, every anonymous point in the public passages answer, no Stay for any role, the boat's calendar against UTC, rules-off, the rate limit, and both hosts (the NashaFn triggers and the NashaWeb routes).
-- Site: [`timelapse.test.tsx`](../../../Webs/NashaSite/src/components/timelapse/timelapse.test.tsx) (the timeline, the two calls, the Play card ticks, the Live panel in replay), `dist-tests/lifetime-stats.test.ts` (the built page holds an empty shell), [`season-timelapse.spec.ts`](../../../Webs/NashaSite/e2e/season-timelapse.spec.ts) (public, crew, no years, a failed call, both themes with axe, the phone ribbon and the desktop card).
+- Site: [`timelapse.test.tsx`](../../../Tests/NashaSite.Tests/unit/components/timelapse/timelapse.test.tsx) (the timeline, the two calls, the Play card ticks, the Live panel in replay), `dist-tests/lifetime-stats.test.ts` (the built page holds an empty shell), [`season-timelapse.spec.ts`](../../../Tests/NashaSite.Tests/e2e/season-timelapse.spec.ts) (public, crew, no years, a failed call, both themes with axe, the phone ribbon and the desktop card).
 
 ## 5. Not built
 

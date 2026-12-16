@@ -3,6 +3,12 @@
  *
  *      ProcessRunModels.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/gps-fix-processing.md section 3.5
+ *      docs/architecture/tracking/gps-fix-privacy.md section 9
+ *      docs/architecture/common/security.md section 1
+ *
  * Abstract
  *
  *      The run record (one per vessel: the lock, the lease and the "requested" flag) and the summary of a run. Counts and
@@ -121,12 +127,12 @@ public sealed record TrackingRun(string VesselId, ProcessRunState State)
     // A button press has its own queued message (it runs at once, not after the batching delay); this says one is waiting, so two presses send one.
     public bool PressRequested { get; init; }
 
-    // The Owner's Rebuild press, kept here and not on the queue message (which carries only the vessel). Cleared when the Rebuild ends, finished or failed: a failed one is aborted, never retried (docs/architecture/tracking/gps-fix-processing.md section 3.5).
+    // The Owner's Rebuild press, kept here and not on the queue message (which carries only the vessel). Cleared when the Rebuild ends, finished or failed: a failed one is aborted, never retried.
     public bool RebuildRequested { get; init; }
 
     public RebuildFailure? RebuildFailure { get; init; }
 
-    // Design: docs/architecture/tracking/gps-fix-privacy.md section 9: the Owner's answer to the hidden-loss warning, given with that press.
+    // The Owner's answer to the hidden-loss warning, given with that press.
     public bool RebuildConfirmHidden { get; init; }
 
     // Who pressed the button, so the queued run is audited as that Owner; null when nobody pressed it.
@@ -137,7 +143,7 @@ public sealed record TrackingRun(string VesselId, ProcessRunState State)
     public static string IdOf(string vesselId) => $"{DocumentType}:{vesselId}";
 }
 
-// One step run by hand under the run lock; Run is the work, and its processor writes the audit entry (docs/architecture/common/security.md section 1).
+// One step run by hand under the run lock; Run is the work, and its processor writes the audit entry.
 public sealed record HandStep<T>(string VesselId, ProcessRunRequest Request, Func<CancellationToken, Task<Result<T>>> Run)
 {
     // What the step covers when it succeeds: the passage log or the stats recount.
@@ -166,7 +172,7 @@ public sealed class ProcessRunRequest(string actor, ProcessRunSource source)
     // Passed to the first step only; the queue can never ask for it.
     public bool Rebuild { get; init; }
 
-    // Design: docs/architecture/tracking/gps-fix-privacy.md section 9: the rebuild may make hidden passages without a matching Leg visible again; without this the first step refuses it.
+    // The rebuild may make hidden passages without a matching Leg visible again; without this the first step refuses it.
     public bool ConfirmHiddenLoss { get; init; }
 
     // The queue handler clears the "requested" flag in the same write that takes the lock.

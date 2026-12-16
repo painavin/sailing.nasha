@@ -3,6 +3,10 @@
  *
  *      UserRules.cs
  *
+ * Reference
+ *
+ *      docs/architecture/people/people.md section 5
+ *
  * Abstract
  *
  *      Pure rules for the users verbs: email checks, identity classification, the site roles, and the
@@ -45,11 +49,11 @@ public static partial class UserRules
         new("lookout", "The person ashore keeping an eye out for the boat: sees only its own pages, emergency information, float plans and the exact position, always."),
     ];
 
-    // A recognised site role means they can make entries or be assigned work; anyone else is a Guest (docs/architecture/people/people.md section 5).
+    // A recognised site role means they can make entries or be assigned work; anyone else is a Guest.
     public static bool HoldsSiteRole(IEnumerable<string> roles) =>
         roles.Any(role => SiteRoles.Any(site => string.Equals(site.Name, role, StringComparison.Ordinal)));
 
-    // Not assignable: the effective role of anyone signed in with no role, with the public's rights (docs/architecture/people/people.md section 5).
+    // Not assignable: the effective role of anyone signed in with no role, with the public's rights.
     public static SiteRoleInfo GuestInfo { get; } =
         new(RoleRules.GuestName, "Implicit, never assigned: signed in with no role. Same as the public; no private area.");
 

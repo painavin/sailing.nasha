@@ -1,4 +1,22 @@
-// "Who has which role" on the settings page: the text and the page-merging rules, with no React (docs/architecture/settings/settings.md, the people list).
+/*
+ * Module Name
+ *
+ *      people-list.ts
+ *
+ * Reference
+ *
+ *      docs/architecture/settings/settings.md
+ *
+ * Abstract
+ *
+ *      "Who has which role" on the settings page: the text and the page-merging rules, with no React (the people
+ *      list).
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import type { Schemas } from '../../../api/client';
 import { toNumber } from '../../logbook/data/logbook-api';
 

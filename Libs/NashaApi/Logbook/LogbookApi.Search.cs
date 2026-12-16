@@ -3,9 +3,13 @@
  *
  *      LogbookApi.Search.cs
  *
+ * Reference
+ *
+ *      docs/architecture/logbook/logbook.md section 7
+ *
  * Abstract
  *
- *      Search over projects, tasks and notes (docs/architecture/logbook/logbook.md section 7), part of LogbookApi. Matching is in LogbookSearch.
+ *      Search over projects, tasks and notes, part of LogbookApi. Matching is in LogbookSearch.
  *
  * Author
  *

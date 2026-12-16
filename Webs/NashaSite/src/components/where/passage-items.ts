@@ -1,4 +1,18 @@
-// The Passages list holds Legs and Stays together, oldest first; both audiences build it from the same two lists.
+/*
+ * Module Name
+ *
+ *      passage-items.ts
+ *
+ * Abstract
+ *
+ *      The Passages list holds Legs and Stays together, oldest first; both audiences build it from the same two
+ *      lists.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import type { StayPoint, TrackFeature } from '../map/types';
 
 export type PassageItem =

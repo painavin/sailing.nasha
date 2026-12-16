@@ -3,9 +3,13 @@
  *
  *      LogbookSearch.cs
  *
+ * Reference
+ *
+ *      docs/architecture/logbook/logbook.md section 7
+ *
  * Abstract
  *
- *      Search over projects, their tasks and their notes (docs/architecture/logbook/logbook.md section 7): the query rules and the match rule, with
+ *      Search over projects, their tasks and their notes: the query rules and the match rule, with
  *      no I/O. Every word must appear somewhere in the project's combined text; Money fields are never read.
  *
  * Author

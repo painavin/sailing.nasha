@@ -1,4 +1,17 @@
-// Pure helpers over our own map types: extents, leg labels and the API response mapped to the map's types.
+/*
+ * Module Name
+ *
+ *      geo.ts
+ *
+ * Abstract
+ *
+ *      Pure helpers over our own map types: extents, leg labels and the API response mapped to the map's types.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import type { Bounds, TrackCollection, TrackFeature } from './types';
 
 // The extent of every coordinate, or null when there are none. Plain west and east: no antimeridian handling yet.

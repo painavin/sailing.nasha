@@ -3,9 +3,13 @@
  *
  *      StatsCommand.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/gps-fix-serving.md section 6
+ *
  * Abstract
  *
- *      "NashaApp tracking stats": recomputes the public lifetime counters (docs/architecture/tracking/gps-fix-serving.md section 6). A dry run unless --apply; prints the
+ *      "NashaApp tracking stats": recomputes the public lifetime counters. A dry run unless --apply; prints the
  *      aggregate numbers, the cutoff and the record id, never a position or a GPS fix time.
  *
  * Author

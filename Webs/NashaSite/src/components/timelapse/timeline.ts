@@ -1,6 +1,19 @@
-// The season's one clock: the Legs of a year played back to back with every Stay cut out. The scrubber runs over the
-// time spent sailing only ("sailing time", from 0); each Leg keeps its real GPS fix times, which the Live panel shows.
-// Pure helpers, no I/O and no clock.
+/*
+ * Module Name
+ *
+ *      timeline.ts
+ *
+ * Abstract
+ *
+ *      The season's one clock: the Legs of a year played back to back with every Stay cut out.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+// The scrubber runs over the time spent sailing only ("sailing time", from 0); each Leg keeps its
+// real GPS fix times, which the Live panel shows. Pure helpers, no I/O and no clock.
 import { motionAt, pointsOf, type Motion, type PlayPoint } from '../where/playback';
 import type { TrackFeature } from '../map/types';
 

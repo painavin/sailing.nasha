@@ -3,9 +3,13 @@
  *
  *      NashaCli.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tech-stack.md section 2
+ *
  * Abstract
  *
- *      NashaApp's System.CommandLine tree (docs/architecture/tech-stack.md section 2): the global --env option, the verbs, and invocation.
+ *      NashaApp's System.CommandLine tree: the global --env option, the verbs, and invocation.
  *
  * Author
  *

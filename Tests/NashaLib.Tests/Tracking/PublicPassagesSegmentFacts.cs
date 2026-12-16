@@ -3,9 +3,15 @@
  *
  *      PublicPassagesSegmentFacts.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/gps-fix-privacy.md section 5
+ *      docs/architecture/tracking/gps-fix-privacy.md section 6
+ *      docs/architecture/tracking/timelapse.md section 1
+ *
  * Abstract
  *
- *      The rules that came with reading the stored legs (docs/architecture/tracking/gps-fix-privacy.md sections 5 and 6 and docs/architecture/tracking/timelapse.md section 1): an open leg is never public and still says where the boat
+ *      The rules that came with reading the stored legs: an open leg is never public and still says where the boat
  *      is, a leg's end is the segment's end even if its last GPS fix is earlier, a leg with an untrusted time is never the latest
  *      and still holds legs back, output is rounded and never moved, and the final zone check catches what the cut should have
  *      caught. Made-up open-ocean positions only.

@@ -1,6 +1,24 @@
-// The GeoNames places as a vector layer (docs/architecture/mapping/basemap-and-places.md): dots coloured by kind from zoom 11 and names from zoom 13,
-// read by byte range from the GeoNames PMTiles file. Used by the Owner's analyzer map and by the site's maps when the Owner
-// switches it on; the layer draws what the file holds around the part of the world in view and nothing about the boat.
+/*
+ * Module Name
+ *
+ *      place-layers.ts
+ *
+ * Reference
+ *
+ *      docs/architecture/mapping/basemap-and-places.md
+ *
+ * Abstract
+ *
+ *      The GeoNames places as a vector layer: dots coloured by kind from zoom 11 and names from zoom 13, read by byte
+ *      range from the GeoNames PMTiles file.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+// Used by the Owner's analyzer map and by the site's maps when the Owner switches it on; the layer
+// draws what the file holds around the part of the world in view and nothing about the boat.
 import type { MapTheme } from './types';
 import { kindColourExpression, kindFilterExpression, type PlaceKindWord } from './place-kinds';
 

@@ -1,4 +1,17 @@
-// The messages for a failed load. The data call is segments-api.ts.
+/*
+ * Module Name
+ *
+ *      tracks-api.ts
+ *
+ * Abstract
+ *
+ *      The messages for a failed load. The data call is segments-api.ts.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import type { ApiFailure } from '../logbook/data/logbook-api';
 
 export function failureMessage(failure: ApiFailure): string {

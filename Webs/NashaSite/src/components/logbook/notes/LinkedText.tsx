@@ -1,4 +1,18 @@
-// A note's text, with its https addresses as links (autolink.ts). Parts are React nodes, so the text is always escaped.
+/*
+ * Module Name
+ *
+ *      LinkedText.tsx
+ *
+ * Abstract
+ *
+ *      A note's text, with its https addresses as links (autolink.ts). Parts are React nodes, so the text is always
+ *      escaped.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import { splitLinks } from './autolink';
 
 export function LinkedText({ text }: { text: string }) {

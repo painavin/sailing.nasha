@@ -3,9 +3,13 @@
  *
  *      PlacesOptions.cs
  *
+ * Reference
+ *
+ *      docs/architecture/mapping/basemap-and-places.md#index-format-and-the-country-lookup
+ *
  * Abstract
  *
- *      The "Nasha:Places" section: where the GeoNames PMTiles file is read from (docs/architecture/mapping/basemap-and-places.md#index-format-and-the-country-lookup). Azure reads the newest
+ *      The "Nasha:Places" section: where the GeoNames PMTiles file is read from. Azure reads the newest
  *      geonames-*.pmtiles in the basemap container; a local host reads File. Validated at startup.
  *
  * Author

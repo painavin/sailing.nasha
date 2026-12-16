@@ -1,5 +1,19 @@
-// The upload limits the form shrinks and checks against: the Owner's Nasha:Media settings, served on the logbook settings
-// response (`media`). Until it arrives the form uses the settings' committed defaults, never another number.
+/*
+ * Module Name
+ *
+ *      limits.ts
+ *
+ * Abstract
+ *
+ *      The upload limits the form shrinks and checks against: the Owner's Nasha:Media settings, served on the logbook
+ *      settings response (`media`). Until it arrives the form uses the settings' committed defaults, never another
+ *      number.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import type { Settings } from '../data/logbook-api';
 
 export interface MediaLimits {

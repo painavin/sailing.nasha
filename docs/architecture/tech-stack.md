@@ -46,7 +46,7 @@ Webs/
   NashaFn/             Azure Functions (.NET 11 isolated, Flex): HTTP triggers that dispatch into
                        NashaApi, plus Timer and Durable orchestrations (Azure only)
   NashaSite/           Astro + React islands front end (TypeScript). Vitest unit tests sit next to
-                       the code (src/**/*.test.ts); checks over the built pages in dist-tests/; Playwright end-to-end
+                       the code (Tests/NashaSite.Tests/unit/**/*.test.ts); checks over the built pages in dist-tests/; Playwright end-to-end
                        tests in e2e/. dist/ is what Static Web Apps
                        deploys and what NashaWeb serves. Also staticwebapp.config.json.
 Tests/
@@ -261,7 +261,7 @@ Notes on the rows above:
 | Pipelines | **GitHub Actions**, signing in to Azure through **OIDC as `svnasha-id-github`, so GitHub stores no secrets** (it holds only the client, tenant and subscription IDs as variables). Details in the list below the table. | Decided (in place for the site, 2026-12-07) |  |
 | Dependencies and security | **Dependabot** (free on private repos), `pnpm audit`, **gitleaks** for leaked secrets. CodeQL isn't available because it needs GitHub Advanced Security on a private repo. Details in the list below the table. | Decided (in place) |  |
 | Lint and format | .NET: `dotnet format` and analysers, with `TreatWarningsAsErrors` and nullable reference types on. Front end: ESLint (typescript-eslint) and Prettier. | Decided (in place: `.github/workflows/ci.yml`) |  |
-| Tests | **xUnit** for the .NET back end, with an HTTP-level test project. **Vitest** for front-end units. **Playwright** for end-to-end tests, using the installed Edge through `channel: 'msedge'`. **axe-core** for accessibility. Lighthouse CI for speed. Contract tests for check-ins, run against the **boat simulator**. | Proposed (Playwright and axe-core in `Webs/NashaSite/e2e/`, run by CI's `site` job and by `scripts/check.sh` since Phase 1; [dev-setup §4](../guides/dev-setup.md#4-tests-and-checks)) |  |
+| Tests | **xUnit** for the .NET back end, with an HTTP-level test project. **Vitest** for front-end units. **Playwright** for end-to-end tests, using the installed Edge through `channel: 'msedge'`. **axe-core** for accessibility. Lighthouse CI for speed. Contract tests for check-ins, run against the **boat simulator**. | Proposed (Playwright and axe-core in `Tests/NashaSite.Tests/e2e/`, run by CI's `site` job and by `scripts/check.sh` since Phase 1; [dev-setup §4](../guides/dev-setup.md#4-tests-and-checks)) |  |
 
 Notes on the rows above:
 

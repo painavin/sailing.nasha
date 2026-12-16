@@ -1,8 +1,28 @@
-// The Where we are view, for crew and for the public: the Map, Passages and Play cards (and the Live card over the map,
-// where the data has the boat's last GPS fix). One set of components and one data shape (where-data.ts); the public gets the
-// same data with some of it left out by the server's privacy rules, so nothing here asks who is looking. The Owner's eye and
-// kind choice appear only on a Leg or Stay whose data carries the Owner-only flag. The crew's data is fetched after sign-in
-// and never built into the page (docs/architecture/tracking/gps-fix-serving.md section 2); both audiences fill the same grid slots and frames (layout.ts).
+/*
+ * Module Name
+ *
+ *      WhereView.tsx
+ *
+ * Reference
+ *
+ *      docs/architecture/tracking/gps-fix-serving.md section 2
+ *      docs/architecture/tracking/gps-fix-privacy.md section 9
+ *
+ * Abstract
+ *
+ *      The Where we are view, for crew and for the public: the Map, Passages and Play cards (and the Live card over
+ *      the map, where the data has the boat's last GPS fix).
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+// One set of components and one data shape (where-data.ts); the public gets the same data with some
+// of it left out by the server's privacy rules, so nothing here asks who is looking. The Owner's eye
+// and kind choice appear only on a Leg or Stay whose data carries the Owner-only flag. The crew's
+// data is fetched after sign-in and never built into the page; both audiences fill the same grid
+// slots and frames (layout.ts).
 import { useId, useMemo, useReducer, useState, type ReactNode } from 'react';
 import { createApiClient } from '../../api/client';
 import { createRequestScope } from '../../api/resilient-fetch';
@@ -200,7 +220,7 @@ export default function WhereView({ audience }: { audience: Audience }) {
         };
   const bounds = boundsWithNoLegs(ready, stays);
 
-  // Design: docs/architecture/tracking/gps-fix-privacy.md section 9: the calls are offered to every card; a card shows its eye and its kind choice only if the server sent it the
+  // The calls are offered to every card; a card shows its eye and its kind choice only if the server sent it the
   // Owner-only flag.
   const setVisible = (id: string, visible: boolean) =>
     requestVisibility(createApiClient(createRequestScope()), id, visible);

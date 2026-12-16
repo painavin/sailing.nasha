@@ -3,11 +3,24 @@
  *
  *      LogbookApi.cs
  *
+ * Reference
+ *
+ *      docs/architecture/logbook/logbook.md section 1
+ *      docs/architecture/logbook/logbook.md section 5
+ *      docs/architecture/common/security.md section 1
+ *      docs/architecture/people/people.md section 1
+ *      docs/architecture/logbook/logbook.md section 9
+ *      docs/architecture/people/people.md section 3
+ *      docs/architecture/logbook/logbook.md section 6
+ *      docs/architecture/tracking/gps-fix-privacy.md section 1
+ *      docs/architecture/logbook/photos-and-attachments.md section 1
+ *      docs/architecture/common/observability.md section 1
+ *
  * Abstract
  *
- *      Project tracking operations (docs/architecture/logbook/logbook.md sections 1 and 5), independent of the host. Every operation checks the vessel
+ *      Project tracking operations, independent of the host. Every operation checks the vessel
  *      (Vessels.ReadRole) and its area (AreaRules: Logbook to read, Editor to edit, Money for the money
- *      fields), then calls ILogbookStore, then appends to IAuditLog after any successful write (docs/architecture/common/security.md section 1).
+ *      fields), then calls ILogbookStore, then appends to IAuditLog after any successful write.
  *
  * Author
  *
@@ -30,7 +43,7 @@ using NashaLib.Settings;
 
 namespace NashaApi.Apis;
 
-// The directory call throws on an infrastructure failure, which reaches the host as a 5xx (docs/architecture/people/people.md section 1): never a made-up list.
+// The directory call throws on an infrastructure failure, which reaches the host as a 5xx: never a made-up list.
 public sealed partial class LogbookApi(
     ILogbookStore store,
     IMediaStore media,
@@ -43,11 +56,11 @@ public sealed partial class LogbookApi(
     IRateLimiter rateLimiter,
     ILogger<LogbookApi> logger)
 {
-    // Hosts refuse a larger body unread; the value and its reasoning are in docs/architecture/logbook/logbook.md section 9.
+    // Hosts refuse a larger body unread; the value and its reasoning are in logbook section 9.
     [FixedLimit(FixedLimitArea.Requests, "Largest body the logbook calls accept", "bytes")]
     public const int MaxRequestBytes = 32 * 1024;
 
-    // Design: docs/architecture/common/security.md section 1: the append outlives a caller who disconnects after the write, but never hangs a request.
+    // The append outlives a caller who disconnects after the write, but never hangs a request.
     [FixedLimit(FixedLimitArea.Retries, "How long an audit log write may run after the caller disconnects")]
     public static readonly TimeSpan AuditAppendTimeout = TimeSpan.FromSeconds(30);
 
@@ -72,7 +85,7 @@ public sealed partial class LogbookApi(
         return access.IsSuccess ? Result.Success() : access.Error;
     }
 
-    // Vessel first (unknown is 404, sim needs Editor), then the Logbook area (docs/architecture/common/security.md section 1).
+    // Vessel first (unknown is 404, sim needs Editor), then the Logbook area.
     private Result<IReadOnlySet<Role>> Authorize(NashaPrincipal principal, string vesselId, bool edit)
     {
         ArgumentNullException.ThrowIfNull(principal);
@@ -145,7 +158,7 @@ public sealed partial class LogbookApi(
         Notes = EmptyToNull(request.Notes),
     };
 
-    // Design: docs/architecture/people/people.md section 1: the request's person key becomes the object id stored; every bad field is reported together.
+    // The request's person key becomes the object id stored; every bad field is reported together.
     private static Result<ProjectTask> BuildTask(ProjectTask baseline, ProjectTaskRequest request, LogbookPeople people)
     {
         Result<string?> assignee = ResolveAssignee(request.AssignedTo, baseline.AssignedTo, people, "task");
@@ -154,7 +167,7 @@ public sealed partial class LogbookApi(
         return merged.IsSuccess ? task : merged.Error;
     }
 
-    // Design: docs/architecture/people/people.md section 1: a project's owner is resolved exactly as a task's assignee is.
+    // A project's owner is resolved exactly as a task's assignee is.
     private Result<Project> BuildProject(Project applied, ProjectRequest request, string? currentObjectId, LogbookPeople people)
     {
         Result<string?> assignee = ResolveAssignee(request.AssignedTo, currentObjectId, people, "project");
@@ -197,13 +210,13 @@ public sealed partial class LogbookApi(
             return id.Value;
         }
 
-        // Design: docs/architecture/people/people.md section 3: only a change to a former person is refused; keeping the current one returned above.
+        // Only a change to a former person is refused; keeping the current one returned above.
         return people.IsFormerKey(key)
             ? Error.Validation("assignedTo", $"That person has left, so the {noun} can't be assigned to them. Choose someone else, or no one.")
             : Error.Validation("assignedTo", $"Assign the {noun} to someone in the logbook settings, or to no one.");
     }
 
-    // Design: docs/architecture/common/security.md section 1: field names only, never values. A create lists every field it set.
+    // Field names only, never values. A create lists every field it set.
     private static List<string> ProjectChanges(Project? before, Project after) =>
         Present(
         [
@@ -235,9 +248,9 @@ public sealed partial class LogbookApi(
 
     private static List<string> Present(string?[] fields) => [.. fields.OfType<string>()];
 
-    // Design: docs/architecture/common/security.md section 1: money is null for anyone who can't read the Money area, whatever is stored.
-    // The dashboard reads no directory (docs/architecture/logbook/logbook.md section 6), so with no `people` a project carries its owner's key and no name.
-    // Design: docs/architecture/logbook/logbook.md section 5: `spent` is the sum of the notes' costs (null: none, or Crew); nothing stored stands in for it.
+    // Money is null for anyone who can't read the Money area, whatever is stored.
+    // The dashboard reads no directory, so with no `people` a project carries its owner's key and no name.
+    // `spent` is the sum of the notes' costs (null: none, or Crew); nothing stored stands in for it.
     private static ProjectResponse ToResponse(Versioned<Project> stored, bool canSeeMoney, LogbookPeople? people, decimal? spent)
     {
         Project project = stored.Value;
@@ -291,7 +304,7 @@ public sealed partial class LogbookApi(
         };
     }
 
-    // Design: docs/architecture/tracking/gps-fix-privacy.md section 1: Caption goes to everyone who may see the attachment; Capture only to Owner and Editors (docs/architecture/logbook/photos-and-attachments.md section 1).
+    // Caption goes to everyone who may see the attachment; Capture only to Owner and Editors.
     private static NoteAttachmentResponse ToResponse(NoteAttachment attachment, IReadOnlySet<Role> roles) =>
         new(attachment.Id, attachment.Kind, attachment.FileName, attachment.ContentType, attachment.SizeBytes, attachment.IsMoney, attachment.Status)
         {
@@ -302,7 +315,7 @@ public sealed partial class LogbookApi(
             Capture = NoteMedia.CanSeeCapture(roles) ? attachment.Capture : null,
         };
 
-    // Design: docs/architecture/common/security.md section 1: the write has happened, but an edit that can't be audited must not look successful, so this rethrows (a 500).
+    // The write has happened, but an edit that can't be audited must not look successful, so this rethrows (a 500).
     // Not the request's token: a caller who disconnects now must not leave the write unaudited.
     private async Task AppendAuditAsync(AuditEntry entry)
     {
@@ -326,7 +339,7 @@ public sealed partial class LogbookApi(
 
     private static Error Changed() => Error.Conflict("It was changed by someone else since you opened it. Reload and try again.");
 
-    // Design: docs/architecture/common/observability.md section 1: counts and flags only, never the text or a link.
+    // Counts and flags only, never the text or a link.
     [LoggerMessage(Level = LogLevel.Information, Message = "NoteWritten {Action} note {NoteId}: text {TextLength} chars, {LinkCount} link(s), {AttachmentCount} attachment(s), cost {HasCost}, filesFollow {FilesFollow}")]
     private static partial void LogNoteWritten(ILogger logger, string action, string noteId, int textLength, int linkCount, int attachmentCount, bool hasCost, bool filesFollow);
 

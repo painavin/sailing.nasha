@@ -1,4 +1,22 @@
-// Facts about the leg and stay splitter (D0, docs/architecture/tracking/gps-fix-processing.md section 5.3): the 2025-trip shape, the midnight rule, every edge, and the invariants.
+/*
+ * Module Name
+ *
+ *      LegStaySplitterFacts.cs
+ *
+ * Reference
+ *
+ *      docs/architecture/tracking/gps-fix-processing.md section 5.3
+ *
+ * Abstract
+ *
+ *      Facts about the leg and stay splitter (D0, gps-fix-processing section 5.3): the 2025-trip shape, the midnight
+ *      rule, every edge, and the invariants.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 using System;
 using System.Collections.Generic;
 using System.Linq;

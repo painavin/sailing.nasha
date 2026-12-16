@@ -9,6 +9,10 @@
  *      the owner's object id on Prod and "local:<user>" elsewhere. A list value (a zone) comes from --file, so it never lands
  *      in shell history, and a bad value is never echoed.
  *
+ * Reference
+ *
+ *      docs/architecture/tech-stack.md section 8
+ *
  * Author
  *
  *      Navin Pai
@@ -185,7 +189,7 @@ internal sealed class SettingsCommand(
 
     private string Actor() => SettingsCommands.ActorFor(nasha.Value, guard.Value);
 
-    // --apply is the confirmation (docs/architecture/tech-stack.md section 8), so the dry run says what the change loosens; no value is printed.
+    // --apply is the confirmation, so the dry run says what the change loosens; no value is printed.
     private async Task WriteLoosensAsync(SettingDefinition definition, JsonNode? before, JsonNode? after)
     {
         if (SettingsService.NeedsConfirmation(definition, before, after))

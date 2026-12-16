@@ -73,7 +73,7 @@ They build at build time (`StatsBar` takes an optional `heading`, "Lifetime" on 
 
 | File | Covers |
 |---|---|
-| `src/lib/boat-data.test.ts` | Sample flag, label rule, the haversine helper ([`geo.ts`](../../../Webs/NashaSite/src/lib/geo.ts)) |
-| `src/lib/stat-items.test.ts` | Counter order, number formatting, units, and the power figures |
-| `src/components/components.test.ts` | Both components render through Astro's container API with the label and list, and no external URLs |
+| `unit/lib/boat-data.test.ts` | Sample flag, label rule, the haversine helper ([`geo.ts`](../../../Webs/NashaSite/src/lib/geo.ts)) |
+| `unit/lib/stat-items.test.ts` | Counter order, number formatting, units, and the power figures |
+| `unit/components/components.test.ts` | Both components render through Astro's container API with the label and list, and no external URLs |
 | `e2e/home.spec.ts` | Playwright: see [dev-setup §4](../../guides/dev-setup.md#4-tests-and-checks) |

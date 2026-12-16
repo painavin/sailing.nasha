@@ -3,9 +3,13 @@
  *
  *      ApiTimingFacts.cs
  *
+ * Reference
+ *
+ *      docs/architecture/common/observability.md section 3
+ *
  * Abstract
  *
- *      Request timing (docs/architecture/common/observability.md section 3): phases, the Server-Timing format, the cold-start flag once per process,
+ *      Request timing: phases, the Server-Timing format, the cold-start flag once per process,
  *      the slow-call warning at its threshold, the Cosmos and Blob activity listener, and no user data.
  *
  * Author

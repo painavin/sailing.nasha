@@ -3,6 +3,12 @@
  *
  *      ImportProjectsCommand.cs
  *
+ * Reference
+ *
+ *      docs/architecture/people/people.md section 1
+ *      docs/architecture/common/security.md section 1
+ *      docs/architecture/common/time-and-dates.md section 1
+ *
  * Abstract
  *
  *      "NashaApp import projects <file.csv>": the one-off import of the old projects sheet. A dry run unless --apply;
@@ -40,7 +46,7 @@ public sealed class ImportProjectsOptions(string file)
 
     public bool SkipFlagged { get; set; }
 
-    // Design: docs/architecture/people/people.md section 1: instead of importing, set assignedTo on projects already imported that have none; creates nothing else.
+    // Instead of importing, set assignedTo on projects already imported that have none; creates nothing else.
     public bool AssignOwners { get; set; }
 
     // Also print each project's notes under its table line.
@@ -257,7 +263,7 @@ public sealed class ImportProjectsCommand(
 
             notesCreated += newNotes;
 
-            // Design: docs/architecture/common/security.md section 1: one entry per project touched; a failed append throws and stops the import.
+            // One entry per project touched; a failed append throws and stops the import.
             if (projectIsNew || newNotes > 0)
             {
                 await auditLog.AppendAsync(
@@ -298,7 +304,7 @@ public sealed class ImportProjectsCommand(
 
     private sealed record OwnerChange(Versioned<Project> Stored, string ObjectId, string SheetName);
 
-    // docs/architecture/people/people.md section 1. Only existing, unassigned projects change, and only assignedTo: a hand-set owner is never overwritten, so a
+    // people section 1. Only existing, unassigned projects change, and only assignedTo: a hand-set owner is never overwritten, so a
     // rerun finds nothing left to do. The stamp is left as it was, so the backfill doesn't reorder "recently updated".
     private async Task<Result> BackfillOwnersAsync(
         ProjectImportPlan plan, IReadOnlyList<PortalPerson> directory, ImportProjectsOptions options, CancellationToken cancellationToken)
@@ -372,7 +378,7 @@ public sealed class ImportProjectsCommand(
                 return replaced.Error;
             }
 
-            // Design: docs/architecture/common/security.md section 1: one entry per project changed; a failed append throws and stops the backfill.
+            // One entry per project changed; a failed append throws and stops the backfill.
             await auditLog.AppendAsync(
                 new AuditEntry(
                     timeProvider.GetUtcNow(), ImportActor.Id, updated.VesselId, AuditActions.ProjectUpdate, "project", updated.Id, ["assignedTo"]),
@@ -464,7 +470,7 @@ public sealed class ImportProjectsCommand(
         }
     }
 
-    // The boat's calendar day, as the site shows it (docs/architecture/common/time-and-dates.md section 1).
+    // The boat's calendar day, as the site shows it.
     private static string Day(DateTimeOffset instant, TimeZoneInfo zone) =>
         TimeZoneInfo.ConvertTime(instant, zone).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 

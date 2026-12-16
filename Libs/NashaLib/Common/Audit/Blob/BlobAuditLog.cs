@@ -3,9 +3,15 @@
  *
  *      BlobAuditLog.cs
  *
+ * Reference
+ *
+ *      docs/architecture/common/security.md section 1
+ *      docs/architecture/common/storage.md section 2
+ *      docs/architecture/boat/vessels.md section 2
+ *
  * Abstract
  *
- *      The audit log in Azure (docs/architecture/common/security.md section 1 and docs/architecture/common/storage.md section 2): the write-once `audit` container, one append blob per vessel
+ *      The audit log in Azure: the write-once `audit` container, one append blob per vessel
  *      and UTC day (`nasha/2026/12/08.jsonl`), one JSON line per entry. The container's immutability policy lets
  *      blocks be appended but never changed or deleted. Every failure throws.
  *
@@ -52,7 +58,7 @@ internal sealed class BlobAuditLog : IAuditLog
         _container = container ?? throw new ArgumentNullException(nameof(container));
     }
 
-    // Per vessel, so a sale's export (docs/architecture/boat/vessels.md section 2, object ids replaced) reads only the boat's blobs, and the simulator's stay apart.
+    // Per vessel, so a sale's export (object ids replaced) reads only the boat's blobs, and the simulator's stay apart.
     public static string BlobNameFor(AuditEntry entry, int part = 0)
     {
         ArgumentNullException.ThrowIfNull(entry);

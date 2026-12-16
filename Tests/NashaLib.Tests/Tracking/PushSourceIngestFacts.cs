@@ -3,9 +3,13 @@
  *
  *      PushSourceIngestFacts.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/position-data.md section 9
+ *
  * Abstract
  *
- *      Proves the ingest core is one core (docs/architecture/tracking/position-data.md section 9): a test-only push door builds GPS fixes the way the Signal K check-in
+ *      Proves the ingest core is one core: a test-only push door builds GPS fixes the way the Signal K check-in
  *      will and calls the same IGpsFixIngest the Garmin import uses. Small batches are cheap, repeats are no-ops, late GPS fixes
  *      are accepted, and two sources with the same source GPS fix id do not collide.
  *

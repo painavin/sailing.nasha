@@ -3,11 +3,17 @@
  *
  *      PmTilesReader.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/gps-fix-serving.md section 2
+ *      docs/architecture/tracking/gps-fix-processing.md section 4
+ *      docs/architecture/mapping/basemap-and-places.md
+ *
  * Abstract
  *
- *      Reads tiles from a PMTiles v3 archive by byte range (docs/architecture/tracking/gps-fix-serving.md section 2 and docs/architecture/tracking/gps-fix-processing.md section 4): the 127-byte header, the root and leaf directories (gzip,
+ *      Reads tiles from a PMTiles v3 archive by byte range: the 127-byte header, the root and leaf directories (gzip,
  *      varints, Hilbert tile ids), then the tile. Headers and directories are kept for the life of the process. Our own because
- *      no maintained package reads a private blob by range with the host's identity (see docs/architecture/mapping/basemap-and-places.md).
+ *      no maintained package reads a private blob by range with the host's identity.
  *
  * Author
  *

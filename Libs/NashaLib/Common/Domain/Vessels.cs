@@ -3,9 +3,13 @@
  *
  *      Vessels.cs
  *
+ * Reference
+ *
+ *      docs/architecture/boat/vessels.md section 1
+ *
  * Abstract
  *
- *      The vessel ids every record carries (docs/architecture/boat/vessels.md section 1): the real boat and the simulated one.
+ *      The vessel ids every record carries: the real boat and the simulated one.
  *
  * Author
  *

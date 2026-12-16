@@ -3,6 +3,11 @@
  *
  *      CosmosDocumentMappingFacts.cs
  *
+ * Reference
+ *
+ *      docs/architecture/common/time-and-dates.md section 1
+ *      docs/architecture/people/people.md section 1
+ *
  * Abstract
  *
  *      How logbook records look in Cosmos: the envelope, string enums, fixed-width UTC dates that sort as
@@ -106,7 +111,7 @@ public class CosmosDocumentMappingFacts
         Assert.Throws<InvalidDataException>(() => CosmosDocumentMapping.ToNote(task));
     }
 
-    // Design: docs/architecture/common/time-and-dates.md section 1: a stored date is an int64 of epoch milliseconds, so numeric order is chronological order whatever the offset.
+    // A stored date is an int64 of epoch milliseconds, so numeric order is chronological order whatever the offset.
     [Fact]
     public void DatesAreEpochMillisecondsSoTheyOrderAsNumbers()
     {
@@ -126,7 +131,7 @@ public class CosmosDocumentMappingFacts
             written.Select((milliseconds, idx) => (milliseconds, idx)).OrderBy(pair => pair.milliseconds).Select(pair => pair.idx));
     }
 
-    // Design: docs/architecture/people/people.md section 1: documents written before projects had an owner have no assignedTo, and read as no one.
+    // Documents written before projects had an owner have no assignedTo, and read as no one.
     [Fact]
     public void AnOlderProjectDocumentWithoutAnOwnerReadsAsUnassigned()
     {

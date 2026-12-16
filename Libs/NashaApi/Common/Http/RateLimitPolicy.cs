@@ -3,10 +3,14 @@
  *
  *      RateLimitPolicy.cs
  *
+ * Reference
+ *
+ *      docs/architecture/common/rate-limiting.md
+ *
  * Abstract
  *
  *      Names and windows of every rate-limited route, and the option that bounds the limiter's memory. Limits stay with
- *      the options that already own them (docs/architecture/common/rate-limiting.md).
+ *      the options that already own them.
  *
  * Author
  *

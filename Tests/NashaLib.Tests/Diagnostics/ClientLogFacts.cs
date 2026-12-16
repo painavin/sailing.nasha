@@ -3,9 +3,13 @@
  *
  *      ClientLogFacts.cs
  *
+ * Reference
+ *
+ *      docs/architecture/common/observability.md section 1
+ *
  * Abstract
  *
- *      POST /api/client-log (docs/architecture/common/observability.md section 1): who may report, the allow-lists and patterns that keep free text and
+ *      POST /api/client-log: who may report, the allow-lists and patterns that keep free text and
  *      private data out, the per-instance limits, the fixed log line, and the Functions trigger's answers.
  *
  * Author

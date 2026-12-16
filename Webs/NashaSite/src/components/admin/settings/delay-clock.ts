@@ -1,5 +1,18 @@
-// The public delay as a clock time (docs/guides/settings-reference.md owns the range): whole minutes, shown and typed as hh:mm.
-// Plain functions, so the parse, the format and the slider's step are tested without a browser.
+/*
+ * Module Name
+ *
+ *      delay-clock.ts
+ *
+ * Abstract
+ *
+ *      The public delay as a clock time (docs/guides/settings-reference.md owns the range): whole minutes, shown and
+ *      typed as hh:mm. Plain functions, so the parse, the format and the slider's step are tested without a browser.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 export const DELAY_MAX_MINUTES = 72 * 60;
 
 // The slider moves in 5 minute steps; the field takes any whole minute.

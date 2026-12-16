@@ -75,4 +75,4 @@ A value that can reveal a position (a place name, a coordinate) does not belong 
 
 ## 5. Tests
 
-`Tests/NashaLib.Tests/Hosts/PublicSiteApiFacts.cs`, `Webs/NashaSite/src/lib/public-site/store.test.ts`, `Webs/NashaSite/e2e/season-card.spec.ts`, `Webs/NashaSite/dist-tests/no-general-plans.test.ts`, and the route rule in `PublicSiteApiFacts` (static web app config).
+`Tests/NashaLib.Tests/Hosts/PublicSiteApiFacts.cs`, `Tests/NashaSite.Tests/unit/lib/public-site/store.test.ts`, `Tests/NashaSite.Tests/e2e/season-card.spec.ts`, `Tests/NashaSite.Tests/dist-tests/no-general-plans.test.ts`, and the route rule in `PublicSiteApiFacts` (static web app config).

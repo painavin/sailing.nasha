@@ -1,4 +1,17 @@
-// Native modal dialogs (focus kept inside, Esc closes) and the message shown when something is refused.
+/*
+ * Module Name
+ *
+ *      Dialogs.tsx
+ *
+ * Abstract
+ *
+ *      Native modal dialogs (focus kept inside, Esc closes) and the message shown when something is refused.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
 import type { FailureView } from '../data/forms';
 import { Icon } from './Icons';

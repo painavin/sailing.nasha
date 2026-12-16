@@ -3,6 +3,10 @@
  *
  *      ApiProblems.cs
  *
+ * Reference
+ *
+ *      docs/architecture/common/observability.md section 1
+ *
  * Abstract
  *
  *      Expected failures as RFC 9457 problem details, the same in NashaWeb and NashaFn, so the site
@@ -50,7 +54,7 @@ public static class ApiProblems
     public static ProblemDetails ToProblemDetails(Error error, bool signedIn)
     {
         int status = StatusCodeFor(error, signedIn);
-        // The one place both hosts turn a refusal into a response: remember why, for the ApiOutcome log line (docs/architecture/common/observability.md section 1).
+        // The one place both hosts turn a refusal into a response: remember why, for the ApiOutcome log line.
         RequestTimer.Current?.NoteRefusal(error);
         ProblemDetails problem = error.Kind == ErrorKind.Validation
             ? new HttpValidationProblemDetails(

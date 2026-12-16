@@ -3,13 +3,20 @@
  *
  *      ProcessRunner.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/gps-fix-processing.md section 3.5
+ *      docs/architecture/common/security.md section 1
+ *      docs/architecture/tracking/gps-fix-privacy.md section 9
+ *      docs/architecture/common/time-and-dates.md section 1
+ *
  * Abstract
  *
  *      Runs the two processing steps for a vessel in order: the passage log, the lifetime stats. One
  *      run at a time per vessel (a lock with a lease in the run record), a time budget checked between steps and through
  *      the steps' cancellation token, one audit entry written before anything else, and a summary of counts and plain
  *      words (never a position, a time in the log or a zone). Only the queue handler (and the command line, through
- *      RunHandStepAsync) calls this; the Process buttons queue a request instead (docs/architecture/tracking/gps-fix-processing.md section 3.5).
+ *      RunHandStepAsync) calls this; the Process buttons queue a request instead.
  *
  * Author
  *
@@ -86,7 +93,7 @@ public sealed class ProcessRunner(
         ProcessRunSummary summary;
         try
         {
-            // Design: docs/architecture/common/security.md section 1: the audit entry comes first. If it can't be written nothing has been processed, and the lock is released below.
+            // The audit entry comes first. If it can't be written nothing has been processed, and the lock is released below.
             await AppendAuditAsync(vesselId, request, startedAt, StepFields(lease.Steps), cancellationToken);
             summary = await RunStepsAsync(vesselId, request, lease, startedAt, settingsOptions, cancellationToken);
         }
@@ -95,7 +102,7 @@ public sealed class ProcessRunner(
             _logger.LogError(failure, "A processing run failed for {Vessel}", vesselId);
             if (lease.Rebuild)
             {
-                // Design: docs/architecture/tracking/gps-fix-processing.md section 3.5: a failed Rebuild is aborted at once and the queue's retries run it as an incremental run, so the alert is raised here.
+                // A failed Rebuild is aborted at once and the queue's retries run it as an incremental run, so the alert is raised here.
                 _logger.LogError("ProcessRequestPoisoned: the Rebuild for {Vessel} failed with an error and is aborted", vesselId);
             }
             await ReleaseAsync(vesselId, startedAt, FailedSummary(startedAt, "The run stopped on an error; see the log."), lease, ProcessSteps.None, CancellationToken.None);
@@ -118,7 +125,7 @@ public sealed class ProcessRunner(
         return summary;
     }
 
-    // Design: docs/architecture/tracking/gps-fix-privacy.md section 9: how many hidden passages, hidden Stays and Owner-set Stay kinds a rebuild would lose (their id is gone). A dry run: nothing is stored.
+    // How many hidden passages, hidden Stays and Owner-set Stay kinds a rebuild would lose (their id is gone). A dry run: nothing is stored.
     public async Task<Result<OwnerChoiceLoss>> PreviewHiddenLossAsync(string vesselId, CancellationToken cancellationToken)
     {
         Result<SegmentsRun> dry = await passageLog.RunAsync(new SegmentRunRequest(vesselId) { Rebuild = true }, cancellationToken);
@@ -152,7 +159,7 @@ public sealed class ProcessRunner(
         ProcessSteps done = ProcessSteps.None;
         try
         {
-            // Design: docs/architecture/common/security.md section 1: the step's processor writes its own audit entry, with the person and `source:cli`; there is no second one here.
+            // The step's processor writes its own audit entry, with the person and `source:cli`; there is no second one here.
             Result<T> ran = await step.Run(cancellationToken);
             done = ran.IsSuccess && (step.IsComplete?.Invoke(ran.Value) ?? true) ? step.Steps : ProcessSteps.None;
             return ran;
@@ -332,7 +339,7 @@ public sealed class ProcessRunner(
                     return new ProcessStepSummary(PassageLogStep, ProcessStepStatus.NotRun, StoppedMessage, counts);
                 }
 
-                // Design: docs/architecture/common/time-and-dates.md section 1: one lookup per finished run, from the last GPS fix it handled; a run with nothing new has none and writes nothing.
+                // One lookup per finished run, from the last GPS fix it handled; a run with nothing new has none and writes nothing.
                 if (ran.Value is { Applied: true, NothingToProcess: false, LastGpsFix: { } lastGpsFix })
                 {
                     Result<bool> zone = await boatTimeZone.DeriveAsync(vesselId, lastGpsFix, stepToken);
@@ -444,7 +451,7 @@ public sealed class ProcessRunner(
         return padded;
     }
 
-    // A Rebuild that did not finish its passage log step: the run record says so and the request is gone (docs/architecture/tracking/gps-fix-processing.md section 3.5).
+    // A Rebuild that did not finish its passage log step: the run record says so and the request is gone.
     public static bool RebuildAborted(ProcessRunSummary summary)
     {
         ArgumentNullException.ThrowIfNull(summary);
@@ -509,7 +516,7 @@ public sealed class ProcessRunner(
                 idle = idle with { LateGpsFixes = Math.Max(0, stored.Run.LateGpsFixes - lease.LateAtStart) };
             }
 
-            // The Rebuild request ends with the run: finished, or (a queue run only, which has a summary) failed and aborted, never left owed (docs/architecture/tracking/gps-fix-processing.md section 3.5).
+            // The Rebuild request ends with the run: finished, or (a queue run only, which has a summary) failed and aborted, never left owed.
             if (lease.Rebuild && (done.HasFlag(ProcessSteps.PassageLog) || summary is not null))
             {
                 idle = idle with { RebuildRequested = false, RebuildConfirmHidden = false, RequestedBy = null };

@@ -1,5 +1,22 @@
-// The MapLibre style for one theme: Protomaps layers over our own PMTiles, glyphs and sprites (docs/architecture/site/where-we-are.md#the-interface),
-// with the track layers on top. Pure data; no map library is loaded here, so it is testable without a browser.
+/*
+ * Module Name
+ *
+ *      style.ts
+ *
+ * Reference
+ *
+ *      docs/architecture/site/where-we-are.md#the-interface
+ *
+ * Abstract
+ *
+ *      The MapLibre style for one theme: Protomaps layers over our own PMTiles, glyphs and sprites, with the track
+ *      layers on top. Pure data; no map library is loaded here, so it is testable without a browser.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import { layers, namedFlavor } from '@protomaps/basemaps';
 import type { StyleSpecification } from 'maplibre-gl';
 import { segmentSpeedsKn } from './geo';
@@ -74,7 +91,7 @@ export function lineOpacity(selectedId: string | null): number {
 export const ATTRIBUTION =
   '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a> · <a href="https://protomaps.com" target="_blank" rel="noopener noreferrer">Protomaps</a>';
 
-// Track colours chosen for 3:1 against the water and land of each flavour (WCAG 1.4.11); see docs/architecture/site/where-we-are.md#the-interface.
+// Track colours chosen for 3:1 against the water and land of each flavour (WCAG 1.4.11); see where-we-are.
 export const TRACK_COLOURS = {
   light: { casing: '#ffffff', line: '#153066', selectedCasing: '#153066', selected: '#00b4c5' },
   dark: { casing: '#0a1530', line: '#73cdd9', selectedCasing: '#0a1530', selected: '#ffffff' },

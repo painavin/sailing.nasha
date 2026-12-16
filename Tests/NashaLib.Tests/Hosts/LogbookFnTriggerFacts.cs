@@ -3,6 +3,10 @@
  *
  *      LogbookFnTriggerFacts.cs
  *
+ * Reference
+ *
+ *      docs/architecture/logbook/logbook.md section 6
+ *
  * Abstract
  *
  *      The 14 logbook Functions triggers, called with DefaultHttpContext requests (no Functions host): each sets
@@ -320,7 +324,7 @@ public class LogbookFnTriggerFacts
         Assert.Empty(fixture.Audit.Entries);
     }
 
-    // Design: docs/architecture/logbook/logbook.md section 6: the trigger passes section, cursor and limit on, and a bad one is the same 400 problem NashaWeb sends.
+    // The trigger passes section, cursor and limit on, and a bad one is the same 400 problem NashaWeb sends.
     [Fact]
     public async Task ListProjectsReadsTheSectionCursorAndLimitFromTheQueryString()
     {
@@ -338,7 +342,7 @@ public class LogbookFnTriggerFacts
         AssertNoStore(context);
     }
 
-    // Design: docs/architecture/logbook/logbook.md section 6: the trigger passes `view` on too.
+    // The trigger passes `view` on too.
     [Fact]
     public async Task SearchLogbookReadsQFromTheQueryStringAndRefusesABadOneOnlyAfterTheRoleCheck()
     {

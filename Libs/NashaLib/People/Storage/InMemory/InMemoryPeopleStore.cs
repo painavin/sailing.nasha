@@ -3,9 +3,13 @@
  *
  *      InMemoryPeopleStore.cs
  *
+ * Reference
+ *
+ *      docs/architecture/people/people.md section 1
+ *
  * Abstract
  *
- *      The people list in memory, for Local and for tests (docs/architecture/people/people.md section 1): the same write rule as
+ *      The people list in memory, for Local and for tests: the same write rule as
  *      CosmosPeopleStore. Lost when the host stops, so Local never holds anyone real.
  *
  * Author

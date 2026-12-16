@@ -1,6 +1,25 @@
-// The segments call over the generated client (docs/architecture/logbook/logbook.md section 1), mapped to the map's own types: Legs become the track lines
-// and Stays the markers. Crew, Lookout and up; every position is exact (docs/architecture/tracking/gps-fix-serving.md section 2), so it is fetched after sign-in, never cached
-// and never built into a page.
+/*
+ * Module Name
+ *
+ *      segments-api.ts
+ *
+ * Reference
+ *
+ *      docs/architecture/logbook/logbook.md section 1
+ *      docs/architecture/tracking/gps-fix-serving.md section 2
+ *
+ * Abstract
+ *
+ *      The segments call over the generated client, mapped to the map's own types: Legs become the track lines and
+ *      Stays the markers.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+// Crew, Lookout and up; every position is exact, so it is fetched after sign-in, never cached and
+// never built into a page.
 import type { Client } from 'openapi-fetch';
 import type { paths, components } from '../../api/schema';
 import { settle, type ApiResult } from '../logbook/data/logbook-api';

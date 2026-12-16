@@ -3,9 +3,14 @@
  *
  *      CleanOrphansCommand.cs
  *
+ * Reference
+ *
+ *      docs/architecture/logbook/photos-and-attachments.md section 1
+ *      docs/architecture/common/security.md section 1
+ *
  * Abstract
  *
- *      "NashaApp logbook clean-orphans": deletes media blobs that no note owns (docs/architecture/logbook/photos-and-attachments.md section 1), the files a failed or
+ *      "NashaApp logbook clean-orphans": deletes media blobs that no note owns, the files a failed or
  *      interrupted note delete left behind. A dry run unless --apply; stops and deletes nothing when the note list cannot be
  *      trusted. No timer does this: Navin runs it.
  *
@@ -141,7 +146,7 @@ internal sealed class CleanOrphansCommand(
             }
         }
 
-        // Design: docs/architecture/common/security.md section 1: one entry per run, counts only; a failed append throws and the run exits non-zero.
+        // One entry per run, counts only; a failed append throws and the run exits non-zero.
         if (deleted > 0)
         {
             await auditLog.AppendAsync(

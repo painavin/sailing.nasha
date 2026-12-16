@@ -3,10 +3,14 @@
  *
  *      ClientPrincipalFacts.cs
  *
+ * Reference
+ *
+ *      docs/architecture/people/people.md section 5
+ *
  * Abstract
  *
  *      x-ms-client-principal parsing is strict (anything malformed, missing or unknown is anonymous), and only
- *      the four app role names in userRoles count, with an account, as Static Web Apps set them (docs/architecture/people/people.md section 5).
+ *      the four app role names in userRoles count, with an account, as Static Web Apps set them.
  *
  * Author
  *
@@ -147,7 +151,7 @@ public class ClientPrincipalFacts
         Assert.False(ClientPrincipalHeader.Parse(encoded, NashaEnvironment.Prod).IsAuthenticated);
     }
 
-    // Design: docs/architecture/people/people.md section 5: userRoles is what Static Web Apps set from the roles function at sign-in.
+    // UserRoles is what Static Web Apps set from the roles function at sign-in.
     [Fact]
     public void TheAppRolesInUserRolesCount()
     {
@@ -167,7 +171,7 @@ public class ClientPrincipalFacts
         Assert.Equal(new HashSet<Role> { Role.Guest }, principal.Roles);
     }
 
-    // Design: docs/architecture/people/people.md section 5: Guest is derived from "no app role", never read from the header; a real role replaces it.
+    // Guest is derived from "no app role", never read from the header; a real role replaces it.
     [Fact]
     public void GuestIsDerivedAndAnAppRoleReplacesIt()
     {

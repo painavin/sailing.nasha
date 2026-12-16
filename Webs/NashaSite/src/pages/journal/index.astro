@@ -1,10 +1,28 @@
 ---
+/*
+ * Module Name
+ *
+ *      index.astro
+ *
+ * Reference
+ *
+ *      docs/architecture/site/site-design.md section 7.4
+ *
+ * Abstract
+ *
+ *      The Journal tab: no posts yet, so the honest empty state and the categories.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHeader from '../../components/PageHeader.astro';
 import JournalComingSoon from '../../components/landing/JournalComingSoon.astro';
 ---
 
-{/* Design: docs/features.md#blog-and-journal and docs/architecture/site/site-design.md section 7.4: the journal tab. No posts yet, so the honest empty state and the categories. */}
+{/* docs/features.md#blog-and-journal and site-design section 7.4: the journal tab. No posts yet, so the honest empty state and the categories. */}
 <BaseLayout
   title="Journal · SV Nasha"
   description="Blog posts and short journal updates from aboard SV Nasha, a Lagoon 42 catamaran: passages, life aboard and boat projects."

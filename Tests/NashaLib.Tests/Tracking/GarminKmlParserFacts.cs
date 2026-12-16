@@ -3,9 +3,14 @@
  *
  *      GarminKmlParserFacts.cs
  *
+ * Reference
+ *
+ *      docs/architecture/tracking/position-data.md section 1
+ *      docs/architecture/tracking/position-data.md section 9
+ *
  * Abstract
  *
- *      The Garmin KML parser (docs/architecture/tracking/position-data.md sections 1 and 9): unit conversions, the ISO time over the 12-hour text, every skip reason counted,
+ *      The Garmin KML parser: unit conversions, the ISO time over the 12-hour text, every skip reason counted,
  *      events counted by kind, and no device id or message text in what comes out. All input is synthetic.
  *
  * Author

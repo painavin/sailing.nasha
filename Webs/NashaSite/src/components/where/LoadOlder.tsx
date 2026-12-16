@@ -1,5 +1,19 @@
-// The end of the crew Passages list: the log comes a page at a time, newest first, so this asks for the next older page, or says
-// plainly that the page has reached the most it loads. A real button, so the keyboard and screen readers reach it.
+/*
+ * Module Name
+ *
+ *      LoadOlder.tsx
+ *
+ * Abstract
+ *
+ *      The end of the crew Passages list: the log comes a page at a time, newest first, so this asks for the next
+ *      older page, or says plainly that the page has reached the most it loads.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+// A real button, so the keyboard and screen readers reach it.
 import type { WhereData } from './where-data';
 import { OLDER_FAILED } from './where-data';
 

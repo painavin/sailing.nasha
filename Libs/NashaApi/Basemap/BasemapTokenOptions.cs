@@ -3,6 +3,10 @@
  *
  *      BasemapTokenOptions.cs
  *
+ * Reference
+ *
+ *      docs/architecture/mapping/basemap-and-places.md
+ *
  * Abstract
  *
  *      The token half of "Nasha:Basemap": which container, how long a token lives, and its startup validation.
@@ -31,7 +35,7 @@ public sealed class BasemapTokenOptions
     // A cached token is reused until less than this remains, so every caller gets at least this long.
     public int RenewalMarginMinutes { get; set; } = 15;
 
-    // Per client address and per instance: best effort only (docs/architecture/mapping/basemap-and-places.md).
+    // Per client address and per instance: best effort only.
     public int RateLimitPerMinute { get; set; } = 60;
 
     public TimeSpan TokenLifetime => TimeSpan.FromMinutes(TokenLifetimeMinutes);

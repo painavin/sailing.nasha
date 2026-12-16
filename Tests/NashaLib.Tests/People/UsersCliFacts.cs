@@ -3,10 +3,14 @@
  *
  *      UsersCliFacts.cs
  *
+ * Reference
+ *
+ *      docs/architecture/people/people.md section 2
+ *
  * Abstract
  *
  *      The users verbs in the command tree: --apply is what makes a run count as writing for the production guard, and the
- *      verbs refuse --env because they only ever act on the real tenant (docs/architecture/people/people.md section 2).
+ *      verbs refuse --env because they only ever act on the real tenant.
  *
  * Author
  *

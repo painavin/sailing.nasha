@@ -3,9 +3,13 @@
  *
  *      LogbookNoteLinkFacts.cs
  *
+ * Reference
+ *
+ *      docs/architecture/logbook/photos-and-attachments.md section 3
+ *
  * Abstract
  *
- *      Links on a project note (docs/architecture/logbook/photos-and-attachments.md section 3): the address rules, YouTube id extraction, the attachment limit,
+ *      Links on a project note: the address rules, YouTube id extraction, the attachment limit,
  *      creating and editing links through LogbookApi, files sent with the note still refused, visibility and audit.
  *
  * Author

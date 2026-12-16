@@ -3,6 +3,10 @@
  *
  *      NashaCommandServices.cs
  *
+ * Reference
+ *
+ *      docs/architecture/people/people.md section 2
+ *
  * Abstract
  *
  *      DI registration for NashaApp's verbs, the console and the production guard.
@@ -63,7 +67,7 @@ public static class NashaCommandServices
         services.AddTransient<SettingsExportCommand>();
         services.AddTransient<SettingsImportCommand>();
 
-        // The users verbs (docs/architecture/people/people.md section 2): the seams are replaced by fakes in tests.
+        // The users verbs: the seams are replaced by fakes in tests.
         services.AddOptions<EntraOptions>();
         services.TryAddSingleton<IPause, TimeProviderPause>();
         services.TryAddSingleton<IGuidSource, GuidSource>();

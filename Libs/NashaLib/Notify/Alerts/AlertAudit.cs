@@ -3,9 +3,14 @@
  *
  *      AlertAudit.cs
  *
+ * Reference
+ *
+ *      docs/architecture/notify/alarm-delivery.md section 6
+ *      docs/architecture/common/security.md section 1
+ *
  * Abstract
  *
- *      The audit entry for a change to a person's alarm channels (docs/architecture/notify/alarm-delivery.md section 6 and docs/architecture/common/security.md section 1): the person's name, never a key, a token or an email.
+ *      The audit entry for a change to a person's alarm channels: the person's name, never a key, a token or an email.
  *
  * Author
  *

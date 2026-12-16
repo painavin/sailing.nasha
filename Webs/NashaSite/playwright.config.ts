@@ -6,7 +6,7 @@ const isCi = Boolean(process.env.CI);
 const useBundledChromium = process.env.E2E_BROWSER?.trim() === 'chromium';
 const port = 4400;
 // NASHA_E2E_SERVERLESS=1 serves dist/ through Playwright routing and starts no server, for the Claude
-// sandbox, which can't open a port (e2e/serverless.ts, docs/guides/e2e-specs.md). CI keeps the preview server.
+// sandbox, which can't open a port (Tests/NashaSite.Tests/e2e/serverless.ts, docs/guides/e2e-specs.md). CI keeps the preview server.
 const serverless = process.env.NASHA_E2E_SERVERLESS === '1';
 // E2E_BASE_URL points the tests at a server that is already running (NashaWeb on 7180, or the live site);
 // then Playwright starts no server of its own.
@@ -23,7 +23,7 @@ if (serverless) {
 }
 
 export default defineConfig({
-  testDir: './e2e',
+  testDir: '../../Tests/NashaSite.Tests/e2e',
   fullyParallel: true,
   forbidOnly: isCi,
   retries: isCi ? 1 : 0,
@@ -43,7 +43,7 @@ export default defineConfig({
     ? {}
     : {
         webServer: {
-          command: `pnpm preview --port ${String(port)}`,
+          command: `node scripts/e2e-preview.mjs ${String(port)}`,
           url: baseURL,
           reuseExistingServer: !isCi,
           timeout: 60_000,

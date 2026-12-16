@@ -3,6 +3,10 @@
  *
  *      CosmosLogbookStoreFacts.cs
  *
+ * Reference
+ *
+ *      docs/architecture/logbook/logbook.md section 6
+ *
  * Abstract
  *
  *      What only the Cosmos store has to get right: a project delete larger than one batch that no caller ever
@@ -323,7 +327,7 @@ public class CosmosLogbookStoreFacts
         Assert.Equal((string?)raw["_etag"], created.ETag);
     }
 
-    // Design: docs/architecture/logbook/logbook.md section 6: the cost of a page doesn't grow with the number of projects shown.
+    // The cost of a page doesn't grow with the number of projects shown.
     [Fact]
     public async Task ManyProjectsTasksAndNoteTalliesAreOneQueryEach()
     {

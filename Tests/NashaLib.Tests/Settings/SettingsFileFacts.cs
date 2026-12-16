@@ -1,4 +1,22 @@
-// Facts about settings export and import (docs/architecture/settings/settings.md section 11): the file format, the dry run, the safety rules and the path guard.
+/*
+ * Module Name
+ *
+ *      SettingsFileFacts.cs
+ *
+ * Reference
+ *
+ *      docs/architecture/settings/settings.md section 11
+ *      docs/architecture/tech-stack.md section 8
+ *
+ * Abstract
+ *
+ *      Facts about settings export and import: the file format, the dry run, the safety rules and the path guard.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 using System;
 using System.Collections.Generic;
 using System.CommandLine;
@@ -409,7 +427,7 @@ public sealed class SettingsFileFacts
         Assert.Contains(SettingKeys.PublicHoldBackNm, Output(rig), StringComparison.Ordinal);
     }
 
-    // ---- Confirmation: --apply is the confirmation (docs/architecture/tech-stack.md section 8); the plan still marks what loosens
+    // ---- Confirmation: --apply is the confirmation; the plan still marks what loosens
 
     [Fact]
     public async Task AnAlarmChangeIsMarkedInThePlanAndApplyWritesItWithoutASecondFlag()

@@ -3,8 +3,17 @@
  *
  *      SettingsApi.cs
  *
- *      The owner's settings API (docs/architecture/settings/settings.md section 4): the catalog with effective values, one setting, a save, a reset and
+ *      The owner's settings API: the catalog with effective values, one setting, a save, a reset and
  *      the recent changes. Owner only on the server for every call; the response is never cached.
+ *
+ * Reference
+ *
+ *      docs/architecture/settings/settings.md section 4
+ *      docs/architecture/common/security.md section 1
+ *      docs/architecture/notify/alarm-delivery.md section 6
+ *      docs/architecture/people/people.md section 1
+ *      docs/architecture/people/people.md section 5
+ *      docs/architecture/common/time-and-dates.md section 3
  *
  * Author
  *
@@ -120,7 +129,7 @@ public sealed class SettingsApi(SettingsService service, RoleGuard roleGuard, IP
     {
         ArgumentNullException.ThrowIfNull(principal);
 
-        // Editors may read the rows marked for them (the role list, docs/architecture/common/security.md section 1); the service filters every other row to Owner only.
+        // Editors may read the rows marked for them (the role list, security section 1); the service filters every other row to Owner only.
         return roleGuard.RequireRole(principal, edit ? AreaRules.EditRole(Area.Admin) : Role.Editor);
     }
 
@@ -176,7 +185,7 @@ public sealed class SettingsApi(SettingsService service, RoleGuard roleGuard, IP
             return Error.Validation("The request needs a JSON body.");
         }
 
-        // Design: docs/architecture/notify/alarm-delivery.md section 6: only people who may be alerted and have subscribed can be added to the alert list.
+        // Only people who may be alerted and have subscribed can be added to the alert list.
         if (key == SettingKeys.AlertRecipients && recipientsCheck is not null)
         {
             List<string> proposed = request.Value is JsonArray ids ? [.. ids.OfType<JsonValue>().Select(id => id.TryGetValue(out string? text) ? text : string.Empty)] : [];
@@ -279,7 +288,7 @@ public sealed class SettingsApi(SettingsService service, RoleGuard roleGuard, IP
 
         if (definition.Key == SettingKeys.PeopleRoleList)
         {
-            // From the sign-in records (docs/architecture/people/people.md section 1): the counts and the first page of each working role, names only. docs/architecture/people/people.md section 5: the role gate has run.
+            // From the sign-in records: the counts and the first page of each working role, names only. people section 5: the role gate has run.
             PeopleList first = PeopleListings.Build(await people.ListAsync(cancellationToken), new PeopleQuery()).Value;
             value = JsonSerializer.SerializeToNode(first, JsonSerializerOptions.Web);
         }
@@ -291,7 +300,7 @@ public sealed class SettingsApi(SettingsService service, RoleGuard roleGuard, IP
             definition.Label,
             definition.Help,
             definition.Type.ToString().ToLowerInvariant(),
-            // The page shows a system-written value as information, never as a control (docs/architecture/common/time-and-dates.md section 3).
+            // The page shows a system-written value as information, never as a control.
             definition.SystemWritten ? SettingKind.Fact.ToString().ToLowerInvariant() : definition.Kind.ToString().ToLowerInvariant(),
             value,
             definition.Default?.DeepClone(),

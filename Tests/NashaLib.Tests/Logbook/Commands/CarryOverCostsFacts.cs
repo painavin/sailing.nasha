@@ -3,9 +3,13 @@
  *
  *      CarryOverCostsFacts.cs
  *
+ * Reference
+ *
+ *      docs/architecture/logbook/logbook.md section 5
+ *
  * Abstract
  *
- *      "logbook carry-over-costs" (docs/architecture/logbook/logbook.md section 5): a dry run writes nothing, the old actualCost becomes one note's cost, a rerun adds
+ *      "logbook carry-over-costs": a dry run writes nothing, the old actualCost becomes one note's cost, a rerun adds
  *      nothing, and the legacy property is gone afterwards; run against the fake documents and a real SQLite file.
  *
  * Author

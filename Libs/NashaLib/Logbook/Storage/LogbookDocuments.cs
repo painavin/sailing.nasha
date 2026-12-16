@@ -3,6 +3,11 @@
  *
  *      LogbookDocuments.cs
  *
+ * Reference
+ *
+ *      docs/architecture/people/people.md section 1
+ *      docs/architecture/logbook/logbook.md section 7
+ *
  * Abstract
  *
  *      The few operations CosmosLogbookStore needs from the logbook container, one vessel partition at a time.
@@ -43,7 +48,7 @@ internal enum LogbookQueryKind
     Tasks,
     // Newest first: recordedAt DESC, id DESC (the composite index in cosmos.bicep).
     Notes,
-    // Everyone who has signed in, by id (the vessel's partition holds them, docs/architecture/people/people.md section 1).
+    // Everyone who has signed in, by id (the vessel's partition holds them, people section 1).
     People,
     // Only ids: everything that goes when the project goes.
     Children,
@@ -57,7 +62,7 @@ internal enum LogbookQueryKind
     NoteTallies,
     // Only projectId, of every task that isn't Done and is due before Before.
     TasksDueBefore,
-    // Every task of the vessel, in no particular order (search, docs/architecture/logbook/logbook.md section 7).
+    // Every task of the vessel, in no particular order (search, logbook section 7).
     TasksOfVessel,
     // Only projectId, text, attachments and cost, of every note of the vessel (search reads the text; nothing else uses this).
     NoteSearchRows,

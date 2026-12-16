@@ -1,5 +1,18 @@
-// The MapLibre style for the zone picker: the same Protomaps basemap as the track map (style.ts), with the zone's circle
-// and centre on top. Pure data, so it is testable without a browser.
+/*
+ * Module Name
+ *
+ *      zone-style.ts
+ *
+ * Abstract
+ *
+ *      The MapLibre style for the zone picker: the same Protomaps basemap as the track map (style.ts), with the
+ *      zone's circle and centre on top. Pure data, so it is testable without a browser.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import { layers, namedFlavor } from '@protomaps/basemaps';
 import type { StyleSpecification } from 'maplibre-gl';
 import { ATTRIBUTION, BASEMAP_SOURCE, TRACK_COLOURS } from './style';

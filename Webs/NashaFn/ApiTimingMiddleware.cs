@@ -3,9 +3,13 @@
  *
  *      ApiTimingMiddleware.cs
  *
+ * Reference
+ *
+ *      docs/architecture/common/observability.md section 3
+ *
  * Abstract
  *
- *      Times every HTTP function: sets the Server-Timing header, logs slow and cold-start calls (docs/architecture/common/observability.md section 3).
+ *      Times every HTTP function: sets the Server-Timing header, logs slow and cold-start calls.
  *      Runs outermost so the time includes the failure middleware and its fixed 500.
  *
  * Author

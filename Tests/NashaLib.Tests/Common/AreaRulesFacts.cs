@@ -3,9 +3,14 @@
  *
  *      AreaRulesFacts.cs
  *
+ * Reference
+ *
+ *      docs/architecture/common/security.md section 1
+ *      docs/architecture/people/people.md section 5
+ *
  * Abstract
  *
- *      The area table of docs/architecture/common/security.md section 1 (docs/architecture/common/security.md section 1): who may read and edit each area, and the
+ *      The area table of security section 1: who may read and edit each area, and the
  *      simulated vessel hidden below Editor.
  *
  * Author
@@ -41,7 +46,7 @@ public class AreaRulesFacts
         Assert.Equal(owner, AreaRules.CanRead(As(Role.Owner), area));
     }
 
-    // Design: docs/architecture/people/people.md section 5: Guest is refused where the public is, in every area, for reading and for editing.
+    // Guest is refused where the public is, in every area, for reading and for editing.
     [Theory]
     [InlineData(Area.Public)]
     [InlineData(Area.Logbook)]

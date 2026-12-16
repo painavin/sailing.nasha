@@ -1,4 +1,18 @@
-// The privacy-zone preview circle: a great-circle ring around a centre, kept apart from MapLibre so it is testable.
+/*
+ * Module Name
+ *
+ *      zone-geo.ts
+ *
+ * Abstract
+ *
+ *      The privacy-zone preview circle: a great-circle ring around a centre, kept apart from MapLibre so it is
+ *      testable.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 import type { Bounds } from './types';
 
 const EARTH_RADIUS_M = 6_371_008.8;
