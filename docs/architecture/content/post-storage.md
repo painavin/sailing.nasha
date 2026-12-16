@@ -1,7 +1,7 @@
 # Post storage
 
 > Feature: [Blog and journal](../../features.md#blog-and-journal).
-> Last updated: 2026-12-16 (no title, summary or slug field; the body is TipTap's JSON kept as one opaque text: [tiptap-switch](tiptap-switch.md)). Built (tests in Tests/NashaLib.Tests/Content/Storage/); the live Cosmos run is not written. How a post is stored, listed and changed: the contract is `IPostStore` ([posts, section 3 and 5.5](posts.md#55-concurrency-the-last-save-wins)); the routes, the slug and the publish checks are [post-api](post-api.md). Privacy-relevant: the audience filter of section 4 runs inside the query, so a reviewer should read sections 3 and 4.
+> Last updated: 2026-12-16 (no title, summary or slug field; the body is TipTap's JSON kept as one opaque text). Built (tests in Tests/NashaLib.Tests/Content/Storage/); the live Cosmos run is not written. How a post is stored, listed and changed: the contract is `IPostStore` ([posts, section 3 and 5.5](posts.md#55-concurrency-the-last-save-wins)); the routes, the slug and the publish checks are [post-api](post-api.md). Privacy-relevant: the audience filter of section 4 runs inside the query, so a reviewer should read sections 3 and 4.
 
 ## 1. What is built
 

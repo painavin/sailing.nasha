@@ -8,7 +8,7 @@ The flow: a **feature** in [features](features.md) says what we build and why; a
 
 The site, the logbook, the passage log, the people and settings administration and the Pushover test alarm are built; each feature's Status line in [features](features.md) says what is built, partial or planned, and open items say what is deployed.
 
-Posts: the body is TipTap's JSON kept as one text the server never parses ([tiptap-switch](architecture/content/tiptap-switch.md)); the posts API, the stores, the photo routes and the pages (reader by TipTap's static renderer, TipTap editor, no preview pane) are built and merged into `main` (not yet pushed). The editor has no photo description dialog (the image node keeps TipTap's own `alt` and `title`); photos resize with TipTap's Image `resize` option and align with the toolbar's align buttons ([post editor](architecture/site/post-editor.md)).
+Posts: the body is TipTap's JSON kept as one text the server never parses; the posts API, the stores, the photo routes and the pages (reader by TipTap's static renderer, TipTap editor, no preview pane) are built and merged into `main` (not yet pushed). The editor has no photo description dialog (the image node keeps TipTap's own `alt` and `title`); photos resize with TipTap's Image `resize` option and align with the toolbar's align buttons ([post editor](architecture/site/post-editor.md)).
 
 Planned and not built: the boat link (check-in, Signal K data, remote commands), real alarm sources and escalation, cameras, the blog, share links, documents, equipment and maintenance. What is open, and who each item waits on, is the numbered list in [instructions/open-items.md](instructions/open-items.md): start every session there. The dated history of changes is in git.
 
@@ -45,7 +45,6 @@ Update this section at the end of each working session: one short paragraph, not
 | [Posts: the blog and the journal](architecture/content/posts.md) | The post schema (draft and published copies, audience), who may read and write, the API, the flow charts and the privacy rules; draft for review |
 | [Posts API: read, save, delete](architecture/content/post-api.md) | Routes 1 to 3 of posts: the public journal read with its cache rules, the save with its ETag, delete, and the audit actions |
 | [Post storage](architecture/content/post-storage.md) | How posts are stored in the Cosmos `content` container, listed with a cursor and updated (last write wins, with an internal retry); the indexing policy and the local stand-ins |
-| [TipTap switch](architecture/content/tiptap-switch.md) | What changes for the posts built so far when the body is TipTap's JSON text that the server never parses: what stays, what changes, what is deleted, the packages and the open questions |
 | [Post photos: upload routes, browser helper, media code move](architecture/content/post-media.md) | Routes 4 and 5 of posts, the `uploadPostPhoto` browser helper, and the move of the shared media code from Logbook to `Common/Media`; draft for review |
 | [Settings](architecture/settings/settings.md) | How the settings system works: catalog, storage, saving, the API, the page, export and import |
 | [Alarm delivery](architecture/notify/alarm-delivery.md) | Pushover, who is alerted, subscribing, the test alarm, escalation timing |

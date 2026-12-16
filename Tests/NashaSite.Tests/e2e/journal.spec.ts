@@ -182,7 +182,7 @@ test.describe('Journal index', () => {
     const asked = await stubJournal(page, () => ({ posts: first, nextCursor: 'c2' }));
     await withoutObserver(page);
     await page.goto('/journal/');
-    await expect(page.getByRole('heading', { level: 1, name: 'From the logbook' })).toBeVisible();
+    await expect(page.getByRole('heading', { level: 1, name: 'Journal' })).toBeAttached();
     await expect(page.getByRole('link', { name: 'Post number 1', exact: true })).toBeVisible();
     await expect(page.getByRole('link', { name: /^Post number \d+$/ })).toHaveCount(10);
     expect(asked[0]?.get('limit')).toBe('10');

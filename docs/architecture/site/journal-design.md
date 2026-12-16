@@ -1,7 +1,7 @@
 # Journal pages: the index, the post view and the editor
 
 > Feature: [Blog and journal](../../features.md#blog-and-journal).
-> Last updated: 2026-12-16 (the editor page is described in [post editor](post-editor.md); the editor and the reader are TipTap, built; the server never parses the body: [tiptap-switch](../content/tiptap-switch.md)). Built on branch `agent/posts-tiptap`. The data, the five API routes and the privacy rules are in [posts](../content/posts.md) (read it first); this document is the site side only. Brand and tokens: [site design](site-design.md#2-colour-tokens).
+> Last updated: 2026-12-16 (the editor page is described in [post editor](post-editor.md); the editor and the reader are TipTap, built; the server never parses the body). Built on branch `agent/posts-tiptap`. The data, the five API routes and the privacy rules are in [posts](../content/posts.md) (read it first); this document is the site side only. Brand and tokens: [site design](site-design.md#2-colour-tokens).
 
 Three static shell pages, each with one React island that fetches everything from `/api`. **No post content is ever built into a page** (posts.md section 1). The editor is TipTap; the post view and the index draw the stored body with TipTap's own `generateHTML` built from the same extension list as the editor, so the editor and the readers cannot drift.
 
@@ -30,9 +30,6 @@ Phone (375 px):
 | header: SV Nasha   theme  acct|
 | tabs: Home [Journal] Where..  |
 +-------------------------------+
-| JOURNAL                       |
-| From the logbook   (h1)       |
-| lead text                     |
 | [Write a post]  (editors only)|
 |                               |
 | Show: (All)(Blog)(Journal)(Recipe)   <- toggle buttons, aria-pressed
@@ -269,7 +266,7 @@ Tests/NashaSite.Tests/
 
 ## 8. Accessibility
 
-- **Headings:** the shell supplies one `h1` (index: "From the logbook"; post: the title the browser works out of the text ([post editor, section 2](post-editor.md#2-how-the-browser-works-out-the-title-and-the-summary)); editor: "Write a post"). Index cards are `h2`; inside a post the body headings start at `h2` (section 6). An untitled note has no heading of its own; its `article` is named by its date link (`aria-labelledby`).
+- **Headings:** the shell supplies one `h1` (index: "Journal", visible to screen readers only; post: the title the browser works out of the text ([post editor, section 2](post-editor.md#2-how-the-browser-works-out-the-title-and-the-summary)); editor: "Write a post"). Index cards are `h2`; inside a post the body headings start at `h2` (section 6). An untitled note has no heading of its own; its `article` is named by its date link (`aria-labelledby`).
 - **Focus order:** header, skip link target `main`, (index) filter, posts, Load more; (post) Back link, body links, Play buttons, Edit link; (editor) back link, kind, audience, cover, the toolbar, the page (title first), Publish, Unpublish, Delete. Opening a panel moves focus to its first control; closing returns it to the button that opened it.
 - **Live regions:** the index has one polite `role="status"` line ("10 more posts loaded", "No Blog posts yet", the error). The editor has a visible status text and a separate screen-reader line that speaks only events: first save, failures, published, unpublished, deleted. A successful autosave is not spoken (it would repeat every 2 seconds).
 - **Load more:** a real button (named "Load more posts"), reachable by keyboard, disabled while loading; the observer is only an extra trigger.
