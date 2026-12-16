@@ -40,6 +40,19 @@ use_site_node() {
   export ASTRO_TELEMETRY_DISABLED=1
 }
 
+# A removed git worktree leaves links in node_modules that point into it. TypeScript then reads those packages' types as
+# `any`, so lint passes here and fails in CI (the dark map's "unnecessary type assertion"). `pnpm install` doesn't repair
+# them when the lockfile is unchanged, so a broken link means a fresh install.
+drop_broken_node_modules() {
+  local modules="$CHECK_SITE_DIR/node_modules" broken
+  [ -d "$modules/.pnpm/node_modules" ] || return 0
+  broken="$(find "$modules/.pnpm/node_modules" "$modules" -maxdepth 2 -type l ! -exec test -e {} \; -print 2>/dev/null | head -1)"
+  if [ -n "$broken" ]; then
+    step "site: node_modules has a broken link ($broken); removing it for a fresh install"
+    rm -rf "$modules"
+  fi
+}
+
 # CI job `dotnet`.
 check_dotnet() {
   cd "$CHECK_ROOT"
@@ -58,6 +71,7 @@ check_site() {
   local skip_e2e="${1:-false}"
   use_site_node
   cd "$CHECK_SITE_DIR"
+  drop_broken_node_modules
   step "site: install (frozen lockfile, Node $(node --version))"
   pnpm install --frozen-lockfile
   step "site: generated API types match openapi.json"

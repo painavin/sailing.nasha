@@ -13,7 +13,7 @@
  *      Navin Pai
  *
  */
-import { layers, namedFlavor } from '@protomaps/basemaps';
+import { basemapLayers } from './dark-palette';
 import type { StyleSpecification } from 'maplibre-gl';
 import { ATTRIBUTION, BASEMAP_SOURCE, TRACK_COLOURS } from './style';
 import type { MapTheme } from './types';
@@ -43,7 +43,7 @@ export function buildZoneStyle(
       [ZONE_SOURCE]: { type: 'geojson', data: zone },
     },
     layers: [
-      ...layers(BASEMAP_SOURCE, namedFlavor(theme), { lang: 'en' }),
+      ...basemapLayers(BASEMAP_SOURCE, theme),
       {
         id: ZONE_LAYERS.fill,
         type: 'fill',

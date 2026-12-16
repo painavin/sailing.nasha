@@ -426,13 +426,13 @@ export function MapView({
       return;
     }
     const spriteBase = `${window.location.origin}${import.meta.env.BASE_URL}seamap-sprites`;
-    const parts = seamapParts(seamap.base, seamap.file, spriteBase);
+    const parts = seamapParts(seamap.base, seamap.file, spriteBase, theme);
     if (showSeamap) {
       addSeamap(map, parts);
     } else {
       removeSeamap(map, parts);
     }
-  }, [ready, showSeamap, seamap]);
+  }, [ready, showSeamap, seamap, theme]);
 
   useEffect(() => {
     const map = mapRef.current;

@@ -21,7 +21,7 @@ public sealed partial class GpsFixNamingFacts
     // CLAUDE.md is Navin's; the lockfile holds hashes.
     private static readonly string[] _skipFiles =
     [
-        ".claude/CLAUDE.md", "Webs/NashaSite/pnpm-lock.yaml", "docs/instructions/open-items.md", "Tests/NashaLib.Tests/Tracking/GpsFixNamingFacts.cs", "Tests/NashaLib.Tests/Tracking/GpsFixRenameFacts.cs",
+        ".claude/CLAUDE.md", "Webs/NashaSite/pnpm-lock.yaml", "docs/instructions/open-items.md", "docs/instructions/closed-items.md", "Tests/NashaLib.Tests/Tracking/GpsFixNamingFacts.cs", "Tests/NashaLib.Tests/Tracking/GpsFixRenameFacts.cs",
     ];
 
     private static readonly string[] _extensions = [".cs", ".ts", ".tsx", ".md", ".astro", ".bicep", ".sh", ".json", ".yml", ".yaml", ".toml", ".css", ".targets"];

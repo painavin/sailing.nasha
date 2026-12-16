@@ -43,7 +43,12 @@ export function applyOverlays(
 ): void {
   const wanted = request.overlays ?? NO_OVERLAYS;
   // The chart's sprite sheet and glyphs are under the same base, never another site.
-  const parts = seamapParts(request.base, wanted.seamap ?? '', `${request.base}/sprites`);
+  const parts = seamapParts(
+    request.base,
+    wanted.seamap ?? '',
+    `${request.base}/sprites`,
+    request.theme,
+  );
   if (wanted.geoNames === null) {
     removePlaces(map);
   } else {

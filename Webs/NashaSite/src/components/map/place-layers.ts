@@ -19,6 +19,7 @@
  */
 // Used by the Owner's analyzer map and by the site's maps when the Owner switches it on; the layer
 // draws what the file holds around the part of the world in view and nothing about the boat.
+import { DARK_PLACES } from './dark-palette';
 import type { MapTheme } from './types';
 import { kindColourExpression, kindFilterExpression, type PlaceKindWord } from './place-kinds';
 
@@ -79,7 +80,7 @@ export function addPlaces(map: PlacesTarget, archive: PlacesArchive, options: Pl
         paint: {
           'circle-radius': 4.5,
           'circle-color': kindColourExpression(),
-          'circle-stroke-color': dark ? '#0b1118' : '#ffffff',
+          'circle-stroke-color': dark ? DARK_PLACES.halo : '#ffffff',
           'circle-stroke-width': 1.5,
         },
       } as never,
@@ -101,8 +102,8 @@ export function addPlaces(map: PlacesTarget, archive: PlacesArchive, options: Pl
             'text-anchor': 'top',
           },
           paint: {
-            'text-color': dark ? '#e6edf3' : '#1b2733',
-            'text-halo-color': dark ? '#0b1118' : '#ffffff',
+            'text-color': dark ? DARK_PLACES.text : '#1b2733',
+            'text-halo-color': dark ? DARK_PLACES.halo : '#ffffff',
             'text-halo-width': 1.5,
           },
         } as never,

@@ -17,7 +17,7 @@
  *      Navin Pai
  *
  */
-import { layers, namedFlavor } from '@protomaps/basemaps';
+import { basemapLayers } from './dark-palette';
 import type { StyleSpecification } from 'maplibre-gl';
 import { segmentSpeedsKn } from './geo';
 import { circleRing } from './geo';
@@ -186,7 +186,7 @@ export function buildStyle(
       [STAYS_SOURCE]: { type: 'geojson', data: stays },
     },
     layers: [
-      ...layers(BASEMAP_SOURCE, namedFlavor(theme), { lang: 'en' }),
+      ...basemapLayers(BASEMAP_SOURCE, theme),
       {
         id: STAY_LAYERS.fill,
         type: 'fill',
