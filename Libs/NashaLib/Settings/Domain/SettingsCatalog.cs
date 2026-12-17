@@ -188,7 +188,6 @@ public static class SettingsCatalog
         BoatTimeZoneRow(),
         Text("Nasha:General:CruisingRegion", General, "Season card", "Cruising region", "One region name, never a place. Published the moment you save.", "Florida", "boat/boat-data.md section 1 and tracking/gps-fix-privacy.md section 1", provisional: false, publishes: true, maxLength: 40, pattern: "^[^0-9]+$", patternMessage: "A region name has no numbers in it, so it can never be a position.", keywords: ["where", "public", "season"]),
         Text("Nasha:General:GeneralPlans", General, "Season card", "General plans", "A sentence or two about the season, shown as plain text on the Where we are page. Visitors see a new text within a few minutes of saving; every save is audited like any setting. Leave it empty to show nothing.", "", "PublicSiteApi; boat/boat-data.md section 1 and tracking/gps-fix-privacy.md section 5", provisional: false, publishes: true, allowEmpty: true, maxLength: 280),
-        Bool("Nasha:General:Analytics", General, "Site", "Visitor analytics", "Page views and popular posts, with no cookies and no consent banner.", true, "site/site-plumbing.md section 4"),
         Text("Nasha:General:ContactForwardTo", General, "Site", "Contact form goes to", "Messages from the contact form are forwarded here.", "", "site/domain-and-email.md section 3", allowEmpty: true, maxLength: 120) with { Sensitive = true },
 
         // ---- Public and privacy

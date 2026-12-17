@@ -14,6 +14,7 @@
  * Abstract
  *
  *      The Stats tab: lifetime counters and the season timelapse load from the API; power is still a boatData sample.
+ *      The Owner's visits card is added after sign-in.
  *
  * Author
  *
@@ -25,6 +26,7 @@ import PageHeader from '../../components/PageHeader.astro';
 import PowerToday from '../../components/PowerToday.astro';
 import StatsBar from '../../components/StatsBar.astro';
 import SeasonTimelapse from '../../components/timelapse/SeasonTimelapse';
+import VisitsCard from '../../components/stats/VisitsCard';
 ---
 
 {/* The whole voyage. Lifetime counters and the season timelapse load from the API (the timelapse as the caller's role allows); power is still a boatData sample. */}
@@ -42,6 +44,9 @@ import SeasonTimelapse from '../../components/timelapse/SeasonTimelapse';
       <StatsBar heading="Lifetime" />
       <SeasonTimelapse client:visible />
       <PowerToday />
+      {/* Draws only for the signed-in Owner, after sign-in; nothing of it is
+          in the built page. */}
+      <VisitsCard client:load />
     </div>
   </div>
 </BaseLayout>

@@ -7,13 +7,13 @@
 Every setting of the site and its default value. The catalog is the only source of defaults; link here (for example `settings-reference.md#nasha-public-holdbacknm`) instead of restating one.
 An anchor is the key in lower case with every character that is not a letter or a digit replaced by `-`.
 
-**108 settings:** 54 wired, 40 coming soon, 14 shown only (facts and links).
+**107 settings:** 54 wired, 39 coming soon, 14 shown only (facts and links).
 
 ## Contents
 
 | Area | Settings | Wired |
 |---|---|---|
-| [General](#area-general) | 5 | 3 |
+| [General](#area-general) | 4 | 3 |
 | [Public and privacy](#area-public) | 16 | 3 |
 | [Map and tracking](#area-map) | 26 | 23 |
 | [Projects](#area-projects) | 8 | 6 |
@@ -57,7 +57,6 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 
 | Setting | Key | Kind | Default | Range or choices | Unit | Status | Who may edit | What it does | Used by | Notes | Design |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| <a id="nasha-general-analytics"></a>Visitor analytics | `Nasha:General:Analytics` | Value | on | on or off | - | Coming soon | Owner | Page views and popular posts, with no cookies and no consent banner. | none yet | provisional default | site/site-plumbing.md section 4 |
 | <a id="nasha-general-contactforwardto"></a>Contact form goes to | `Nasha:General:ContactForwardTo` | Value | (empty) | up to 120 characters | - | Coming soon | Owner | Messages from the contact form are forwarded here. | none yet | provisional default; sensitive: never logged | site/domain-and-email.md section 3 |
 
 <a id="area-public"></a>

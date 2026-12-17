@@ -30,6 +30,10 @@ test('a logbook load never has more than three /api calls in flight', async ({ p
   const seen: string[] = [];
   await page.route('**/api/**', async (route) => {
     const path = new URL(route.request().url()).pathname;
+    // The visit beacon every page sends is not a call these specs count.
+    if (path === '/api/visits') {
+      return route.fulfill({ status: 204 });
+    }
     active += 1;
     peak = Math.max(peak, active);
     seen.push(path);

@@ -101,6 +101,7 @@ public static class ApiEndpoints
         .ProducesProblem(StatusCodes.Status403Forbidden)
         .Produces(StatusCodes.Status429TooManyRequests);
 
+        api.MapVisitsApis();
         api.MapLogbookApis();
         api.MapContentApis();
         api.MapTrackingApis();

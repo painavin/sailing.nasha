@@ -1,6 +1,6 @@
 # SV Nasha: features
 
-> Last updated: 2026-12-16. The one list of what we build and why.
+> Last updated: 2026-12-17. The one list of what we build and why.
 > Replaces the requirements list and the decision log, which are history in git.
 > Flow: **feature** (this document: what we build and why) -> **architecture document** (how it is built, under [`docs/architecture/`](architecture/)) -> **code and tests**, which cite the architecture document and section in the `Reference` block of their file header.
 > Reopen nothing recorded in a Why line without Navin. A change goes in as a dated note on the feature, never as a silent edit; a reversed choice keeps the old reasoning under a "Was:" line.
@@ -227,10 +227,10 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 
 ### Search engines and privacy policy
 
-- **Status:** Partial (2026-12-15). Built: sitemap, link previews, canonical addresses, structured data for the pages built so far. Analytics is a recommendation only; the privacy policy page and subscriber consent are not built.
+- **Status:** Partial (2026-12-15). Built: sitemap, link previews, canonical addresses, structured data for the pages built so far. The visitor numbers are the Visit telemetry feature; subscriber consent is not built.
 - **Who sees it:** Public.
 - **What:** A sitemap, link previews (Open Graph) on every page, clean permanent addresses and structured data (the timelapse and recipes use it).
-  - **Visitor analytics that respect privacy:** no cookies and no consent banner, but page views and popular posts are still visible. **Legal:** a privacy policy, records of email consent, and data deletion on request, for subscribers and for visitors from the EU or California.
+  - **Visitor analytics that respect privacy:** built as [Visit telemetry](#visit-telemetry): nothing is stored on the visitor's device and no address is kept. **Legal:** a privacy policy, records of email consent, and data deletion on request, for subscribers and for visitors from the EU or California.
   - The HTML of the logbook may be revalidated instead of never stored (it is a static shell with no private data), and the logbook remembers its list in the tab.
 - **Why:** The logbook HTML revalidation (2026-12-09): Navin measured Back to `/logbook/` as slow because the HTML, settings, dashboard and list were fetched each time; nothing is cached server-side.
 - **Design:** [site-plumbing](architecture/site/site-plumbing.md).
@@ -432,15 +432,17 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 
 ### Visit telemetry
 
-- **Status:** Planned (2026-12-17). Open item 161.
+- **Status:** Building (2026-12-17). Open item 161.
 - **Who sees it:** the Owner reads the numbers on a card on the Stats page; nobody else.
-- **What:** every page view is recorded with the visitor's full IP address, where it is from (country, region, city), the page, the referrer, the browser, a visitor id kept in the browser, a session id, a bot flag, the signed-in role and how long the page was visible. A tiny first-party script sends two beacons to our API, which forwards them to Application Insights. The card shows visits, unique visitors, time on a page, top pages, countries and cities and the latest visits for today, 7 and 30 days; detail is kept 90 days and lifetime totals are kept in the settings store.
-- **Why:** Navin wants to know who visits, from where and for how long, with nothing hidden (2026-12-17). Application Insights is the standard store that already exists. A first-party beacon is not blocked by ad blockers. Rejected: the browser SDK straight to Application Insights (blocked by ad blockers, IP masked), our own store with a GeoIP file (more to build and keep), and privacy-respecting analytics (Navin chose to capture everything, and the privacy page is rewritten to say so).
+- **What:** every page view is recorded as the page, the visitor's city, region and country (worked out from the address, which is then discarded), how long the page was visible and a bot flag. Nothing is stored in the browser and no IP address, visitor id or browser string is kept. A tiny first-party script sends two beacons to our API, which forwards them to Application Insights. The card shows visits, time on a page, top pages and places and the latest visits for today, 7 and 30 days; detail is kept 90 days, and lifetime totals per region and per page from each region are kept in the settings store.
+- **Why:** Navin wants to know which pages are visited, for how long, from where, and lifetime totals per region and per page and region (2026-12-17). Application Insights is the standard store that already exists and masks the address after the location lookup. A first-party beacon is not blocked by ad blockers. No address, id or storage on the device, so no personal data is kept and no consent banner is expected to be needed (not legal advice; the design explains it). Rejected: the browser SDK straight to Application Insights (blocked by ad blockers, no bot flag), our own store with a GeoIP file (more to build and keep), and unique visitors (they need a stored id). Was (same day): the full IP address, a visitor id, a session id and unique visitors, with no privacy and the legal risk accepted; replaced by Navin after the risk was explained, because his numbers need none of it.
 - **Design:** [visit telemetry](architecture/common/visit-telemetry.md).
 - **Code:**
 
   ```text
-  Libs/NashaApi/Visits/  (planned)
+  Libs/NashaApi/Visits/  (VisitsApi, VisitStatsApi, the sinks, the contract)
+  Libs/NashaLib/Common/Visits/  (lifetime totals, roll-up rule and service, queries)
+  Webs/NashaFn/Timers/VisitRollup.cs
   Webs/NashaSite/src/lib/visit-beacon.ts  (planned)
   ```
 

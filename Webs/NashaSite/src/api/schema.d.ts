@@ -52,6 +52,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/visits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["PostVisit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/stats/visits": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetVisitStats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/stats/lifetime": {
         parameters: {
             query?: never;
@@ -1609,6 +1641,80 @@ export interface components {
         };
         /** @enum {unknown} */
         ValueSource: "Default" | "Detected" | "Owner";
+        VisitBeacon: {
+            kind: string;
+            visitId: string;
+            path: null | string;
+            /** Format: int64 */
+            visibleMs: null | number | string;
+        };
+        VisitCount: {
+            name: string;
+            /** Format: int32 */
+            visits: number | string;
+        };
+        VisitLifetime: {
+            /** Format: int64 */
+            visits: number | string;
+            /** Format: double */
+            totalSeconds: number | string;
+            /** Format: date-time */
+            lastRolledAt: null | string;
+            regions: components["schemas"]["VisitRegionTotal"][];
+        };
+        VisitLine: {
+            /** Format: date-time */
+            at: string;
+            city: null | string;
+            region: null | string;
+            country: null | string;
+            path: string;
+            /** Format: double */
+            visibleSeconds: number | string;
+            isBot: boolean;
+        };
+        VisitPageTotal: {
+            path: string;
+            /** Format: int64 */
+            visits: number | string;
+            /** Format: double */
+            totalSeconds: number | string;
+        };
+        VisitPeriod: {
+            period: string;
+            /** Format: int32 */
+            visits: number | string;
+            /** Format: int32 */
+            botVisits: number | string;
+            /** Format: double */
+            averageSeconds: number | string;
+            /** Format: double */
+            totalSeconds: number | string;
+            topPages: components["schemas"]["VisitCount"][];
+            topPlaces: components["schemas"]["VisitPlaceCount"][];
+        };
+        VisitPlaceCount: {
+            city: null | string;
+            region: null | string;
+            country: null | string;
+            /** Format: int32 */
+            visits: number | string;
+        };
+        VisitRegionTotal: {
+            country: null | string;
+            region: null | string;
+            /** Format: int64 */
+            visits: number | string;
+            /** Format: double */
+            totalSeconds: number | string;
+            pages: components["schemas"]["VisitPageTotal"][];
+        };
+        VisitStatsResponse: {
+            available: boolean;
+            periods: components["schemas"]["VisitPeriod"][];
+            latest: components["schemas"]["VisitLine"][];
+            lifetime: components["schemas"]["VisitLifetime"];
+        };
     };
     responses: never;
     parameters: never;
@@ -1711,6 +1817,75 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    PostVisit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["VisitBeacon"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetVisitStats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitStatsResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
             };
         };
     };

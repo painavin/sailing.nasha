@@ -37,6 +37,7 @@ using NashaApi.Apis;
 using NashaApi.Helpers;
 
 using NashaLib.Common;
+using NashaLib.Common.Visits;
 using NashaLib.Content;
 using NashaLib.Mapping.GeoNames;
 using NashaLib.Notify;
@@ -136,6 +137,17 @@ public static class NashaApiServices
         services.AddHostedService<GeoNamesWarmUpService>();
         services.AddSingleton<ClientLogApi>();
 
+        // Visit telemetry: the beacon (Application Insights in Azure, a log
+        // line in Local) and the Owner's numbers.
+        services.AddNashaVisits(configuration);
+        services.TryAddSingleton<IVisitSink>(provider =>
+            provider.GetRequiredService<IOptions<NashaOptions>>().Value
+                .Environment == NashaEnvironment.Local
+                ? ActivatorUtilities.CreateInstance<LogVisitSink>(provider)
+                : ActivatorUtilities.CreateInstance<ApplicationInsightsVisitSink>(
+                    provider));
+        services.AddSingleton<VisitsApi>();
+        services.AddSingleton<VisitStatsApi>();
         // Request timing and the host-start line.
         services.AddSingleton(provider => new ProcessInfo(
             Process.GetCurrentProcess().StartTime.ToUniversalTime(),

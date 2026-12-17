@@ -1,0 +1,145 @@
+/*
+ * Module Name
+ *
+ *      VisitQueries.cs
+ *
+ * Reference
+ *
+ *      docs/architecture/common/visit-telemetry.md section 5
+ *      docs/architecture/common/visit-telemetry.md section 7
+ *
+ * Abstract
+ *
+ *      The Kusto queries over the AppEvents table of the workspace behind
+ *      Application Insights: a visit is a "Visit" event joined to its
+ *      "VisitLeave" event by the page's random id, the only use of that id.
+ *      Only instants and numbers are put into the text, never anything a
+ *      visitor sent.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+using System;
+using System.Globalization;
+
+
+namespace NashaLib.Common.Visits;
+
+public static class VisitEventNames
+{
+    public const string Open = "Visit";
+
+    public const string Leave = "VisitLeave";
+
+    public const string PathProperty = "path";
+
+    public const string IsBotProperty = "isBot";
+
+    public const string VisitIdProperty = "visitId";
+
+    public const string VisibleMsMetric = "visibleMs";
+}
+
+public static class VisitQueries
+{
+    public const int TopCount = 10;
+
+    public const int LatestCount = 50;
+
+    // A leave can arrive after the page's day ends, so leaves are read a day
+    // past the end of the visits.
+    private const int LeaveSlackDays = 1;
+
+    // One row per visit: t, path, isBot, city, region, country, ms (0 when
+    // the page never reported a leave).
+    public static string Visits(DateTimeOffset from, DateTimeOffset to) =>
+        $"""
+        let visitFrom = {Literal(from)};
+        let visitTo = {Literal(to)};
+        let leaves = AppEvents
+            | where TimeGenerated >= visitFrom
+            | where TimeGenerated < visitTo + {LeaveSlackDays}d
+            | where Name == "{VisitEventNames.Leave}"
+            | summarize ms = max(todouble(
+                Measurements["{VisitEventNames.VisibleMsMetric}"]))
+                by visitId = tostring(
+                    Properties["{VisitEventNames.VisitIdProperty}"]);
+        let visits = AppEvents
+            | where TimeGenerated >= visitFrom and TimeGenerated < visitTo
+            | where Name == "{VisitEventNames.Open}"
+            | extend visitId = tostring(
+                Properties["{VisitEventNames.VisitIdProperty}"])
+            | join kind=leftouter leaves on visitId
+            | project t = TimeGenerated,
+                path = tostring(Properties["{VisitEventNames.PathProperty}"]),
+                isBot = tobool(Properties["{VisitEventNames.IsBotProperty}"]),
+                city = ClientCity,
+                region = ClientStateOrProvince,
+                country = ClientCountryOrRegion,
+                ms = coalesce(ms, 0.0);
+        """;
+
+    // One row: visits and botVisits, timed (people's visits that reported a
+    // time) and totalMs.
+    public static string Summary(DateTimeOffset from, DateTimeOffset to) =>
+        $"""
+        {Visits(from, to)}
+        visits
+        | summarize
+            visits = countif(isBot == false),
+            botVisits = countif(isBot == true),
+            timed = countif(isBot == false and ms > 0),
+            totalMs = sumif(ms, isBot == false)
+        """;
+
+    public static string TopPages(DateTimeOffset from, DateTimeOffset to) =>
+        $"""
+        {Visits(from, to)}
+        visits
+        | where isBot == false
+        | summarize visits = count() by path
+        | order by visits desc, path asc
+        | take {TopCount}
+        """;
+
+    public static string TopPlaces(DateTimeOffset from, DateTimeOffset to) =>
+        $"""
+        {Visits(from, to)}
+        visits
+        | where isBot == false
+        | summarize visits = count() by city, region, country
+        | order by visits desc, country asc, region asc, city asc
+        | take {TopCount}
+        """;
+
+    public static string Latest(DateTimeOffset from, DateTimeOffset to) =>
+        $"""
+        {Visits(from, to)}
+        visits
+        | order by t desc
+        | take {LatestCount}
+        """;
+
+    // People only, grouped for the lifetime totals. The city is dropped
+    // here, so it never reaches the stored record.
+    public static string Day(DateTimeOffset dayStart) =>
+        $"""
+        {Visits(dayStart, dayStart.AddDays(1))}
+        visits
+        | where isBot == false
+        | summarize visits = count(), totalMs = sum(ms)
+            by country, region, path
+        """;
+
+    private static string Literal(DateTimeOffset instant) =>
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"datetime({Stamp(instant)})");
+
+    private static string Stamp(DateTimeOffset instant) =>
+        instant.ToUniversalTime().ToString(
+            "yyyy-MM-ddTHH:mm:ss.fffffffZ",
+            CultureInfo.InvariantCulture);
+}

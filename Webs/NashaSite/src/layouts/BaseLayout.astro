@@ -8,11 +8,13 @@
  *
  *      docs/architecture/site/site-design.md section 4
  *      docs/architecture/site/site-design.md section 8
+ *      docs/architecture/common/visit-telemetry.md section 3
  *
  * Abstract
  *
- *      The layout every page uses: the head and SEO tags, the theme and tab-roles boot scripts, the header with its
- *      tabs and account control, the page slot and the footer.
+ *      The layout every page uses: the head and SEO tags, the theme and
+ *      tab-roles boot scripts, the header with its tabs and account
+ *      control, the page slot, the footer and the visit beacon.
  *
  * Author
  *
@@ -105,6 +107,14 @@ const activeTab = tab ?? activeTabFor(pagePath);
   import { startPublicSiteRefresh } from '../lib/public-site/start-refresh';
 
   startPublicSiteRefresh();
+</script>
+
+<script>
+  // Counts this page view (the page, the time it was visible); stores
+  // nothing in the browser.
+  import { startBrowserVisitBeacon } from '../lib/visit-beacon';
+
+  startBrowserVisitBeacon();
 </script>
 
 <script>
