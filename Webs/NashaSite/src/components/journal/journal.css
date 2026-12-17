@@ -205,3 +205,16 @@
 .post-prose sup {
   font-size: 0.75em;
 }
+
+/* The thumbnail's "photo not available" box and its Reload button sit above the card's link. */
+.post-thumb .post-photo-missing {
+  height: 100%;
+  overflow: auto;
+  padding: 0.5rem;
+  font-size: 0.75rem;
+}
+
+.post-thumb button {
+  position: relative;
+  z-index: 1;
+}

@@ -85,7 +85,7 @@ function mapLabel(audience: Audience, rulesOff: boolean): string {
     return "Map of the boat's passages and stays. The Passages list has the same ones.";
   }
   return rulesOff
-    ? 'Map of every passage and stay, including the one in progress. The Passages list has the same ones.'
+    ? 'Map of every passage and stay, including the one in progress. The Past passages list has the same ones.'
     : 'Map of past passages and stays, shared after a delay. The Past passages list has the same ones.';
 }
 
@@ -262,7 +262,7 @@ export default function WhereView({ audience }: { audience: Audience }) {
           ? PICK_A_PASSAGE
           : NO_PASSAGES;
 
-  const headingText = audience === 'public' && !rulesOff ? 'Past passages' : 'Passages';
+  const headingText = audience === 'public' ? 'Past passages' : 'Passages';
   const mapFrame = (
     <div className={FRAME.map}>
       {ready !== null && basemap !== null && (

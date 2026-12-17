@@ -257,4 +257,17 @@ describe('PostBody: everything the editor can write', () => {
     });
     expect(renderToStaticMarkup(<PostBody body={empty} media={[]} />)).not.toContain('<h1');
   });
+
+  it('leaves the photos out when asked to (the list card draws them as its thumbnail)', () => {
+    const body = JSON.stringify({
+      type: 'doc',
+      content: [
+        paragraph({ type: 'text', text: 'Hello' }),
+        { type: 'image', attrs: { mediaId: 'M1' } },
+      ],
+    });
+    const html = renderToStaticMarkup(<PostBody body={body} media={[PHOTO]} hidePhotos />);
+    expect(html).toContain('Hello');
+    expect(html).not.toContain('<img');
+  });
 });

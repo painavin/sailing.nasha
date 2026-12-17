@@ -172,3 +172,25 @@ function withoutTrailingBlanks(doc: unknown): unknown {
 export function bodyOf(json: unknown, isEmpty: boolean): string {
   return isEmpty ? '' : JSON.stringify(withoutTrailingBlanks(withoutLinks(json)));
 }
+
+const WHO_CAN_READ: Record<PostAudience, string> = {
+  Public: 'Anyone can read it now.',
+  Crew: 'The crew can read it now.',
+  Editor: 'Editors can read it now.',
+  Owner: 'Only the Owner can read it now.',
+};
+
+// The words shown next to the buttons when a Publish, Publish changes or Unpublish has succeeded.
+export function doneText(
+  done: 'published' | 'changesPublished' | 'unpublished',
+  audience: PostAudience,
+): string {
+  switch (done) {
+    case 'published':
+      return `Published. ${WHO_CAN_READ[audience]}`;
+    case 'changesPublished':
+      return `Changes published. ${WHO_CAN_READ[audience].replace('read it now', 'read the new version')}`;
+    case 'unpublished':
+      return 'Unpublished. Only the people allowed to edit can see it.';
+  }
+}

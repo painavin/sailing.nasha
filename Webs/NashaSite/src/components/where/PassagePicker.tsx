@@ -75,7 +75,7 @@ interface Props {
   // null: the open passage was chosen again, so none is open.
   onSelect: (id: string | null) => void;
   timeZone: string;
-  // Passages for crew, Past passages for the public; the same word as the card's heading.
+  // Passages for crew, Past passages for the public (with or without the delay); the same word as the card heading.
   listLabel: string;
   // Load older passages, or the note that no more are shown.
   footer?: ReactNode;

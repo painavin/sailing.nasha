@@ -25,6 +25,7 @@ import {
   bodyOf,
   canDelete,
   checkForm,
+  doneText,
   formOf,
   hasContent,
   LIMITS,
@@ -169,5 +170,42 @@ describe('editor model', () => {
     expect(blocksOf(bodyOf(page(title, text, empty, empty), false))).toBe(2);
     expect(blocksOf(bodyOf(page(title, empty, text), false))).toBe(3);
     expect(blocksOf(bodyOf(page(title, empty), false))).toBe(1);
+  });
+
+  it('publishes an opened post with every block of its stored text, edited or not', () => {
+    const body = doc(heading('Title'), paragraph('One'), paragraph('Two'), {
+      type: 'image',
+      attrs: { mediaId: 'M1' },
+    });
+    const post: PostResponse = {
+      postId: 'P',
+      kind: 'blog',
+      state: 'Published',
+      body,
+      audience: 'Public',
+      media: [],
+      createdAt: '2026-12-16T00:00:00Z',
+      updatedAt: '2026-12-16T00:00:00Z',
+    };
+    const form = formOf(post);
+    expect(checkForm(form, true)).toEqual({});
+    expect(toRequest(form, 'Published', false).body).toBe(body);
+    // What the editor saves after a change keeps all four blocks too.
+    const edited = bodyOf(JSON.parse(body.replace('One', 'One edited')), false);
+    expect(blocksOf(edited)).toBe(4);
+    expect(edited).toContain('One edited');
+  });
+
+  it('words the confirmation after Publish, Publish changes and Unpublish by the audience', () => {
+    expect(doneText('published', 'Public')).toBe('Published. Anyone can read it now.');
+    expect(doneText('published', 'Crew')).toBe('Published. The crew can read it now.');
+    expect(doneText('published', 'Editor')).toBe('Published. Editors can read it now.');
+    expect(doneText('published', 'Owner')).toBe('Published. Only the Owner can read it now.');
+    expect(doneText('changesPublished', 'Public')).toBe(
+      'Changes published. Anyone can read the new version.',
+    );
+    expect(doneText('unpublished', 'Public')).toBe(
+      'Unpublished. Only the people allowed to edit can see it.',
+    );
   });
 });

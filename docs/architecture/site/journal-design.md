@@ -35,16 +35,14 @@ Phone (375 px):
 | Show: (All)(Blog)(Journal)(Recipe)   <- toggle buttons, aria-pressed
 |                               |
 | +---------------------------+ |
-| | [cover photo 16:9]        | |
-| | BLOG  14 Dec 2026         | |
-| | Refit, part I   (h2 link) | |
-| | What came out of the...   | |
+| | [thumb] BLOG  14 Dec 2026 | |
+| | [     ] Refit, part I     | |
+| | [     ] What came out of..| |
 | +---------------------------+ |
 | +---------------------------+ |
-| | JOURNAL NOTE  13 Dec      | |   untitled journal entry:
-| | the note text, rendered   | |   no heading, the text IS the card
-| | [photo][photo][photo]     | |
-| | Read more                 | |
+| | [thumb] JOURNAL NOTE 13 Dec | | untitled journal entry:
+| | [     ] the note text     | | no heading, the text IS the card
+| | [     ] Read more         | |
 | +---------------------------+ |
 | +---------------------------+ |
 | | [cover]  RECIPE  lock Crew| |
@@ -55,7 +53,7 @@ Phone (375 px):
 +-------------------------------+
 ```
 
-Desktop (1280 px): the same list in one column of `max-w-3xl` (a journal reads best narrow); blog and recipe cards are a row (cover left 40 %, text right), journal notes full width. The filter sits on one line under the lead.
+Desktop (1280 px): the same list in one column of `max-w-3xl` (a journal reads best narrow); every card with a photo is a row with a small square thumbnail on the left (7 rem on a phone, 10 rem from 640 px) and the text on the right; a journal note is the same row with its text. The thumbnail is the cover, else the first photo of the text (a photo that is Ready); cards never draw the full-size photos of the text. The filter sits on one line under the lead.
 
 ### 2.2 Post view (`/journal/post/?id=...`)
 
@@ -65,7 +63,7 @@ Desktop (1280 px): the same list in one column of `max-w-3xl` (a journal reads b
 | BLOG   (lock Crew)  chips     |
 | Refit, part I           (h1)  |
 | Shannon Sample · 14 Dec 2026  |
-| [cover photo, width/height]   |
+| [cover, if not in the text]   |
 |-------------------------------|
 | body: h2/h3, paragraphs,      |
 | lists, figure + caption,      |
@@ -126,10 +124,10 @@ flowchart TD
 
 | Kind | Look |
 |---|---|
-| `blog` | Cover (when set) on top, kind chip, date, the derived title as an `h2` link, the derived summary. |
+| `blog` | Thumbnail on the left (cover, else the first photo), kind chip, date, the derived title as an `h2` link, the derived summary. |
 | `recipe` | As blog, with the Recipe chip and a different icon. |
 | `journal` with a title | As blog, no summary needed. |
-| `journal` with no title | No heading. The date is the link; the body is drawn in full (the reader's `generateHTML`) with its photos. Past `JOURNAL_INLINE_MAX_CHARS` (600, owned here) it shows the start and a "Read more" link to the post. |
+| `journal` with no title | No heading. The date is the link; the text is drawn in full without its photos (they are the thumbnail). Past `JOURNAL_INLINE_MAX_CHARS` (600, owned here) it shows the start and a "Read more" link to the post. |
 
 - One link per card (the title, or the date for an untitled note), stretched over the card with a `::after`, so a screen reader gets one stop per post.
 - A post whose audience is not `public` shows a lock and the audience word ("Crew"), never colour alone.
@@ -180,7 +178,7 @@ stateDiagram-v2
     Saving --> Gone: delete done, back to the list
 ```
 
-- **Autosave runs only while the post is new, `Draft` or `Unpublished`.** A `Published` post has **no autosave**: its edits stay in the form, the status says "Changes not published", and the explicit **Publish changes** button sends the `PUT` with `Published`.
+- **Autosave runs only while the post is new, `Draft` or `Unpublished`.** A `Published` post has **no autosave**: its edits stay in the form, the status says "Changes not published", and the explicit **Publish changes** button sends the `PUT` with `Published`. When Publish, Publish changes or Unpublish succeeds, a bordered confirmation under the buttons says so in words that name the audience ("Published. Anyone can read it now.", "Changes published. The crew can read the new version.", "Unpublished. Only the people allowed to edit can see it."; `doneText` in `editor-model.ts`), with an "Open the post" link after a publish. It is a polite `role="status"` region, stays until the next edit or action, and a failed publish shows only the error.
 - The delay is `AUTOSAVE_DELAY_MS` = 2000 (owned here). The queue also flushes when the page becomes hidden (`visibilitychange`), which does not block the back/forward cache (no `beforeunload`, as `bfcache.test.ts` insists).
 - **Delete** is offered only for `Draft` or `Unpublished`, after an inline confirmation ("Delete this post and its photos? This cannot be undone."). For a `Published` post the button is disabled with "Unpublish it first".
 - **Unpublish** takes the post down at once (the readers lose it), no confirmation, with the status "Unpublished; readers no longer see it".
@@ -268,10 +266,10 @@ Tests/NashaSite.Tests/
 
 - **Headings:** the shell supplies one `h1` (index: "Journal", visible to screen readers only; post: the title the browser works out of the text ([post editor, section 2](post-editor.md#2-how-the-browser-works-out-the-title-and-the-summary)); editor: "Write a post"). Index cards are `h2`; inside a post the body headings start at `h2` (section 6). An untitled note has no heading of its own; its `article` is named by its date link (`aria-labelledby`).
 - **Focus order:** header, skip link target `main`, (index) filter, posts, Load more; (post) Back link, body links, Play buttons, Edit link; (editor) back link, kind, audience, cover, the toolbar, the page (title first), Publish, Unpublish, Delete. Opening a panel moves focus to its first control; closing returns it to the button that opened it.
-- **Live regions:** the index has one polite `role="status"` line ("10 more posts loaded", "No Blog posts yet", the error). The editor has a visible status text and a separate screen-reader line that speaks only events: first save, failures, published, unpublished, deleted. A successful autosave is not spoken (it would repeat every 2 seconds).
+- **Live regions:** the index has one polite `role="status"` line ("10 more posts loaded", "No Blog posts yet", the error). The editor has a visible status text and a separate screen-reader line that speaks only events: first save, failures, deleted; publish and unpublish are spoken by the confirmation region under the buttons. A successful autosave is not spoken (it would repeat every 2 seconds).
 - **Load more:** a real button (named "Load more posts"), reachable by keyboard, disabled while loading; the observer is only an extra trigger.
 - **Filter:** four toggle buttons with `aria-pressed`, in a `role="group"` named "Show".
-- **Images:** a photo draws the `alt` of its image node, which is empty (a decorative image) because nothing in the editor writes one; the cover has the title as its alt (the cover is not in the text).
+- **Images:** a photo draws the `alt` of its image node, which is empty (a decorative image) because nothing in the editor writes one; the cover has the title as its alt; it is drawn above the text only when the same photo is not already in the text (otherwise the page would show it twice), and it is always the list thumbnail.
 - **Reduced motion:** nothing animates except the YouTube button's small hover; under `prefers-reduced-motion` that is removed. No scroll animation.
 - **Targets:** buttons at least 44 px tall on a phone, as the rest of the site.
 - **No colour alone:** state, audience and kind are words with an icon.
@@ -313,7 +311,7 @@ New CSS in `journal.css` (prose, blockquote, code, tables) uses the same tokens 
 | 1 | Opening a Draft by id. | Settled by the contract: route 1 takes `postId` (Editor and Owner). Last write wins also removed the ETag and the conflict panel. | settled (2026-12-16) |
 | 2 | Time zone for public readers: there is no public boat time-zone setting. | Show dates in `America/New_York` (the fallback the logbook uses) until a public setting exists. | Time zone for public reader should come from their browser just like any time we display today. |
 | 3 | A single newline in Markdown: line break or space. | Line break, for notes typed on a phone. | agreed. **Void under TipTap** (2026-12-16): Enter makes a paragraph, Shift+Enter a line break.|
-| 4 | Untitled journal notes are drawn in full in the index, up to 600 characters. | Yes; longer ones show the start and "Read more". | yes|
+| 4 | Untitled journal notes show their text in the index, up to 600 characters, with their photos as the thumbnail. | Yes; longer ones show the start and "Read more". | yes|
 | 5 | Leaving the editor with a `Published` post's edits not published: no `beforeunload` (it would break the back/forward cache). | A visible "Changes not published" status and a confirmation on the in-page back link only. | yes|
 | 6 | `lib/ulid.ts` written by hand (20 lines) instead of a package. | Hand-written and tested; swap to a package if you prefer. | yes|
 | 7 | The package registry (`npm.apple.com`) answered 401 from my sandbox, so `markdown-it` could not be looked up or installed. | I will try `pnpm install` after your go and report if it is still blocked. | okay. **Void under TipTap**: `markdown-it` goes; the TipTap packages have the same registry problem (section 6).|

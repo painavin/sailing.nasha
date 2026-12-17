@@ -21,7 +21,7 @@
 import { FileHandler } from '@tiptap/extension-file-handler';
 import { FindAndReplace } from '@tiptap/extension-find-and-replace';
 import { Typography } from '@tiptap/extension-typography';
-import { CharacterCount, Placeholder, Selection } from '@tiptap/extensions';
+import { Placeholder, Selection } from '@tiptap/extensions';
 import type { JSONContent } from '@tiptap/core';
 import { useEditor as useTipTap, useEditorState } from '@tiptap/react';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
@@ -37,7 +37,7 @@ import { parseBody } from '../post-fields';
 import type { PostAudience } from '../post-model';
 import { AUDIENCES, AUDIENCE_LABELS, AUDIENCE_TO, idHref } from '../post-format';
 import { AddMenu } from './AddMenu';
-import { bodyOf, KINDS, LIMITS, RAW_PHOTO_MAX_BYTES, readyMedia } from './editor-model';
+import { bodyOf, doneText, KINDS, LIMITS, RAW_PHOTO_MAX_BYTES, readyMedia } from './editor-model';
 import { SaveStatus } from './SaveStatus';
 import { useEditor, type EditorStart } from './use-editor';
 import { useEffectiveDark } from './use-effective-dark';
@@ -78,7 +78,7 @@ export function PostEditor({ api, start }: PostEditorProps) {
       window.location.assign('/journal/edit/');
     },
   });
-  const { form, state, exists, status, working } = snapshot;
+  const { form, state, exists, status, working, done } = snapshot;
   const [pendingAudience, setPendingAudience] = useState<PostAudience | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [picking, setPicking] = useState(false);
@@ -115,7 +115,6 @@ export function PostEditor({ api, start }: PostEditorProps) {
       }),
       Typography,
       Selection,
-      CharacterCount.configure({ limit: LIMITS.body }),
       FindAndReplace.configure({ searchDebounceMs: 500, injectCSS: false }),
       // The upload handler reads the ref when a file is dropped, never while rendering.
       // eslint-disable-next-line react-hooks/refs
@@ -202,8 +201,8 @@ export function PostEditor({ api, start }: PostEditorProps) {
   const characters =
     useEditorState({
       editor: tiptap,
-      selector: ({ editor }) =>
-        (editor?.storage.characterCount as { characters(): number } | undefined)?.characters(),
+      // The server's limit counts the saved JSON, so that is what is counted.
+      selector: ({ editor }) => (editor === null ? 0 : bodyOf(editor.getJSON(), false).length),
     }) ?? 0;
 
   const putBack = (mediaId: string) => {
@@ -327,7 +326,7 @@ export function PostEditor({ api, start }: PostEditorProps) {
 
       {media.length === 0 ? null : (
         <fieldset className="mt-4">
-          <legend className="text-sm font-semibold">Cover photo</legend>
+          <legend className="text-sm font-semibold">Cover photo (the thumbnail in the list)</legend>
           <div className="mt-1 flex flex-wrap gap-3">
             <label className="flex items-center gap-2 text-sm">
               <input
@@ -506,6 +505,25 @@ export function PostEditor({ api, start }: PostEditorProps) {
             Unpublish it before deleting.
           </span>
         ) : null}
+      </div>
+      <div role="status" aria-live="polite" className="mt-3">
+        {done === null ? null : (
+          <p className="rounded-lg border-2 border-ink px-4 py-3 font-semibold text-ink">
+            <span aria-hidden="true">✓ </span>
+            {doneText(done, form.audience)}
+            {done === 'unpublished' ? null : (
+              <>
+                {' '}
+                <a
+                  className="text-accent underline underline-offset-4"
+                  href={idHref(snapshot.postId)}
+                >
+                  Open the post
+                </a>
+              </>
+            )}
+          </p>
+        )}
       </div>
       {confirmDelete ? (
         <ConfirmPanel

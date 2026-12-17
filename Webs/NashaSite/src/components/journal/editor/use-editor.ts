@@ -57,7 +57,11 @@ export interface EditorSnapshot {
   status: Status;
   // Something is waiting for or in the queue.
   working: boolean;
+  // The last Publish, Publish changes or Unpublish that succeeded; cleared by the next edit or action.
+  done: DoneKind | null;
 }
+
+export type DoneKind = 'published' | 'changesPublished' | 'unpublished';
 
 export type EditorStart =
   { mode: 'new'; postId: string; kind: string } | { mode: 'open'; post: PostResponse };
@@ -90,6 +94,7 @@ function initial(start: EditorStart): EditorSnapshot {
   const base = {
     status: { kind: 'clean' } as Status,
     working: false,
+    done: null,
   };
   if (start.mode === 'new') {
     return {
@@ -144,6 +149,8 @@ export function useEditor(options: UseEditorOptions): [EditorSnapshot, EditorAct
   const [view, setView] = useState<EditorSnapshot>(() => initial(start));
   const ref = useRef<EditorSnapshot>(view);
   const [announcement, setAnnouncement] = useState('');
+  // A failed Publish is retried as a Publish, not as a draft save.
+  const publishFailed = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const commit = useCallback((patch: Partial<EditorSnapshot>) => {
@@ -159,6 +166,7 @@ export function useEditor(options: UseEditorOptions): [EditorSnapshot, EditorAct
   const doSave = useCallback(
     async (wanted: PostState, force: boolean): Promise<boolean> => {
       const before = ref.current;
+      publishFailed.current = wanted === 'Published';
       if (!before.exists && !force && !hasContent(before.form)) {
         return false;
       }
@@ -190,6 +198,7 @@ export function useEditor(options: UseEditorOptions): [EditorSnapshot, EditorAct
         }
         return false;
       }
+      publishFailed.current = false;
       const post = result.data;
       const changedMeanwhile = !sameForm(ref.current.form, sent);
       commit({
@@ -240,6 +249,7 @@ export function useEditor(options: UseEditorOptions): [EditorSnapshot, EditorAct
       const worthSaving = autosaves(ref.current.state) && (ref.current.exists || hasContent(form));
       commit({
         form,
+        done: null,
         status: ref.current.exists || worthSaving ? { kind: 'dirty' } : { kind: 'clean' },
       });
       if (timer.current !== null) {
@@ -280,7 +290,7 @@ export function useEditor(options: UseEditorOptions): [EditorSnapshot, EditorAct
         clearTimeout(timer.current);
         timer.current = null;
       }
-      commit({ working: true });
+      commit({ working: true, done: null });
       void queue.enqueue(kind, job).then(() => {
         commit({ working: queue.busy });
       });
@@ -290,19 +300,20 @@ export function useEditor(options: UseEditorOptions): [EditorSnapshot, EditorAct
 
   const publish = useCallback(() => {
     run('publish', async () => {
+      const wasPublished = ref.current.state === 'Published';
       if (await doSave('Published', true)) {
-        speak('Published. Readers can see it now.');
+        commit({ done: wasPublished ? 'changesPublished' : 'published' });
       }
     });
-  }, [doSave, run, speak]);
+  }, [commit, doSave, run]);
 
   const unpublish = useCallback(() => {
     run('other', async () => {
       if (await doSave('Unpublished', false)) {
-        speak('Unpublished. Readers no longer see this post.');
+        commit({ done: 'unpublished' });
       }
     });
-  }, [doSave, run, speak]);
+  }, [commit, doSave, run]);
 
   const remove = useCallback(() => {
     run('other', async () => {
@@ -328,7 +339,7 @@ export function useEditor(options: UseEditorOptions): [EditorSnapshot, EditorAct
   }, [api, commit, onGone, run, speak]);
 
   const retry = useCallback(() => {
-    if (ref.current.state === 'Published') {
+    if (ref.current.state === 'Published' || publishFailed.current) {
       publish();
     } else {
       saveNow();

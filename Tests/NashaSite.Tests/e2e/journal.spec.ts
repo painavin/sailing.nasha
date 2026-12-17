@@ -258,6 +258,30 @@ test.describe('Journal index', () => {
     );
   });
 
+  test('draws a card with one small thumbnail on the left, not the photos of the text', async ({
+    page,
+  }) => {
+    await stubSignIn(page, 'signedOut');
+    const body = JSON.stringify({
+      type: 'doc',
+      content: [
+        { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'Pump day' }] },
+        { type: 'paragraph', content: [{ type: 'text', text: 'It leaked.' }] },
+        { type: 'image', attrs: { mediaId: 'M1', width: 1200, height: 900 } },
+        { type: 'image', attrs: { mediaId: 'M1', width: 1200, height: 900 } },
+      ],
+    });
+    await stubJournal(page, () => ({ posts: [post(1, { body, media: [PHOTO] })] }));
+    await page.goto('/journal/');
+    const card = page.getByRole('article');
+    await expect(card.getByRole('heading', { level: 2, name: 'Pump day' })).toBeVisible();
+    await expect(card.locator('img')).toHaveCount(1);
+    const image = await card.locator('img').boundingBox();
+    const box = await card.boundingBox();
+    expect(image?.width).toBeLessThanOrEqual(200);
+    expect(image?.x ?? 999).toBeLessThan((box?.x ?? 0) + 40);
+  });
+
   test('shows who may read a post that is not public', async ({ page }) => {
     await stubSignIn(page, 'crew');
     await stubJournal(page, () => ({ posts: [post(1, { audience: 'Crew' })] }));
@@ -359,6 +383,26 @@ test.describe('Post view', () => {
       'src',
       /^https:\/\/www\.youtube-nocookie\.com\/embed\/dQw4w9WgXcQ/,
     );
+  });
+
+  test('draws a photo once when the cover is the photo that is also in the text', async ({
+    page,
+  }) => {
+    await stubSignIn(page, 'signedOut');
+    const body = JSON.stringify({
+      type: 'doc',
+      content: [
+        { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'Pump day' }] },
+        { type: 'paragraph', content: [{ type: 'text', text: 'It leaked.' }] },
+        { type: 'image', attrs: { mediaId: 'M1' } },
+      ],
+    });
+    await stubJournal(page, () => ({
+      posts: [post(1, { body, media: [PHOTO], coverMediaId: 'M1' })],
+    }));
+    await page.goto('/journal/post/?id=P1');
+    await expect(page.getByText('It leaked.')).toBeVisible();
+    await expect(page.locator('article img')).toHaveCount(1);
   });
 
   test('shows HTML in the text as text and draws a javascript link as plain text', async ({

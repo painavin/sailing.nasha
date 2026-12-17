@@ -341,6 +341,12 @@ test.describe('Editor', () => {
       'href',
       '/journal/post/?id=P1',
     );
+    const confirmation = page.getByRole('status').filter({ hasText: 'Published. Only the Owner' });
+    await expect(confirmation).toBeVisible();
+    await expect(confirmation.getByRole('link', { name: 'Open the post' })).toHaveAttribute(
+      'href',
+      '/journal/post/?id=P1',
+    );
     const publishRequest = at(server.puts, -1).postDataJSON() as object;
     expect(publishRequest).toMatchObject({ state: 1, kind: 'blog' });
     expect(Object.keys(publishRequest)).not.toContain('title');
@@ -351,9 +357,39 @@ test.describe('Editor', () => {
     expect(server.puts).toHaveLength(putsAfterPublish);
     await page.getByRole('button', { name: 'Publish changes to Owner only' }).click();
     await expect(page.getByText(/^Published\. Saved at /)).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: 'Changes published.' })).toBeVisible();
     expect(server.puts).toHaveLength(putsAfterPublish + 1);
     // A published post cannot be deleted from here.
     await expect(page.getByRole('button', { name: 'Delete' })).toBeDisabled();
+  });
+
+  test('republishes an opened published post with the title and every paragraph', async ({
+    page,
+  }) => {
+    await stubSignIn(page, 'editor');
+    await page.clock.install();
+    const server = await stubServer(page, [
+      stored({
+        state: 'Published',
+        body: doc('Refit, part I', 'First paragraph.', {
+          type: 'paragraph',
+          content: [{ type: 'text', text: 'Second paragraph.' }],
+        }),
+      }),
+    ]);
+    await page.goto('/journal/edit/?post=P1');
+    const editor = page.getByLabel('Text of the post');
+    await expect(editor).toContainText('Second paragraph.');
+    await editor.getByText('First paragraph.').click();
+    await page.keyboard.press('End');
+    await page.keyboard.type(' Edited.');
+    await page.getByRole('button', { name: 'Publish changes to Owner only' }).click();
+    await expect(page.getByText(/^Published\. Saved at /)).toBeVisible();
+    const sent = at(server.puts, -1).postDataJSON() as { body: string; state: number };
+    expect(sent.state).toBe(1);
+    expect(sent.body).toContain('Refit, part I');
+    expect(sent.body).toContain('First paragraph. Edited.');
+    expect(sent.body).toContain('Second paragraph.');
   });
 
   test('refuses to publish a blog post with no heading at the top, in plain words, without calling the server', async ({
@@ -410,6 +446,9 @@ test.describe('Editor', () => {
     await page.goto('/journal/edit/?post=P1');
     await page.getByRole('button', { name: 'Unpublish' }).click();
     await expect(page.getByRole('button', { name: 'Unpublish' })).toHaveCount(0);
+    await expect(
+      page.getByRole('status').filter({ hasText: 'Unpublished. Only the people allowed to edit' }),
+    ).toBeVisible();
     expect(at(server.puts, -1).postDataJSON()).toMatchObject({ state: 2 });
     await expect(page.getByRole('button', { name: 'Delete' })).toBeEnabled();
   });
@@ -445,6 +484,24 @@ test.describe('Editor', () => {
     await page.getByRole('button', { name: 'Try again' }).click();
     await expect(page.getByText(/^Saved at /)).toBeVisible();
     expect(server.puts.length).toBeGreaterThanOrEqual(3);
+  });
+
+  test('shows no confirmation when Publish fails, only the error, and clears it on the next edit', async ({
+    page,
+  }) => {
+    await stubSignIn(page, 'editor');
+    let refuse: number | null = 503;
+    await stubServer(page, [stored()], () => refuse);
+    await page.goto('/journal/edit/?post=P1');
+    await page.getByRole('button', { name: 'Publish to Owner only' }).click();
+    await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
+    await expect(page.getByText(/^Published\. /)).toHaveCount(0);
+    refuse = null;
+    await page.getByRole('button', { name: 'Try again' }).click();
+    await expect(page.getByText('Published. Only the Owner can read it now.')).toBeVisible();
+    await page.getByLabel('Text of the post').click();
+    await page.keyboard.type(' more');
+    await expect(page.getByText('Published. Only the Owner can read it now.')).toHaveCount(0);
   });
 
   test('refuses a photo the browser cannot read, in words, without calling the upload route', async ({

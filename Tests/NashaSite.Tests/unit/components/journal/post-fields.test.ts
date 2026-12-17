@@ -21,6 +21,8 @@ import { describe, expect, it } from 'vitest';
 import {
   cutSummary,
   deriveFields,
+  firstPhotoId,
+  photoIds,
   startsWithTitle,
   SUMMARY_MAX_CHARS,
   untitledName,
@@ -108,5 +110,33 @@ describe('post fields', () => {
     expect(startsWithTitle(doc(paragraph(text('T'))))).toBe(false);
     expect(untitledName('journal')).toBe('Untitled journal note');
     expect(untitledName('recipe')).toBe('Untitled post');
+  });
+});
+
+describe('firstPhotoId', () => {
+  it('finds the first photo of the text, also inside a list, and nothing when there is none', () => {
+    const image = (mediaId: string) => ({ type: 'image', attrs: { mediaId } });
+    expect(
+      firstPhotoId(doc(heading(1, text('T')), paragraph(text('x')), image('A'), image('B'))),
+    ).toBe('A');
+    expect(
+      firstPhotoId(
+        doc(heading(1, text('T')), {
+          type: 'bulletList',
+          content: [{ type: 'listItem', content: [image('L')] }],
+        }),
+      ),
+    ).toBe('L');
+    expect(firstPhotoId(doc(heading(1, text('T')), paragraph(text('x'))))).toBeNull();
+    expect(firstPhotoId('not json')).toBeNull();
+  });
+
+  it('lists every photo of the text in order, repeats included', () => {
+    const image = (mediaId: string) => ({ type: 'image', attrs: { mediaId } });
+    expect(
+      photoIds(
+        doc(heading(1, text('T')), image('A'), paragraph(text('x')), image('A'), image('B')),
+      ),
+    ).toEqual(['A', 'A', 'B']);
   });
 });

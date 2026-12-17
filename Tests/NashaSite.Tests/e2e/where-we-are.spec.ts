@@ -491,7 +491,7 @@ test.describe('Where we are: crew and public share one layout', () => {
     await waitForAccount(page, 'signedOut');
 
     await expectNoAudienceLabels(page);
-    await expect(page.getByRole('region', { name: 'Passages', exact: true })).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Past passages', exact: true })).toBeVisible();
   });
 
   test('when the passages cannot be loaded it says so and the layout holds', async ({ page }) => {

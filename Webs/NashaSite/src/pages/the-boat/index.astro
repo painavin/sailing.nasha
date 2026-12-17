@@ -21,13 +21,8 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import BoatIntro from '../../components/landing/BoatIntro.astro';
 import { boatSpecs, equipment, site } from '../../content/site';
-import { SAMPLE_DATA_LABEL } from '../../lib/boat-data';
 
-// The specs are real; equipment (names and makes only) stays a placeholder, with the sample chip,
-// until the equipment register exists (docs/features.md#equipment-register). Refit history is coming soon.
-const sampleLabel = SAMPLE_DATA_LABEL;
-const chip =
-  'rounded-full border border-nasha-indigo px-3 py-1 text-sm font-medium text-nasha-indigo dark:border-nasha-pale-blue dark:text-nasha-pale-blue';
+// The specs and the equipment (names and makes only) are real. Refit history is coming soon.
 const soon =
   'mt-4 inline-block rounded-full border border-current px-3 py-1 text-xs font-semibold tracking-wider text-accent uppercase';
 ---
@@ -69,15 +64,10 @@ const soon =
           aria-labelledby="equipment-title"
           class="rounded-[20px] border border-line bg-surface p-6"
         >
-          <div class="flex flex-wrap items-center justify-between gap-3">
-            <h2 id="equipment-title" class="display text-[1.6rem]">
-              Equipment
-            </h2>
-            <p class={chip}>{sampleLabel}</p>
-          </div>
-          <p class="mt-1.5 text-ink-muted">
-            Built from the equipment register: names and makes only.
-          </p>
+          <h2 id="equipment-title" class="display text-[1.6rem]">
+            Equipment
+          </h2>
+          <p class="mt-1.5 text-ink-muted">Names and makes only.</p>
           <dl class="mt-2">
             {equipment.map((item) => (
               <div class="flex justify-between gap-3 border-b border-line py-3 last:border-b-0">
