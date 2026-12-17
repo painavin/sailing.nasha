@@ -31,8 +31,6 @@ Logbook reads time out and retry once on the site (`AbortSignal.timeout` and `Ab
 
 The server states its own timeouts: `functionTimeout` in `Webs/NashaFn/host.json` is ten minutes, an app-wide fixed bound (never -1) well under the scale-in grace and with room for a Rebuild; one passage-log run may use up to nine of them (values: [settings reference](../../guides/settings-reference.md)).
 
-A page load keeps its concurrent `/api` calls to three or fewer, because the slow first paint came from the platform queue.
-
 ## 6. The outside availability test
 
 > **Deferred: off by default, to be evaluated last** (Navin, 2026-12-08). `deployAvailabilityTest` is `false` in `Infra/main.bicep`, so nothing below is deployed; `Infra/modules/availabilityTest.bicep` is kept ready to switch on. The options being weighed:

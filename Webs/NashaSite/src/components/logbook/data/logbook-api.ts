@@ -538,8 +538,8 @@ export function createLogbookApi(
       view: ProjectView,
       options: OverviewOptions = {},
     ): Promise<ApiResult<Overview>> => {
-      // At most two of these are in flight with the header's /api/me, three in all: the dashboard starts when
-      // the settings or the list answers, whichever is first (site-design, API calls).
+      // The dashboard starts when the settings or the list answers, whichever
+      // is first: the list and the dashboard are what people wait for.
       const settingsAsked =
         options.settings === undefined
           ? api.settings()

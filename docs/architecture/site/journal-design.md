@@ -115,7 +115,7 @@ flowchart TD
 
 - **One call draws a page** (posts.md section 5.2): bodies and photo links arrive with the posts, so there are never calls to fill a post in. A photo is an `<img loading="lazy">` on its own read link.
 - **Choosing a kind** starts a new first-page call and bumps a generation counter, so a slow answer for the old kind is dropped (the logbook's `createRequestSequence()` pattern).
-- **In flight:** the index holds one call plus the header's `/api/me`, within the 3-call rule ([site design](site-design.md#8-logbook-pages)).
+- **In flight:** the index holds one call plus the header's `/api/me`.
 - **Focus:** after Load more focus stays on the button (it moves down as posts are added); a polite live line says "10 more posts loaded.".
 - **Expired photo link** (links last up to 30 minutes): an `<img>` that fails shows its alt text in a box with a **Reload photo** button that repeats the one-post call for that id. Nothing else refreshes on its own.
 - **No `IntersectionObserver`:** the button alone works.
