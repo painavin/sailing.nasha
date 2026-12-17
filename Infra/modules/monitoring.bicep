@@ -4,7 +4,9 @@ param logName string
 param appInsightsName string
 param location string
 param tags object
-param retentionInDays int = 30
+// 90 days: the visit detail the Owner reads (docs/architecture/common/visit-
+// telemetry.md section 7).
+param retentionInDays int = 90
 
 @description('Daily ingestion cap in GB, a string because Bicep has no decimal literals.')
 param dailyQuotaGb string = '0.2'
@@ -38,4 +40,8 @@ resource appInsights 'Microsoft.Insights/components@2020-02-02' = {
 }
 
 output appInsightsName string = appInsights.name
+output workspaceName string = workspace.name
+// The workspace's id (not a secret): the visit queries address the workspace by
+// it.
+output workspaceId string = workspace.properties.customerId
 output connectionString string = appInsights.properties.ConnectionString

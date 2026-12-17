@@ -1,7 +1,7 @@
 # Admin settings: how the settings system works
 
 > Feature: [Owner settings](../../features.md#owner-settings).
-> Last updated: 2026-12-16 (the settings search described; 2026-12-11: section 11 export and import; section 9 the Who is alerted card). This is the guide: how the settings store, API and page work. Every setting and its default is in the generated [settings reference](../../guides/settings-reference.md).
+> Last updated: 2026-12-17 (the visitor analytics setting removed; 2026-12-16 the settings search described; 2026-12-11: section 11 export and import; section 9 the Who is alerted card). This is the guide: how the settings store, API and page work. Every setting and its default is in the generated [settings reference](../../guides/settings-reference.md).
 
 ## 1. What it is
 
@@ -275,7 +275,7 @@ What Navin decided (2026-12-10), and what it means for the page:
 
 | Group | Category | Holds |
 |---|---|---|
-| The boat | General | Boat time zone, cruising region and general plans (the season card), and site switches: visitor analytics and the contact form address |
+| The boat | General | Boat time zone, cruising region and general plans (the season card), and the contact form address |
 | | Public and privacy | The public delay, keeping clear of the boat's current position, the public location override, privacy zones, the public passages list (per-passage visibility: this row stays "Coming soon"; the Owner hides one passage with the eye on its card instead, [GPS fix privacy §9](../tracking/gps-fix-privacy.md#9-hiding-a-passage)), the AIS reminder, share-link defaults, public camera rules, and the fact that photo locations are always removed |
 | | Map and tracking | The basemap file in use and its refresh, the default map view, the passage detector (legs, stays, tracks), position processing and its timing, the lifetime stats start, and timelapse overlays |
 | The logbook | Projects | Project categories, who can be assigned tasks, page sizes and limits, and due-date reminders |

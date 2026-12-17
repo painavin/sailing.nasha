@@ -152,7 +152,11 @@ public sealed class SegmentCountryFacts
     [Fact]
     public void NoApiResponseAndNoPublicTypeCarriesACountry()
     {
+        // The Owner's visit numbers carry the visitor's country,
+        // not the boat's.
         IEnumerable<Type> contracts = typeof(NashaApi.Apis.SegmentsApi).Assembly.GetTypes()
+            .Where(type => !type.Name.StartsWith(
+                "Visit", StringComparison.Ordinal))
             .Concat(typeof(PublicPassageSet).Assembly.GetTypes().Where(type => type.Name.StartsWith("Public", StringComparison.Ordinal)));
 
         Assert.DoesNotContain(contracts.SelectMany(type => type.GetProperties()), property => property.Name.Contains("Country", StringComparison.Ordinal));

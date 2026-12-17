@@ -1,7 +1,7 @@
 # SV Nasha: site plumbing (SEO, link previews, security headers, analytics)
 
 > Feature: [Search engines and privacy policy](../../features.md#search-engines-and-privacy-policy), [Domain and email](../../features.md#domain-and-email).
-> Last updated: 2026-12-15 (second domain; earlier: 2026-12-09).
+> Last updated: 2026-12-17 (section 4: the visit beacon is built; 2026-12-15 second domain; earlier: 2026-12-09).
 > How the public site is found, previewed, cached and protected. The front-end stack is in [tech-stack §3](../tech-stack.md#3-front-end). All paths below are under `Webs/NashaSite/`.
 
 ## 1. Canonical addresses
@@ -131,26 +131,16 @@ What has been checked:
 - Not yet checked on Static Web Apps with the header half.
 - The meta-half check now runs on every build: `dist-tests/built-pages.test.ts` (`pnpm test:dist`) fails if any inline script or style in `dist/` lacks its hash, or any `style=` attribute appears.
 
-## 4. Visitor analytics: recommendation
+## 4. Visitor analytics
 
-**Today the site runs no analytics.**
-The options, judged on privacy, cost and staying on Azure only:
-
-| Option | Privacy | Cost | Verdict |
-|---|---|---|---|
-| **First-party page counts through our own API** | Best: a `sendBeacon` to `/api/pageview` with the path and referrer host only; NashaFn adds to daily per-path counters. No IP, no user agent, no identifiers stored. | Near zero (a few Functions calls and table writes) | **Recommended**, once the API has storage (Phase 2). Fits CSP `connect-src 'self'` with no change. |
-| Application Insights browser SDK, cookies disabled, to `svnasha-appi` | No cookies, but it collects much more than page views | Ingestion on the shared Log Analytics budget | **Doesn't work as specified:** the JavaScript SDK can't use Entra sign-in, so with local auth disabled the ingestion is rejected. It would need a second App Insights resource with local auth on, whose public connection string anyone can spam. |
-| Cloudflare Web Analytics | Good, no cookies | Free | Not Azure, and needs a third-party script in the CSP |
-| Plausible (hosted), or Umami self-hosted | Good | About $9/month, or a container and database on Azure | Outside Azure, or more than the cost target is worth |
-
-Until the first-party counter exists, Static Web Apps' own request metrics in Azure Monitor give overall traffic, but not per page.
+The site counts page views with its own first-party beacon, built as the Visit telemetry feature: [visit-telemetry](../common/visit-telemetry.md) (the design, including the options that were rejected: browser SDKs, hosted tools, and an earlier design that kept the address and a visitor id). The beacon posts to `/api/visits`, which fits the CSP `connect-src 'self'` with no change. Nothing is stored in the browser.
 
 ## 5. Privacy policy
 
 `src/pages/privacy.astro` is a plain-language draft, marked as a draft in a code comment only.
 It covers:
 
-- page views without cookies (no analytics yet)
+- the page views we count (page, time on screen, and city, region and country; nothing stored in the browser)
 - hosting logs
 - email sign-up and the contact form "when available"
 - no ads

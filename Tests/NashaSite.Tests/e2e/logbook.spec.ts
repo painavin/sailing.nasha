@@ -90,6 +90,10 @@ async function mockLogbook(
     if (path === '/api/public/site') {
       return json(route, 404, { status: 404, title: 'Ignored by this test' });
     }
+    // The visit beacon every page sends is not a call these specs count.
+    if (path === '/api/visits') {
+      return route.fulfill({ status: 204 });
+    }
     calls.push({ method, path, body: request.postDataJSON() as unknown });
     if (override !== undefined && (await override(route, method, path))) {
       return;

@@ -170,6 +170,7 @@ module functionApp 'modules/functionApp.bicep' = {
     blobEndpoint: storage.outputs.blobEndpoint
     queueEndpoint: storage.outputs.queueEndpoint
     keyVaultName: keyVault.outputs.name
+    logAnalyticsWorkspaceId: monitoring.outputs.workspaceId
     boatTenantId: boatTenantId
     boatApiClientId: boatApiClientId
     boatDeviceClientIds: boatDeviceClientIds
@@ -184,6 +185,7 @@ module functionAppRoles 'modules/functionAppRoles.bicep' = {
     storageAccountName: storage.outputs.name
     keyVaultName: keyVault.outputs.name
     appInsightsName: monitoring.outputs.appInsightsName
+    logAnalyticsName: monitoring.outputs.workspaceName
   }
 }
 

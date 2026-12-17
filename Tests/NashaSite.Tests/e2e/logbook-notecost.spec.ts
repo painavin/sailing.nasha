@@ -70,6 +70,10 @@ async function mockNotes(page: Page, role: Role) {
     const request = route.request();
     const path = new URL(request.url()).pathname;
     const method = request.method();
+    // The visit beacon every page sends is not a call these specs count.
+    if (path === '/api/visits') {
+      return route.fulfill({ status: 204 });
+    }
     calls.push({ method, path, body: request.postDataJSON() as unknown });
     if (path === `${API}/logbook/settings`) {
       return json(route, 200, sampleSettings(role));
