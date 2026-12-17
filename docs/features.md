@@ -75,7 +75,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 
 ### The Boat page
 
-- **Status:** Partial (2026-12-15). Built: the page; the equipment and refit sections are placeholders.
+- **Status:** Partial (2026-12-16). Built: the page and its equipment list (names and makes written by hand in `site.ts`); the refit section is coming soon.
 - **Who sees it:** Public.
 - **What:** A specs table (length, beam, draft, mast clearance, displacement, sail areas, engines, tank capacities); **equipment and upgrades built automatically** from the [equipment register](#equipment-register); a **refit and upgrade history** built from projects, with before and after photos.
   - The page shows a public summary of equipment (names and makes; no serial numbers, costs or locations aboard). To show a project publicly, write a blog or journal post about it: projects have no visibility setting of their own.
@@ -432,7 +432,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 
 ### Equipment register
 
-- **Status:** Planned (2026-12-15). The Boat page equipment section is a placeholder.
+- **Status:** Planned (2026-12-16). The Boat page equipment list is written by hand in `site.ts` until the register exists.
 - **Who sees it:** Crew read; Editor and Owner edit (public summary on the Boat page).
 - **What:** **Equipment register:** name, make and model, serial number, install date, warranty, manuals, location aboard.
   - Projects, maintenance and logs link to equipment, giving "everything ever done to the watermaker". It also stores **exact part numbers**, suppliers and notes on fit (for example, Yanmar 4JH57 engine mounts differ between saildrive and shaft-drive versions, and many online parts tools list the wrong size).

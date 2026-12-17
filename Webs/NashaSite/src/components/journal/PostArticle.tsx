@@ -18,6 +18,7 @@
  */
 import type { PostResponse } from './post-model';
 import { PostBody } from './PostBody';
+import { photoIds } from './post-fields';
 import { AudienceBadge, KindChip } from './PostMeta';
 import { PostPhoto } from './PostPhoto';
 import { editHref, isUntitled, postDate, postHeading, postTitle, shownDate } from './post-format';
@@ -29,7 +30,10 @@ export interface PostArticleProps {
 }
 
 export function PostArticle({ post, canEdit, onReloadPhoto }: PostArticleProps) {
-  const cover = post.media.find((item) => item.mediaId === post.coverMediaId);
+  // A cover that is also in the text is not drawn twice.
+  const cover = photoIds(post.body).includes(post.coverMediaId ?? '')
+    ? undefined
+    : post.media.find((item) => item.mediaId === post.coverMediaId);
   const reload = onReloadPhoto === undefined ? {} : { onReload: onReloadPhoto };
   return (
     <article>

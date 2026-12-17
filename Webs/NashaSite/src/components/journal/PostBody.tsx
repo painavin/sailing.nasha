@@ -34,6 +34,8 @@ export interface PostBodyProps {
   onReloadPhoto?: () => void;
   // The article's header draws the title, so the body's first heading (the title) is left out.
   skipTitle?: boolean;
+  // The list card draws the text only; its photos are the thumbnail.
+  hidePhotos?: boolean;
 }
 
 interface ImageAttrs {
@@ -85,7 +87,13 @@ function withoutTitle(content: JSONContent, skipTitle: boolean): JSONContent {
   return content;
 }
 
-export function PostBody({ body, media, onReloadPhoto, skipTitle = false }: PostBodyProps) {
+export function PostBody({
+  body,
+  media,
+  onReloadPhoto,
+  skipTitle = false,
+  hidePhotos = false,
+}: PostBodyProps) {
   const parsed = parseBody(body);
   if (parsed === null) {
     return <div className="post-prose" />;
@@ -99,6 +107,9 @@ export function PostBody({ body, media, onReloadPhoto, skipTitle = false }: Post
       options: {
         nodeMapping: {
           image: ({ node }) => {
+            if (hidePhotos) {
+              return null;
+            }
             const attrs = node.attrs as ImageAttrs;
             const photo = media.find(
               (item) => item.mediaId === attrs.mediaId && item.status === 'Ready',

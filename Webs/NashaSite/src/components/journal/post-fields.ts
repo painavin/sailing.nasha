@@ -90,6 +90,26 @@ export function startsWithTitle(body: string): boolean {
   return first?.type === 'heading' && (first.attrs as { level?: number } | undefined)?.level === 1;
 }
 
+// The media ids of the photos in the text, in order.
+export function photoIds(body: string): string[] {
+  const found: string[] = [];
+  const walk = (nodes: JSONContent[] | undefined): void => {
+    for (const node of nodes ?? []) {
+      const mediaId = (node.attrs as { mediaId?: unknown } | undefined)?.mediaId;
+      if (node.type === 'image' && typeof mediaId === 'string' && mediaId !== '') {
+        found.push(mediaId);
+      }
+      walk(node.content);
+    }
+  };
+  walk(parseBody(body)?.content);
+  return found;
+}
+
+export function firstPhotoId(body: string): string | null {
+  return photoIds(body)[0] ?? null;
+}
+
 // The Journal list and the editor's list call a post with no title by its kind.
 export function untitledName(kind: string): string {
   return kind === 'journal' ? 'Untitled journal note' : 'Untitled post';

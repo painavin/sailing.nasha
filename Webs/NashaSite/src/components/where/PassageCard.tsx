@@ -56,7 +56,7 @@ interface Props {
   selectedId: string | null;
   onSelect: (id: string) => void;
   timeZone: string;
-  // The card's title: Passages for crew, Past passages for the public.
+  // The card's title: Passages for crew, Past passages for the public (with or without the delay).
   heading?: string;
   // Shown instead of the list when there is nothing: "Loading…", a failure, or "no track for this period".
   message?: ReactNode;

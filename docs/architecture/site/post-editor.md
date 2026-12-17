@@ -9,7 +9,7 @@
 - **The post has no title, summary or address field.** The browser works the title out of the first heading and the summary out of the first paragraph, wherever one is needed ([section 2](#2-how-the-browser-works-out-the-title-and-the-summary)); the server never parses the body ([posts, section 5](../content/posts.md)); a post's page is `/journal/post/?id=<postId>`.
 - **The editor is TipTap's own Simple Editor template**, copied into the project by TipTap's CLI (section 5.1), kept in its own folder and adapted only where section 5.3 says: our photo upload, our tokens, the site's own theme switch, one shared extension list. All of the template's toolbar and menu features are kept (including task lists, horizontal rule, typography, search and replace, multicolour highlight); only its theme toggle and demo content go.
 - **Add** is the one menu for what we add to the template: the template's in-place photo upload (a placeholder with progress, then the photo; through our pipeline), a photo already uploaded to this post, and a YouTube address.
-- **A count under the page** (TipTap's `CharacterCount` from `@tiptap/extensions`, editor only): "N of 200,000 characters" (the limit is `LIMITS.body` in `editor-model.ts`, owned by [posts, section 9](../content/posts.md#9-limits-this-document-owns-them)); it turns red from 90 percent with a note to split the post, and the extension stops typing at the limit. It counts the text; the server's limit counts the saved JSON, which is longer, so a page full of formatting can still be refused by the save check.
+- **A count under the page**: "N of 200,000 characters" (the limit is `LIMITS.body` in `editor-model.ts`, owned by [posts, section 9](../content/posts.md#9-limits-this-document-owns-them)). N is the length of the JSON that would be saved (`bodyOf(...).length`), the same thing the server's limit counts, so a page full of formatting is counted as it will be checked. It turns red from 90 percent with a note to split the post; a save over the limit is refused with a message under the page.
 - **Tables** are TipTap's `TableKit` (`@tiptap/extension-table`) in the one shared list, so the reader knows them. The Add menu has "A table" (`insertTable`, 3 by 3 with a header row) and, while the caret is in a table, the standard commands add a row below, add a column after, delete the row, delete the column and delete the table. The reader draws `table`, `th` and `td` with the `post-prose` table styles (token colours, light and dark), and a wide table scrolls sideways on a phone (`display: block; overflow-x: auto`).
 - **No injected style element.** The editor is made with `injectCSS: false`: TipTap core's own `<style>` element is blocked by the site's content security policy, so its ProseMirror base rules (white-space, gap cursor, hidden selection) are copied into `simple-editor.scss`. The address is read once by `EditorApp.tsx`: the first save of a new post rewrites it to `?post=`, and reading it again would unmount the editor and close an open menu.
 - **The chrome above the page is small:** Kind, "Who can read it" and the cover choice. They are settings of the post, not text.
@@ -41,12 +41,14 @@ flowchart TD
     C -- "text empty" --> E3["Message: Write some text before publishing."]
     C -- "all good" --> S["PUT with state Published"]
     S --> R{"Server answer"}
-    R -- "200" --> OK["Saved, the post is live"]
+    R -- "200" --> OK["Saved, the post is live; the confirmation under the buttons says so"]
     R -- "400 with a field name" --> E4["The same plain-words message under the page"]
     Q --> R2{"Server answer"}
     R2 -- "200" --> OK2["Saved HH:MM"]
     R2 -- "failure" --> RT["Save line says it failed, Retry button"]
 ```
+
+**Confirmation.** A successful Publish, Publish changes or Unpublish shows a bordered, polite `role="status"` message under the buttons (`done` in the editor's snapshot, words from `doneText` in `editor-model.ts`, worded by the audience), with an "Open the post" link after a publish. The next edit or action clears it; a failed publish shows no confirmation, only the red error and Try again in the save line.
 
 The heading rule depends on the kind (a journal note may have no heading text, a blog post or a recipe may not) and is the editor's alone: the server checks only what it can see (the text is not empty, the audience, the cover). Messages appear in a block under the page, linked to the editor with `aria-describedby`, and the page border turns red, so a message is not colour alone.
 
@@ -296,7 +298,8 @@ Written last, with the code; every `/api/*` call is stubbed in the specs.
 | Test | Change |
 |---|---|
 | `unit/lib/post-text.test.ts` (also covers `post-extensions`) | The list holds the new extensions and the custom Document; the image has no `src` in `getJSON`. |
-| new `unit/components/journal/post-fields.test.ts` | Title and summary: empty, heading with marks, no heading, a paragraph inside a list skipped, 400 and 401 characters, cut at a word. |
+| new `unit/components/journal/post-fields.test.ts` | Title and summary: empty, heading with marks, no heading, a paragraph inside a list skipped, 400 and 401 characters, cut at a word. The first photo of the text (also in a list). |
+| new `unit/components/journal/PostCard.test.tsx` | The list thumbnail: the cover, else the first Ready photo of the text; one small decorative image per card, none of the text's photos, for titled cards and untitled notes. |
 | `unit/components/journal/editor/editor-model.test.ts` | `toRequest` (no title or summary), `checkForm` (the publish messages by kind), `hasContent`, `sameForm`. |
 | `unit/components/journal/` PostBody facts | A photo's saved width, height and alignment, a size held to the safe range, an unknown alignment ignored; each mark, the alignments, task lists, the horizontal rule, highlight colours (a bad one refused), an `http` link as a link, the skipped leading heading. |
 | `unit/lib/tiptap-utils` (new fact) | `handleImageUpload` calls `uploadPostPhoto` with progress and abort and returns the media id; over the size or count limit it refuses with the reason; the inserted node has `mediaId`, blank alt and no `src`. |
@@ -304,6 +307,6 @@ Written last, with the code; every `/api/*` call is stubbed in the specs.
 | `unit/components/journal/editor/` | The Add menu items, the first-block rule, the title notice. The template's own buttons are not re-tested; one fact checks the toolbar has the buttons of this document. |
 | `unit/file-headers.test.ts` | Covers the copied files through the same rule. |
 | `dist-tests/` (new) | The `/journal/` and `/journal/post/` chunks contain no Radix, floating-ui or template code. |
-| `e2e/journal-editor.spec.ts` | Types into the page (no Title or Summary fields), the toolbar's buttons, the heading menu disabled in the title, a heading and a link, Publish refused with "The post needs a heading at the top.", the character count, a journal note publishing with no heading, a photo uploaded in place (the three upload calls stubbed), and the save request carrying a mediaId and no title, summary or address. |
-| `e2e/journal.spec.ts` | Cards and the article draw the title derived from the body, the post page opens by `?id=`, the stub bodies start with a heading, a photo draws its saved width and alignment. |
+| `e2e/journal-editor.spec.ts` | Types into the page (no Title or Summary fields), the toolbar's buttons, the heading menu disabled in the title, a heading and a link, Publish refused with "The post needs a heading at the top.", the character count, a journal note publishing with no heading, a photo uploaded in place (the three upload calls stubbed), and the save request carrying a mediaId and no title, summary or address. Opening a published post, changing a word and republishing sends the title and every paragraph. |
+| `e2e/journal.spec.ts` | Cards and the article draw the title derived from the body, the post page opens by `?id=`, the stub bodies start with a heading, a photo draws its saved width and alignment. A card draws one small thumbnail on the left, not the photos of the text. |
 | axe in both themes | The editor page, the open menus and the dialog (the likeliest place for contrast repairs in the copied SCSS). |

@@ -152,10 +152,10 @@ export const boatSpecs: Spec[] = [
   { name: 'Design', value: 'VPLP, interiors by Nauta Design' },
 ];
 
-// PLACEHOLDER equipment: names and makes only, never serials, costs or where it is aboard.
-// Built from the equipment register (docs/features.md#equipment-register) once the logbook has one.
+// Equipment: names and makes only, never serials, costs or where it is aboard.
 export const equipment: Spec[] = [
   { name: 'Monitoring', value: 'Victron Cerbo GX' },
-  { name: 'Navigation', value: 'Sample make and model' },
-  { name: 'Watermaker', value: 'Sample make and model' },
+  { name: 'Navigation', value: 'B&G Zeus 3' },
+  { name: 'Watermaker', value: 'Rainman Portable AC 140L' },
+  { name: 'Tender', value: 'CL 340 Hypalon' },
 ];
