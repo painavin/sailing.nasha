@@ -63,8 +63,10 @@ public sealed class SettingsWiringFacts
         Assert.Equal((30, 3, 4 * 1024 * 1024, 24), (media.UploadUrlMinutes, media.ReadUrlMinutes, media.BlockSizeBytes, media.StalePendingHours));
         Assert.Equal((1_000_000L, 50L * 1024 * 1024), (media.Limits.MaxPhotoBytes, media.Limits.MaxDocumentBytes));
         Assert.Equal(2048, media.PhotoLongEdgePx);
-        BasemapTokenOptions token = new();
-        Assert.Equal((60, 15, 60), (token.TokenLifetimeMinutes, token.RenewalMarginMinutes, token.RateLimitPerMinute));
+        PublicFilesOptions token = new();
+        Assert.All(token.Containers.Values, entry => Assert.Equal((60, 15, 60), (entry.TokenLifetimeMinutes, entry.RenewalMarginMinutes, entry.RateLimitPerMinute)));
+        Assert.Equal(["basemap", "site"], token.Containers.Keys.Order(StringComparer.Ordinal));
+        Assert.Equal(5, token.ListingCacheMinutes);
         Assert.Equal(60, new SiteOptions().PublicRateLimitPerMinute);
         Assert.Equal(60, StatsApi.RateLimitPerMinute);
         Assert.Equal(60, PublicPassagesApi.RateLimitPerMinute);
@@ -345,21 +347,27 @@ public sealed class SettingsWiringFacts
 
     // ---- Basemap token ----
 
-    // The three basemap keys are read by BasemapApi through IOptionsMonitor; BasemapApiFacts runs the API itself.
+    // The per-container keys are read by ContainerReadToken through IOptionsMonitor; PublicFilesFacts runs the service itself.
     [Fact]
     public async Task TheBasemapKeysReachTheTokenOptionsInAFreshProcess()
     {
         using SettingsProcess owner = new();
-        await owner.SaveAsync("Nasha:Basemap:TokenLifetimeMinutes", JsonValue.Create(120)!);
-        await owner.SaveAsync("Nasha:Basemap:RenewalMarginMinutes", JsonValue.Create(30)!);
-        await owner.SaveAsync("Nasha:Basemap:RateLimitPerMinute", JsonValue.Create(200)!);
+        await owner.SaveAsync("Nasha:PublicFiles:Containers:basemap:TokenLifetimeMinutes", JsonValue.Create(120)!);
+        await owner.SaveAsync("Nasha:PublicFiles:Containers:basemap:RenewalMarginMinutes", JsonValue.Create(30)!);
+        await owner.SaveAsync("Nasha:PublicFiles:Containers:basemap:RateLimitPerMinute", JsonValue.Create(200)!);
+        await owner.SaveAsync("Nasha:PublicFiles:Containers:site:RateLimitPerMinute", JsonValue.Create(7)!);
         using SettingsProcess fresh = new(owner.Store);
         await fresh.Reader.RefreshAsync(None);
 
-        BasemapTokenOptions token = fresh.Value<BasemapTokenOptions>();
+        PublicFilesOptions token = fresh.Value<PublicFilesOptions>();
 
-        Assert.Equal((120, 30, 200), (token.TokenLifetimeMinutes, token.RenewalMarginMinutes, token.RateLimitPerMinute));
-        Assert.Equal("basemap", token.ContainerName);
+        PublicContainerOptions basemap = token.Containers["basemap"];
+        Assert.Equal((120, 30, 200), (basemap.TokenLifetimeMinutes, basemap.RenewalMarginMinutes, basemap.RateLimitPerMinute));
+
+        // The other container keeps its defaults except the one saved value, and nothing is added or lost.
+        PublicContainerOptions site = token.Containers["site"];
+        Assert.Equal((60, 15, 7), (site.TokenLifetimeMinutes, site.RenewalMarginMinutes, site.RateLimitPerMinute));
+        Assert.Equal(["basemap", "site"], token.Containers.Keys.Order(StringComparer.Ordinal));
     }
 
     [Fact]
@@ -367,8 +375,8 @@ public sealed class SettingsWiringFacts
     {
         using SettingsProcess process = new();
 
-        Assert.True((await process.TrySaveAsync("Nasha:Basemap:RenewalMarginMinutes", JsonValue.Create(60)!)).IsFailure);
-        Assert.True((await process.TrySaveAsync("Nasha:Basemap:TokenLifetimeMinutes", JsonValue.Create(10)!)).IsFailure);
+        Assert.True((await process.TrySaveAsync("Nasha:PublicFiles:Containers:basemap:RenewalMarginMinutes", JsonValue.Create(60)!)).IsFailure);
+        Assert.True((await process.TrySaveAsync("Nasha:PublicFiles:Containers:site:TokenLifetimeMinutes", JsonValue.Create(10)!)).IsFailure);
     }
 
     // ---- Public rate limit ----

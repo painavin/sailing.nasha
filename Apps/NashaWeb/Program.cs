@@ -118,6 +118,7 @@ internal static class Program
         app.UseSite(SiteFiles.ResolveSiteRoot(options.SiteRoot));
         app.MapNashaApis(isLocal);
         app.MapBasemap();
+        app.MapSiteFiles();
         if (splitterAnalyzer)
         {
             app.MapLocalSplitter();

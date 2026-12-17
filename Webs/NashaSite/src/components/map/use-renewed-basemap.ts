@@ -14,7 +14,6 @@
  *
  */
 import { useEffect, useState } from 'react';
-import { createApiClient } from '../../api/client';
 import { createRequestScope } from '../../api/resilient-fetch';
 import { fetchBasemapAccess, renewDelayMs, type BasemapAccess } from './basemap-access';
 
@@ -31,7 +30,7 @@ export function useRenewedBasemap(first: BasemapAccess | null): BasemapAccess | 
     const scope = createRequestScope();
     const timer = window.setTimeout(
       () => {
-        void fetchBasemapAccess(createApiClient(scope)).then((result) => {
+        void fetchBasemapAccess(scope).then((result) => {
           if (result.ok) {
             setRenewed(result.data);
           } else if (result.aborted !== true) {

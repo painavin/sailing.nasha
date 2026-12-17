@@ -1,7 +1,7 @@
 # Basemap: the map's tiles, fonts and sprites
 
 > Feature: [Basemap and place names](../../features.md#basemap-and-place-names).
-> Last updated: 2026-12-15 (the basemap-refresh runbook folded in as the Operations section; 2026-12-11; production section: private container, token, upload; dated tile files; warm-up). Decision: maps use MapLibre GL JS with OpenStreetMap data as one PMTiles file (Protomaps build).
+> Last updated: 2026-12-17 (a new choice can 404 for the listing cache time; 2026-12-16: the token flow, options and warm-up moved to the public files route; 2026-12-15 (the basemap-refresh runbook folded in as the Operations section; 2026-12-11; production section: private container, token, upload; dated tile files; warm-up). Decision: maps use MapLibre GL JS with OpenStreetMap data as one PMTiles file (Protomaps build).
 
 The site's map draws a public OpenStreetMap basemap.
 It is **public map data only**: it holds no Nasha positions, and nothing Nasha records is ever written into its folder.
@@ -66,28 +66,18 @@ There is no countries file any more.
 
 ### The token flow
 
-1. The Map card (public) and the crew track panel call **`GET /api/basemap/token`**, anonymous, before creating the map ([`BasemapApi`](../../../Libs/NashaApi/Basemap/BasemapApi.cs); hosts: [`BasemapTokenEndpoints`](../../../Apps/NashaWeb/Apis/Basemap/BasemapTokenEndpoints.cs), [`GetBasemapToken`](../../../Webs/NashaFn/Apis/Http/Basemap/GetBasemapToken.cs)).
-   The answer is `{ baseUrl, token, expiresAt, tilesFile, geoNamesFile, seamapFile }`, `no-store`; `tilesFile` is the archive to read under `baseUrl` (see [Dated map files](#dated-map-files)), and `geoNamesFile` is the second archive (see [The GeoNames file](#the-geonames-file-the-second-archive)).
+1. The Map card (public) and the crew track panel call **`GET /api/public-files/token?container=basemap`**, anonymous, before creating the map. The route, the signing, the caches, the rate limit and the Local answer are the shared public files service ([public files](../site/public-files.md), [server side](../site/public-files-api.md)); this document owns only the basemap's choices.
+   The answer is `{ baseUrl, token, expiresAt, files, selected }`, `no-store`; `files` is `[]` for the map, and `selected.tiles` is the archive to read under `baseUrl` (see [Dated map files](#dated-map-files)), `selected.geoNames` the second archive (see [The GeoNames file](#the-geonames-file-the-second-archive)) and `selected.seamap` the Seamap file; the last two are absent when none applies.
 2. In Azure, `svnasha-fn` signs a **container-scoped, read-only (`sp=r`), https-only user-delegation SAS** with its managed identity (`DefaultAzureCredential`, no account key; shared keys are off).
    - It has no list, write, create or delete permission, and no IP, blob or response-header overrides. The start time is 5 minutes in the past for clock skew. `baseUrl` is the container URL (`https://svnashastorage.blob.core.windows.net/basemap`).
 3. The user-delegation key and the token are cached in the instance and reused until less than the renewal margin remains, so most calls sign nothing.
    The site asks again 10 minutes before `expiresAt`, and the map picks the new token up without a reload.
 4. In the browser, [`MapLibreTrackMap`](../../../Webs/NashaSite/src/components/map/MapLibreTrackMap.tsx) adds the token with MapLibre's `transformRequest` to glyph and sprite requests under `baseUrl` (MapLibre appends `.json` and `.png` to the sprite URL, so the token can't ride on the base URL), and [`TokenisedSource`](../../../Webs/NashaSite/src/components/map/basemap-access.ts) adds it to the PMTiles range requests.
-   - The `pmtiles://` protocol bypasses `transformRequest`, which is why tiles use their own source; its key is the plain URL (`baseUrl/tilesFile`), so the library's header cache survives a renewal.
+   - The `pmtiles://` protocol bypasses `transformRequest`, which is why tiles use their own source; its key is the plain URL (`baseUrl/selected.tiles`), so the library's header cache survives a renewal.
    - The archives live in [`pmtiles-registry.ts`](../../../Webs/NashaSite/src/components/map/pmtiles-registry.ts), shared by the early warm-up and the map.
-5. **Local** (`Nasha:Environment=Local`) answers `{ baseUrl: "/basemap", token: "", expiresAt: <now + lifetime>, tilesFile: "tiles.pmtiles", geoNamesFile: "geonames.pmtiles" or null, seamapFile: "seamap.pmtiles" or null }` and touches no Azure client or blob, so development is unchanged.
+5. **Local** (`Nasha:Environment=Local`) answers `{ baseUrl: "/basemap", token: "", expiresAt: <now + lifetime>, files: [], selected: { tiles: "tiles.pmtiles", geoNames: "geonames.pmtiles" (only when the file exists), seamap: "seamap.pmtiles" (only when it exists) } }` and touches no Azure client or blob, so development is unchanged.
 
-Options (`Nasha:Basemap:`, [`BasemapTokenOptions`](../../../Libs/NashaApi/Basemap/BasemapTokenOptions.cs), validated at startup; this section owns the values):
-
-| Option | Default | Meaning |
-| --- | --- | --- |
-| `ContainerName` | `basemap` | The container the token covers. |
-| `TokenLifetimeMinutes` | 60 | How long a token (and its delegation key) is valid. |
-| `RenewalMarginMinutes` | 15 | A cached token is reused until less than this remains. |
-| `RateLimitPerMinute` | 60 | Token calls per client address per minute. |
-
-The last three are owner settings ([settings guide](../settings/settings.md)): a saved value replaces the configured one within 30 seconds, with no restart.
-A token already cached keeps the lifetime it was signed with; the next one uses the new value.
+Options: `Nasha:PublicFiles:Containers:basemap:` `TokenLifetimeMinutes`, `RenewalMarginMinutes` and `RateLimitPerMinute` (Owner settings, [settings guide](../settings/settings.md)), and `Nasha:PublicFiles:ListingCacheMinutes`; the values and their meaning are owned by [public files](../site/public-files.md#3-the-route). A saved value replaces the configured one within 30 seconds, with no restart; a token already cached keeps the lifetime it was signed with.
 
 The blob endpoint is `Nasha:Storage:BlobEndpoint` (already set for the media container).
 **Rate limit:** best effort and per instance, using the shared limiter and the caller's address as the key.
@@ -103,16 +93,16 @@ The CSP already allows `connect-src` and `img-src` for `https://svnashastorage.b
 ### The GeoNames file (the second archive)
 
 The token answer also names the GeoNames place file the country lookup uses, so the Owner's analyzer page can draw its places ([splitter analyzer](../../guides/splitter-analyzer.md)). Nothing public reads it.
-- **Azure:** `geoNamesFile` is the Owner's choice in Settings (`Nasha:Places:GeoNamesFile`, the same one `ChosenGeoNamesFile` reads), and only when the name matches `geonames-<yyyymmdd>.pmtiles` and the file is in the container (the same cached listing rule as the map file, kept per prefix). Otherwise it is null and the page says no file is chosen; the map is not affected.
-- **Local:** `geoNamesFile` is `geonames.pmtiles` when the configured `Nasha:Places:File` exists, and NashaWeb serves that file at `/basemap/geonames.pmtiles` with byte ranges ([`BasemapEndpoints`](../../../Apps/NashaWeb/Apis/Basemap/BasemapEndpoints.cs)); null when the file is missing.
+- **Azure:** `selected.geoNames` is the Owner's choice in Settings (`Nasha:Places:GeoNamesFile`, the same one `ChosenGeoNamesFile` reads), and only when the name matches `geonames-<yyyymmdd>.pmtiles` and the file is in the container (the same cached listing rule as the map file, kept per prefix). Otherwise it is absent and the page says no file is chosen; the map is not affected.
+- **Local:** `selected.geoNames` is `geonames.pmtiles` when the configured `Nasha:Places:File` exists, and NashaWeb serves that file at `/basemap/geonames.pmtiles` with byte ranges ([`BasemapEndpoints`](../../../Apps/NashaWeb/Apis/Basemap/BasemapEndpoints.cs)); absent when the file is missing.
 - **The token needs no change:** it is a read-only SAS on the whole `basemap` container, so it already reads `geonames-*.pmtiles` and no permission or role changes. The browser registers the file with the same registry ([`pmtiles-registry.ts`](../../../Webs/NashaSite/src/components/map/pmtiles-registry.ts)), keyed by its own URL and sharing the base's token, so a renewal serves both archives.
 
 ### The Seamap seamark file
 
-The Open Waters Seamap seamarks (buoys, beacons, lights, hazards) are one more vector PMTiles file for our area, drawn with the npm package [`@openwaters/seamap`](https://github.com/openwatersio/seamap/blob/main/style/README.md) (MIT; version pinned in `Webs/NashaSite/package.json`). The token answer names it in `seamapFile`.
-- **Azure:** the Owner's choice in Settings ("Seamap file in use", `Nasha:Basemap:SeamapFile`), a file named `seamap-<yyyymmdd>.pmtiles` that is in the container (the same rules and cached listing as the GeoNames file; no fallback; none chosen or a missing file gives null, the layer is simply not available and nobody sees an error).
+The Open Waters Seamap seamarks (buoys, beacons, lights, hazards) are one more vector PMTiles file for our area, drawn with the npm package [`@openwaters/seamap`](https://github.com/openwatersio/seamap/blob/main/style/README.md) (MIT; version pinned in `Webs/NashaSite/package.json`). The token answer names it in `selected.seamap`.
+- **Azure:** the Owner's choice in Settings ("Seamap file in use", `Nasha:Basemap:SeamapFile`), a file named `seamap-<yyyymmdd>.pmtiles` that is in the container (the same rules and cached listing as the GeoNames file; no fallback; none chosen or a missing file leaves `selected.seamap` out, the layer is simply not available and nobody sees an error).
   - The host's warm-up is the token call, which checks it with the others.
-- **Local:** `seamap.pmtiles` when the file named by `Nasha:Basemap:LocalSeamapFile` (default `seamap-bvi-fll.pmtiles`, a vector PMTiles with the layers land, light, sea_area and seamark, made by `.nasha-data/seamap-extract.ps1`) exists in the basemap folder, else null; NashaWeb serves it at `/basemap/seamap.pmtiles` with byte ranges. The local option is named `LocalSeamapFile` so it does not clash with the Owner's setting `SeamapFile`, as `Nasha:Basemap:File` is beside `TilesFile`.
+- **Local:** `seamap.pmtiles` when the file named by `Nasha:Basemap:LocalSeamapFile` (default `seamap-bvi-fll.pmtiles`, a vector PMTiles with the layers land, light, sea_area and seamark, made by `.nasha-data/seamap-extract.ps1`) exists in the basemap folder, else absent; NashaWeb serves it at `/basemap/seamap.pmtiles` with byte ranges. The local option is named `LocalSeamapFile` so it does not clash with the Owner's setting `SeamapFile`, as `Nasha:Basemap:File` is beside `TilesFile`.
 - **The sprite sheet and glyphs are ours:** the chart's sprite sheet is served from `sprites/freenauticalchart.{json,png}` (and `@2x`) under the same base as the map's sprites, uploaded by [the Seamap operations steps](../../guides/basemap-refresh.md#5-seamap-seamarks-cloud-shell-then-your-mac); the glyphs are the container's Noto Sans Regular, Italic and Medium, and the chart's Medium Italic (hazard depths) is drawn in Italic.
   - **A visitor's browser never asks openwaters.io.** The Owner's local analyzer page serves the same sheet from the package at build time.
 - **Credit:** the source carries "© Open Waters: Seamap, © OpenStreetMap contributors", so a map's attribution shows it while the layer is on.
@@ -133,19 +123,19 @@ A switch does nothing until its file is chosen (`chosenOverlays` in [`map-overla
 
 ### Dated map files
 
-The map reads `tilesFile` from the token response, not a fixed name, so a newer build can go live (and an older one come back) without a deploy. The files are `maptiles-<yyyymmdd>.pmtiles` in the root of the `basemap` container (eight digits, not a checked calendar date; [`DatedFiles`](../../../Libs/NashaLib/Mapping/DatedFiles.cs) holds the one pattern, shared with `geonames-<yyyymmdd>.pmtiles`).
+The map reads `selected.tiles` from the token response, not a fixed name, so a newer build can go live (and an older one come back) without a deploy. The files are `maptiles-<yyyymmdd>.pmtiles` in the root of the `basemap` container (eight digits, not a checked calendar date; [`DatedFiles`](../../../Libs/NashaLib/Mapping/DatedFiles.cs) holds the one pattern, shared with `geonames-<yyyymmdd>.pmtiles`).
 
 The Owner's setting `Nasha:Basemap:TilesFile` ("Basemap file in use") says which one is live. **There is no fallback**: no `current.json`, no default file in Azure, no automatic choice, even when only one file exists.
 
 - The setting's list is exactly the files matching the pattern, newest first ([`DatedFileChoiceSource`](../../../Libs/NashaApi/Basemap/DatedFileChoiceSource.cs)); a name that does not match is refused on save with a plain message, and the token call refuses a stored name that no longer matches.
 - **Nothing chosen, or the chosen file is not in the container:** the token call answers 404 with "No basemap file is chosen." or "The chosen basemap file is not in the container.", logs one warning per cache lifetime (not per request), and the map shows "The map is not set up yet." in its existing failure state.
   - The Owner's row shows a warning in the same words. An empty container shows a disabled menu with "No map files in the basemap container yet. Copy one in first (see the Operations section)." and nothing is saved.
-- **How the file is known to exist:** the server checks the chosen name against the container listing, cached for `BasemapApi.ListingCacheLifetime` (5 minutes, on the injected clock; a clock jump backwards counts as stale). No blob is ever read, only listed.
+- **How the file is known to exist:** the server checks the chosen name against the container listing, cached for `Nasha:PublicFiles:ListingCacheMinutes` (5 minutes by default, on the injected clock; a clock jump backwards counts as stale). No blob is ever read, only listed.
   The token itself is cached separately and not re-signed when only the file name changes.
 - **How long a switch takes:** the listing cache, plus the browser's side. A new page load asks for the token at once and so sees it within 5 minutes.
   - An open map asks again 10 minutes before its token expires, so it picks up a switch or rollback at its next renewal, at most about an hour plus the 5 minutes; when the answer names another file the map restyles onto it (a brief redraw) and the old file's cache is simply no longer used.
 - Each dated name is a different URL, so the day of `Cache-Control` on the blobs never serves a stale archive after a switch.
-- **Local** is a different environment, not a fallback: it has no container, the list is empty, the row says "Local reads the file in the Nasha:Basemap folder", and the host serves `tiles.pmtiles` from that folder (`BasemapApi.DefaultTilesFile`).
+- **Local** is a different environment, not a fallback: it has no container, the list is empty, the row says "Local reads the file in the Nasha:Basemap folder", and the host serves `tiles.pmtiles` from that folder (`LocalPublicFiles.TilesFile`).
 - Procedure: [Keep dated copies and choose one in Settings](../../guides/basemap-refresh.md#2-choose-a-file-in-settings-owner).
   **Not verified against Azure:** the container listing and the identity's permission to list it (the Functions identity holds `Storage Blob Data Owner` on the account, which covers it) are tested with a fake container only; check them on the first real choice.
 
@@ -155,7 +145,7 @@ The GeoNames places file is chosen the same way (`Nasha:Places:GeoNamesFile`, "G
 
 Both halves exist so the first map does not pay for connection setup and first-call costs.
 
-- **Server, at host start** (Azure only; Local does nothing): [`BasemapWarmUpService`](../../../Libs/NashaApi/Basemap/BasemapWarmUpService.cs) calls `BasemapApi.WarmUpAsync`, which reads the Owner's chosen file, checks it is in the container listing and signs the first container SAS (fetching the user-delegation key), so the first `GET /api/basemap/token` is a cache hit.
+- **Server, at host start** (Azure only; Local does nothing): [`PublicFilesWarmUpService`](../../../Libs/NashaApi/PublicFiles/PublicFilesWarmUpService.cs) calls `PublicFilesApi.WarmUpAsync`, which for the basemap reads the Owner's chosen file, checks it is in the container listing and signs the first container SAS (fetching the user-delegation key), so the first `GET /api/public-files/token` is a cache hit.
   - It follows [`StorageWarmUpService`](../../../Libs/NashaApi/Common/StorageWarmUpService.cs): it yields first and never stops the host. No choice or a missing file is one warning in the log and the host carries on.
 - **Server, GeoNames** (Azure only): [`GeoNamesWarmUpService`](../../../Libs/NashaApi/Basemap/GeoNamesWarmUpService.cs) reads the header and root directory of the chosen GeoNames file through the lookup's own reader, so the first Process or Rebuild is not cold.
   - It runs in the background in every host that registers the lookup (`AddNashaApi`: NashaFn, which runs Process and Rebuild, and NashaWeb), catches the expected failures (no choice, blob missing, unreadable) with one log line and respects the cancellation token.
@@ -304,6 +294,7 @@ The commands, in order, with what to check after each step, are in the guide [re
 - **Every file goes in under a dated name** (`maptiles-<yyyymmdd>.pmtiles`, `geonames-<yyyymmdd>.pmtiles`, `seamap-<yyyymmdd>.pmtiles`) and is never overwritten, so the file the map reads is never touched while a new one copies and a rollback is choosing the old name again; choosing is the Owner's act in Settings ([Dated map files](#dated-map-files)).
   - There is deliberately no fallback file, so a wrong or missing choice shows "The map is not set up yet." instead of silently drawing something else.
   - A running app holds a file's header until it restarts, which is the other reason never to overwrite.
+- **A new choice can show 404 for a few minutes.** The route checks the chosen file against a cached listing of the container ([listing cache time](../site/public-files.md)), so after uploading a new dated file and choosing it in Settings the map can answer "not set up" until that cache expires; wait it out, do not re-choose.
 - **GeoNames is converted on a Mac.** tippecanoe is a C++ tool with no ready-made Linux download, Cloud Shell has no root and about 5 GB of home against several GB of temporary files, and only the finished 430 MB file goes up, so the "nothing through a dev box" rule written for the world build does not apply to it.
   - The build is one zoom (11), nothing dropped, with the `region` property; a file built before `region` existed has none and must be replaced and chosen, then a Rebuild run, so the Stays get their country and place name ([Index format](#index-format-and-the-country-lookup)).
   - A build started by a queue message is the later phase that replaces the by-hand route.

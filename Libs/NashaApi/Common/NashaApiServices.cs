@@ -105,7 +105,7 @@ public static class NashaApiServices
             provider.GetRequiredService<TimeProvider>(),
             provider.GetRequiredService<ILogger<ProcessRequests>>())));
         services.AddSingleton<NashaLib.Settings.ISettingChoiceSource>(provider => new DatedFileChoiceSource(
-            DatedFileKind.MapTiles(provider.GetRequiredService<IOptions<BasemapTokenOptions>>().Value.ContainerName),
+            DatedFileKind.MapTiles(PublicFilesRoutes.BasemapContainer),
             provider.GetRequiredService<Lazy<BlobServiceClient>>(),
             provider.GetRequiredService<IOptions<NashaOptions>>()));
         services.AddSingleton<NashaLib.Settings.ISettingChoiceSource>(provider => new DatedFileChoiceSource(
@@ -113,19 +113,26 @@ public static class NashaApiServices
             provider.GetRequiredService<Lazy<BlobServiceClient>>(),
             provider.GetRequiredService<IOptions<NashaOptions>>()));
         services.AddSingleton<NashaLib.Settings.ISettingChoiceSource>(provider => new DatedFileChoiceSource(
-            DatedFileKind.Seamap(provider.GetRequiredService<IOptions<BasemapTokenOptions>>().Value.ContainerName),
+            DatedFileKind.Seamap(PublicFilesRoutes.BasemapContainer),
             provider.GetRequiredService<Lazy<BlobServiceClient>>(),
             provider.GetRequiredService<IOptions<NashaOptions>>()));
         services.AddHostedService<SettingsRefreshService>();
 
-        services.AddOptions<BasemapTokenOptions>()
-            .Bind(configuration.GetSection(BasemapTokenOptions.SectionName))
+        services.AddOptions<PublicFilesOptions>()
+            .Bind(configuration.GetSection(PublicFilesOptions.SectionName))
             .ValidateOnStart();
-        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<BasemapTokenOptions>, BasemapTokenOptionsValidator>());
+        services.TryAddEnumerable(ServiceDescriptor.Singleton<IValidateOptions<PublicFilesOptions>, PublicFilesOptionsValidator>());
         services.AddSingleton(provider => new Lazy<BlobServiceClient>(provider.GetRequiredService<BlobServiceClient>));
-        services.AddSettingsBackedOptions<BasemapTokenOptions>(BasemapTokenOptions.SectionName);
-        services.AddSingleton<BasemapApi>();
-        services.AddHostedService<BasemapWarmUpService>();
+        services.AddSettingsBackedOptions<PublicFilesOptions>(PublicFilesOptions.SectionName);
+        services.AddSingleton(provider =>
+        {
+            Lazy<BlobServiceClient> lazyService = provider.GetRequiredService<Lazy<BlobServiceClient>>();
+            return new ContainerReadTokens(name => ContainerSource.ForBlob(lazyService, name), provider.GetRequiredService<IOptionsMonitor<PublicFilesOptions>>(), provider.GetRequiredService<TimeProvider>());
+        });
+        services.AddSingleton<LocalPublicFiles>();
+        services.AddSingleton<IPublicContainerProfile, BasemapProfile>();
+        services.AddSingleton<PublicFilesApi>();
+        services.AddHostedService<PublicFilesWarmUpService>();
         services.AddHostedService<GeoNamesWarmUpService>();
         services.AddSingleton<ClientLogApi>();
 

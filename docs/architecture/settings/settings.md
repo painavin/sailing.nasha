@@ -1,7 +1,7 @@
 # Admin settings: how the settings system works
 
 > Feature: [Owner settings](../../features.md#owner-settings).
-> Last updated: 2026-12-12 (the settings search described; 2026-12-11: section 11 export and import; section 9 the Who is alerted card). This is the guide: how the settings store, API and page work. Every setting and its default is in the generated [settings reference](../../guides/settings-reference.md).
+> Last updated: 2026-12-16 (the settings search described; 2026-12-11: section 11 export and import; section 9 the Who is alerted card). This is the guide: how the settings store, API and page work. Every setting and its default is in the generated [settings reference](../../guides/settings-reference.md).
 
 ## 1. What it is
 
@@ -108,15 +108,15 @@ Alarm and delay numbers record `before` and `after` (they are not secret, and th
   - Last good values stay in use after a later failure.
 - `services.AddSettingsBackedOptions<T>(section)` lays stored values over the bound options and re-creates them when a value changes, so an **`IOptionsMonitor<T>` consumer sees a saved value with no code change**.
   - Consumers that still take `IOptions<T>` keep the value from host start.
-  - Done for `PublicTrackingOptions`, `LifetimeStatsOptions`, `SegmentOptions`, `ProcessOptions`, `LogbookOptions`, `MediaOptions`, `SiteOptions` and `BasemapTokenOptions`; their consumers take `IOptionsMonitor<T>`.
-- **Two kinds of consumer.** A request handler (`LogbookApi`, `BasemapApi`, `StatsApi`, the media stores) reads `CurrentValue` on every call, so a saved value reaches it within the 30 second cache (a save refreshes the process that saved at once).
+  - Done for `PublicTrackingOptions`, `LifetimeStatsOptions`, `SegmentOptions`, `ProcessOptions`, `LogbookOptions`, `MediaOptions`, `SiteOptions` and `PublicFilesOptions`; their consumers take `IOptionsMonitor<T>`.
+- **Two kinds of consumer.** A request handler (`LogbookApi`, `ContainerReadToken`, `StatsApi`, the media stores) reads `CurrentValue` on every call, so a saved value reaches it within the 30 second cache (a save refreshes the process that saved at once).
   - A command or processor (`CleanPendingCommand`, `OrphanScanner`, `ImportProjectsCommand`) is a short run with a reader that has loaded nothing, so it awaits `RefreshAsync` first and fails loudly if the store cannot be read.
   - A basemap token already cached keeps the lifetime it was signed with; the next one uses the new value.
 - **Name lists.** A stored list of names binds as plain strings; a toggle list (assignable roles) binds as the names switched on.
   - A list with nothing left (no categories, every role off) is refused on save rather than meaning "the defaults".
   - A stored category list always keeps "Imported", so projects from the sheet import stay valid.
 - **Ranges.** The options validator and the catalog agree at both ends. A saved value that breaks a cross-check (a renewal margin at or above the token lifetime, a section page size above the largest page) is refused with the validator's message.
-- **Basemap file and GeoNames file**: `BasemapApi` uses `Nasha:Basemap:TilesFile` and the country lookup uses `Nasha:Places:GeoNamesFile`; there is no fallback for either.
+- **Basemap file and GeoNames file**: `BasemapProfile` uses `Nasha:Basemap:TilesFile` and the country lookup uses `Nasha:Places:GeoNamesFile`; there is no fallback for either.
   - The choices are the dated `maptiles-<yyyymmdd>.pmtiles` and `geonames-<yyyymmdd>.pmtiles` files in the container ([`DatedFileChoiceSource`](../../../Libs/NashaApi/Basemap/DatedFileChoiceSource.cs)); Local lists none.
   - The setting view carries a `notice` (text, warning, locked) that the page shows under the row: a disabled menu with a plain line when the container has no files, a warning when nothing is chosen or the chosen file is gone, and "Local reads ..." in Local.
   - **Companion settings:** a row can name other settings in `companions` (`SettingDefinition.Companions`, sent as `SettingView.companions`).

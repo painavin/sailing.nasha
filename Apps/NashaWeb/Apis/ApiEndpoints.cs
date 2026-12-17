@@ -110,7 +110,7 @@ public static class ApiEndpoints
         api.MapTimelapseApis();
         api.MapSettingsApis();
         api.MapAlertsApis();
-        api.MapBasemapTokenApi();
+        api.MapPublicFilesApi();
 
         if (isLocal)
         {

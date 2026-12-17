@@ -160,16 +160,15 @@ public class RateLimiterFacts
     public void EachRouteKeepsItsWindowAndItsLimit()
     {
         Assert.All(
-            [RateLimitPolicies.Basemap, RateLimitPolicies.PublicStats, RateLimitPolicies.PublicPassages, RateLimitPolicies.ClientLog],
+            [RateLimitPolicies.PublicStats, RateLimitPolicies.PublicPassages, RateLimitPolicies.ClientLog],
             policy => Assert.Equal(TimeSpan.FromMinutes(1), policy.Window));
-        Assert.Equal(60, new BasemapTokenOptions().RateLimitPerMinute);
+        Assert.Equal(60, new PublicContainerOptions().RateLimitPerMinute);
         Assert.Equal(60, new SiteOptions().PublicRateLimitPerMinute);
         Assert.Equal(60, StatsApi.RateLimitPerMinute);
         Assert.Equal(60, PublicPassagesApi.RateLimitPerMinute);
         Assert.Equal(30, ClientLogApi.PerCallerLimit);
         Assert.Equal(120, ClientLogApi.TotalLimit);
         Assert.Equal(120, RateLimitPolicies.ClientLog.TotalLimit);
-        Assert.Null(RateLimitPolicies.Basemap.TotalLimit);
         Assert.Null(RateLimitPolicies.PublicStats.TotalLimit);
         Assert.Null(RateLimitPolicies.PublicPassages.TotalLimit);
         Assert.Equal(10_000, new RateLimiterOptions().MaxTrackedClients);
@@ -178,7 +177,7 @@ public class RateLimiterFacts
     [Fact]
     public void EveryRoutePolicyHasItsOwnName()
     {
-        RateLimitPolicy[] names = new[] { RateLimitPolicies.Basemap, RateLimitPolicies.PublicStats, RateLimitPolicies.PublicPassages, RateLimitPolicies.ClientLog };
+        RateLimitPolicy[] names = new[] { RateLimitPolicies.PublicStats, RateLimitPolicies.PublicPassages, RateLimitPolicies.ClientLog };
 
         Assert.Equal(names.Length, names.Select(policy => policy.Name).Distinct(StringComparer.Ordinal).Count());
     }

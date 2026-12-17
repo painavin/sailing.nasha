@@ -136,9 +136,9 @@ export interface TrackMapProps {
   theme: MapTheme;
   // Base URL of the basemap files: `/basemap` locally, the blob container in Azure; no query. See where-we-are.
   basemapUrl: string;
-  // The read token from GET /api/basemap/token, added to every basemap request; empty or absent locally. Change it to renew.
+  // The read token from GET /api/public-files/token?container=basemap, added to every basemap request; empty or absent locally. Change it to renew.
   basemapToken?: string;
-  // The archive under basemapUrl (the token response's tilesFile); defaults to "tiles.pmtiles". A new name restyles the map.
+  // The archive under basemapUrl (the token response's selected.tiles); defaults to "tiles.pmtiles". A new name restyles the map.
   basemapTilesFile?: string;
   // IANA zone for the times shown; the boat's zone. Defaults to UTC.
   timeZone?: string;

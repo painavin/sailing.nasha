@@ -86,7 +86,7 @@ async function stubTimelapse(
 
 // The basemap token fails, so no map (and no WebGL) is needed; the Live panel and the Play bar work without it.
 async function stubNoBasemap(page: Page): Promise<void> {
-  await page.route('**/api/basemap/token', (route) =>
+  await page.route('**/api/public-files/token**', (route) =>
     route.fulfill({ status: 500, json: { title: 'down' } }),
   );
 }
@@ -477,13 +477,14 @@ test.describe('Stats: the season timelapse, a map the visitor moves', () => {
 
   test('a pan by hand switches Follow off and does not zoom out', async ({ page }) => {
     await page.setViewportSize({ width: 1360, height: 900 });
-    await page.route('**/api/basemap/token', (route) =>
+    await page.route('**/api/public-files/token**', (route) =>
       route.fulfill({
         json: {
           baseUrl: '/basemap',
           token: '',
           expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
-          tilesFile: 'tiles.pmtiles',
+          files: [],
+          selected: { tiles: 'tiles.pmtiles' },
         },
       }),
     );

@@ -1,6 +1,6 @@
 # Runbook: deploying and publishing SV Nasha
 
-> Last updated: 2026-12-14 (linked-auth note; earlier: 2026-12-10; §4.2 the basemap container, role, egress alert and upload; 2026-12-09: §4 storage settings come before the API that needs them, §4.1 the media container and CORS, locking the audit log, and the outside health check, deferred).
+> Last updated: 2026-12-16 (linked-auth note; earlier: 2026-12-10; §4.2 the basemap container, role, egress alert and upload; 2026-12-09: §4 storage settings come before the API that needs them, §4.1 the media container and CORS, locking the audit log, and the outside health check, deferred).
 > How to operate the Azure infrastructure: routine Bicep deploys, rebuilding from nothing, rolling back and recovering.
 > Day-to-day publishing of the site and the API (CI's `publish-site`, `publish-fn` and `verify-live`, `scripts/publish.sh`, the sandbox domains) is in [dev-setup §5a](dev-setup.md#5a-publishing-the-site-and-the-api) and isn't repeated here.
 > Names come and [tech-stack §6](../architecture/tech-stack.md#6-azure-layout); CI/CD from [tech-stack §7](../architecture/tech-stack.md#7-cicd-and-code-quality).
@@ -202,7 +202,7 @@ Navin approves each step.
    Anything else, especially public access or a localhost origin, is not this change: stop.
    Parameter `egressAlertGb` (default 20) sets the alert threshold; the guide owns its reason.
 2. **Deploy the infrastructure** (§4 step 2).
-3. **Publish the function** by pushing to `main` (CI's `publish-fn`), so `GET /api/basemap/token` exists.
+3. **Publish the function** by pushing to `main` (CI's `publish-fn`), so `GET /api/public-files/token` exists.
    Until the files are uploaded the map shows its "could not load all of its pieces" note.
 4. **Put the files in** with your own sign-in, from Azure Cloud Shell and not from a dev box: the tiles (the world build) and the fonts and sprites follow [the basemap operations](basemap-refresh.md) (Refresh the tiles, and Fonts and sprites).
    About 131 GiB of tiles plus about 1,000 small font and sprite files.
@@ -213,7 +213,7 @@ Navin approves each step.
    - Requests go to `svnashastorage.blob.core.windows.net/basemap/...?sv=...` and return 200 or 206.
    - The same URL without the query returns 403.
 6. **If the map is blank:**
-   - `GET /api/basemap/token` returning 500 usually means `svnasha-fn` lacks the delegation role (check the assignment) or the container is missing.
+   - `GET /api/public-files/token?container=basemap` returning 500 usually means `svnasha-fn` lacks the delegation role (check the assignment) or the container is missing.
    - A browser CORS error means the blob CORS rule differs from [§4.1](#41-photos-and-pdfs-on-notes-what-to-approve-and-deploy-in-order).
    - 403 on tiles means an expired token (reload) or the files are not uploaded.
 

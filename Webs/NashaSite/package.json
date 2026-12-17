@@ -64,7 +64,8 @@
     "pmtiles": "4.5.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-hotkeys-hook": "^5.4.0"
+    "react-hotkeys-hook": "^5.4.0",
+    "swiper": "^14.5.0"
   },
   "devDependencies": {
     "@astrojs/check": "^0.9.12",

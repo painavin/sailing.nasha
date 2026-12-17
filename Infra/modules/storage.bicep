@@ -164,7 +164,7 @@ resource rawContainer 'Microsoft.Storage/storageAccounts/blobServices/containers
 }
 
 // The basemap (docs/architecture/mapping/basemap-and-places.md): one PMTiles file plus fonts and sprites, public map data. Private: the site reads it with a
-// short-lived read-only user-delegation SAS from GET /api/basemap/token, and the Owner writes the files with docs/architecture/mapping/basemap-and-places.md, Operations.
+// short-lived read-only user-delegation SAS from GET /api/public-files/token, and the Owner writes the files with docs/architecture/mapping/basemap-and-places.md, Operations.
 resource basemapContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2026-09-01' = {
   parent: blobService
   name: 'basemap'
@@ -177,6 +177,27 @@ resource basemapContainer 'Microsoft.Storage/storageAccounts/blobServices/contai
 resource ownerBasemapRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!empty(ownerPrincipalId)) {
   scope: basemapContainer
   name: guid(basemapContainer.id, ownerPrincipalId, blobDataContributorRoleId)
+  properties: {
+    principalId: ownerPrincipalId
+    principalType: 'User'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', blobDataContributorRoleId)
+  }
+}
+
+// Photos for pages and the site's own documentation (docs/architecture/site/public-files.md): private, read by the browser with a short-lived read-only SAS
+// from GET /api/public-files/token. Everything in it is public to a visitor of a page that asks for it.
+resource siteContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2026-09-01' = {
+  parent: blobService
+  name: 'site'
+  properties: {
+    publicAccess: 'None'
+  }
+}
+
+// The Owner changes the files in Storage Explorer, so the Owner gets this container and not the account.
+resource ownerSiteRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!empty(ownerPrincipalId)) {
+  scope: siteContainer
+  name: guid(siteContainer.id, ownerPrincipalId, blobDataContributorRoleId)
   properties: {
     principalId: ownerPrincipalId
     principalType: 'User'
@@ -229,6 +250,7 @@ output auditPolicyState string = auditPolicyLocked ? lockedAuditImmutability!.pr
 output mediaContainerName string = mediaContainer.name
 output rawContainerName string = rawContainer.name
 output basemapContainerName string = basemapContainer.name
+output siteContainerName string = siteContainer.name
 output name string = account.name
 output blobEndpoint string = account.properties.primaryEndpoints.blob
 output queueEndpoint string = account.properties.primaryEndpoints.queue

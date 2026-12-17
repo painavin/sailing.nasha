@@ -17,10 +17,12 @@
  *      Navin Pai
  *
  */
-import type { Client } from 'openapi-fetch';
 import { FetchSource, type RangeResponse, type Source } from 'pmtiles';
-import type { paths } from '../../api/schema';
-import { settle, type ApiResult } from '../logbook/data/logbook-api';
+import type { RequestScope } from '../../api/resilient-fetch';
+import { fetchPublicFilesAnswer, renewDelayMs } from '../../lib/public-files';
+import type { ApiResult } from '../logbook/data/logbook-api';
+
+export { renewDelayMs };
 
 export interface BasemapAccess {
   // "/basemap" locally, the blob container's URL in Azure; no trailing slash, no query.
@@ -37,22 +39,27 @@ export interface BasemapAccess {
   seamapFile?: string | null;
 }
 
-// Ask again this long before expiry. The server hands out a fresh token once less than its renewal margin (15 minutes)
-// remains, so asking at 10 minutes always gets one.
-const RENEW_BEFORE_MS = 10 * 60 * 1000;
-// Never faster than this, so a wrong clock can't turn into a loop.
-const MIN_RENEW_DELAY_MS = 60 * 1000;
-
-export async function fetchBasemapAccess(client: Client<paths>): Promise<ApiResult<BasemapAccess>> {
-  return settle(() => client.GET('/api/basemap/token'));
-}
-
-export function renewDelayMs(expiresAt: string, nowMs: number): number {
-  const expires = Date.parse(expiresAt);
-  return Math.max(
-    MIN_RENEW_DELAY_MS,
-    Number.isNaN(expires) ? 0 : expires - nowMs - RENEW_BEFORE_MS,
-  );
+// Asked past the cache: a renewal must get a fresh token. A 200 with no chosen tiles file is a failure, as the server's 404 is.
+export async function fetchBasemapAccess(scope?: RequestScope): Promise<ApiResult<BasemapAccess>> {
+  const result = await fetchPublicFilesAnswer('basemap', undefined, scope);
+  if (!result.ok) {
+    return result;
+  }
+  const { baseUrl, token, expiresAt, selected } = result.data;
+  if (typeof selected.tiles !== 'string' || selected.tiles === '') {
+    return { ok: false, kind: 'notFound', status: 404, problem: null };
+  }
+  return {
+    ok: true,
+    data: {
+      baseUrl,
+      token,
+      expiresAt,
+      tilesFile: selected.tiles,
+      geoNamesFile: selected.geoNames ?? null,
+      seamapFile: selected.seamap ?? null,
+    },
+  };
 }
 
 // Adds the token to a request under the basemap base (glyphs, sprites); anything else, or no token, is left alone.

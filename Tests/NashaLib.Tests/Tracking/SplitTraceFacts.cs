@@ -223,8 +223,10 @@ public sealed class SplitTraceFacts
             return GC.GetAllocatedBytesForCurrentThread() - before;
         }
 
-        long first = Allocated(plain);
-        long second = Allocated(plain);
+        // A tiered recompile can land inside one sample on a busy machine, so the two smallest of several samples are compared.
+        long[] samples = [.. Enumerable.Range(0, 7).Select(_ => Allocated(plain)).Order()];
+        long first = samples[0];
+        long second = samples[1];
         long withObserver = Allocated(observed);
 
         Assert.InRange(Math.Abs(first - second), 0, 1024);

@@ -273,19 +273,55 @@
         }
       }
     },
-    "/api/basemap/token": {
+    "/api/public-files/token": {
       "get": {
         "tags": [
-          "Basemap"
+          "PublicFiles"
         ],
-        "operationId": "GetBasemapToken",
+        "operationId": "GetPublicFilesToken",
+        "parameters": [
+          {
+            "name": "container",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "folder",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "OK",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/BasemapTokenResponse"
+                  "$ref": "#/components/schemas/PublicFilesTokenResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
                 }
               }
             }
@@ -4821,42 +4857,6 @@
           }
         }
       },
-      "BasemapTokenResponse": {
-        "required": [
-          "baseUrl",
-          "token",
-          "expiresAt",
-          "tilesFile"
-        ],
-        "type": "object",
-        "properties": {
-          "baseUrl": {
-            "type": "string"
-          },
-          "token": {
-            "type": "string"
-          },
-          "expiresAt": {
-            "type": "string",
-            "format": "date-time"
-          },
-          "tilesFile": {
-            "type": "string"
-          },
-          "geoNamesFile": {
-            "type": [
-              "null",
-              "string"
-            ]
-          },
-          "seamapFile": {
-            "type": [
-              "null",
-              "string"
-            ]
-          }
-        }
-      },
       "ClientLogRequest": {
         "type": "object",
         "properties": {
@@ -6961,6 +6961,40 @@
           "Cancelled"
         ]
       },
+      "PublicFilesTokenResponse": {
+        "required": [
+          "baseUrl",
+          "token",
+          "expiresAt",
+          "files",
+          "selected"
+        ],
+        "type": "object",
+        "properties": {
+          "baseUrl": {
+            "type": "string"
+          },
+          "token": {
+            "type": "string"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "files": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "selected": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string"
+            }
+          }
+        }
+      },
       "PublicPassageFeatureResponse": {
         "required": [
           "type",
@@ -8419,9 +8453,6 @@
       "name": "Alerts"
     },
     {
-      "name": "Basemap"
-    },
-    {
       "name": "Content"
     },
     {
@@ -8432,6 +8463,9 @@
     },
     {
       "name": "Public"
+    },
+    {
+      "name": "PublicFiles"
     },
     {
       "name": "Settings"

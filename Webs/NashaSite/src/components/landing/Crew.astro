@@ -7,10 +7,12 @@
  * Reference
  *
  *      docs/architecture/site/site-design.md section 7.4
+ *      docs/architecture/site/public-files-site.md section 3
  *
  * Abstract
  *
- *      The Crew section: Navin, Shannon, and the ship's cats Irish and Saoirse.
+ *      The Crew section: Navin, Shannon, and the ship's cats Irish and Saoirse. The first photo is the built-in one,
+ *      which the carousel island replaces when the site container has photos.
  *
  * Author
  *
@@ -19,6 +21,7 @@
  */
 import { Picture } from 'astro:assets';
 import { cats, humans } from '../../content/site';
+import SiteCarousel from './SiteCarousel';
 ---
 
 {/* Navin, Shannon, and the ship's cats Irish and Saoirse. */}
@@ -30,7 +33,7 @@ import { cats, humans } from '../../content/site';
     </h2>
 
     <div class="mt-12 grid gap-8 lg:grid-cols-12 lg:items-center">
-      <div class="overflow-hidden rounded-3xl lg:col-span-7">
+      <SiteCarousel client:load>
         <Picture
           src={humans.photo.src}
           alt={humans.photo.alt}
@@ -40,7 +43,7 @@ import { cats, humans } from '../../content/site';
           sizes="(min-width: 1024px) 640px, 92vw"
           class="aspect-[4/3] w-full object-cover object-[50%_40%]"
         />
-      </div>
+      </SiteCarousel>
       <ul class="grid gap-8 sm:grid-cols-2 lg:col-span-5 lg:grid-cols-1">
         {humans.members.map((member) => (
           <li class="border-l-4 border-nasha-teal pl-5">

@@ -118,7 +118,7 @@ test.describe('signed in as crew', () => {
 
   test('sees the crew Map, Passage and Play cards on Where we are', async ({ page }) => {
     // The cards are what is checked; the map and the legs behind them are not.
-    await ignoreApi(page, '**/api/{basemap,tracking,vessels,public}/**');
+    await ignoreApi(page, '**/api/{basemap,tracking,vessels,public,public-files}/**');
     await page.goto('/where-we-are/');
     await waitForAccount(page, 'crew');
 

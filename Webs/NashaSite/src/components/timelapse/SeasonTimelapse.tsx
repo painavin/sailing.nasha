@@ -88,7 +88,7 @@ function useYears(): YearsState {
         return;
       }
       // Nothing to draw, nothing to fetch: the basemap token is asked for only when there is a year to show.
-      const basemap = await sharedBasemapAccess(client);
+      const basemap = await sharedBasemapAccess();
       if (!basemap.ok && basemap.aborted === true) {
         return;
       }

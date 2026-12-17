@@ -66,9 +66,9 @@ internal sealed class SettingsProcess : IDisposable
         // What the storage and API registrations add for these sections, without a storage account.
         services.AddOptions<MediaOptions>().Bind(configuration.GetSection(MediaOptions.SectionName));
         services.AddSingleton<IValidateOptions<MediaOptions>, MediaOptionsValidator>();
-        services.AddOptions<BasemapTokenOptions>().Bind(configuration.GetSection(BasemapTokenOptions.SectionName));
-        services.AddSingleton<IValidateOptions<BasemapTokenOptions>, BasemapTokenOptionsValidator>();
-        services.AddSettingsBackedOptions<BasemapTokenOptions>(BasemapTokenOptions.SectionName);
+        services.AddOptions<PublicFilesOptions>().Bind(configuration.GetSection(PublicFilesOptions.SectionName));
+        services.AddSingleton<IValidateOptions<PublicFilesOptions>, PublicFilesOptionsValidator>();
+        services.AddSettingsBackedOptions<PublicFilesOptions>(PublicFilesOptions.SectionName);
         _provider = services.BuildServiceProvider();
     }
 

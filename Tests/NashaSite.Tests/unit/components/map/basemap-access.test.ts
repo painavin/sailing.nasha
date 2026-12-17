@@ -12,15 +12,12 @@
  *      Navin Pai
  *
  */
-import type { Client } from 'openapi-fetch';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { paths } from '@site/api/schema';
 import {
   fetchBasemapAccess,
   renewDelayMs,
   TokenisedSource,
   withBasemapToken,
-  type BasemapAccess,
 } from '@site/components/map/basemap-access';
 
 // A made-up token in the shape of a SAS query string; no real signature.
@@ -130,34 +127,73 @@ describe('TokenisedSource', () => {
 });
 
 describe('fetchBasemapAccess', () => {
-  it('reads the token from the API and returns the answer unchanged', async () => {
-    const access: BasemapAccess = {
-      baseUrl: BASE,
-      token: TOKEN,
-      expiresAt: '2026-12-10T13:00:00Z',
-      tilesFile: 'tiles-20261209.pmtiles',
-    };
-    const client = {
-      GET: vi.fn(() => Promise.resolve({ data: access, response: new Response('{}') })),
-    } as unknown as Client<paths>;
+  const answer = {
+    baseUrl: BASE,
+    token: TOKEN,
+    expiresAt: '2026-12-10T13:00:00Z',
+    files: [],
+    selected: {
+      tiles: 'tiles-20261209.pmtiles',
+      geoNames: 'geonames-20261214.pmtiles',
+      seamap: 'seamap-20261214.pmtiles',
+    },
+  };
 
-    const result = await fetchBasemapAccess(client);
+  function stub(response: Response) {
+    vi.stubGlobal('location', { origin: 'http://localhost:7180' });
+    const send = vi.fn<(request: Request) => Promise<Response>>(() => Promise.resolve(response));
+    vi.stubGlobal('fetch', send);
+    return send;
+  }
 
-    expect(result).toEqual({ ok: true, data: access });
-    expect(client.GET).toHaveBeenCalledWith('/api/basemap/token');
+  it('reads the basemap from the public files route and maps the chosen files', async () => {
+    const send = stub(Response.json(answer));
+
+    const result = await fetchBasemapAccess();
+
+    const asked = send.mock.calls[0]?.[0];
+    expect(asked && new URL(asked.url).pathname).toBe('/api/public-files/token');
+    expect(asked && new URL(asked.url).searchParams.get('container')).toBe('basemap');
+    expect(result).toEqual({
+      ok: true,
+      data: {
+        baseUrl: BASE,
+        token: TOKEN,
+        expiresAt: '2026-12-10T13:00:00Z',
+        tilesFile: 'tiles-20261209.pmtiles',
+        geoNamesFile: 'geonames-20261214.pmtiles',
+        seamapFile: 'seamap-20261214.pmtiles',
+      },
+    });
+  });
+
+  it('maps a choice the server left out to null', async () => {
+    stub(Response.json({ ...answer, selected: { tiles: 'tiles-20261209.pmtiles' } }));
+
+    const result = await fetchBasemapAccess();
+
+    expect(result.ok && result.data.geoNamesFile).toBeNull();
+    expect(result.ok && result.data.seamapFile).toBeNull();
+  });
+
+  it('fails on an answer with no chosen tiles file instead of drawing a map from nothing', async () => {
+    stub(Response.json({ ...answer, selected: {} }));
+
+    const result = await fetchBasemapAccess();
+
+    expect(result.ok).toBe(false);
+    expect(result.ok ? 0 : result.status).toBe(404);
   });
 
   it('reports a refusal, including a rate limit, instead of returning an empty token', async () => {
-    const client = {
-      GET: vi.fn(() =>
-        Promise.resolve({
-          error: { status: 429, detail: 'Too many map token requests; try again in a minute.' },
-          response: new Response('{}', { status: 429 }),
-        }),
+    stub(
+      Response.json(
+        { status: 429, detail: 'Too many requests; try again in a minute.' },
+        { status: 429 },
       ),
-    } as unknown as Client<paths>;
+    );
 
-    const result = await fetchBasemapAccess(client);
+    const result = await fetchBasemapAccess();
 
     expect(result.ok).toBe(false);
     expect(result.ok ? 0 : result.status).toBe(429);

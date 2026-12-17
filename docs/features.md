@@ -420,14 +420,42 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 ### Documents library
 
 - **Status:** Planned (2026-12-15). Only PDFs on notes exist.
-- **Who sees it:** Editor and Owner, except a Crew documents folder.
-- **What:** **Documents:** PDF manuals, wiring diagrams, equipment documentation, invoices, survey reports. Each links to projects or equipment. Any document or item can have an **expiry date** that sends reminders through the notification system.
+- **Who sees it:** each document has an audience: Crew, Editor or Owner (the safety briefings are Crew). Editor and Owner add and change them.
+- **What:** **Documents:** PDF manuals, wiring diagrams, equipment documentation, invoices, survey reports. One list at `/documents/`; each document is a record (a title and a file) with the audience that may read it (Crew, Editor or Owner).
 - **Why:** Documents are Money-adjacent and hold personal paperwork, so they follow the area rule ([roles and area access](#roles-and-area-access)).
-- **Design:** none yet.
+- **Design:** [documents](architecture/content/documents.md) (draft for review).
 - **Code:**
 
   ```text
   Libs/NashaLib/Common/Media/  (note PDFs only)
+  ```
+
+### Visit telemetry
+
+- **Status:** Planned (2026-12-17). Open item 161.
+- **Who sees it:** the Owner reads the numbers on a card on the Stats page; nobody else.
+- **What:** every page view is recorded with the visitor's full IP address, where it is from (country, region, city), the page, the referrer, the browser, a visitor id kept in the browser, a session id, a bot flag, the signed-in role and how long the page was visible. A tiny first-party script sends two beacons to our API, which forwards them to Application Insights. The card shows visits, unique visitors, time on a page, top pages, countries and cities and the latest visits for today, 7 and 30 days; detail is kept 90 days and lifetime totals are kept in the settings store.
+- **Why:** Navin wants to know who visits, from where and for how long, with nothing hidden (2026-12-17). Application Insights is the standard store that already exists. A first-party beacon is not blocked by ad blockers. Rejected: the browser SDK straight to Application Insights (blocked by ad blockers, IP masked), our own store with a GeoIP file (more to build and keep), and privacy-respecting analytics (Navin chose to capture everything, and the privacy page is rewritten to say so).
+- **Design:** [visit telemetry](architecture/common/visit-telemetry.md).
+- **Code:**
+
+  ```text
+  Libs/NashaApi/Visits/  (planned)
+  Webs/NashaSite/src/lib/visit-beacon.ts  (planned)
+  ```
+
+### Public files
+
+- **Status:** Planned (2026-12-16). Open item 160.
+- **Who sees it:** the public (read); the Owner adds and replaces files in Storage Explorer.
+- **What:** photos for pages and the site's own documentation that change **without rebuilding the site**. One anonymous route serves a short-lived read-only token and a folder's file names for every public container (the map's `basemap` and a new `site` container); pages load the files straight from blob storage. The first use is a **Swiper coverflow** carousel of every photo in the `our-story/` folder on the Our story page (centre photo large, neighbours tilted behind it, dots below, turning by itself, Pause control), with the built-in photo as its fallback.
+- **Why:** the site is static, and changing a photo should not need a build. One route for every public container keeps one place that signs tokens and lets a later page use another container without a new route (2026-12-16). Rejected: a public-read container (the account allows no public blob access), a manifest file kept by hand (the server lists the folder), and a separate route per container. The carousel is Swiper's coverflow because of Standard First (a maintained library for the motion, the dots and the keyboard behaviour) and because Navin's picture shows a coverflow (2026-12-17); the library loads on the Our story page only.
+- **Design:** [public files](architecture/site/public-files.md).
+- **Code:**
+
+  ```text
+  Libs/NashaApi/PublicFiles/  (planned)
+  Webs/NashaSite/src/lib/public-files.ts  (planned)
   ```
 
 ### Equipment register

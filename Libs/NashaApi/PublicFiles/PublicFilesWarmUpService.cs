@@ -1,12 +1,15 @@
 /*
  * Module Name
  *
- *      BasemapWarmUpService.cs
+ *      PublicFilesWarmUpService.cs
+ *
+ * Reference
+ *
+ *      docs/architecture/site/public-files-api.md section 2
  *
  * Abstract
  *
- *      Primes the BasemapApi cache once at host start (Azure only) so the first map token is a cache hit. A failure
- *      is logged as an error and never stops the host: the first real call hits the same fault and fails itself.
+ *      Signs the public containers' first tokens in the background at host start (Azure only).
  *
  * Author
  *
@@ -23,7 +26,7 @@ using Microsoft.Extensions.Logging;
 
 namespace NashaApi.Apis;
 
-public sealed class BasemapWarmUpService(BasemapApi basemapApi, ILogger<BasemapWarmUpService> logger) : BackgroundService
+public sealed class PublicFilesWarmUpService(PublicFilesApi publicFilesApi, ILogger<PublicFilesWarmUpService> logger) : BackgroundService
 {
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
@@ -31,14 +34,14 @@ public sealed class BasemapWarmUpService(BasemapApi basemapApi, ILogger<BasemapW
         await Task.Yield();
         try
         {
-            await basemapApi.WarmUpAsync(stoppingToken);
+            await publicFilesApi.WarmUpAsync(stoppingToken);
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
         {
         }
         catch (Exception exception)
         {
-            logger.LogError(exception, "Basemap warm-up failed; the first map token request will pay the cost and surface the fault.");
+            logger.LogError(exception, "Public files warm-up failed; the first token request will pay the cost and surface the fault.");
         }
     }
 }

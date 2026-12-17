@@ -1,7 +1,7 @@
 # Where we are
 
 > Feature: [Where we are](../../features.md#where-we-are).
-> Last updated: 2026-12-15 (the dark map colours, below; the phone Passage picker is an accordion, a prototype awaiting Navin). The page `/where-we-are/` (Prototype D, approved by Navin as is).
+> Last updated: 2026-12-16 (the dark map colours, below; the phone Passage picker is an accordion, a prototype awaiting Navin). The page `/where-we-are/` (Prototype D, approved by Navin as is).
 > What is processed and stored is owned by [GPS fix processing](../tracking/gps-fix-processing.md), what may be published by [GPS fix privacy](../tracking/gps-fix-privacy.md), and how it is served and who may see which data by [GPS fix serving](../tracking/gps-fix-serving.md); this page keeps the page's own behaviour.
 
 One page, one grid, two audiences.
@@ -80,7 +80,7 @@ Hiding is cosmetic; the API checks the role on every call.
 
 **Public** ([`public-api.ts`](../../../Webs/NashaSite/src/components/where/public-api.ts), `WhereView.tsx` with `usePublicData`):
 
-- `GET /api/public/passages` (delayed, withheld and trimmed as in [GPS fix privacy §4](../tracking/gps-fix-privacy.md#4-the-public-source-one-door-and-its-inputs); the answer's shape is in [GPS fix serving §5](../tracking/gps-fix-serving.md#5-the-anonymous-passages-endpoint)), then, only if there is at least one passage, the anonymous `GET /api/basemap/token`.
+- `GET /api/public/passages` (delayed, withheld and trimmed as in [GPS fix privacy §4](../tracking/gps-fix-privacy.md#4-the-public-source-one-door-and-its-inputs); the answer's shape is in [GPS fix serving §5](../tracking/gps-fix-serving.md#5-the-anonymous-passages-endpoint)), then, only if there is at least one passage, the anonymous `GET /api/public-files/token?container=basemap`.
 - **A signed-out visitor now makes a basemap request and connects to Azure Storage for the tiles**; the early preconnect and PMTiles header read in `basemap-warm.ts` stay crew only, so a public visit pays the connection when the map starts.
 - The answer's `stays` (id, kind, dates and a point; no radius, no nights, no Owner flag) are mapped to the same `StayPoint` the crew view uses, so the same list rows and markers draw them; the page adds nothing the answer does not carry. Public Stays are not in the season timelapse.
 - Nothing else is fetched: no tracks, no latest GPS fix, no settings, no crew route (`e2e/where-we-are.spec.ts` asserts it).
@@ -90,7 +90,7 @@ Hiding is cosmetic; the API checks the role on every call.
 
 **Crew** (fetched after sign-in, never built into a page):
 
-1. `GET /api/tracking/latest`, `GET /api/vessels/nasha/logbook/settings` (boat time zone) and `GET /api/basemap/token`, in parallel.
+1. `GET /api/tracking/latest`, `GET /api/vessels/nasha/logbook/settings` (boat time zone) and `GET /api/public-files/token?container=basemap`, in parallel.
    The token request (and a preconnect to the blob host and the PMTiles header read) actually starts earlier, from a script on the page as soon as the crew cards are shown, and the island reuses it: [warming](../mapping/basemap-and-places.md#warming-the-first-map-load).
 2. `GET /api/tracking/segments` with no range and no date window (none in the address either): the log **newest first, a page at a time** (`SegmentsApi.PageSize`), by a cursor ([`segments-api.ts`](../../../Webs/NashaSite/src/components/map/segments-api.ts), [GPS fix serving §3.2](../tracking/gps-fix-serving.md#32-the-whole-log-a-page-at-a-time)).
    - **Paging:** the page opens on the newest page. The Passages card ends in a **Load older passages** button (`LoadOlder.tsx`, a real button, also under the phone's picker) that asks for the next page by the cursor the last answer gave; while it loads the button is `aria-disabled` and a polite status says so; a failure says "Older passages could not be loaded.
@@ -161,7 +161,7 @@ MapLibre GL JS is the only implementation today.
 - Optional `stays`, `bounds`, `selectedId` and `onSelect`.
 - `theme` (`light` or `dark`).
 - `basemapUrl`, optional `basemapToken`.
-- Optional `basemapTilesFile` (the token response's `tilesFile`; default `tiles.pmtiles`; a new name restyles the map).
+- Optional `basemapTilesFile` (`selected.tiles` of the public files token response; default `tiles.pmtiles`; a new name restyles the map).
 - Optional `overlays` (`MapOverlays`: the GeoNames places file and the Seamap seamark file to draw, each null for off; worked out by `chosenOverlays` from the Owner's display switches and the token answer, [basemap guide](../mapping/basemap-and-places.md)). They are drawn under the Stays and tracks, with their credits in the attribution while on.
 - `timeZone` (the boat's).
 - Optional `provider` and `label`.
@@ -193,7 +193,7 @@ The crew page feeds them from the segments route (`segments-api.ts`); `tracks-ap
 
 ### Basemap contract
 
-`basemapUrl` is a plain base (no query string; MapLibre appends `.json` and `.png` to the sprite URL) and `basemapToken` is the SAS query string from `GET /api/basemap/token`, empty locally.
+`basemapUrl` is a plain base (no query string; MapLibre appends `.json` and `.png` to the sprite URL) and `basemapToken` is the SAS query string from `GET /api/public-files/token?container=basemap`, empty locally.
 The same-origin NashaWeb routes (Local) are:
 
 - `GET {base}/{tilesFile}` (`tiles.pmtiles` locally) with Range requests (file `.nasha-data/basemap/bvi-fll.pmtiles`, zoom 15)
@@ -202,7 +202,7 @@ The same-origin NashaWeb routes (Local) are:
 
 How the map gets its basemap:
 
-- There is no build-time basemap setting: the page's crew island calls `/api/basemap/token` before it creates the map (`fetchBasemapAccess` in `basemap-access.ts`) and again 10 minutes before `expiresAt`, and passes `baseUrl`, `token` and `tilesFile` down (the archive URL is `baseUrl/tilesFile`, so the dated file the Owner chose is read without a deploy: [basemap guide](../mapping/basemap-and-places.md#dated-map-files)); with no valid choice the call answers 404 and the page shows "The map is not set up yet.".
+- There is no build-time basemap setting: the page's crew island calls `/api/public-files/token?container=basemap` before it creates the map (`fetchBasemapAccess` in `basemap-access.ts`) and again 10 minutes before `expiresAt`, and passes `baseUrl`, `token` and `selected.tiles` down (the archive URL is `baseUrl/selected.tiles`, so the dated file the Owner chose is read without a deploy: [basemap guide](../mapping/basemap-and-places.md#dated-map-files)); with no valid choice the call answers 404 and the page shows "The map is not set up yet.".
 - For crew the token request, a preconnect to the blob host and the PMTiles header read start earlier than the island, from `startEarlyBasemap` in `basemap-warm.ts`, and the island reuses that in-flight request and the same archive from `pmtiles-registry.ts` ([warming](../mapping/basemap-and-places.md#warming-the-first-map-load)).
 - `MapLibreTrackMap` adds the token with `transformRequest` to glyph and sprite requests whose URL starts with the base, and to PMTiles range requests through `TokenisedSource` (the `pmtiles://` protocol does not go through `transformRequest`).
 - A changed `basemapToken` prop takes effect on the next request with no new map.
@@ -230,7 +230,7 @@ Hosts: `TrackingEndpoints.cs`, `GetLatestGpsFix.cs`.
 ### Zone picker (Owner, settings page)
 
 A second, smaller map for placing a privacy zone's centre ([admin settings](../settings/settings.md#privacy-zones)).
-It reuses the same basemap, token (`GET /api/basemap/token`, renewed by `use-renewed-basemap.ts`) and theme swap; no new library or tile source.
+It reuses the same basemap, token (`GET /api/public-files/token?container=basemap`, renewed by `use-renewed-basemap.ts`) and theme swap; no new library or tile source.
 
 - Props are `ZonePickerProps` in `types.ts`: `centre`, `radiusNm`, `onPick(lon, lat)`, `onProblem(fatal)`, plus the basemap and theme props. The caller owns the position; a click is only reported.
 - `zone-geo.ts` builds the circle as a great-circle ring (96 steps) with unwrapped longitudes, so a circle over the antimeridian is one piece, and latitudes clamped to the Web Mercator limit (a circle over a pole is drawn clamped). `zone-style.ts` adds the fill, outline and centre layers to the Protomaps style, using the track colours that already clear 3:1.

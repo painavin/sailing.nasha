@@ -34,8 +34,6 @@ public sealed record RateLimitPolicy(string Name, TimeSpan Window)
 
 public static class RateLimitPolicies
 {
-    public static readonly RateLimitPolicy Basemap = new("basemap-token", TimeSpan.FromMinutes(1));
-
     public static readonly RateLimitPolicy PublicStats = new("public-stats", TimeSpan.FromMinutes(1));
 
     public static readonly RateLimitPolicy PublicPassages = new("public-passages", TimeSpan.FromMinutes(1));

@@ -132,14 +132,14 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/basemap/token": {
+    "/api/public-files/token": {
         parameters: {
             query?: never;
             header?: never;
             path?: never;
             cookie?: never;
         };
-        get: operations["GetBasemapToken"];
+        get: operations["GetPublicFilesToken"];
         put?: never;
         post?: never;
         delete?: never;
@@ -799,15 +799,6 @@ export interface components {
             /** Format: date-time */
             expiresAt: string;
         };
-        BasemapTokenResponse: {
-            baseUrl: string;
-            token: string;
-            /** Format: date-time */
-            expiresAt: string;
-            tilesFile: string;
-            geoNamesFile?: null | string;
-            seamapFile?: null | string;
-        };
         ClientLogRequest: {
             event?: null | string;
             step?: null | string;
@@ -1283,6 +1274,16 @@ export interface components {
         };
         /** @enum {unknown} */
         ProjectView: "Open" | "All" | "Active" | "Planned" | "Blocked" | "HighPriority" | "Completed" | "Overdue" | "Cancelled";
+        PublicFilesTokenResponse: {
+            baseUrl: string;
+            token: string;
+            /** Format: date-time */
+            expiresAt: string;
+            files: string[];
+            selected: {
+                [key: string]: string;
+            };
+        };
         PublicPassageFeatureResponse: {
             type: string;
             id: string;
@@ -1869,9 +1870,12 @@ export interface operations {
             };
         };
     };
-    GetBasemapToken: {
+    GetPublicFilesToken: {
         parameters: {
-            query?: never;
+            query?: {
+                container?: string;
+                folder?: string;
+            };
             header?: never;
             path?: never;
             cookie?: never;
@@ -1884,7 +1888,25 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["BasemapTokenResponse"];
+                    "application/json": components["schemas"]["PublicFilesTokenResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
                 };
             };
             /** @description Too Many Requests */
