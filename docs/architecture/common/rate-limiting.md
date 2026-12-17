@@ -52,10 +52,10 @@ The 30 and 120 are owned here; [observability section 8](observability.md#8-oper
 
 `ClientAddress.From` is the only reader, used by every host and route:
 
-- the **last** `X-Forwarded-For` entry, the one the platform's proxy appended, because the first is whatever the caller sends;
-- it accepts `addr` or `addr:port` (IPv6 as `[addr]:port`) and ignores anything that is not an address;
+- the **last public** `X-Forwarded-For` entry: the one Static Web Apps appended, because the first is whatever the caller sends. The Functions host's own proxy adds one more internal entry after it (a loopback or private address, seen on 2026-12-17 as every visit event having no location), so internal entries (loopback, private, link-local, shared `100.64/10`, unique-local) are skipped from the right;
+- it accepts `addr` or `addr:port` (IPv6 as `[addr]:port`); an entry that is not an address stops the scan and gives the connection's address, and with no public entry the last valid one is used (Local, tests);
 - with no usable header it uses the connection's address;
-- it assumes one trusted proxy (Static Web Apps) and **must be checked after the next deploy**: if the proxy adds its own entry after the client's, every caller would share one key.
+- it assumes one trusted proxy (Static Web Apps) in front of the host's own hop; **check live** that visitors get their own keys, for example that the visit events carry a city.
 
 Before 2026-12-11 the basemap and stats routes read the **first** entry, which a caller can set to anything, so they could be bypassed; they now match public passages.
 

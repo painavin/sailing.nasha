@@ -323,7 +323,7 @@ These are **not** catalog settings; their values live here and nowhere else. Cha
 
 ## 12. Known limits of serving
 
-- **The caller address rule is unverified live.** The rate limiter takes the last `X-Forwarded-For` entry; if the platform adds its own address there, every visitor shares one limit. It is not a privacy control ([rate limiting](../common/rate-limiting.md)).
+- **The caller address rule** takes the last public `X-Forwarded-For` entry and skips the Functions host's own internal hop; its live check is the visit events carrying a city. It is not a privacy control ([rate limiting](../common/rate-limiting.md)).
 - Whether Static Web Apps compresses `/api` answers, and whether it caches an error on the public route, is unverified ([5.5](#55-the-cache-header), [5.6](#56-errors-are-never-cached)).
 - The routes are tested over fakes and Sqlite; the live Cosmos containers were not exercised (see [GPS fix processing §11](gps-fix-processing.md#11-known-limits-and-what-this-protects)).
 - The crew answer simplifies one tolerance per page: a Leg that moves to another page by a new run can look slightly different (3.4).
