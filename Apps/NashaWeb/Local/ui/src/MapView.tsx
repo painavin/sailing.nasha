@@ -37,11 +37,7 @@ import type { GpsFix, Segment } from './types';
 interface BasemapAnswer {
   baseUrl: string;
   token: string;
-  tilesFile: string;
-  // The chosen GeoNames file, or null/absent when there is none.
-  geoNamesFile?: string | null;
-  // The Seamap seamark tiles (Local only), or null/absent when the file is not there.
-  seamapFile?: string | null;
+  selected: { tiles: string; geoNames?: string; seamap?: string };
 }
 
 function isBasemapAnswer(value: unknown): value is BasemapAnswer {
@@ -49,7 +45,7 @@ function isBasemapAnswer(value: unknown): value is BasemapAnswer {
   return (
     typeof record?.baseUrl === 'string' &&
     typeof record.token === 'string' &&
-    typeof record.tilesFile === 'string'
+    typeof record.selected?.tiles === 'string'
   );
 }
 
@@ -76,12 +72,14 @@ const plainStyle = (theme: MapTheme): StyleSpecification => ({
 async function styleFor(theme: MapTheme): Promise<Styled> {
   let why = 'No local basemap file.';
   try {
-    const response = await fetch('/api/basemap/token');
+    const response = await fetch('/api/public-files/token?container=basemap');
     const body: unknown = response.ok ? await response.json() : null;
     if (isBasemapAnswer(body)) {
       const base = resolveBasemapUrl(body.baseUrl, window.location.origin);
       // The token route answers even with no basemap file, so look for the file itself.
-      const probe = await fetch(`${base}/${body.tilesFile}`, { headers: { Range: 'bytes=0-0' } });
+      const probe = await fetch(`${base}/${body.selected.tiles}`, {
+        headers: { Range: 'bytes=0-0' },
+      });
       if (!probe.ok) {
         const detail: unknown = await probe.json().catch(() => null);
         const text = (detail as { detail?: unknown } | null)?.detail;
@@ -89,24 +87,24 @@ async function styleFor(theme: MapTheme): Promise<Styled> {
           typeof text === 'string' ? text : `The basemap route answered ${String(probe.status)}.`;
         throw new Error(why);
       }
-      registerPmtiles(base, body.tilesFile, body.token);
-      const style = buildStyle(theme, base, body.tilesFile, {
+      registerPmtiles(base, body.selected.tiles, body.token);
+      const style = buildStyle(theme, base, body.selected.tiles, {
         tracks: { type: 'FeatureCollection', features: [] },
         speed: { type: 'FeatureCollection', features: [] },
         selectedId: null,
         colorBy: 'none',
       });
       const places =
-        typeof body.geoNamesFile === 'string' && body.geoNamesFile !== ''
-          ? { base, file: body.geoNamesFile }
+        typeof body.selected.geoNames === 'string' && body.selected.geoNames !== ''
+          ? { base, file: body.selected.geoNames }
           : null;
       if (places) {
         registerPmtiles(places.base, places.file, body.token);
       }
       // The chart's labels need the basemap's glyphs, so it is offered with a basemap only.
       const seamap =
-        typeof body.seamapFile === 'string' && body.seamapFile !== ''
-          ? { base, file: body.seamapFile }
+        typeof body.selected.seamap === 'string' && body.selected.seamap !== ''
+          ? { base, file: body.selected.seamap }
           : null;
       if (seamap) {
         registerPmtiles(seamap.base, seamap.file, body.token);

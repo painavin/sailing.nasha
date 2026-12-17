@@ -46,9 +46,9 @@ public static class BasemapEndpoints
         // MapGet alone would not answer HEAD.
         group.MapMethods("/tiles.pmtiles", _headAndGet, (BasemapFiles files, HttpContext http) =>
             Serve(files.Tiles(), http, TilesCacheControl)).ExcludeFromDescription();
-        group.MapMethods("/" + BasemapApi.LocalGeoNamesFile, _headAndGet, (BasemapFiles files, HttpContext http) =>
+        group.MapMethods("/" + LocalPublicFiles.GeoNamesFile, _headAndGet, (BasemapFiles files, HttpContext http) =>
             Serve(files.GeoNames(), http, TilesCacheControl)).ExcludeFromDescription();
-        group.MapMethods("/" + BasemapApi.LocalSeamapFile, _headAndGet, (BasemapFiles files, HttpContext http) =>
+        group.MapMethods("/" + LocalPublicFiles.SeamapFile, _headAndGet, (BasemapFiles files, HttpContext http) =>
             Serve(files.Seamap(), http, TilesCacheControl)).ExcludeFromDescription();
         group.MapMethods("/fonts/{fontStack}/{file}", _headAndGet, (string fontStack, string file, BasemapFiles files, HttpContext http) =>
             Serve(files.Glyphs(fontStack, file), http, AssetCacheControl)).ExcludeFromDescription();

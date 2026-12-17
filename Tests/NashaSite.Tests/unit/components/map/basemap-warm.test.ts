@@ -12,9 +12,7 @@
  *      Navin Pai
  *
  */
-import type { Client } from 'openapi-fetch';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { paths } from '@site/api/schema';
 import type { BasemapAccess } from '@site/components/map/basemap-access';
 import {
   addPreconnect,
@@ -26,6 +24,7 @@ import {
   warmBasemap,
 } from '@site/components/map/basemap-warm';
 import { registerArchive } from '@site/components/map/pmtiles-registry';
+import { resetPublicFilesCache } from '@site/lib/public-files';
 
 const AZURE_PAGE = 'https://www.sailingnasha.com/where-we-are/';
 const LOCAL_PAGE = 'http://localhost:7180/where-we-are/';
@@ -41,12 +40,48 @@ function access(overrides: Partial<BasemapAccess> = {}): BasemapAccess {
   };
 }
 
-function clientReturning(...answers: BasemapAccess[]) {
-  const get = vi.fn(() => {
-    const answer = answers[Math.min(get.mock.calls.length - 1, answers.length - 1)];
-    return Promise.resolve({ data: answer, response: new Response('{}') });
+// One global fetch for both kinds of call: the token route (a Request) and the PMTiles header read (a url and init).
+interface Stubbed {
+  tokenCalls: { url: string }[];
+  byteCalls: { url: string; range: string | null }[];
+}
+
+function stubFetch(answer: (callNo: number) => Response | Promise<Response>): Stubbed {
+  const stubbed: Stubbed = { tokenCalls: [], byteCalls: [] };
+  vi.stubGlobal(
+    'fetch',
+    vi.fn((input: Request | string, init?: { headers: Headers }) => {
+      if (typeof input !== 'string') {
+        stubbed.tokenCalls.push({ url: new URL(input.url).pathname + new URL(input.url).search });
+        return Promise.resolve(answer(stubbed.tokenCalls.length));
+      }
+      stubbed.byteCalls.push({ url: input, range: init?.headers.get('range') ?? null });
+      return Promise.resolve(
+        new Response(new Uint8Array(16384), {
+          status: 206,
+          headers: { 'Content-Length': '16384' },
+        }),
+      );
+    }),
+  );
+  return stubbed;
+}
+
+// The answer of GET /api/public-files/token for the basemap, from the map's own view of it.
+function answerOf(value: BasemapAccess): Response {
+  return Response.json({
+    baseUrl: value.baseUrl,
+    token: value.token,
+    expiresAt: value.expiresAt,
+    files: [],
+    selected: { tiles: value.tilesFile },
   });
-  return { client: { GET: get } as unknown as Client<paths>, get };
+}
+
+function stubAnswers(...answers: BasemapAccess[]): Stubbed {
+  return stubFetch((callNo) =>
+    answerOf(answers[Math.min(callNo - 1, answers.length - 1)] ?? answers[0] ?? access()),
+  );
 }
 
 interface FakeLink {
@@ -71,25 +106,10 @@ function fakeDoc(wrapper: { hidden: boolean } | null = null) {
   return { doc: doc as unknown as Document, links };
 }
 
-function stubFetchBytes() {
-  const calls: { url: string; range: string | null }[] = [];
-  vi.stubGlobal(
-    'fetch',
-    vi.fn((url: string, init: { headers: Headers }) => {
-      calls.push({ url, range: init.headers.get('range') });
-      return Promise.resolve(
-        new Response(new Uint8Array(16384), {
-          status: 206,
-          headers: { 'Content-Length': '16384' },
-        }),
-      );
-    }),
-  );
-  return calls;
-}
-
 beforeEach(() => {
+  vi.stubGlobal('location', { origin: 'http://localhost:7180' });
   resetSharedBasemapAccess();
+  resetPublicFilesCache();
 });
 
 afterEach(() => {
@@ -120,57 +140,47 @@ describe('addPreconnect', () => {
 
 describe('sharedBasemapAccess', () => {
   it('makes one request for the early start and the map island together', async () => {
-    const { client, get } = clientReturning(access());
+    const { tokenCalls } = stubAnswers(access());
 
-    const [early, island] = await Promise.all([
-      sharedBasemapAccess(client),
-      sharedBasemapAccess(client),
-    ]);
+    const [early, island] = await Promise.all([sharedBasemapAccess(), sharedBasemapAccess()]);
 
-    expect(get).toHaveBeenCalledTimes(1);
+    expect(tokenCalls).toHaveLength(1);
+    expect(tokenCalls[0]?.url).toBe('/api/public-files/token?container=basemap');
     expect(early).toEqual(island);
   });
 
   it('asks again when the shared token is about to expire', async () => {
     const stale = access({ expiresAt: new Date(Date.now() + 60 * 1000).toISOString() });
-    const { client, get } = clientReturning(stale, access());
+    const { tokenCalls } = stubAnswers(stale, access());
 
-    await sharedBasemapAccess(client);
-    const second = await sharedBasemapAccess(client);
+    await sharedBasemapAccess();
+    const second = await sharedBasemapAccess();
 
-    expect(get).toHaveBeenCalledTimes(2);
+    expect(tokenCalls).toHaveLength(2);
     expect(second.ok && second.data.expiresAt).not.toBe(stale.expiresAt);
   });
 
   it('forgets a failure so the next caller asks again', async () => {
-    const failing = {
-      GET: vi
-        .fn()
-        .mockResolvedValueOnce({
-          error: { status: 429 },
-          response: new Response('{}', { status: 429 }),
-        })
-        .mockResolvedValue({ data: access(), response: new Response('{}') }),
-    };
-    const client = failing as unknown as Client<paths>;
+    const { tokenCalls } = stubFetch((callNo) =>
+      callNo === 1 ? Response.json({ status: 429 }, { status: 429 }) : answerOf(access()),
+    );
 
-    expect((await sharedBasemapAccess(client)).ok).toBe(false);
+    expect((await sharedBasemapAccess()).ok).toBe(false);
     await Promise.resolve();
-    expect((await sharedBasemapAccess(client)).ok).toBe(true);
-    expect(failing.GET).toHaveBeenCalledTimes(2);
+    expect((await sharedBasemapAccess()).ok).toBe(true);
+    expect(tokenCalls).toHaveLength(2);
   });
 });
 
 describe('warmBasemap', () => {
   it('connects to the blob host at once and starts the header read with the token once it is known', async () => {
-    const calls = stubFetchBytes();
-    const { client } = clientReturning(access());
+    const { byteCalls } = stubAnswers(access());
     const { doc, links } = fakeDoc();
 
-    await warmBasemap({ doc, pageUrl: AZURE_PAGE, client });
+    await warmBasemap({ doc, pageUrl: AZURE_PAGE });
 
     expect(links.map((link) => link.href)).toEqual([BASEMAP_PRECONNECT_ORIGIN]);
-    expect(calls).toEqual([
+    expect(byteCalls).toEqual([
       {
         url: `${BASEMAP_PRECONNECT_ORIGIN}/basemap/tiles-20261209.pmtiles?${TOKEN}`,
         range: 'bytes=0-16383',
@@ -179,11 +189,10 @@ describe('warmBasemap', () => {
   });
 
   it('adds a second connection only if the token names another host', async () => {
-    stubFetchBytes();
-    const { client } = clientReturning(access({ baseUrl: 'https://other.example/basemap' }));
+    stubAnswers(access({ baseUrl: 'https://other.example/basemap' }));
     const { doc, links } = fakeDoc();
 
-    await warmBasemap({ doc, pageUrl: AZURE_PAGE, client });
+    await warmBasemap({ doc, pageUrl: AZURE_PAGE });
 
     expect(links.map((link) => link.href)).toEqual([
       BASEMAP_PRECONNECT_ORIGIN,
@@ -192,39 +201,49 @@ describe('warmBasemap', () => {
   });
 
   it('makes no storage request and no preconnect in Local, where the files are same-origin', async () => {
-    const { client } = clientReturning(access({ baseUrl: '/basemap', token: '' }));
-    const calls = stubFetchBytes();
+    const { byteCalls } = stubAnswers(access({ baseUrl: '/basemap', token: '' }));
     const { doc, links } = fakeDoc();
 
-    await warmBasemap({ doc, pageUrl: LOCAL_PAGE, client });
+    await warmBasemap({ doc, pageUrl: LOCAL_PAGE });
 
     expect(links).toEqual([]);
-    expect(calls[0]?.url).toBe('http://localhost:7180/basemap/tiles-20261209.pmtiles');
+    expect(byteCalls[0]?.url).toBe('http://localhost:7180/basemap/tiles-20261209.pmtiles');
   });
 
   it('leaves a failed token request to the map, without throwing', async () => {
-    const client = {
-      GET: vi.fn(() =>
-        Promise.resolve({ error: { status: 500 }, response: new Response('{}', { status: 500 }) }),
-      ),
-    } as unknown as Client<paths>;
-    const calls = stubFetchBytes();
+    const { byteCalls } = stubFetch(() => Response.json({ status: 500 }, { status: 500 }));
 
-    await warmBasemap({ doc: fakeDoc().doc, pageUrl: AZURE_PAGE, client });
+    await warmBasemap({ doc: fakeDoc().doc, pageUrl: AZURE_PAGE });
 
-    expect(calls).toEqual([]);
+    expect(byteCalls).toEqual([]);
+  });
+
+  it('leaves an answer with no chosen tiles file to the map, without reading anything', async () => {
+    const { byteCalls } = stubFetch(() =>
+      Response.json({
+        baseUrl: '/basemap',
+        token: '',
+        expiresAt: new Date(Date.now() + 3600_000).toISOString(),
+        files: [],
+        selected: {},
+      }),
+    );
+
+    await warmBasemap({ doc: fakeDoc().doc, pageUrl: LOCAL_PAGE });
+
+    expect(byteCalls).toEqual([]);
   });
 
   it('swallows a failed header read, which the map repeats and reports', async () => {
-    vi.stubGlobal(
-      'fetch',
-      vi.fn(() => Promise.reject(new Error('offline'))),
+    stubAnswers(access({ tilesFile: 'tiles-offline.pmtiles' }));
+    const answered = vi.mocked(fetch);
+    answered.mockImplementation((input: RequestInfo | URL) =>
+      typeof input === 'string'
+        ? Promise.reject(new Error('offline'))
+        : Promise.resolve(answerOf(access({ tilesFile: 'tiles-offline.pmtiles' }))),
     );
-    const { client } = clientReturning(access({ tilesFile: 'tiles-offline.pmtiles' }));
 
-    await expect(
-      warmBasemap({ doc: fakeDoc().doc, pageUrl: AZURE_PAGE, client }),
-    ).resolves.toBeUndefined();
+    await expect(warmBasemap({ doc: fakeDoc().doc, pageUrl: AZURE_PAGE })).resolves.toBeUndefined();
   });
 });
 
@@ -259,18 +278,19 @@ describe('startEarlyBasemap', () => {
   });
 
   it('does nothing while the crew cards are hidden, so a signed-out visitor makes no request', () => {
-    const calls = stubFetchBytes();
+    const { tokenCalls, byteCalls } = stubAnswers(access());
     const wrapper = { hidden: true };
     const { doc, links } = fakeDoc(wrapper);
 
     startEarlyBasemap(doc, AZURE_PAGE);
 
     expect(links).toEqual([]);
-    expect(calls).toEqual([]);
+    expect(tokenCalls).toEqual([]);
+    expect(byteCalls).toEqual([]);
   });
 
   it('connects as soon as the crew cards are shown, and only once', () => {
-    stubFetchBytes();
+    stubAnswers(access());
     const wrapper = { hidden: true };
     const { doc, links } = fakeDoc(wrapper);
     startEarlyBasemap(doc, AZURE_PAGE);
@@ -283,7 +303,7 @@ describe('startEarlyBasemap', () => {
   });
 
   it('starts at once when the roles cache already showed the cards', () => {
-    stubFetchBytes();
+    stubAnswers(access());
     const { doc, links } = fakeDoc({ hidden: false });
 
     startEarlyBasemap(doc, AZURE_PAGE);

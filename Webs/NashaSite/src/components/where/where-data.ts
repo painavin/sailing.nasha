@@ -87,7 +87,7 @@ export function useCrewData(shown: boolean): WhereState {
         readsLogbookSettings()
           ? createLogbookApi(client, NASHA_VESSEL).settings()
           : Promise.resolve(null),
-        sharedBasemapAccess(client),
+        sharedBasemapAccess(),
       ]);
       if (!latest.ok && latest.aborted === true) {
         return;
@@ -179,7 +179,7 @@ export function usePublicData(shown: boolean): WhereState {
       const { features, stays, privacyRulesOff } = passages.data;
       const nothing = features.length === 0 && stays.length === 0;
       // Nothing to draw, nothing to fetch: the basemap token is asked for only when there is something to show.
-      const basemap = nothing ? null : await sharedBasemapAccess(client);
+      const basemap = nothing ? null : await sharedBasemapAccess();
       if (basemap !== null && !basemap.ok && basemap.aborted === true) {
         return;
       }

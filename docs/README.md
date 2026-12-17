@@ -43,6 +43,7 @@ Update this section at the end of each working session: one short paragraph, not
 | [People](architecture/people/people.md) | The people list built from sign-ins, person keys, `NashaApp users`, leaving, merging and erasing, the Owner's step-by-step for the Entra tenant and the people, and sign-in and how roles reach the API |
 | [Photos and PDF attachments](architecture/logbook/photos-and-attachments.md) | The upload flow, the browser pipeline, the attachment rules and where photo location lives, and removing orphan files |
 | [Posts: the blog and the journal](architecture/content/posts.md) | The post schema (draft and published copies, audience), who may read and write, the API, the flow charts and the privacy rules; draft for review |
+| [Documents library](architecture/content/documents.md) | Manuals and records: a title, an audience (Crew, Editor or Owner) and one PDF; one list at `/documents/`, five routes, the PDF straight to private blob storage, opened in a new tab; draft for review. |
 | [Posts API: read, save, delete](architecture/content/post-api.md) | Routes 1 to 3 of posts: the public journal read with its cache rules, the save with its ETag, delete, and the audit actions |
 | [Post storage](architecture/content/post-storage.md) | How posts are stored in the Cosmos `content` container, listed with a cursor and updated (last write wins, with an internal retry); the indexing policy and the local stand-ins |
 | [Post photos: upload routes, browser helper, media code move](architecture/content/post-media.md) | Routes 4 and 5 of posts, the `uploadPostPhoto` browser helper, and the move of the shared media code from Logbook to `Common/Media`; draft for review |
@@ -67,6 +68,10 @@ Update this section at the end of each working session: one short paragraph, not
 | [Site design](architecture/site/site-design.md) | Colour tokens, type, the theme switch, photos, the header, tabs and pages, the logbook pages |
 | [Journal pages](architecture/site/journal-design.md) | The Journal index, the post view and the editor: URLs, wireframes, lazy loading, the editor save queue (last write wins), the TipTap editor and its static-renderer reader, accessibility and contrast; draft for review |
 | [Post editor](architecture/site/post-editor.md) | The editor as one page like TipTap's Simple Editor: Title and Summary worked out from the document, the toolbar and its commands, the photo flow, the extensions and packages, the reader, the tests; draft for review |
+| [Public files](architecture/site/public-files.md) | One anonymous token route for every container the public pages read straight from blob storage (the basemap moves onto it; a new `site` container holds page photos and the site's documentation), the Our story carousel, changed in Storage Explorer; draft for review. |
+| [Visit telemetry](architecture/common/visit-telemetry.md) | Every page view recorded with the full IP, its location, a visitor id and the time spent, through a first-party beacon into Application Insights, read by the Owner on a Stats card, detail kept 90 days and lifetime totals in the settings store; draft for review. |
+| [Public files, server side](architecture/site/public-files-api.md) | How the server stream builds the public files route: the shared token service, the profiles, the removal of `BasemapApi`, the per-container settings, the Local answers and Bicep; draft for review. |
+| [Public files, site side](architecture/site/public-files-site.md) | The client `lib/public-files.ts`, the map moved onto it, the Our story carousel, the guide and the tests; draft for review. |
 | [Site plumbing](architecture/site/site-plumbing.md) | Canonical addresses, link previews, the Static Web Apps config (CSP, caching, 404), analytics, the privacy policy |
 | [Boat data on the site](architecture/boat/boat-data.md) | The `BoatDataSource` contract and the placeholder "Sample data" rules |
 | [Settings reference](guides/settings-reference.md) | **Generated** (`NashaApp settings docs`): every setting with its default, range, unit, who may edit it and its design reference |
@@ -75,6 +80,7 @@ Update this section at the end of each working session: one short paragraph, not
 | [Splitter analyzer](guides/splitter-analyzer.md) | Local-only tool to inspect the Leg and Stay splitter |
 | [Writing end-to-end specs](guides/e2e-specs.md) | Rules for Playwright specs, the shared helpers and `spec-impact.sh` |
 | [Importing the old projects sheet](guides/import-projects.md) | `NashaApp import projects` and the `logbook` verbs |
+| [Public files guide](guides/public-files.md) | How the Owner adds, replaces and deletes site photos and documents, and strips location from a photo first |
 | [Deploying and publishing](guides/deploy.md) | Routine Bicep deploys, rebuilding from nothing, DNS, rollback |
 | [Refreshing the basemap, GeoNames and Seamap files](guides/basemap-refresh.md) | The recurring chore as a checklist: commands in order, what to check, choosing the file in Settings |
 | [Parallel work with agents](instructions/parallel-work.md) | The rules for splitting work between agents; the procedure is the agent-orchestration skill |

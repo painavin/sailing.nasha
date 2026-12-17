@@ -16,8 +16,6 @@
 // The position is the owner's own and is shown only here, to the signed-in Owner; it is never
 // logged, put in a URL or stored beyond the settings save.
 import { useEffect, useId, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
-import { createApiClient } from '../../../api/client';
-import { createRequestScope } from '../../../api/resilient-fetch';
 import type { BasemapAccess } from '../../map/basemap-access';
 import { browserPosition, pageGeolocation, type StartView } from '../../map/browser-position';
 import { sharedBasemapAccess } from '../../map/basemap-warm';
@@ -190,16 +188,15 @@ type Access = { phase: 'loading' } | { phase: 'failed' } | { phase: 'ready'; fir
 function useAccess(): Access {
   const [access, setAccess] = useState<Access>({ phase: 'loading' });
   useEffect(() => {
-    const scope = createRequestScope();
-    void sharedBasemapAccess(createApiClient(scope)).then((result) => {
-      if (result.ok) {
-        setAccess({ phase: 'ready', first: result.data });
-      } else if (result.aborted !== true) {
-        setAccess({ phase: 'failed' });
+    let gone = false;
+    void sharedBasemapAccess().then((result) => {
+      if (gone) {
+        return;
       }
+      setAccess(result.ok ? { phase: 'ready', first: result.data } : { phase: 'failed' });
     });
     return () => {
-      scope.abortAll();
+      gone = true;
     };
   }, []);
   return access;

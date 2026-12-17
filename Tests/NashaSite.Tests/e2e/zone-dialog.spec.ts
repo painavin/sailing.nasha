@@ -62,7 +62,7 @@ async function openZones(page: Page, options: Options = {}): Promise<Put[]> {
     puts.push({ key: decodeURIComponent(url.pathname.replace('/api/settings/', '')), body });
     return route.fulfill({ json: { ...setting, value: body.value, eTag: '"zones2"' } });
   });
-  await page.route('**/api/basemap/token', (route) =>
+  await page.route('**/api/public-files/token**', (route) =>
     tokenFails
       ? route.fulfill({ status: 500, json: { title: 'down' } })
       : route.fulfill({
@@ -70,11 +70,12 @@ async function openZones(page: Page, options: Options = {}): Promise<Put[]> {
             baseUrl: '/basemap',
             token: '',
             expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
-            tilesFile: 'tiles.pmtiles',
+            files: [],
+            selected: { tiles: 'tiles.pmtiles' },
           },
         }),
   );
-  // Only the files under /basemap/, never the token call at /api/basemap/token.
+  // Only the files under /basemap/, never the token call at /api/public-files/token.
   await page.route(
     (url) => url.pathname.startsWith('/basemap/'),
     (route) => route.fulfill({ status: 404, body: '' }),
@@ -269,7 +270,7 @@ test.describe('the privacy zone dialog', () => {
   test('the dialog asks for no basemap until it is opened', async ({ page }) => {
     const asked: string[] = [];
     page.on('request', (request) => {
-      if (request.url().includes('/api/basemap/token')) {
+      if (request.url().includes('/api/public-files/token')) {
         asked.push(request.url());
       }
     });

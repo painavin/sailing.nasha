@@ -1,7 +1,7 @@
 # Rate limiting
 
 > Feature: [Public passages and location privacy](../../features.md#public-passages-and-location-privacy), [Monitoring and diagnostics](../../features.md#monitoring-and-diagnostics).
-> Last updated: 2026-12-11. Owns the limiter, its windows, its table bound and how the caller's address is read. The per-route limits stay where their settings live (linked in the table).
+> Last updated: 2026-12-16. Owns the limiter, its windows, its table bound and how the caller's address is read. The per-route limits stay where their settings live (linked in the table).
 
 One `IRateLimiter` serves every route that needs a best-effort brake.
 It replaces four private copies: the basemap token's counter, `PerAddressRateLimiter` (stats), the public passages counter and the client-log counter.
@@ -40,7 +40,7 @@ A refused call returns `Error.RateLimited`, which both hosts answer as 429 with 
 
 | Policy | Route | Key | Limit (owner of the value) | Message |
 |---|---|---|---|---|
-| `basemap-token` | `GET /api/basemap/token` | caller address | `Nasha:Basemap:RateLimitPerMinute`, see [basemap](../mapping/basemap-and-places.md) | Too many map token requests; try again in a minute. |
+| `public-files-<container>` (one per allowlisted container) | `GET /api/public-files/token` | caller address | `Nasha:PublicFiles:Containers:<container>:RateLimitPerMinute`, see [public files](../site/public-files.md#3-the-route) | Too many public file token requests; try again in a minute. |
 | `public-stats` | `GET /api/stats/lifetime` | caller address | `Nasha:Site:PublicRateLimitPerMinute`, see [settings](../settings/settings.md) | Too many requests; try again in a minute. |
 | `public-passages` | `GET /api/public/passages` | caller address | `Nasha:Site:PublicRateLimitPerMinute`, see [settings](../settings/settings.md) | Too many requests; try again in a minute. |
 | `logbook-search` | `GET /api/vessels/{vesselId}/logbook/search` | signed-in user (after the role check) | `LogbookApi.SearchesPerMinute`, see [logbook search](../logbook/logbook.md#7-search) | Too many searches; try again in a minute. |
@@ -61,4 +61,4 @@ Before 2026-12-11 the basemap and stats routes read the **first** entry, which a
 
 ## Tests
 
-`Tests/NashaLib.Tests/Common/Http/RateLimiterFacts.cs` covers the limiter and each route's window and limit; the per-route behaviour (the refusal message and 429) is in `BasemapApiFacts`, `StatsApiFacts`, `PublicPassagesApiFacts` and `ClientLogFacts`.
+`Tests/NashaLib.Tests/Common/Http/RateLimiterFacts.cs` covers the limiter and each route's window and limit; the per-route behaviour (the refusal message and 429) is in `PublicFilesFacts`, `StatsApiFacts`, `PublicPassagesApiFacts` and `ClientLogFacts`.

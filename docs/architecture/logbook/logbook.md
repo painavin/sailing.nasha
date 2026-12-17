@@ -1,7 +1,7 @@
 # Logbook API
 
 > Feature: [Projects, tasks and notes](../../features.md#projects-tasks-and-notes), [Logbook dashboard and search](../../features.md#logbook-dashboard-and-search).
-> Last updated: 2026-12-15. Split out of `architecture.md` section 8 on 2026-12-15; the people part is in [people](../people/people.md) and the note attachments are in [photos-and-attachments](photos-and-attachments.md).
+> Last updated: 2026-12-16. Split out of `architecture.md` section 8 on 2026-12-15; the people part is in [people](../people/people.md) and the note attachments are in [photos-and-attachments](photos-and-attachments.md).
 
 ## 1. Overview and code
 
@@ -32,7 +32,7 @@ Tests: `Tests/NashaLib.Tests/Logbook/` and `Hosts/`, including:
 | GET | `vessels/{vesselId}/logbook/settings` | Logbook readers | categories, assignees, `currentAssignee` (the caller as an assignee, or null), the status and priority lists, `canEdit` / `canSeeMoney` for drawing the page, `boatTimeZone`, and `media` (`maxPhotoBytes`, `maxPdfBytes`, `photoLongEdgePx`: the three `Nasha:Media` settings the attach form shrinks and checks against, open item #73) |
 | GET | `vessels/{vesselId}/logbook/dashboard` | Logbook readers | The dashboard as prototype D draws it: a count (from a `COUNT` query) and the first projects for each panel, `overdueTaskCount`, the recently updated list, and `money` totals for Money readers |
 | GET | `vessels/{vesselId}/logbook/search?q=` | Logbook readers | Search: every project whose projects, tasks and notes hold all the words of `q` ([Search](#7-search)): `results` (each the projects list's item plus `matchedIn`), `total` and `truncated`; `no-store`; 400 for an empty or too long query, 429 when repeated too fast |
-| GET | `basemap/token` (not under `vessels/`) | anyone, signed in or not (the public Map card needs it) | `{ baseUrl, token, expiresAt, tilesFile }`, `no-store` (see the route notes below) |
+| GET | `public-files/token?container=&folder=` (not under `vessels/`) | anyone, signed in or not (the public pages need it) | `{ baseUrl, token, expiresAt, files, selected }`, `no-store` (see the route notes below) |
 | GET | `tracking/segments?from=&until=&cursor=` (optional `vessel`) | Crew, Lookout, Editor, Owner | Legs and Stays overlapping the range, or with no range the whole log newest first, 40 at a time by `cursor` (the Where we are page), with metrics (nm, knots) and each Leg's simplified GeoJSON track; private, exact positions, never anonymous. See [GPS fix serving §3](../tracking/gps-fix-serving.md#3-the-crew-segments-api), [GPS fix serving §3](../tracking/gps-fix-serving.md#3-the-crew-segments-api) |
 | GET | `tracking/latest` (optional `vessel`) | Crew, Lookout, Editor, Owner | The newest valid GPS fix (time and position) for the Where we are Live card; 404 when none; exact position. See [map component](../site/where-we-are.md#latest-gps-fix-crew-lookout-editor-owner) |
 | GET | `timelapse/years`, `timelapse/years/{year}` | Anyone; the role picks the source | The years (newest first) and one consolidated `MultiLineString` for a calendar year in the boat's zone: Crew, Lookout, Editor, Owner get the stored Legs, everyone else the public passages; no Stays; never HTTP-cached. See [timelapse](../tracking/timelapse.md). |
@@ -72,11 +72,9 @@ Tests: `Tests/NashaLib.Tests/Logbook/` and `Hosts/`, including:
 
 **Route notes** for the rows above that say "see the route notes below":
 
-- `basemap/token`:
-  - It returns a container-scoped read-only user-delegation SAS for the private `basemap` container (about an hour, cached and renewed on the instance), or `/basemap` with an empty token in Local.
-  - `tilesFile` is the archive to read, the `maptiles-<yyyymmdd>.pmtiles` the Owner chose in `Nasha:Basemap:TilesFile`, checked against the container listing (cached 5 minutes); with none chosen, or one that is gone, the call is a 404 and there is no fallback.
-  - 429 when one address asks too often (best effort, per instance).
-  - Details and what it protects: [basemap guide](../mapping/basemap-and-places.md#in-azure-production).
+- `public-files/token`:
+  - It returns a container-scoped read-only user-delegation SAS for an allowlisted private container (`basemap`, `site`), the file names of the folder asked for and the container's choices (`selected`); 404 for any other container, 400 for a folder that breaks the rule, 429 when one address asks too often (best effort, per instance).
+  - Everything about it: [public files](../site/public-files.md) and [server side](../site/public-files-api.md); the basemap's choices and what it protects: [basemap guide](../mapping/basemap-and-places.md#in-azure-production).
 - `stats/lifetime`:
   - All zeros (pending) before the first run; no positions or times finer than the start date.
   - The query string, the rate limit ([rate limiting](../common/rate-limiting.md)), the cache and the delay check are in [GPS fix serving §6](../tracking/gps-fix-serving.md#6-the-lifetime-stats-endpoint); definitions in [GPS fix processing §7](../tracking/gps-fix-processing.md#7-step-2-the-lifetime-stats).

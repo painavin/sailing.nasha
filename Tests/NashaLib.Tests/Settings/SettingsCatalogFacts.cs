@@ -95,9 +95,9 @@ public sealed class SettingsCatalogFacts
         [SettingKeys.PublicHoldBackNm] = typeof(PublicPassageSource),
         [SettingKeys.PublicPrivacyZones] = typeof(PublicPassageSource),
         [SettingKeys.StatsSince] = typeof(LifetimeStatsProcessor),
-        [SettingKeys.BasemapTilesFile] = typeof(BasemapApi),
+        [SettingKeys.BasemapTilesFile] = typeof(BasemapProfile),
         [SettingKeys.PlacesGeoNamesFile] = typeof(ChosenGeoNamesFile),
-        [SettingKeys.BasemapSeamapFile] = typeof(BasemapApi),
+        [SettingKeys.BasemapSeamapFile] = typeof(BasemapProfile),
         [SettingKeys.BasemapGeoNamesPublic] = typeof(PublicSiteApi),
         [SettingKeys.BasemapGeoNamesPrivate] = typeof(PublicSiteApi),
         [SettingKeys.BasemapSeamapPublic] = typeof(PublicSiteApi),
@@ -131,9 +131,12 @@ public sealed class SettingsCatalogFacts
         [MediaOptions.SectionName + ":MaxPhotoBytes"] = typeof(LogbookApi),
         [MediaOptions.SectionName + ":MaxPdfMiB"] = typeof(LogbookApi),
         [MediaOptions.SectionName + ":PhotoLongEdgePx"] = typeof(LogbookApi),
-        [BasemapTokenOptions.SectionName + ":TokenLifetimeMinutes"] = typeof(BasemapApi),
-        [BasemapTokenOptions.SectionName + ":RenewalMarginMinutes"] = typeof(BasemapApi),
-        [BasemapTokenOptions.SectionName + ":RateLimitPerMinute"] = typeof(BasemapApi),
+        ["Nasha:PublicFiles:Containers:basemap:TokenLifetimeMinutes"] = typeof(ContainerReadToken),
+        ["Nasha:PublicFiles:Containers:basemap:RenewalMarginMinutes"] = typeof(ContainerReadToken),
+        ["Nasha:PublicFiles:Containers:basemap:RateLimitPerMinute"] = typeof(ContainerReadToken),
+        ["Nasha:PublicFiles:Containers:site:TokenLifetimeMinutes"] = typeof(ContainerReadToken),
+        ["Nasha:PublicFiles:Containers:site:RenewalMarginMinutes"] = typeof(ContainerReadToken),
+        ["Nasha:PublicFiles:Containers:site:RateLimitPerMinute"] = typeof(ContainerReadToken),
         [SiteOptions.SectionName + ":PublicRateLimitPerMinute"] = typeof(StatsApi),
         ["Nasha:Tracking:ProcessNow"] = typeof(ProcessApi),
         ["Nasha:General:GeneralPlans"] = typeof(PublicSiteApi),
@@ -236,7 +239,7 @@ public sealed class SettingsCatalogFacts
     {
         LogbookOptions logbook = new();
         MediaOptions media = new();
-        BasemapTokenOptions token = new();
+        PublicContainerOptions token = new();
         LifetimeStatsOptions stats = new();
         PublicTrackingOptions publicOptions = new();
         SegmentOptions segments = new();
@@ -258,9 +261,12 @@ public sealed class SettingsCatalogFacts
             [MediaOptions.SectionName + ":MaxPhotoBytes"] = media.MaxPhotoBytes,
             [MediaOptions.SectionName + ":MaxPdfMiB"] = media.MaxPdfMiB,
             [MediaOptions.SectionName + ":PhotoLongEdgePx"] = media.PhotoLongEdgePx,
-            [BasemapTokenOptions.SectionName + ":TokenLifetimeMinutes"] = token.TokenLifetimeMinutes,
-            [BasemapTokenOptions.SectionName + ":RenewalMarginMinutes"] = token.RenewalMarginMinutes,
-            [BasemapTokenOptions.SectionName + ":RateLimitPerMinute"] = token.RateLimitPerMinute,
+            ["Nasha:PublicFiles:Containers:basemap:TokenLifetimeMinutes"] = token.TokenLifetimeMinutes,
+            ["Nasha:PublicFiles:Containers:basemap:RenewalMarginMinutes"] = token.RenewalMarginMinutes,
+            ["Nasha:PublicFiles:Containers:basemap:RateLimitPerMinute"] = token.RateLimitPerMinute,
+            ["Nasha:PublicFiles:Containers:site:TokenLifetimeMinutes"] = token.TokenLifetimeMinutes,
+            ["Nasha:PublicFiles:Containers:site:RenewalMarginMinutes"] = token.RenewalMarginMinutes,
+            ["Nasha:PublicFiles:Containers:site:RateLimitPerMinute"] = token.RateLimitPerMinute,
             [SettingKeys.PublicDelayMinutes] = publicOptions.DelayMinutes,
             [SettingKeys.StatsSince] = SettingValidator.FormatInstant(stats.Since),
             [SegmentOptions.SectionName + ":GapHours"] = segments.GapHours,
@@ -366,10 +372,13 @@ public sealed class SettingsCatalogFacts
         Assert.False(new SiteOptionsValidator().Validate(null, new SiteOptions { PublicRateLimitPerMinute = site.Min - 1 }).Succeeded);
         Assert.False(new SiteOptionsValidator().Validate(null, new SiteOptions { PublicRateLimitPerMinute = site.Max + 1 }).Succeeded);
 
-        (int Min, int Max) life = Range(BasemapTokenOptions.SectionName + ":TokenLifetimeMinutes");
-        Assert.All([life.Min, life.Max], minutes => Assert.True(Token(new BasemapTokenOptions { TokenLifetimeMinutes = minutes, RenewalMarginMinutes = 1 })));
-        Assert.False(Token(new BasemapTokenOptions { TokenLifetimeMinutes = life.Min - 1, RenewalMarginMinutes = 1 }));
-        Assert.False(Token(new BasemapTokenOptions { TokenLifetimeMinutes = life.Max + 1, RenewalMarginMinutes = 1 }));
+        foreach (string container in new[] { "basemap", "site" })
+        {
+            (int Min, int Max) life = Range($"Nasha:PublicFiles:Containers:{container}:TokenLifetimeMinutes");
+            Assert.All([life.Min, life.Max], minutes => Assert.True(Token(container, new PublicContainerOptions { TokenLifetimeMinutes = minutes, RenewalMarginMinutes = 1 })));
+            Assert.False(Token(container, new PublicContainerOptions { TokenLifetimeMinutes = life.Min - 1, RenewalMarginMinutes = 1 }));
+            Assert.False(Token(container, new PublicContainerOptions { TokenLifetimeMinutes = life.Max + 1, RenewalMarginMinutes = 1 }));
+        }
     }
 
     private static (int Min, int Max) Range(string key)
@@ -400,7 +409,7 @@ public sealed class SettingsCatalogFacts
 
     private static bool Media(MediaOptions options) => new MediaOptionsValidator().Validate(null, options).Succeeded;
 
-    private static bool Token(BasemapTokenOptions options) => new BasemapTokenOptionsValidator().Validate(null, options).Succeeded;
+    private static bool Token(string container, PublicContainerOptions options) => new PublicFilesOptionsValidator().Validate(null, new PublicFilesOptions { Containers = new() { [container] = options } }).Succeeded;
 
     private static NashaLib.Common.Role Role() => NashaLib.Common.Role.Owner;
 }

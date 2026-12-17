@@ -211,7 +211,7 @@ public sealed class DatedFilesFacts
     private static async Task<ISettingsReader> ReaderWithAsync(string? chosen)
     {
         InMemorySettingsStore store = new();
-        await BasemapApiFactsStore.SetAsync(store, SettingKeys.PlacesGeoNamesFile, chosen);
+        await DatedFileSettingsStore.SetAsync(store, SettingKeys.PlacesGeoNamesFile, chosen);
         return new SettingsReader(store, new FixedTimeProvider(new DateTimeOffset(2026, 12, 14, 12, 0, 0, TimeSpan.Zero)));
     }
 
@@ -252,14 +252,14 @@ public sealed class DatedFilesFacts
     {
         FakeService service = new(["geonames-20261101.pmtiles", "geonames-20261214.pmtiles"]);
         InMemorySettingsStore store = new();
-        await BasemapApiFactsStore.SetAsync(store, SettingKeys.PlacesGeoNamesFile, "geonames-20261101.pmtiles");
+        await DatedFileSettingsStore.SetAsync(store, SettingKeys.PlacesGeoNamesFile, "geonames-20261101.pmtiles");
         ChosenGeoNamesFile chosen = new(service.GetBlobContainerClient("basemap"), new SettingsReader(store, TimeProvider.System));
 
         PmTilesReader first = await chosen.GetAsync(CancellationToken.None);
         Assert.Same(first, await chosen.GetAsync(CancellationToken.None));
         Assert.Equal(0, service.Listings);
 
-        await BasemapApiFactsStore.SetAsync(store, SettingKeys.PlacesGeoNamesFile, "geonames-20261214.pmtiles");
+        await DatedFileSettingsStore.SetAsync(store, SettingKeys.PlacesGeoNamesFile, "geonames-20261214.pmtiles");
         PmTilesReader reader = await new ChosenGeoNamesFile(service.GetBlobContainerClient("basemap"), new SettingsReader(store, TimeProvider.System)).GetAsync(CancellationToken.None);
         Assert.NotSame(first, reader);
     }
@@ -313,7 +313,7 @@ public sealed class DatedFilesFacts
     }
 }
 
-internal static class BasemapApiFactsStore
+internal static class DatedFileSettingsStore
 {
     public static Task SetAsync(ISettingsStore store, string key, string? value) =>
         store.UpdateAsync(Vessels.Nasha, SettingDocuments.IdOf("map"), body =>

@@ -53,7 +53,7 @@ export default defineConfig({
     // pnpm dev: the page from vite, the data from a NashaWeb already running (see docs/guides/splitter-analyzer.md).
     proxy: {
       '/local/splitter/api': 'http://localhost:7183',
-      '/api/basemap': 'http://localhost:7183',
+      '/api/public-files': 'http://localhost:7183',
       '/basemap': 'http://localhost:7183',
     },
   },

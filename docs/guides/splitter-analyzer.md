@@ -1,6 +1,6 @@
 # Splitter analyzer (local only)
 
-> Last updated: 2026-12-14. The server side and the page are built; the page is a local development tool.
+> Last updated: 2026-12-16. The server side and the page are built; the page is a local development tool.
 
 A developer tool for looking inside the Leg and Stay splitter ([GPS fix processing §5.3](../architecture/tracking/gps-fix-processing.md#53-the-splitter-legstaysplitter)). It reads the GPS fixes in **your local database**, runs the real `LegStaySplitter` on a window of them with a trace switched on, and answers with the GPS fixes, the splitter's decisions and the segments, as JSON for a page to play back. **It is never deployed, never public and never in the site build.**
 
@@ -57,7 +57,7 @@ A count is always written as a count ("7 GPS fixes"; the `prefix` route's `k` is
 
 ### Seamap seamarks switch
 
-**Seamap seamarks (switch under the map).** "Show Seamap seamarks" is off by default and is disabled, with a plain note, when the token answer has no `seamapFile` (the file is not in the basemap folder) or there is no basemap (the chart's names need its glyphs).
+**Seamap seamarks (switch under the map).** "Show Seamap seamarks" is off by default and is disabled, with a plain note, when the token answer has no `selected.seamap` (the file is not in the basemap folder) or there is no basemap (the chart's names need its glyphs).
 
 On, [`seamap-layers.ts`](../../Webs/NashaSite/src/components/map/seamap-layers.ts) (shared with the site's maps through the `@site` alias) adds the `seamap` vector source (our `/basemap/seamap.pmtiles`) and the layers of the npm package [`@openwaters/seamap`](https://github.com/openwatersio/seamap/blob/main/style/README.md) (MIT): `areas` under the basemap's land fill (`earth`) and `symbols` under the analyzer's own layers.
 
@@ -174,7 +174,7 @@ Both are the real splitter; they differ in what they have seen.
 
 **The site's map code is reused, not copied**, through a Vite alias `@site` to `Webs/NashaSite/src`: `register-pmtiles` (the PMTiles protocol and worker), `style.ts` (`buildStyle`, `resolveBasemapUrl`: the Protomaps basemap style, with empty track layers), `geo.ts` (`haversineM`, `circleRing`) and `use-environment.ts` (`useTheme`).
 
-The alias files' bare imports are deduplicated to the UI's own copies of `maplibre-gl`, `pmtiles`, `react` and `@protomaps/basemaps`, at the versions the site pins. `basemap-access.ts` is not imported (it reaches the site's API client); the page reads `/api/basemap/token` itself and checks that the tiles file is there, else draws a plain background, so nothing is fetched from the internet.
+The alias files' bare imports are deduplicated to the UI's own copies of `maplibre-gl`, `pmtiles`, `react` and `@protomaps/basemaps`, at the versions the site pins. `basemap-access.ts` is not imported (it reaches the site's API client); the page reads `/api/public-files/token?container=basemap` itself (`selected.tiles`, `selected.geoNames`, `selected.seamap`) and checks that the tiles file is there, else draws a plain background, so nothing is fetched from the internet.
 
 MapLibre is driven directly (not the site's `TrackMap`, which is built for whole passages) with the analyzer's own layers on top. Lint follows the site's rules (strict type-checked, React hooks) without Astro, with numbers allowed in template text.
 

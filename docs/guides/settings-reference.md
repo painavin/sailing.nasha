@@ -7,7 +7,7 @@
 Every setting of the site and its default value. The catalog is the only source of defaults; link here (for example `settings-reference.md#nasha-public-holdbacknm`) instead of restating one.
 An anchor is the key in lower case with every character that is not a letter or a digit replaced by `-`.
 
-**105 settings:** 51 wired, 40 coming soon, 14 shown only (facts and links).
+**108 settings:** 54 wired, 40 coming soon, 14 shown only (facts and links).
 
 ## Contents
 
@@ -20,7 +20,7 @@ An anchor is the key in lower case with every character that is not a letter or 
 | [Media](#area-media) | 7 | 7 |
 | [People and access](#area-people) | 6 | 0 |
 | [Alerts and devices](#area-alerts) | 21 | 4 |
-| [Advanced](#area-advanced) | 7 | 5 |
+| [Advanced](#area-advanced) | 10 | 8 |
 | [About](#area-about) | 9 | 0 |
 
 Fixed constants that are not settings: [139 listed below](#constants-not-settings).
@@ -118,9 +118,9 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 
 | Setting | Key | Kind | Default | Range or choices | Unit | Status | Who may edit | What it does | Used by | Notes | Design |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| <a id="nasha-basemap-tilesfile"></a>Basemap file in use | `Nasha:Basemap:TilesFile` | Value | (empty) | chosen at run time (source "basemap-tiles") | - | Wired | Owner | The dated map file the map loads. Pick one of the maptiles files in the basemap container. | BasemapApi | - | docs/architecture/mapping/basemap-and-places.md; settings/settings.md section 4 |
+| <a id="nasha-basemap-tilesfile"></a>Basemap file in use | `Nasha:Basemap:TilesFile` | Value | (empty) | chosen at run time (source "basemap-tiles") | - | Wired | Owner | The dated map file the map loads. Pick one of the maptiles files in the basemap container. | BasemapProfile | - | docs/architecture/mapping/basemap-and-places.md; settings/settings.md section 4 |
 | <a id="nasha-places-geonamesfile"></a>GeoNames file in use | `Nasha:Places:GeoNamesFile` | Value | (empty) | chosen at run time (source "geonames-places") | - | Wired | Owner | The dated GeoNames place file used to give each stay its country. Pick one of the geonames files in the basemap container. | ChosenGeoNamesFile | - | docs/architecture/mapping/basemap-and-places.md; basemap-and-places.md#dated-map-files |
-| <a id="nasha-basemap-seamapfile"></a>Seamap file in use | `Nasha:Basemap:SeamapFile` | Value | (empty) | chosen at run time (source "seamap-tiles") | - | Wired | Owner | The dated Seamap seamark file (buoys, beacons, lights, hazards). Pick one of the seamap files in the basemap container. With none chosen the seamarks are simply not available. | BasemapApi | - | docs/architecture/mapping/basemap-and-places.md; basemap-and-places.md#kinds |
+| <a id="nasha-basemap-seamapfile"></a>Seamap file in use | `Nasha:Basemap:SeamapFile` | Value | (empty) | chosen at run time (source "seamap-tiles") | - | Wired | Owner | The dated Seamap seamark file (buoys, beacons, lights, hazards). Pick one of the seamap files in the basemap container. With none chosen the seamarks are simply not available. | BasemapProfile | - | docs/architecture/mapping/basemap-and-places.md; basemap-and-places.md#kinds |
 | <a id="nasha-basemap-geonamespublic"></a>Draw GeoNames places on the public map | `Nasha:Basemap:GeoNamesPublic` | Value | off | on or off | - | Wired | Owner | Draws place dots and names on the public map from zoom 11. A display switch only: it hides and protects nothing. It does nothing until a GeoNames file is chosen above. | PublicSiteApi | publishes at once | docs/architecture/site/public-site-values.md; basemap-and-places.md#kinds |
 | <a id="nasha-basemap-geonamesprivate"></a>Draw GeoNames places on the private map | `Nasha:Basemap:GeoNamesPrivate` | Value | off | on or off | - | Wired | Owner | The same for the crew and Owner map. A display switch only. It does nothing until a GeoNames file is chosen above. | PublicSiteApi | publishes at once | docs/architecture/site/public-site-values.md; basemap-and-places.md#kinds |
 | <a id="nasha-basemap-seamappublic"></a>Draw Seamap seamarks on the public map | `Nasha:Basemap:SeamapPublic` | Value | off | on or off | - | Wired | Owner | Draws buoys, beacons, lights and hazards on the public map. A display switch only: it hides and protects nothing. It does nothing until a Seamap file is chosen above. | PublicSiteApi | publishes at once | docs/architecture/site/public-site-values.md; basemap-and-places.md#kinds |
@@ -317,13 +317,21 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 
 ## Advanced
 
-### Basemap tokens
+### Map tokens
 
 | Setting | Key | Kind | Default | Range or choices | Unit | Status | Who may edit | What it does | Used by | Notes | Design |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| <a id="nasha-basemap-tokenlifetimeminutes"></a>Token lifetime | `Nasha:Basemap:TokenLifetimeMinutes` | Value | 60 minutes | 5 to 1440 | minutes | Wired | Owner | How long a map token works. Longer means fewer renewals; it must be longer than the renewal margin. | BasemapApi | - | BasemapTokenOptions.TokenLifetimeMinutes |
-| <a id="nasha-basemap-renewalmarginminutes"></a>Renewal margin | `Nasha:Basemap:RenewalMarginMinutes` | Value | 15 minutes | 1 to 60 | minutes | Wired | Owner | The map renews its token this long before it ends. | BasemapApi | - | BasemapTokenOptions.RenewalMarginMinutes |
-| <a id="nasha-basemap-ratelimitperminute"></a>Token rate limit | `Nasha:Basemap:RateLimitPerMinute` | Value | 60 per minute per IP | 5 to 600 | per minute per IP | Wired | Owner | Requests per minute from one address before it is refused. | BasemapApi | - | BasemapTokenOptions.RateLimitPerMinute |
+| <a id="nasha-publicfiles-containers-basemap-tokenlifetimeminutes"></a>Token lifetime | `Nasha:PublicFiles:Containers:basemap:TokenLifetimeMinutes` | Value | 60 minutes | 5 to 1440 | minutes | Wired | Owner | How long a map token works. Longer means fewer renewals; it must be longer than the renewal margin. | ContainerReadToken | - | docs/architecture/site/public-files.md section 3 |
+| <a id="nasha-publicfiles-containers-basemap-renewalmarginminutes"></a>Renewal margin | `Nasha:PublicFiles:Containers:basemap:RenewalMarginMinutes` | Value | 15 minutes | 1 to 60 | minutes | Wired | Owner | The page renews its map token this long before it ends. | ContainerReadToken | - | docs/architecture/site/public-files.md section 3 |
+| <a id="nasha-publicfiles-containers-basemap-ratelimitperminute"></a>Token rate limit | `Nasha:PublicFiles:Containers:basemap:RateLimitPerMinute` | Value | 60 per minute per IP | 5 to 600 | per minute per IP | Wired | Owner | Requests per minute from one address before it is refused. | ContainerReadToken | - | docs/architecture/site/public-files.md section 3 |
+
+### Site files tokens
+
+| Setting | Key | Kind | Default | Range or choices | Unit | Status | Who may edit | What it does | Used by | Notes | Design |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| <a id="nasha-publicfiles-containers-site-tokenlifetimeminutes"></a>Token lifetime | `Nasha:PublicFiles:Containers:site:TokenLifetimeMinutes` | Value | 60 minutes | 5 to 1440 | minutes | Wired | Owner | How long a site files token works. Longer means fewer renewals; it must be longer than the renewal margin. | ContainerReadToken | - | docs/architecture/site/public-files.md section 3 |
+| <a id="nasha-publicfiles-containers-site-renewalmarginminutes"></a>Renewal margin | `Nasha:PublicFiles:Containers:site:RenewalMarginMinutes` | Value | 15 minutes | 1 to 60 | minutes | Wired | Owner | The page renews its site files token this long before it ends. | ContainerReadToken | - | docs/architecture/site/public-files.md section 3 |
+| <a id="nasha-publicfiles-containers-site-ratelimitperminute"></a>Token rate limit | `Nasha:PublicFiles:Containers:site:RateLimitPerMinute` | Value | 60 per minute per IP | 5 to 600 | per minute per IP | Wired | Owner | Requests per minute from one address before it is refused. | ContainerReadToken | - | docs/architecture/site/public-files.md section 3 |
 
 ### Site limits
 
@@ -425,13 +433,13 @@ These limits are **fixed in the code and are not settings**: the settings page d
 | `AlertsRoutes.MaxReturnBytes` | 1024 bytes | Largest body the Pushover return call accepts |
 | `AlertsRoutes.MaxTokenBytes` | 256 bytes | Largest body the Pushover token call accepts |
 | `ApiTiming.SlowThreshold` | 3 seconds | An API call slower than this is logged as slow |
-| `BasemapApi.ListingCacheLifetime` | 5 minutes | How long the list of map files in the container is cached |
 | `BoatTokenValidator.MaxHeaderLength` | 16384 characters | Longest authorization header a boat request may send |
 | `ClientLogApi.MaxRequestBytes` | 2048 bytes | Largest body the client log call accepts |
 | `ClientLogApi.PerCallerLimit` | 30 entries | Client log entries accepted from one caller per minute, per server instance |
 | `ClientLogApi.TotalLimit` | 120 entries | Client log entries accepted from all callers together per minute, per server instance |
 | `ClientPrincipalHeader.MaxEncodedLength` | 8192 characters | Longest sign-in principal header accepted; a longer one is refused unread |
 | `ClientPrincipalHeader.MaxRoles` | 16 roles | Most roles a sign-in principal may carry |
+| `ContainerReadToken.MaxCachedListings` | 64 lists | How many folder lists one public container keeps cached |
 | `KeyVaultSecretStore.CacheSeconds` | 60 seconds | How long a secret read from Key Vault is kept in memory before it is read again |
 | `LogbookApi.MaxRequestBytes` | 32768 bytes | Largest body the logbook calls accept |
 | `LogbookApi.SearchesPerMinute` | 20 searches | Logbook searches one signed-in person may run per minute, per server instance |
@@ -471,10 +479,10 @@ These limits are **fixed in the code and are not settings**: the settings page d
 
 | Constant | Value | What it does |
 |---|---|---|
-| `BasemapApi.ClockSkew` | 5 minutes | How far before now a map tile signature starts, so a slow client clock still works |
 | `BlobMediaStore.ClockSkew` | 5 minutes | How far before now a media link starts, so a slow client clock still works |
 | `BlobMediaStore.KeyLifetime` | 4 hours | How long a media access key lasts |
 | `BoatTokenValidator.ClockSkew` | 1 minute | Clock difference allowed when checking a boat token |
+| `ContainerReadToken.ClockSkew` | 5 minutes | How far before now a public file signature starts, so a slow client clock still works |
 | `PersonRecord.RefreshAfter` | 1 day | A person record is rewritten when the new sign-in is more than this later than the stored one |
 | `PushoverAttempts.Lifetime` | 15 minutes | How long a Pushover subscribe or unsubscribe link stays valid after the person pressed the button |
 

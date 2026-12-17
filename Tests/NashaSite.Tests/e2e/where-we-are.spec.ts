@@ -189,13 +189,14 @@ async function stubCrewBackend(
   await page.route('**/api/tracking/latest', (route) =>
     route.fulfill({ status: 404, json: { title: 'Not Found', status: 404 } }),
   );
-  await page.route('**/api/basemap/token', (route) =>
+  await page.route('**/api/public-files/token**', (route) =>
     route.fulfill({
       json: {
         baseUrl: '/basemap',
         token: '',
         expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
-        tilesFile: 'tiles.pmtiles',
+        files: [],
+        selected: { tiles: 'tiles.pmtiles' },
       },
     }),
   );
@@ -217,13 +218,14 @@ async function stubCrewBackend(
 
 // A working token, so the map is drawn (and its Stay markers with it) without any basemap file behind it.
 async function stubWorkingBasemapToken(page: Page): Promise<void> {
-  await page.route('**/api/basemap/token', (route) =>
+  await page.route('**/api/public-files/token**', (route) =>
     route.fulfill({
       json: {
         baseUrl: '/basemap',
         token: '',
         expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
-        tilesFile: 'tiles.pmtiles',
+        files: [],
+        selected: { tiles: 'tiles.pmtiles' },
       },
     }),
   );
@@ -232,7 +234,7 @@ async function stubWorkingBasemapToken(page: Page): Promise<void> {
 // The basemap token fails, so no map (and no WebGL) is needed; the list and the Play card work without it.
 async function stubBasemapToken(page: Page): Promise<string[]> {
   const asked: string[] = [];
-  await page.route('**/api/basemap/token', (route) => {
+  await page.route('**/api/public-files/token**', (route) => {
     asked.push(route.request().url());
     return route.fulfill({ status: 500, json: { title: 'down' } });
   });
