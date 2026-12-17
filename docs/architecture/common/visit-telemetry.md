@@ -26,7 +26,7 @@
 | `visibleMs` | the page, on leave: the time the page was visible (Page Visibility), capped at 4 hours | **time spent on a page** |
 | time | Application Insights, the event's own timestamp | |
 
-**The address is never a field.** The API reads it (`ClientAddress.From`, the same rule as the rate limits), hands it to Application Insights as the event's location and does not log it, store it or put it in any record of ours.
+**The address is never a field.** The API reads it (`ClientAddress.From`, the same rule as the rate limits: the last public forwarded entry), hands it to Application Insights as the event's location and does not log it, store it or put it in any record of ours.
 
 ## 3. The two beacons and the route
 
