@@ -1,9 +1,17 @@
 # Closed items
 
-> Last updated: 2026-12-15. What was closed, one row per item, newest first. The live list is [open-items.md](open-items.md).
+> Last updated: 2026-12-17. What was closed, one row per item, newest first. The live list is [open-items.md](open-items.md).
 
 | # | Item | Closed |
 |---|---|---|
+| 129 | The "at most 3 /api calls in flight per page load" rule is dropped and erased (site-design, observability, features, public-site-values, journal-design, three code comments); the logbook-concurrency e2e spec is removed and the overview unit test no longer asserts a peak; the health check and the public-site refresh still wait for the page's own calls | 2026-12-17 |
+| 162 | Two flaky tests found by the Public files checks: the listing cache test no longer assumes which of equal timestamps is evicted, and the allocation test compares the two smallest of seven samples; both committed | 2026-12-17 |
+| 156 | The chosen dark map colours are in the site (variant C: the base map, the coast, the Seamap layers, the labels and the zone picker); Navin's look at the real map is #163 | 2026-12-17 |
+| 137 | Dark mode map: three variants prototyped, Navin picked variant C (it became #156) | 2026-12-17 |
+| 132 | The phone Passage card on Where we are has the accordion picker (one row that opens into a height-limited list) | 2026-12-17 |
+| 130 | The boat time zone is derived from the last GPS fix and stored by the process run; the Owner's dropdown and its route are gone | 2026-12-17 |
+| 128 | The privacy zone save failed with 412 because the ETag was computed two ways: now one helper (`SettingsCodec.Accept`); the check after deploy is #163 | 2026-12-17 |
+| 103 | The camera upload on a phone: a separate Take photo item with its own input (`capture`); Navin's phone look is #163 | 2026-12-17 |
 | 155 | Leftovers from the headers and the test move: moved to Future todo #157 | 2026-12-15 |
 | 154 | File headers carry the references: 350 C# files have a Reference block, 308 site files a header, the site's tests moved to `Tests/NashaSite.Tests` (unit, e2e, dist-tests, one shared install), `features.md` Code lines are trees; the full e2e passed (393 passed, 7 skipped) after two fixes found by running it (Astro 7's preview server backgrounding, the tests folder needing `type: module`); the commit is local until Navin pushes | 2026-12-15 |
 | 153 | `architecture.md` is the 30,000-foot view (475 to 127 lines); storage, security, the boat check-in contract and the trials table moved to their owner documents; about 200 citations re-pointed | 2026-12-15 |

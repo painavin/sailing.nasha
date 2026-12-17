@@ -87,7 +87,8 @@ export function useSettings(): SettingsModel {
     const alive = { current: true };
     const stopped = () => !alive.current;
     void (async () => {
-      // One call after the other: the header and the footer are already calling (at most three in flight).
+      // One call after the other: the header and the footer are already
+      // calling.
       const listed = await listSettings();
       if (stopped()) {
         return;

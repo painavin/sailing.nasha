@@ -1,7 +1,7 @@
 # SV Nasha — Site design
 
 > Feature: [Brand and themes](../../features.md#brand-and-themes), [Tabs and header](../../features.md#tabs-and-header), [Landing page and Our Story](../../features.md#landing-page-and-our-story).
-> Last updated: 2026-12-13 (the logbook search box; Where we are is one view for crew and public; header placeholder chip with the remembered name; API calls: at most 3 in flight per page load; §7.3 header shows the account from /.auth/me; §8 note photos keep EXIF; §7.3a where a Guest lands after sign-in)
+> Last updated: 2026-12-13 (the logbook search box; Where we are is one view for crew and public; header placeholder chip with the remembered name; §7.3 header shows the account from /.auth/me; §8 note photos keep EXIF; §7.3a where a Guest lands after sign-in)
 
 The look of the public site: brand tokens, type, the light and dark themes, the interim brand assets, the header with its tabs and account menu, and the tab pages.
 It follows page 4 of Shannon's PDF (never pages 6 and 7) and light and dark on every page ([brand and themes](../../features.md#brand-and-themes)).
@@ -305,7 +305,7 @@ The API status badge:
 - **What it is.** `HealthBadge.tsx`, and `lib/health-status.ts`, which owns the timeout, attempts and retry delay.
 - **When it says offline.** Only after every attempt fails: a cold start of the Functions app can outlast a single short wait while the logbook's own calls queue, and a one-shot check wrongly showed "API: offline" on the live logbook (2026-12-09).
 - **Keep-alive.** The badge also keeps the Functions HTTP instance loaded through `lib/health-keepalive.ts`:
-  - It checks **`FIRST_CHECK_DELAY_MS` (3 s)** after load and once the page's own /api calls have settled (see the in-flight limit under API calls).
+  - It checks **`FIRST_CHECK_DELAY_MS` (3 s)** after load and once the page's own /api calls have settled (see background calls under API calls).
   - Then it checks every **45 s** (`KEEPALIVE_INTERVAL_MS`) while the tab is visible, pausing when hidden and checking at once on return if the last check is older than that.
   - It stops after **15 minutes** (`KEEPALIVE_IDLE_STOP_MS`) with no pointer, key, scroll or touch, and resumes on the next one.
   - Checks never overlap, only a change of status touches the live region, and visitors with data-saver or `prefers-reduced-data` get the load check only.
@@ -382,18 +382,11 @@ Layout and access:
   - Choosing a tile fetches only that view's first page (`loadPane()`).
   - `loadPane()` with a cursor loads the next page, and `loadUpTo()` repeats it until the pane holds a given number, for coming back to the list.
   - `mergePane()` (`logbook-api.ts`) appends a page without repeating a project and takes the newest total and cursor.
-- **At most 3 /api calls in flight per page load (this paragraph owns the number).**
-  - The Functions app (Flex Consumption, one instance, 2048 MB since 2026-12-10, so 16 concurrent HTTP calls) queues calls beyond its limit in the platform before our code runs; on the earlier 512 MB size the limit was 4, and a /logbook/ load with five calls fired at once waited 15 s or more.
-  - The rule holds on any instance size, so the page never relies on the limit being raised.
-  - In-flight calls are counted by `src/api/in-flight.ts` (`apiInFlight`: the generated client's calls through `resilient-fetch.ts`, and the header's two calls).
-  - How a page load stays within it:
-    1. The header's `/api/me` starts at once (the account still shows from `/.auth/me`, which is Static Web Apps' and not counted against the app).
-    2. `overview()` in `logbook-api.ts` starts the settings (skipped when remembered ones are fresh) and the first list page together, and the dashboard as soon as either answers, so the logbook has at most 2 in flight plus `/api/me`: the list and dashboard are what people wait for, so they stay first.
-    3. The footer health check waits `FIRST_CHECK_DELAY_MS` (3 s) after load, then for `apiInFlight` to be idle (at most `IDLE_WAIT_MAX_MS`, 20 s, then it goes anyway so the keep-alive is never starved); the same wait precedes every 45 s check.
-  - Its 3 attempts of 15 s are unchanged (`lib/health-status.ts`).
-  - The public site values refresh (`lib/public-site/start-refresh.ts`, every page) waits the same way: for the page load, then for `apiInFlight` to be idle, then one more look after a short settle, so it never joins a burst ([public site values](public-site-values.md)).
-  - The read timeout and retry below are unchanged.
-  - Tests: `in-flight.test.ts`, `health-keepalive-delay.test.ts`, `logbook/overview-concurrency.test.ts`, `e2e/logbook-concurrency.spec.ts`.
+- **Background calls wait for the page's own calls.**
+  - `src/api/in-flight.ts` counts the page's `/api` calls (`apiInFlight`: the generated client's calls through `resilient-fetch.ts`, and the header's two calls), so background work never joins a burst.
+  - The footer health check waits `FIRST_CHECK_DELAY_MS` (3 s) after load, then for `apiInFlight` to be idle (at most `IDLE_WAIT_MAX_MS`, 20 s, then it goes anyway so the keep-alive is never starved); the same wait precedes every 45 s check. Its 3 attempts of 15 s are unchanged (`lib/health-status.ts`).
+  - The public site values refresh (`lib/public-site/start-refresh.ts`, every page) waits the same way: for the page load, then for `apiInFlight` to be idle, then one more look after a short settle ([public site values](public-site-values.md)).
+  - Tests: `in-flight.test.ts`, `health-keepalive-delay.test.ts`.
 - **API read timeouts (this paragraph owns the numbers).**
   - `src/api/resilient-fetch.ts` is the `fetch` of the generated client.
   - Every **GET** gets a per-attempt timeout of **20 s** (`READ_TIMEOUT_MS`, `AbortSignal.timeout` combined with the caller's signal and the page's request scope) and **one** automatic retry after a timeout, a network error, or a 502, 503 or 504; other statuses (including 500) are never retried.

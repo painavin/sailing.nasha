@@ -57,7 +57,7 @@ Docs and the catalog therefore say "within a few minutes".
 - On a changed `version` it updates the cache and notifies subscribers; on any failure it keeps the cache and says nothing to the visitor. A `storage` event keeps other tabs in step.
 - `FALLBACK` is neutral: no plans text at all. The card always shows its heading; until a server answer has been seen the text holds its space, and an empty answer closes the space.
 - `use-public-site.ts`: `usePublicSite()` (`useSyncExternalStore`) for islands. `GeneralPlans.tsx` is the island inside `SeasonCard.astro`; the built pages carry no plans text (`dist-tests/no-general-plans.test.ts`), so crawlers and link previews see none.
-- `start-refresh.ts`: `BaseLayout.astro` starts the refresh on every page, used or not, so the cache is warm for the next page. It waits for the page's own calls to settle first (at most 3 `/api` calls in flight, [site design](site-design.md)).
+- `start-refresh.ts`: `BaseLayout.astro` starts the refresh on every page, used or not, so the cache is warm for the next page. It waits for the page's own calls to settle first ([site design](site-design.md)).
 
 ## Known limits
 
