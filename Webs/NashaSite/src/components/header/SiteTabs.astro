@@ -11,7 +11,7 @@
  * Abstract
  *
  *      The tab bar: real links, so Back and bookmarks work. On a phone it
- *      scrolls sideways, with an edge fade on whichever side has more tabs.
+ *      scrolls sideways, with an arrow on whichever side has more tabs, and a tab cut off at the edge.
  *
  * Author
  *
@@ -45,7 +45,7 @@ const { active } = Astro.props;
           <a
             href={tab.href}
             aria-current={isActive ? 'page' : undefined}
-            class="relative inline-flex min-h-12 items-center gap-1.5 rounded-t-lg px-3.5 text-[0.9375rem] font-semibold whitespace-nowrap text-ink-muted no-underline hover:bg-nasha-pale-blue/40 hover:text-ink focus-visible:-outline-offset-3 aria-[current=page]:text-ink aria-[current=page]:after:absolute aria-[current=page]:after:inset-x-2.5 aria-[current=page]:after:bottom-0 aria-[current=page]:after:h-[3px] aria-[current=page]:after:rounded-t-[3px] aria-[current=page]:after:bg-accent dark:hover:bg-black/20"
+            class="relative inline-flex min-h-12 items-center gap-1.5 rounded-t-lg text-[0.9375rem] font-semibold whitespace-nowrap text-ink-muted no-underline hover:bg-nasha-pale-blue/40 hover:text-ink focus-visible:-outline-offset-3 aria-[current=page]:text-ink aria-[current=page]:after:absolute aria-[current=page]:after:inset-x-2.5 aria-[current=page]:after:bottom-0 aria-[current=page]:after:h-[3px] aria-[current=page]:after:rounded-t-[3px] aria-[current=page]:after:bg-accent dark:hover:bg-black/20"
           >
             {isPrivate && (
               <svg
@@ -70,8 +70,16 @@ const { active } = Astro.props;
       );
     })}
   </ul>
-  <span class="fade fade-l" aria-hidden="true"></span>
-  <span class="fade fade-r" aria-hidden="true"></span>
+  <button type="button" class="edge edge-l" aria-hidden="true" tabindex="-1">
+    <svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor">
+      <path d="m15 5-7 7 7 7" stroke-width="2.5" stroke-linecap="round" />
+    </svg>
+  </button>
+  <button type="button" class="edge edge-r" aria-hidden="true" tabindex="-1">
+    <svg viewBox="0 0 24 24" class="size-4" fill="none" stroke="currentColor">
+      <path d="m9 5 7 7-7 7" stroke-width="2.5" stroke-linecap="round" />
+    </svg>
+  </button>
 </nav>
 
 <style>
@@ -98,28 +106,41 @@ const { active } = Astro.props;
     display: none;
   }
 
-  .fade {
+  /* The arrow sits on a fade; both show only while tabs are hidden. */
+  .edge {
     position: absolute;
     top: 0;
     bottom: 0;
-    width: 36px;
-    pointer-events: none;
+    width: 44px;
+    display: flex;
+    align-items: center;
     opacity: 0;
+    pointer-events: none;
+    color: var(--color-accent);
+    transition: opacity 150ms;
   }
-  .fade-l {
+  .edge-l {
     left: -20px;
-    background: linear-gradient(90deg, var(--color-page) 30%, transparent);
+    padding-left: 8px;
+    justify-content: flex-start;
+    background: linear-gradient(90deg, var(--color-page) 55%, transparent);
   }
-  .fade-r {
+  .edge-r {
     right: -20px;
-    background: linear-gradient(270deg, var(--color-page) 30%, transparent);
+    padding-right: 8px;
+    justify-content: flex-end;
+    background: linear-gradient(270deg, var(--color-page) 55%, transparent);
   }
-  .more-l .fade-l,
-  .more-r .fade-r {
+  .more-l .edge-l,
+  .more-r .edge-r {
     opacity: 1;
+    pointer-events: auto;
+  }
+  .tabs a {
+    padding-inline: var(--tab-px, 0.875rem);
   }
   @media (min-width: 1024px) {
-    .fade {
+    .edge {
       display: none;
     }
   }
@@ -135,21 +156,52 @@ const { active } = Astro.props;
     if (tabs === null) {
       continue;
     }
-    // Fades only while the row really overflows; the 4 px slack ignores
+    // Arrows only while the row really overflows; the 4 px slack ignores
     // sub-pixel rounding.
-    const updateFades = () => {
+    const updateEdges = () => {
       wrap.classList.toggle('more-l', tabs.scrollLeft > 4);
       wrap.classList.toggle(
         'more-r',
         tabs.scrollLeft + tabs.clientWidth < tabs.scrollWidth - 4,
       );
     };
-    tabs.addEventListener('scroll', updateFades, { passive: true });
-    window.addEventListener('resize', updateFades);
-    document.addEventListener(TABS_CHANGED_EVENT, updateFades);
+    // Tries a few tab paddings so the first tab past the edge is clearly
+    // half in view: a tab cut off mid-word says there is more.
+    const showPeek = () => {
+      if (tabs.scrollWidth <= tabs.clientWidth + 4 || tabs.scrollLeft > 0) {
+        return;
+      }
+      for (const px of [14, 12, 10, 16, 18, 8]) {
+        tabs.style.setProperty('--tab-px', `${px}px`);
+        const edge = tabs.getBoundingClientRect().right;
+        const cut = [...tabs.children].find(
+          (tab) => tab.getBoundingClientRect().right > edge,
+        );
+        if (cut === undefined) {
+          return;
+        }
+        const box = cut.getBoundingClientRect();
+        const shown = (edge - box.left) / box.width;
+        if (shown > 0.3 && shown < 0.7) {
+          return;
+        }
+      }
+      tabs.style.removeProperty('--tab-px');
+    };
+    const refresh = () => {
+      showPeek();
+      updateEdges();
+    };
+    const step = (dir: number) =>
+      tabs.scrollBy({ left: dir * tabs.clientWidth * 0.6, behavior: 'smooth' });
+    wrap.querySelector('.edge-l')?.addEventListener('click', () => step(-1));
+    wrap.querySelector('.edge-r')?.addEventListener('click', () => step(1));
+    tabs.addEventListener('scroll', updateEdges, { passive: true });
+    window.addEventListener('resize', refresh);
+    document.addEventListener(TABS_CHANGED_EVENT, refresh);
     tabs
       .querySelector('[aria-current="page"]')
       ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    updateFades();
+    refresh();
   }
 </script>
