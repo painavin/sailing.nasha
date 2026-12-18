@@ -90,7 +90,9 @@ export function useMenuNavigation<T>({
   loopOnTab = true,
   shouldSelectOnEnter,
 }: MenuNavigationOptions<T>) {
-  const [selectedIndex, setSelectedIndex] = useState<number>(autoSelectFirstItem ? 0 : -1);
+  const [selectedIndex, setSelectedIndex] = useState<number>(
+    autoSelectFirstItem ? 0 : -1,
+  );
 
   useEffect(() => {
     const handleKeyboardNavigation = (event: KeyboardEvent) => {
@@ -194,7 +196,11 @@ export function useMenuNavigation<T>({
       targetElement.addEventListener('keydown', handleKeyboardNavigation, true);
 
       return () => {
-        targetElement?.removeEventListener('keydown', handleKeyboardNavigation, true);
+        targetElement?.removeEventListener(
+          'keydown',
+          handleKeyboardNavigation,
+          true,
+        );
       };
     }
 

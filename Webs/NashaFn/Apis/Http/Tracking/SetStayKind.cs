@@ -9,8 +9,9 @@
  *
  * Abstract
  *
- *      PUT /api/tracking/stays/{segmentId}/kind on the Functions host (open item #75). Owner only: the role is checked before the
- *      body is read. StayKindApi does the work.
+ *      PUT /api/tracking/stays/{segmentId}/kind on the Functions host (open
+ *      item #75). Owner only: the role is checked before the body is read.
+ *      StayKindApi does the work.
  *
  * Author
  *
@@ -20,11 +21,9 @@
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Azure.Functions.Worker;
-
 using NashaApi.Apis;
 using NashaApi.Helpers;
 using NashaLib.Common;
@@ -35,9 +34,15 @@ public sealed class SetStayKind(PrincipalReader reader, StayKindApi stayKindApi)
 {
     [Function(nameof(SetStayKind))]
     public async Task<IActionResult> Run(
-        [HttpTrigger(AuthorizationLevel.Anonymous, "put", Route = StayKindRoutes.Kind)] HttpRequest request,
+        [HttpTrigger(
+            AuthorizationLevel.Anonymous,
+            "put",
+            Route = StayKindRoutes.Kind
+        )]
+            HttpRequest request,
         string segmentId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         PerUserResponse.MarkNoStore(request.HttpContext.Response);
         NashaPrincipal principal = reader.Read(request);
@@ -47,12 +52,26 @@ public sealed class SetStayKind(PrincipalReader reader, StayKindApi stayKindApi)
             return LogbookHttp.Problem(access.Error, principal);
         }
 
-        BodyRead<StayKindRequest> read = await LogbookHttp.ReadBodyAsync<StayKindRequest>(request, principal, cancellationToken, StayKindRoutes.MaxRequestBytes);
+        BodyRead<StayKindRequest> read =
+            await LogbookHttp.ReadBodyAsync<StayKindRequest>(
+                request,
+                principal,
+                cancellationToken,
+                StayKindRoutes.MaxRequestBytes
+            );
         if (read.Body is not { } body)
         {
             return read.Refusal!;
         }
 
-        return LogbookHttp.ToHttp(await stayKindApi.SetAsync(principal, segmentId, body, cancellationToken), principal);
+        return LogbookHttp.ToHttp(
+            await stayKindApi.SetAsync(
+                principal,
+                segmentId,
+                body,
+                cancellationToken
+            ),
+            principal
+        );
     }
 }

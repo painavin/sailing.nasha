@@ -13,8 +13,10 @@
  *
  * Abstract
  *
- *      Routes 2 and 3: PUT creates, saves, publishes and unpublishes through the state table; DELETE removes a post and its photos.
- *      The last save wins. The change function given to the store may run up to three times, so it has no side effects.
+ *      Routes 2 and 3: PUT creates, saves, publishes and unpublishes through
+ *      the state table; DELETE removes a post and its photos. The last save
+ *      wins. The change function given to the store may run up to three times,
+ *      so it has no side effects.
  *
  * Author
  *
@@ -26,23 +28,30 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-
 using NashaApi.Helpers;
 using NashaLib.Common;
 using NashaLib.Content;
-
 
 namespace NashaApi.Apis;
 
 public sealed partial class ContentApi
 {
-    private static readonly IReadOnlyDictionary<string, string> _noNames = new Dictionary<string, string>();
+    private static readonly IReadOnlyDictionary<string, string> _noNames =
+        new Dictionary<string, string>();
 
-    public async Task<Result<PostWriteResult>> SavePostAsync(NashaPrincipal principal, SavePostCommand command, CancellationToken cancellationToken)
+    public async Task<Result<PostWriteResult>> SavePostAsync(
+        NashaPrincipal principal,
+        SavePostCommand command,
+        CancellationToken cancellationToken
+    )
     {
         ArgumentNullException.ThrowIfNull(command);
 
-        Result<IReadOnlySet<Role>> access = Authorize(principal, command.VesselId, edit: true);
+        Result<IReadOnlySet<Role>> access = Authorize(
+            principal,
+            command.VesselId,
+            edit: true
+        );
         if (access.IsFailure)
         {
             return access.Error;
@@ -63,7 +72,12 @@ public sealed partial class ContentApi
             return Error.Validation("postId", "That is not a post id.");
         }
 
-        PostFields fields = new(request.Kind, request.Body ?? string.Empty, request.Audience, request.State)
+        PostFields fields = new(
+            request.Kind,
+            request.Body ?? string.Empty,
+            request.Audience,
+            request.State
+        )
         {
             CoverMediaId = request.CoverMediaId,
         };
@@ -75,14 +89,34 @@ public sealed partial class ContentApi
 
         PostAudience ceiling = PostRules.CeilingOf(access.Value);
         return request.Create
-            ? await CreatePostAsync(principal, command, fields, ceiling, cancellationToken)
-            : await UpdatePostAsync(principal, command, fields, ceiling, cancellationToken);
+            ? await CreatePostAsync(
+                principal,
+                command,
+                fields,
+                ceiling,
+                cancellationToken
+            )
+            : await UpdatePostAsync(
+                principal,
+                command,
+                fields,
+                ceiling,
+                cancellationToken
+            );
     }
 
     private async Task<Result<PostWriteResult>> CreatePostAsync(
-        NashaPrincipal principal, SavePostCommand command, PostFields fields, PostAudience ceiling, CancellationToken cancellationToken)
+        NashaPrincipal principal,
+        SavePostCommand command,
+        PostFields fields,
+        PostAudience ceiling,
+        CancellationToken cancellationToken
+    )
     {
-        Result<PostWriteAction> action = PostRules.Transition(null, fields.State);
+        Result<PostWriteAction> action = PostRules.Transition(
+            null,
+            fields.State
+        );
         if (action.IsFailure)
         {
             return action.Error;
@@ -99,7 +133,19 @@ public sealed partial class ContentApi
 
         DateTimeOffset now = timeProvider.GetUtcNow();
         string actor = Actor(principal);
-        Post post = new(command.PostId, command.VesselId, fields.Kind, fields.State, fields.Body, fields.Audience, [], now, actor, now, actor)
+        Post post = new(
+            command.PostId,
+            command.VesselId,
+            fields.Kind,
+            fields.State,
+            fields.Body,
+            fields.Audience,
+            [],
+            now,
+            actor,
+            now,
+            actor
+        )
         {
             CoverMediaId = fields.CoverMediaId,
         };
@@ -111,23 +157,47 @@ public sealed partial class ContentApi
         Result<Post> created = await store.CreateAsync(post, cancellationToken);
         if (created.IsFailure)
         {
-            return created.Error == PostStoreErrors.AlreadyExists(command.PostId)
+            return
+                created.Error == PostStoreErrors.AlreadyExists(command.PostId)
                 ? Error.Busy("This post already exists; it was saved before.")
                 : created.Error;
         }
 
         if (action.Value == PostWriteAction.Publish)
         {
-            await AppendAuditAsync(AuditOf(principal, command.VesselId, AuditActions.PostPublish, command.PostId, $"audience={Describe(fields.Audience)}"));
+            await AppendAuditAsync(
+                AuditOf(
+                    principal,
+                    command.VesselId,
+                    AuditActions.PostPublish,
+                    command.PostId,
+                    $"audience={Describe(fields.Audience)}"
+                )
+            );
         }
 
-        return new PostWriteResult(await ToResponseAsync(created.Value, ceiling, canManage: true, _noNames, cancellationToken), Created: true);
+        return new PostWriteResult(
+            await ToResponseAsync(
+                created.Value,
+                ceiling,
+                canManage: true,
+                _noNames,
+                cancellationToken
+            ),
+            Created: true
+        );
     }
 
     private async Task<Result<PostWriteResult>> UpdatePostAsync(
-        NashaPrincipal principal, SavePostCommand command, PostFields fields, PostAudience ceiling, CancellationToken cancellationToken)
+        NashaPrincipal principal,
+        SavePostCommand command,
+        PostFields fields,
+        PostAudience ceiling,
+        CancellationToken cancellationToken
+    )
     {
-        // Set by each run of the change function; the run that was written is the last one, so these are read only after the store returns.
+        // Set by each run of the change function; the run that was written is
+        // the last one, so these are read only after the store returns.
         PostWriteAction decided = PostWriteAction.Save;
         PostAudience previousAudience = fields.Audience;
         DateTimeOffset now = timeProvider.GetUtcNow();
@@ -143,7 +213,10 @@ public sealed partial class ContentApi
                     return PostStoreErrors.NotFound(command.PostId);
                 }
 
-                Result<PostWriteAction> action = PostRules.Transition(current.State, fields.State);
+                Result<PostWriteAction> action = PostRules.Transition(
+                    current.State,
+                    fields.State
+                );
                 if (action.IsFailure)
                 {
                     return action.Error;
@@ -151,7 +224,11 @@ public sealed partial class ContentApi
 
                 if (action.Value == PostWriteAction.Publish)
                 {
-                    Result checks = PostRules.CheckPublish(fields, current.Media, ceiling);
+                    Result checks = PostRules.CheckPublish(
+                        fields,
+                        current.Media,
+                        ceiling
+                    );
                     if (checks.IsFailure)
                     {
                         return checks.Error;
@@ -170,11 +247,18 @@ public sealed partial class ContentApi
                     UpdatedAt = now,
                     UpdatedBy = actor,
                 };
-                return action.Value == PostWriteAction.Publish && current.PublishedAt is null
-                    ? next with { PublishedAt = now, PublishedBy = actor }
+                return
+                    action.Value == PostWriteAction.Publish
+                    && current.PublishedAt is null
+                    ? next with
+                    {
+                        PublishedAt = now,
+                        PublishedBy = actor,
+                    }
                     : next;
             },
-            cancellationToken);
+            cancellationToken
+        );
         if (saved.IsFailure)
         {
             return saved.Error;
@@ -182,24 +266,62 @@ public sealed partial class ContentApi
 
         if (decided == PostWriteAction.Publish)
         {
-            string[] changed = previousAudience == fields.Audience
-                ? [$"audience={Describe(fields.Audience)}"]
-                : [$"audience={Describe(fields.Audience)}", $"previousAudience={Describe(previousAudience)}"];
-            await AppendAuditAsync(AuditOf(principal, command.VesselId, AuditActions.PostPublish, command.PostId, changed));
+            string[] changed =
+                previousAudience == fields.Audience
+                    ? [$"audience={Describe(fields.Audience)}"]
+                    :
+                    [
+                        $"audience={Describe(fields.Audience)}",
+                        $"previousAudience={Describe(previousAudience)}",
+                    ];
+            await AppendAuditAsync(
+                AuditOf(
+                    principal,
+                    command.VesselId,
+                    AuditActions.PostPublish,
+                    command.PostId,
+                    changed
+                )
+            );
         }
         else if (decided == PostWriteAction.Unpublish)
         {
-            await AppendAuditAsync(AuditOf(principal, command.VesselId, AuditActions.PostUnpublish, command.PostId, $"audience={Describe(fields.Audience)}"));
+            await AppendAuditAsync(
+                AuditOf(
+                    principal,
+                    command.VesselId,
+                    AuditActions.PostUnpublish,
+                    command.PostId,
+                    $"audience={Describe(fields.Audience)}"
+                )
+            );
         }
 
-        return new PostWriteResult(await ToResponseAsync(saved.Value, ceiling, canManage: true, _noNames, cancellationToken), Created: false);
+        return new PostWriteResult(
+            await ToResponseAsync(
+                saved.Value,
+                ceiling,
+                canManage: true,
+                _noNames,
+                cancellationToken
+            ),
+            Created: false
+        );
     }
 
-    public async Task<Result> DeletePostAsync(NashaPrincipal principal, DeletePostCommand command, CancellationToken cancellationToken)
+    public async Task<Result> DeletePostAsync(
+        NashaPrincipal principal,
+        DeletePostCommand command,
+        CancellationToken cancellationToken
+    )
     {
         ArgumentNullException.ThrowIfNull(command);
 
-        Result<IReadOnlySet<Role>> access = Authorize(principal, command.VesselId, edit: true);
+        Result<IReadOnlySet<Role>> access = Authorize(
+            principal,
+            command.VesselId,
+            edit: true
+        );
         if (access.IsFailure)
         {
             return access.Error;
@@ -215,28 +337,56 @@ public sealed partial class ContentApi
             return Error.Validation("postId", "That is not a post id.");
         }
 
-        Post? post = await store.GetAsync(command.VesselId, command.PostId, cancellationToken);
-        if (post is null || IsAboveCeiling(post, PostRules.CeilingOf(access.Value)))
+        Post? post = await store.GetAsync(
+            command.VesselId,
+            command.PostId,
+            cancellationToken
+        );
+        if (
+            post is null
+            || IsAboveCeiling(post, PostRules.CeilingOf(access.Value))
+        )
         {
             return PostStoreErrors.NotFound(command.PostId);
         }
 
         if (post.State == PostState.Published)
         {
-            return Error.Busy("Unpublish the post first; a published post cannot be deleted.");
+            return Error.Busy(
+                "Unpublish the post first; a published post cannot be deleted."
+            );
         }
 
-        Result deleted = await store.DeleteAsync(command.VesselId, command.PostId, cancellationToken);
+        Result deleted = await store.DeleteAsync(
+            command.VesselId,
+            command.PostId,
+            cancellationToken
+        );
         if (deleted.IsFailure)
         {
             return deleted.Error;
         }
 
-        await AppendAuditAsync(AuditOf(principal, command.VesselId, AuditActions.PostDelete, command.PostId));
-        await media.DeletePrefixAsync(PostBlobNames.PrefixOf(command.VesselId, command.PostId), cancellationToken);
+        await AppendAuditAsync(
+            AuditOf(
+                principal,
+                command.VesselId,
+                AuditActions.PostDelete,
+                command.PostId
+            )
+        );
+        await media.DeletePrefixAsync(
+            PostBlobNames.PrefixOf(command.VesselId, command.PostId),
+            cancellationToken
+        );
         return Result.Success();
     }
 
     private bool TryAcquireWrite(NashaPrincipal principal) =>
-        rateLimiter.TryAcquire(_contentWrite, principal.User?.Value, WritesPerMinute, timeProvider.GetUtcNow());
+        rateLimiter.TryAcquire(
+            _contentWrite,
+            principal.User?.Value,
+            WritesPerMinute,
+            timeProvider.GetUtcNow()
+        );
 }

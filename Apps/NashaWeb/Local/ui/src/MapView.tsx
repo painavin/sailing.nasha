@@ -1,5 +1,7 @@
-// The map: the site's own basemap style and PMTiles setup, with the analyzer's layers added on top. MapLibre is driven
-// directly because the site's TrackMap is built for whole passages, not a moving point (docs/guides/splitter-analyzer.md).
+// The map: the site's own basemap style and PMTiles setup, with the analyzer's
+// layers added on top. MapLibre is driven directly because the site's TrackMap
+// is built for whole passages, not a moving point
+// (docs/guides/splitter-analyzer.md).
 import { registerPmtiles } from '@site/components/map/register-pmtiles';
 import { buildStyle, resolveBasemapUrl } from '@site/components/map/style';
 import { useTheme } from '@site/components/map/use-environment';
@@ -13,7 +15,8 @@ import {
   type StyleSpecification,
 } from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
-// The worker is given explicitly (as the site does), also when there is no basemap and register-pmtiles is not called.
+// The worker is given explicitly (as the site does), also when there is no
+// basemap and register-pmtiles is not called.
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -53,7 +56,8 @@ setWorkerUrl(workerUrl);
 
 const PLAIN: Record<MapTheme, string> = { light: '#e8eef2', dark: '#16202b' };
 
-// The local basemap through NashaWeb's own routes when the file is there, else a plain background; never the internet.
+// The local basemap through NashaWeb's own routes when the file is there, else
+// a plain background; never the internet.
 interface Styled {
   style: StyleSpecification;
   basemap: boolean;
@@ -76,7 +80,8 @@ async function styleFor(theme: MapTheme): Promise<Styled> {
     const body: unknown = response.ok ? await response.json() : null;
     if (isBasemapAnswer(body)) {
       const base = resolveBasemapUrl(body.baseUrl, window.location.origin);
-      // The token route answers even with no basemap file, so look for the file itself.
+      // The token route answers even with no basemap file, so look for the file
+      // itself.
       const probe = await fetch(`${base}/${body.selected.tiles}`, {
         headers: { Range: 'bytes=0-0' },
       });
@@ -101,7 +106,8 @@ async function styleFor(theme: MapTheme): Promise<Styled> {
       if (places) {
         registerPmtiles(places.base, places.file, body.token);
       }
-      // The chart's labels need the basemap's glyphs, so it is offered with a basemap only.
+      // The chart's labels need the basemap's glyphs, so it is offered with a
+      // basemap only.
       const seamap =
         typeof body.selected.seamap === 'string' && body.selected.seamap !== ''
           ? { base, file: body.selected.seamap }
@@ -221,7 +227,8 @@ function addLayers(map: MapLibreMap, theme: MapTheme): void {
     id: 'ends',
     type: 'circle',
     source: 'ends',
-    // The larger start marker of a shared GPS fix is drawn first, under the end marker, so both rings show.
+    // The larger start marker of a shared GPS fix is drawn first, under the end
+    // marker, so both rings show.
     layout: {
       'circle-sort-key': [
         'case',
@@ -325,7 +332,8 @@ export function MapView({
     () => new Set(KIND_CHOICES),
   );
 
-  // One map per theme; the style carries the basemap, the layers are added once it has loaded.
+  // One map per theme; the style carries the basemap, the layers are added once
+  // it has loaded.
   useEffect(() => {
     let cancelled = false;
     let map: MapLibreMap | null = null;
@@ -351,7 +359,8 @@ export function MapView({
         map.on('dragstart', () => {
           onFollow(false);
         });
-        // Every style that loads (the first, or the plain one after a failure) gets the layers.
+        // Every style that loads (the first, or the plain one after a failure)
+        // gets the layers.
         let styled = false;
         map.on('style.load', () => {
           if (map) {
@@ -362,7 +371,8 @@ export function MapView({
             setReady(true);
           }
         });
-        // A basemap whose style cannot load (a missing sprite, say) must not leave a blank map: fall back to the plain one.
+        // A basemap whose style cannot load (a missing sprite, say) must not
+        // leave a blank map: fall back to the plain one.
         map.on('error', (failure) => {
           if (!styled && map) {
             setReady(false);
@@ -383,8 +393,9 @@ export function MapView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [theme]);
 
-  // The raw GPS fixes are all there is at the start; everything else is added by the effect below as the playhead reaches it.
-  // The map takes the space it is given and follows it when the window or a panel changes size.
+  // The raw GPS fixes are all there is at the start; everything else is added
+  // by the effect below as the playhead reaches it. The map takes the space it
+  // is given and follows it when the window or a panel changes size.
   useEffect(() => {
     const element = box.current;
     if (!element) {
@@ -399,7 +410,8 @@ export function MapView({
     };
   }, []);
 
-  // The places are added under the analyzer's layers; a theme change rebuilds the map and this runs again.
+  // The places are added under the analyzer's layers; a theme change rebuilds
+  // the map and this runs again.
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map) {
@@ -417,7 +429,8 @@ export function MapView({
     }
   }, [ready, showPlaces, places, basemap, theme, shownKinds]);
 
-  // The sprite sheet is copied beside the page at build time (vite.config.ts), so MapLibre reads it from NashaWeb.
+  // The sprite sheet is copied beside the page at build time (vite.config.ts),
+  // so MapLibre reads it from NashaWeb.
   useEffect(() => {
     const map = mapRef.current;
     if (!ready || !map || !seamap) {

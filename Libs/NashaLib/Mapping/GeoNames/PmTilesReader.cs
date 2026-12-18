@@ -11,9 +11,11 @@
  *
  * Abstract
  *
- *      Reads tiles from a PMTiles v3 archive by byte range: the 127-byte header, the root and leaf directories (gzip,
- *      varints, Hilbert tile ids), then the tile. Headers and directories are kept for the life of the process. Our own because
- *      no maintained package reads a private blob by range with the host's identity.
+ *      Reads tiles from a PMTiles v3 archive by byte range: the 127-byte
+ *      header, the root and leaf directories (gzip, varints, Hilbert tile ids),
+ *      then the tile. Headers and directories are kept for the life of the
+ *      process. Our own because no maintained package reads a private blob by
+ *      range with the host's identity.
  *
  * Author
  *
@@ -29,15 +31,29 @@ using System.Threading.Tasks;
 
 namespace NashaLib.Mapping.GeoNames;
 
-public sealed record PmTilesHeader(long RootOffset, long RootLength, long LeafOffset, long TileDataOffset, byte InternalCompression, byte TileCompression, byte TileType);
+public sealed record PmTilesHeader(
+    long RootOffset,
+    long RootLength,
+    long LeafOffset,
+    long TileDataOffset,
+    byte InternalCompression,
+    byte TileCompression,
+    byte TileType
+);
 
-public readonly record struct PmTilesEntry(ulong TileId, long Offset, int Length, uint RunLength);
+public readonly record struct PmTilesEntry(
+    ulong TileId,
+    long Offset,
+    int Length,
+    uint RunLength
+);
 
 public sealed class PmTilesReader(IRangeSource source)
 {
     public const int HeaderLength = 127;
 
-    // The spec keeps the header and the root directory inside the first 16 KiB, so one read opens the archive.
+    // The spec keeps the header and the root directory inside the first 16 KiB,
+    // so one read opens the archive.
     public const int FirstReadLength = 16_384;
 
     private const int MaxDepth = 4;
@@ -81,13 +97,22 @@ public sealed class PmTilesReader(IRangeSource source)
         return first + hilbert;
     }
 
-    // Reads the header and the root directory now (kept for the process), so a first lookup does not pay for them.
-    public async Task PrepareAsync(CancellationToken cancellationToken) => _ = await OpenAsync(cancellationToken);
+    // Reads the header and the root directory now (kept for the process), so a
+    // first lookup does not pay for them.
+    public async Task PrepareAsync(CancellationToken cancellationToken) =>
+        _ = await OpenAsync(cancellationToken);
 
     // The uncompressed tile, or null when the archive has none there.
-    public async Task<byte[]?> GetTileAsync(int zoom, int x, int y, CancellationToken cancellationToken)
+    public async Task<byte[]?> GetTileAsync(
+        int zoom,
+        int x,
+        int y,
+        CancellationToken cancellationToken
+    )
     {
-        (PmTilesHeader header, PmTilesEntry[] root) = await OpenAsync(cancellationToken);
+        (PmTilesHeader header, PmTilesEntry[] root) = await OpenAsync(
+            cancellationToken
+        );
         ulong id = TileId(zoom, x, y);
         PmTilesEntry[] directory = root;
         for (int depth = 0; depth < MaxDepth; depth++)
@@ -110,11 +135,21 @@ public sealed class PmTilesReader(IRangeSource source)
                 return null;
             }
 
-            byte[] tile = await source.ReadAsync(header.TileDataOffset + entry.Offset, entry.Length, cancellationToken);
-            return tile.Length == entry.Length ? Decompress(tile, header.TileCompression) : throw new InvalidDataException("The PMTiles archive ends inside a tile.");
+            byte[] tile = await source.ReadAsync(
+                header.TileDataOffset + entry.Offset,
+                entry.Length,
+                cancellationToken
+            );
+            return tile.Length == entry.Length
+                ? Decompress(tile, header.TileCompression)
+                : throw new InvalidDataException(
+                    "The PMTiles archive ends inside a tile."
+                );
         }
 
-        throw new InvalidDataException("The PMTiles directories nest deeper than the format allows.");
+        throw new InvalidDataException(
+            "The PMTiles directories nest deeper than the format allows."
+        );
     }
 
     // The last entry whose tile id is not above id, or -1.
@@ -140,7 +175,9 @@ public sealed class PmTilesReader(IRangeSource source)
         return found;
     }
 
-    private async Task<(PmTilesHeader Header, PmTilesEntry[] Root)> OpenAsync(CancellationToken cancellationToken)
+    private async Task<(PmTilesHeader Header, PmTilesEntry[] Root)> OpenAsync(
+        CancellationToken cancellationToken
+    )
     {
         if (_header is { } known && _root is { } knownRoot)
         {
@@ -152,12 +189,27 @@ public sealed class PmTilesReader(IRangeSource source)
         {
             if (_header is null || _root is null)
             {
-                byte[] first = await source.ReadAsync(0, FirstReadLength, cancellationToken);
+                byte[] first = await source.ReadAsync(
+                    0,
+                    FirstReadLength,
+                    cancellationToken
+                );
                 PmTilesHeader header = ParseHeader(first);
-                byte[] rootBytes = header.RootOffset + header.RootLength <= first.Length
-                    ? first[(int)header.RootOffset..(int)(header.RootOffset + header.RootLength)]
-                    : await ReadExactAsync(header.RootOffset, header.RootLength, cancellationToken);
-                _root = ParseDirectory(Decompress(rootBytes, header.InternalCompression));
+                byte[] rootBytes =
+                    header.RootOffset + header.RootLength <= first.Length
+                        ? first[
+                            (int)header.RootOffset..(int)(
+                                header.RootOffset + header.RootLength
+                            )
+                        ]
+                        : await ReadExactAsync(
+                            header.RootOffset,
+                            header.RootLength,
+                            cancellationToken
+                        );
+                _root = ParseDirectory(
+                    Decompress(rootBytes, header.InternalCompression)
+                );
                 _header = header;
             }
 
@@ -169,7 +221,11 @@ public sealed class PmTilesReader(IRangeSource source)
         }
     }
 
-    private async Task<PmTilesEntry[]> LeafAsync(PmTilesHeader header, PmTilesEntry entry, CancellationToken cancellationToken)
+    private async Task<PmTilesEntry[]> LeafAsync(
+        PmTilesHeader header,
+        PmTilesEntry entry,
+        CancellationToken cancellationToken
+    )
     {
         long offset = header.LeafOffset + entry.Offset;
         if (_leaves.TryGetValue(offset, out PmTilesEntry[]? cached))
@@ -177,27 +233,58 @@ public sealed class PmTilesReader(IRangeSource source)
             return cached;
         }
 
-        byte[] bytes = await ReadExactAsync(offset, entry.Length, cancellationToken);
-        PmTilesEntry[] leaf = ParseDirectory(Decompress(bytes, header.InternalCompression));
+        byte[] bytes = await ReadExactAsync(
+            offset,
+            entry.Length,
+            cancellationToken
+        );
+        PmTilesEntry[] leaf = ParseDirectory(
+            Decompress(bytes, header.InternalCompression)
+        );
         _leaves[offset] = leaf;
         return leaf;
     }
 
-    private async Task<byte[]> ReadExactAsync(long offset, long length, CancellationToken cancellationToken)
+    private async Task<byte[]> ReadExactAsync(
+        long offset,
+        long length,
+        CancellationToken cancellationToken
+    )
     {
-        byte[] bytes = await source.ReadAsync(offset, checked((int)length), cancellationToken);
-        return bytes.Length == length ? bytes : throw new InvalidDataException("The PMTiles archive ends inside a directory.");
+        byte[] bytes = await source.ReadAsync(
+            offset,
+            checked((int)length),
+            cancellationToken
+        );
+        return bytes.Length == length
+            ? bytes
+            : throw new InvalidDataException(
+                "The PMTiles archive ends inside a directory."
+            );
     }
 
     internal static PmTilesHeader ParseHeader(byte[] bytes)
     {
-        if (bytes.Length < HeaderLength || !bytes.AsSpan(0, 7).SequenceEqual("PMTiles"u8) || bytes[7] != 3)
+        if (
+            bytes.Length < HeaderLength
+            || !bytes.AsSpan(0, 7).SequenceEqual("PMTiles"u8)
+            || bytes[7] != 3
+        )
         {
             throw new InvalidDataException("Not a PMTiles version 3 archive.");
         }
 
-        long Field(int position) => checked((long)BitConverter.ToUInt64(bytes, position));
-        return new PmTilesHeader(Field(8), Field(16), Field(40), Field(56), bytes[97], bytes[98], bytes[99]);
+        long Field(int position) =>
+            checked((long)BitConverter.ToUInt64(bytes, position));
+        return new PmTilesHeader(
+            Field(8),
+            Field(16),
+            Field(40),
+            Field(56),
+            bytes[97],
+            bytes[98],
+            bytes[99]
+        );
     }
 
     internal static byte[] Decompress(byte[] bytes, byte compression)
@@ -216,7 +303,9 @@ public sealed class PmTilesReader(IRangeSource source)
                 }
 
             default:
-                throw new InvalidDataException($"The PMTiles compression {compression} is not supported.");
+                throw new InvalidDataException(
+                    $"The PMTiles compression {compression} is not supported."
+                );
         }
     }
 
@@ -230,7 +319,9 @@ public sealed class PmTilesReader(IRangeSource source)
             {
                 if (position >= bytes.Length)
                 {
-                    throw new InvalidDataException("A PMTiles directory ends inside a number.");
+                    throw new InvalidDataException(
+                        "A PMTiles directory ends inside a number."
+                    );
                 }
 
                 byte part = bytes[position++];
@@ -241,13 +332,17 @@ public sealed class PmTilesReader(IRangeSource source)
                 }
             }
 
-            throw new InvalidDataException("A PMTiles directory holds a number that is too long.");
+            throw new InvalidDataException(
+                "A PMTiles directory holds a number that is too long."
+            );
         }
 
         ulong count = Next();
         if (count > (ulong)bytes.Length)
         {
-            throw new InvalidDataException("A PMTiles directory claims more entries than it has bytes.");
+            throw new InvalidDataException(
+                "A PMTiles directory claims more entries than it has bytes."
+            );
         }
 
         ulong[] ids = new ulong[count];
@@ -274,13 +369,21 @@ public sealed class PmTilesReader(IRangeSource source)
         for (int entryIdx = 0; entryIdx < ids.Length; entryIdx++)
         {
             ulong value = Next();
-            offsets[entryIdx] = value == 0 && entryIdx > 0 ? offsets[entryIdx - 1] + lengths[entryIdx - 1] : checked((long)value - 1);
+            offsets[entryIdx] =
+                value == 0 && entryIdx > 0
+                    ? offsets[entryIdx - 1] + lengths[entryIdx - 1]
+                    : checked((long)value - 1);
         }
 
         PmTilesEntry[] entries = new PmTilesEntry[ids.Length];
         for (int entryIdx = 0; entryIdx < entries.Length; entryIdx++)
         {
-            entries[entryIdx] = new PmTilesEntry(ids[entryIdx], offsets[entryIdx], lengths[entryIdx], runs[entryIdx]);
+            entries[entryIdx] = new PmTilesEntry(
+                ids[entryIdx],
+                offsets[entryIdx],
+                lengths[entryIdx],
+                runs[entryIdx]
+            );
         }
 
         return entries;

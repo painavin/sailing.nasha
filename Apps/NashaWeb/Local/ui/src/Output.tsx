@@ -1,4 +1,5 @@
-// OUTPUT: what the splitter has built up to the playhead. Nothing here is drawn from the stored (final) segments.
+// OUTPUT: what the splitter has built up to the playhead. Nothing here is drawn
+// from the stored (final) segments.
 import { useState } from 'react';
 import { formatMetres, formatSeconds, formatTime, gpsFixRange } from './format';
 import type { LiveKind } from './live';
@@ -9,18 +10,22 @@ import type { GpsFix, Segment, SegmentEvent } from './types';
 
 interface OutputProps {
   visible: Visible;
-  // The live run's open segment at this GPS fix: undefined while loading, null when there is none.
+  // The live run's open segment at this GPS fix: undefined while loading, null
+  // when there is none.
   open: Segment | null | undefined;
-  // The live run shown is for an earlier GPS fix: the next one is still loading, so this one is dimmed, never hidden.
+  // The live run shown is for an earlier GPS fix: the next one is still
+  // loading, so this one is dimmed, never hidden.
   liveStale: boolean;
   gpsFixes: readonly GpsFix[];
   // The splitter's own `segment` events, for the zones it looked up.
   segmentEvents: readonly SegmentEvent[];
   // GPS fix indexes of the checkpoints taken so far.
   checkpoints: readonly number[];
-  // Unknown at this GPS fix: movement seen but not yet lasting as long as it needs to; null when it is not Unknown that way.
+  // Unknown at this GPS fix: movement seen but not yet lasting as long as it
+  // needs to; null when it is not Unknown that way.
   unknown: { seconds: number; spanSeconds: number } | null;
-  // What the live run's open segment is, with Unknown while it has not decided: never a stored kind.
+  // What the live run's open segment is, with Unknown while it has not decided:
+  // never a stored kind.
   liveKind: LiveKind | undefined;
   onJump: (idx: number) => void;
   onShow: (longitude: number, latitude: number) => void;
@@ -33,7 +38,8 @@ interface RowProps {
   zones: { start: string | null; end: string | null };
   checkpoints: readonly number[];
   isOpen?: boolean;
-  // The GPS fix index at which the splitter could decide this segment (closed rows only).
+  // The GPS fix index at which the splitter could decide this segment (closed
+  // rows only).
   decidedAt?: number | undefined;
   expanded: boolean;
   onToggle: () => void;
@@ -54,7 +60,8 @@ function Row({
   onJump,
   onShow,
 }: RowProps) {
-  // An open segment has no end saved yet: its last GPS fix so far is not a saved one.
+  // An open segment has no end saved yet: its last GPS fix so far is not a
+  // saved one.
   const saved = savedFor(segment, checkpoints).filter((item) => !(isOpen && item.role === 'last'));
   const counted = segment.gpsFixes - saved.filter((item) => item.role !== 'checkpoint').length;
   const extension = isOpen ? null : endExtension(segment, gpsFixes);

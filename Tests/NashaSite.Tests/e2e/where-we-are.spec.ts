@@ -9,7 +9,8 @@
  *
  * Abstract
  *
- *      Tests: every card has the same box in both views at ${width.toString()} px.
+ *      Tests: every card has the same box in both views at ${width.toString()}
+ *      px.
  *
  * Author
  *
@@ -28,7 +29,8 @@ import {
   waitForAccount,
 } from './support';
 
-// Crew and public view use the same grid: every card has the same box in both, at every width. Only contents differ.
+// Crew and public view use the same grid: every card has the same box in both,
+// at every width. Only contents differ.
 const WIDTHS = [1360, 1024, 820, 390] as const;
 
 // One selector per card; the crew and public views use the same headings.
@@ -49,30 +51,44 @@ async function boxes(page: Page): Promise<Record<string, string>> {
       );
       const box = shown?.getBoundingClientRect();
       out[name] = box
-        ? [box.x, box.y + window.scrollY, box.width, box.height].map(Math.round).join(',')
+        ? [box.x, box.y + window.scrollY, box.width, box.height]
+            .map(Math.round)
+            .join(',')
         : 'missing';
     }
     return out;
   }, CARDS);
 }
 
-// CI has no API behind the site, so every call the page makes is answered here, or fails; none of these needs a server.
-// Made-up open-ocean positions; never a real place.
+// CI has no API behind the site, so every call the page makes is answered here,
+// or fails; none of these needs a server. Made-up open-ocean positions; never a
+// real place.
 function passage(idx: number, stepDeg = 0.05) {
   const start = Date.UTC(2026, 0, 1 + idx * 3);
-  const times = [0, 2, 4].map((hours) => new Date(start + hours * 3_600_000).toISOString());
+  const times = [0, 2, 4].map((hours) =>
+    new Date(start + hours * 3_600_000).toISOString(),
+  );
   return {
     type: 'Feature',
     id: `passage-${idx.toString()}`,
     geometry: {
       type: 'LineString',
-      coordinates: [0, 1, 2].map((stepIdx) => [-30 + stepIdx * stepDeg, 1 + stepIdx * stepDeg]),
+      coordinates: [0, 1, 2].map((stepIdx) => [
+        -30 + stepIdx * stepDeg,
+        1 + stepIdx * stepDeg,
+      ]),
     },
-    properties: { startedAt: times[0], endedAt: times[2], times, distanceNm: 14.2 },
+    properties: {
+      startedAt: times[0],
+      endedAt: times[2],
+      times,
+      distanceNm: 14.2,
+    },
   };
 }
 
-// A public Stay as the server sends it: a kind and a point, with no radius, no flag and no nights.
+// A public Stay as the server sends it: a kind and a point, with no radius, no
+// flag and no nights.
 function publicStay(id: string, startedAt: string, kind = 'Anchor') {
   return {
     id,
@@ -91,11 +107,14 @@ async function stubPublicPassages(
   stays: unknown[] = [],
 ): Promise<void> {
   await page.route('**/api/public/passages', (route) =>
-    route.fulfill({ json: { type: 'FeatureCollection', features, privacyRulesOff, stays } }),
+    route.fulfill({
+      json: { type: 'FeatureCollection', features, privacyRulesOff, stays },
+    }),
   );
 }
 
-// The map's scale bar changes with every fit, so two reads that agree mean the view has landed.
+// The map's scale bar changes with every fit, so two reads that agree mean the
+// view has landed.
 async function settledMapView(page: Page): Promise<string> {
   const scale = page.locator('.maplibregl-ctrl-scale');
   await expect(scale).toBeVisible();
@@ -116,9 +135,13 @@ async function settledMapView(page: Page): Promise<string> {
   return previous;
 }
 
-// One stored Leg in the segments answer, from a passage() feature: the crew view reads Legs and Stays from one call.
-// publicVisible is what the server sends the Owner only; leave it out for any other role.
-function legSegment(feature: ReturnType<typeof passage>, publicVisible?: boolean) {
+// One stored Leg in the segments answer, from a passage() feature: the crew
+// view reads Legs and Stays from one call. publicVisible is what the server
+// sends the Owner only; leave it out for any other role.
+function legSegment(
+  feature: ReturnType<typeof passage>,
+  publicVisible?: boolean,
+) {
   return {
     id: feature.id,
     kind: 'Leg',
@@ -139,12 +162,17 @@ function legSegment(feature: ReturnType<typeof passage>, publicVisible?: boolean
     open: false,
     centre: null,
     radiusM: null,
-    track: { type: 'Feature', geometry: feature.geometry, times: feature.properties.times },
+    track: {
+      type: 'Feature',
+      geometry: feature.geometry,
+      times: feature.properties.times,
+    },
     ...(publicVisible === undefined ? {} : { publicVisible }),
   };
 }
 
-// What the server adds to a Stay: its kind and where the kind came from for every crew member, and the Owner-only flag.
+// What the server adds to a Stay: its kind and where the kind came from for
+// every crew member, and the Owner-only flag.
 interface StayExtras {
   stayKind?: string;
   stayKindSource?: string;
@@ -153,7 +181,8 @@ interface StayExtras {
   place?: string;
 }
 
-// A Stay at a made-up place; gapCount above 0 is one found across a tracker gap (approximate).
+// A Stay at a made-up place; gapCount above 0 is one found across a tracker gap
+// (approximate).
 function staySegment(idx: number, gapCount: number, extras: StayExtras = {}) {
   const start = Date.UTC(2026, 0, 1 + idx * 3, 12);
   return {
@@ -174,7 +203,8 @@ function staySegment(idx: number, gapCount: number, extras: StayExtras = {}) {
   };
 }
 
-// The crew view waits for the newest GPS fix (404 is "none yet"), the basemap token and the segments.
+// The crew view waits for the newest GPS fix (404 is "none yet"), the basemap
+// token and the segments.
 async function stubCrewBackend(
   page: Page,
   features: ReturnType<typeof passage>[],
@@ -204,11 +234,15 @@ async function stubCrewBackend(
     asked.push(new URL(route.request().url()).pathname);
     return route.fulfill({
       json: {
-        segments: [...features.map((feature, idx) => legSegment(feature, visible[idx])), ...stays],
+        segments: [
+          ...features.map((feature, idx) => legSegment(feature, visible[idx])),
+          ...stays,
+        ],
       },
     });
   });
-  // The removed tracks route must never be called; if the page did, it would fail here and the test below would notice.
+  // The removed tracks route must never be called; if the page did, it would
+  // fail here and the test below would notice.
   await page.route('**/api/tracking/tracks**', (route) => {
     asked.push(new URL(route.request().url()).pathname);
     return route.fulfill({ status: 500, json: { title: 'unused' } });
@@ -216,7 +250,8 @@ async function stubCrewBackend(
   return asked;
 }
 
-// A working token, so the map is drawn (and its Stay markers with it) without any basemap file behind it.
+// A working token, so the map is drawn (and its Stay markers with it) without
+// any basemap file behind it.
 async function stubWorkingBasemapToken(page: Page): Promise<void> {
   await page.route('**/api/public-files/token**', (route) =>
     route.fulfill({
@@ -231,7 +266,8 @@ async function stubWorkingBasemapToken(page: Page): Promise<void> {
   );
 }
 
-// The basemap token fails, so no map (and no WebGL) is needed; the list and the Play card work without it.
+// The basemap token fails, so no map (and no WebGL) is needed; the list and the
+// Play card work without it.
 async function stubBasemapToken(page: Page): Promise<string[]> {
   const asked: string[] = [];
   await page.route('**/api/public-files/token**', (route) => {
@@ -241,7 +277,8 @@ async function stubBasemapToken(page: Page): Promise<string[]> {
   return asked;
 }
 
-// The box of the text itself, not of the block that holds it (a paragraph is as wide as its row).
+// The box of the text itself, not of the block that holds it (a paragraph is as
+// wide as its row).
 async function textBoxOf(locator: Locator) {
   return locator.evaluate((node) => {
     const range = document.createRange();
@@ -285,14 +322,16 @@ test.describe('Where we are: crew and public share one layout', () => {
       await waitForAccount(page, 'crew');
       await scrollIslandIntoView(page, 'WhereView');
       await expectNoAudienceLabels(page);
-      // The page is settled once the crew's empty answer is on screen (below lg the card is drawn after hydration).
+      // The page is settled once the crew's empty answer is on screen (below lg
+      // the card is drawn after hydration).
       await expect(
         page.getByText('No passages yet.').filter({ visible: true }).first(),
       ).toBeVisible();
       const crewBoxes = await boxes(page);
 
       expect(crewBoxes).toEqual(publicBoxes);
-      // Below lg the Passages list and the Play card are not there (the map's picker and ribbon take over).
+      // Below lg the Passages list and the Play card are not there (the map's
+      // picker and ribbon take over).
       const phoneOnly = width < 1024 ? ['passage', 'play'] : [];
       expect(
         Object.entries(crewBoxes)
@@ -302,7 +341,8 @@ test.describe('Where we are: crew and public share one layout', () => {
     });
   }
 
-  // The phone layout (below lg): a Play ribbon over the map and a Passage accordion row above it; no Play card, no list.
+  // The phone layout (below lg): a Play ribbon over the map and a Passage
+  // accordion row above it; no Play card, no list.
   test.describe('on a phone', () => {
     test.beforeEach(async ({ page }) => {
       await page.setViewportSize({ width: 390, height: 844 });
@@ -318,20 +358,31 @@ test.describe('Where we are: crew and public share one layout', () => {
       await waitForAccount(page, 'signedOut');
       await scrollIslandIntoView(page, 'WhereView');
 
-      // One titled card like the Stats timelapse: the accordion row under its title, then the map and the ribbon.
+      // One titled card like the Stats timelapse: the accordion row under its
+      // title, then the map and the ribbon.
       const card = page.locator('section[data-card=passage-picker]:visible');
       await expect(card).toHaveCount(1);
-      await expect(card.getByRole('heading', { name: 'Past passages' })).toBeVisible();
+      await expect(
+        card.getByRole('heading', { name: 'Past passages' }),
+      ).toBeVisible();
       const row = card.getByRole('button', { name: /^Passage, / });
       await expect(row).toBeVisible();
       await expect(row).toHaveAttribute('aria-expanded', 'false');
       await expect(row).toContainText('1 of 3');
       await expect(card.getByRole('combobox')).toHaveCount(0);
-      await expect(page.locator('section[data-card=passages]:visible')).toHaveCount(0);
-      await expect(page.locator('section[data-card=play]:visible')).toHaveCount(0);
-      await expect(card.getByRole('region', { name: 'Voyage controls' })).toBeVisible();
+      await expect(
+        page.locator('section[data-card=passages]:visible'),
+      ).toHaveCount(0);
+      await expect(page.locator('section[data-card=play]:visible')).toHaveCount(
+        0,
+      );
+      await expect(
+        card.getByRole('region', { name: 'Voyage controls' }),
+      ).toBeVisible();
       // Closed, the list is not in the page, so it has no tab stops.
-      await expect(card.getByRole('region', { name: 'Past passages list' })).toHaveCount(0);
+      await expect(
+        card.getByRole('region', { name: 'Past passages list' }),
+      ).toHaveCount(0);
 
       const ribbon = page.getByRole('region', { name: 'Voyage controls' });
       await expect(ribbon).toBeVisible();
@@ -343,13 +394,15 @@ test.describe('Where we are: crew and public share one layout', () => {
       await expect(list.getByRole('button')).toHaveCount(3);
       await expect(list.locator('button[aria-current=true]')).toHaveCount(1);
       await list.getByRole('button').last().click();
-      // Choosing puts the list away, keeps focus on the row and opens the choice.
+      // Choosing puts the list away, keeps focus on the row and opens the
+      // choice.
       await expect(list).toHaveCount(0);
       await expect(row).toHaveAttribute('aria-expanded', 'false');
       await expect(row).toContainText('3 of 3');
       await expect(slider).not.toHaveAttribute('min', firstStart ?? '');
 
-      // Keyboard: Enter opens on the open passage, Home moves to the first, Escape puts the list away.
+      // Keyboard: Enter opens on the open passage, Home moves to the first,
+      // Escape puts the list away.
       await row.focus();
       await page.keyboard.press('Enter');
       await expect(list.locator('button[aria-current=true]')).toBeFocused();
@@ -360,28 +413,43 @@ test.describe('Where we are: crew and public share one layout', () => {
       await expect(row).toBeFocused();
 
       await ribbon.getByRole('button', { name: 'Play', exact: true }).click();
-      await expect(ribbon.getByRole('button', { name: 'Pause playback' })).toBeVisible();
+      await expect(
+        ribbon.getByRole('button', { name: 'Pause playback' }),
+      ).toBeVisible();
       await ribbon.getByRole('button', { name: 'Pause playback' }).click();
-      await ribbon.getByRole('button', { name: /^Playback speed 100×/ }).click();
-      await expect(ribbon.getByRole('button', { name: /^Playback speed 1000×/ })).toBeVisible();
+      await ribbon
+        .getByRole('button', { name: /^Playback speed 100×/ })
+        .click();
+      await expect(
+        ribbon.getByRole('button', { name: /^Playback speed 1000×/ }),
+      ).toBeVisible();
 
-      // Choosing the open passage again puts it away: the row asks to pick one and the ribbon goes.
+      // Choosing the open passage again puts it away: the row asks to pick one
+      // and the ribbon goes.
       await row.click();
       await list.locator('button[aria-current=true]').click();
       await expect(list).toHaveCount(0);
       await expect(row).toContainText('Pick a passage');
       await expect(row).toBeFocused();
-      await expect(page.getByRole('region', { name: 'Voyage controls' })).toHaveCount(0);
+      await expect(
+        page.getByRole('region', { name: 'Voyage controls' }),
+      ).toHaveCount(0);
       // Any passage opens it again.
       await row.click();
       await list.getByRole('button').first().click();
       await expect(row).toContainText('1 of 3');
-      await expect(page.getByRole('region', { name: 'Voyage controls' })).toBeVisible();
+      await expect(
+        page.getByRole('region', { name: 'Voyage controls' }),
+      ).toBeVisible();
     });
 
     test('crew gets the same accordion and ribbon', async ({ page }) => {
       await stubSignIn(page, 'crew');
-      await stubCrewBackend(page, [passage(0), passage(1)], [staySegment(0, 0)]);
+      await stubCrewBackend(
+        page,
+        [passage(0), passage(1)],
+        [staySegment(0, 0)],
+      );
       await page.goto('/where-we-are/');
       await waitForAccount(page, 'crew');
       await scrollIslandIntoView(page, 'WhereView');
@@ -390,19 +458,33 @@ test.describe('Where we are: crew and public share one layout', () => {
       await expect(row).toBeVisible();
       await row.click();
       await expect(
-        page.getByRole('region', { name: 'Passages list', exact: true }).getByRole('button'),
+        page
+          .getByRole('region', { name: 'Passages list', exact: true })
+          .getByRole('button'),
       ).toHaveCount(3);
-      await expect(page.getByRole('region', { name: 'Voyage controls' })).toBeVisible();
-      await expect(page.locator('section[data-card=play]:visible')).toHaveCount(0);
+      await expect(
+        page.getByRole('region', { name: 'Voyage controls' }),
+      ).toBeVisible();
+      await expect(page.locator('section[data-card=play]:visible')).toHaveCount(
+        0,
+      );
 
-      // Choosing the open passage again puts it away, as a second click on its row does in the list.
-      const list = page.getByRole('region', { name: 'Passages list', exact: true });
+      // Choosing the open passage again puts it away, as a second click on its
+      // row does in the list.
+      const list = page.getByRole('region', {
+        name: 'Passages list',
+        exact: true,
+      });
       await list.locator('button[aria-current=true]').click();
       await expect(row).toContainText('Pick a passage');
-      await expect(page.getByRole('region', { name: 'Voyage controls' })).toHaveCount(0);
+      await expect(
+        page.getByRole('region', { name: 'Voyage controls' }),
+      ).toHaveCount(0);
     });
 
-    test('with no passages it says so and shows no accordion or ribbon', async ({ page }) => {
+    test('with no passages it says so and shows no accordion or ribbon', async ({
+      page,
+    }) => {
       await stubPublicPassages(page, []);
       await stubBasemapToken(page);
       await stubSignIn(page, 'signedOut');
@@ -413,8 +495,12 @@ test.describe('Where we are: crew and public share one layout', () => {
       await expect(
         page.getByText('No passages yet.').filter({ visible: true }).first(),
       ).toBeVisible();
-      await expect(page.getByRole('button', { name: /^Passage, / })).toHaveCount(0);
-      await expect(page.getByRole('region', { name: 'Voyage controls' })).toHaveCount(0);
+      await expect(
+        page.getByRole('button', { name: /^Passage, / }),
+      ).toHaveCount(0);
+      await expect(
+        page.getByRole('region', { name: 'Voyage controls' }),
+      ).toHaveCount(0);
     });
   });
 
@@ -428,11 +514,21 @@ test.describe('Where we are: crew and public share one layout', () => {
     await page.goto('/where-we-are/');
     await waitForAccount(page, 'signedOut');
 
-    await expect(page.locator('section[data-card=passages]:visible')).toHaveCount(1);
-    await expect(page.locator('section[data-card=play]:visible')).toHaveCount(1);
-    await expect(page.locator('section[data-card=passage-picker]')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: /^Passage, / })).toHaveCount(0);
-    await expect(page.getByRole('region', { name: 'Voyage controls' })).toHaveCount(0);
+    await expect(
+      page.locator('section[data-card=passages]:visible'),
+    ).toHaveCount(1);
+    await expect(page.locator('section[data-card=play]:visible')).toHaveCount(
+      1,
+    );
+    await expect(page.locator('section[data-card=passage-picker]')).toHaveCount(
+      0,
+    );
+    await expect(page.getByRole('button', { name: /^Passage, / })).toHaveCount(
+      0,
+    );
+    await expect(
+      page.getByRole('region', { name: 'Voyage controls' }),
+    ).toHaveCount(0);
   });
 
   test('the public view lists the public passages, plays one, and asks for nothing of crew', async ({
@@ -440,7 +536,9 @@ test.describe('Where we are: crew and public share one layout', () => {
   }) => {
     await page.setViewportSize({ width: 1360, height: 900 });
     const requests: string[] = [];
-    page.on('request', (request) => requests.push(new URL(request.url()).pathname));
+    page.on('request', (request) =>
+      requests.push(new URL(request.url()).pathname),
+    );
     await stubPublicPassages(page, [passage(0), passage(1), passage(2)]);
     await stubBasemapToken(page);
     await stubSignIn(page, 'signedOut');
@@ -448,22 +546,42 @@ test.describe('Where we are: crew and public share one layout', () => {
     await page.goto('/where-we-are/');
     await waitForAccount(page, 'signedOut');
 
-    const list = page.getByRole('region', { name: 'Past passages', exact: true });
+    const list = page.getByRole('region', {
+      name: 'Past passages',
+      exact: true,
+    });
     await expect(list.getByRole('button')).toHaveCount(3);
     // The newest public passage is open first; picking another marks it.
-    await expect(list.getByRole('button').first()).toHaveAttribute('aria-current', 'true');
+    await expect(list.getByRole('button').first()).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
     await list.getByRole('button').nth(2).click();
-    await expect(list.getByRole('button').nth(2)).toHaveAttribute('aria-current', 'true');
-    await expect(page.getByRole('slider', { name: 'Voyage time' })).toBeVisible();
-    await expect(page.getByRole('radiogroup', { name: 'Playback speed' })).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Last known GPS fix' })).toHaveCount(0);
+    await expect(list.getByRole('button').nth(2)).toHaveAttribute(
+      'aria-current',
+      'true',
+    );
+    await expect(
+      page.getByRole('slider', { name: 'Voyage time' }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('radiogroup', { name: 'Playback speed' }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('region', { name: 'Last known GPS fix' }),
+    ).toHaveCount(0);
     await expectNoAudienceLabels(page);
-    // Only the public passages and the basemap token; never tracks, the latest GPS fix, settings or any crew route.
+    // Only the public passages and the basemap token; never tracks, the latest
+    // GPS fix, settings or any crew route.
     const api = requests.filter((path) => path.startsWith('/api/'));
     expect(api).toContain('/api/public/passages');
-    expect(api.filter((path) => /\/api\/(tracking|vessels)\//.test(path))).toEqual([]);
+    expect(
+      api.filter((path) => /\/api\/(tracking|vessels)\//.test(path)),
+    ).toEqual([]);
     // The public never gets the Owner's hide/show eye.
-    await expect(page.getByRole('button', { name: /Hide it|Show it/ })).toHaveCount(0);
+    await expect(
+      page.getByRole('button', { name: /Hide it|Show it/ }),
+    ).toHaveCount(0);
   });
 
   test('with no public passages it says so in the same boxes and asks for no basemap', async ({
@@ -493,10 +611,14 @@ test.describe('Where we are: crew and public share one layout', () => {
     await waitForAccount(page, 'signedOut');
 
     await expectNoAudienceLabels(page);
-    await expect(page.getByRole('region', { name: 'Past passages', exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('region', { name: 'Past passages', exact: true }),
+    ).toBeVisible();
   });
 
-  test('when the passages cannot be loaded it says so and the layout holds', async ({ page }) => {
+  test('when the passages cannot be loaded it says so and the layout holds', async ({
+    page,
+  }) => {
     await page.route('**/api/public/passages', (route) =>
       route.fulfill({ status: 500, json: { title: 'down' } }),
     );
@@ -506,12 +628,19 @@ test.describe('Where we are: crew and public share one layout', () => {
     await waitForAccount(page, 'signedOut');
 
     await expect(
-      page.getByRole('alert').filter({ hasText: 'could not be loaded' }).first(),
+      page
+        .getByRole('alert')
+        .filter({ hasText: 'could not be loaded' })
+        .first(),
     ).toBeVisible();
-    await expect(page.getByRole('region', { name: 'How we share our position' })).toBeVisible();
+    await expect(
+      page.getByRole('region', { name: 'How we share our position' }),
+    ).toBeVisible();
   });
 
-  test('the public view has no blocking accessibility violations', async ({ page }) => {
+  test('the public view has no blocking accessibility violations', async ({
+    page,
+  }) => {
     await stubPublicPassages(page, [passage(0), passage(1)]);
     await stubBasemapToken(page);
     await stubSignIn(page, 'signedOut');
@@ -526,17 +655,27 @@ test.describe('Where we are: crew and public share one layout', () => {
   }) => {
     await page.setViewportSize({ width: 1360, height: 900 });
     await stubSignIn(page, 'crew');
-    // Without a leg the Play card says so and has no controls, so answer every call the crew view makes before it shows
-    // its cards: no GPS fix yet, a basemap token (the map itself may fail to start without WebGL; the cards stay), one leg.
+    // Without a leg the Play card says so and has no controls, so answer every
+    // call the crew view makes before it shows its cards: no GPS fix yet, a
+    // basemap token (the map itself may fail to start without WebGL; the cards
+    // stay), one leg.
     await stubCrewBackend(page, [passage(0)]);
 
     await page.goto('/where-we-are/');
     await waitForAccount(page, 'crew');
 
-    await expect(page.getByRole('region', { name: 'Passages', exact: true })).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Play the voyage' })).toBeVisible();
-    await expect(page.getByRole('radiogroup', { name: 'Playback speed' })).toBeVisible();
-    await expect(page.getByRole('slider', { name: 'Voyage time' })).toBeVisible();
+    await expect(
+      page.getByRole('region', { name: 'Passages', exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('region', { name: 'Play the voyage' }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('radiogroup', { name: 'Playback speed' }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('slider', { name: 'Voyage time' }),
+    ).toBeVisible();
     const live = page.getByRole('region', { name: 'Last known GPS fix' });
     await expect(live).toBeVisible();
     await live.getByRole('button', { name: /Collapse/ }).click();
@@ -560,14 +699,20 @@ test.describe('Where we are: crew and public share one layout', () => {
     await page.goto('/where-we-are/');
     await waitForAccount(page, 'crew');
 
-    const passages = page.getByRole('region', { name: 'Passages', exact: true });
+    const passages = page.getByRole('region', {
+      name: 'Passages',
+      exact: true,
+    });
     await expect(passages.getByRole('button')).toHaveCount(4);
     const order = passages.locator('li[data-passage]');
     await expect(order).toHaveCount(4);
     expect(
-      await order.evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-passage'))),
+      await order.evaluateAll((nodes) =>
+        nodes.map((node) => node.getAttribute('data-passage')),
+      ),
     ).toEqual(['stay', 'leg', 'stay', 'leg']);
-    // The newest Leg is open on arrival; a Stay shows its kind as plain words, with no choice offered to crew.
+    // The newest Leg is open on arrival; a Stay shows its kind as plain words,
+    // with no choice offered to crew.
     await expect(
       passages.locator('li[data-passage=leg]').first().getByRole('button'),
     ).toHaveAttribute('aria-current', 'true');
@@ -585,7 +730,8 @@ test.describe('Where we are: crew and public share one layout', () => {
     await stubSignIn(page, 'crew');
     await stubCrewBackend(page, [], []);
     const cursors: (string | null)[] = [];
-    // Registered after the shared stub, so this answer is the one the page gets.
+    // Registered after the shared stub, so this answer is the one the page
+    // gets.
     await page.route('**/api/tracking/segments**', (route) => {
       const cursor = new URL(route.request().url()).searchParams.get('cursor');
       cursors.push(cursor);
@@ -598,20 +744,31 @@ test.describe('Where we are: crew and public share one layout', () => {
                 capped: false,
                 legsOlder: 1,
               }
-            : { segments: [legSegment(passage(0)), staySegment(0, 0)], capped: true, legsOlder: 0 },
+            : {
+                segments: [legSegment(passage(0)), staySegment(0, 0)],
+                capped: true,
+                legsOlder: 0,
+              },
       });
     });
 
     await page.goto('/where-we-are/');
     await waitForAccount(page, 'crew');
 
-    const passages = page.getByRole('region', { name: 'Passages', exact: true });
+    const passages = page.getByRole('region', {
+      name: 'Passages',
+      exact: true,
+    });
     await expect(passages.locator('li[data-passage]')).toHaveCount(2);
     await passages.getByRole('button', { name: 'Load older passages' }).click();
 
     await expect(passages.locator('li[data-passage]')).toHaveCount(4);
-    await expect(passages.getByText('Older passages are not shown.')).toBeVisible();
-    await expect(passages.getByRole('button', { name: 'Load older passages' })).toHaveCount(0);
+    await expect(
+      passages.getByText('Older passages are not shown.'),
+    ).toBeVisible();
+    await expect(
+      passages.getByRole('button', { name: 'Load older passages' }),
+    ).toHaveCount(0);
     expect(cursors).toEqual([null, 'older-1']);
   });
 
@@ -620,11 +777,21 @@ test.describe('Where we are: crew and public share one layout', () => {
   }) => {
     await page.setViewportSize({ width: 1360, height: 900 });
     await stubSignIn(page, 'crew');
-    await stubCrewBackend(page, [passage(0, 0.5), passage(1, 0.5)], [staySegment(0, 0)]);
+    await stubCrewBackend(
+      page,
+      [passage(0, 0.5), passage(1, 0.5)],
+      [staySegment(0, 0)],
+    );
     await page.goto('/where-we-are/');
     await waitForAccount(page, 'crew');
-    const passages = page.getByRole('region', { name: 'Passages', exact: true });
-    const stayRow = passages.locator('li[data-passage=stay]').getByRole('button').first();
+    const passages = page.getByRole('region', {
+      name: 'Passages',
+      exact: true,
+    });
+    const stayRow = passages
+      .locator('li[data-passage=stay]')
+      .getByRole('button')
+      .first();
     const legView = await settledMapView(page);
 
     await stayRow.click();
@@ -632,7 +799,8 @@ test.describe('Where we are: crew and public share one layout', () => {
     await expect(stayRow).toHaveAttribute('aria-current', 'true');
     await expect(page.locator('button.nasha-stay--selected')).toHaveCount(1);
     await expect(passages.getByText('Position', { exact: true })).toBeVisible();
-    // Crew get the nights, counted in the boat's zone: 12:00 to 06:00 the next day is one night.
+    // Crew get the nights, counted in the boat's zone: 12:00 to 06:00 the next
+    // day is one night.
     await expect(passages.getByText('1 night').first()).toBeVisible();
     await expect(
       page.getByText('A stay has no track to play. Pick a leg to play it.'),
@@ -649,7 +817,8 @@ test.describe('Where we are: crew and public share one layout', () => {
   test('a click on a Stay marker picks its row', async ({ page }) => {
     await page.setViewportSize({ width: 1360, height: 900 });
     await stubSignIn(page, 'crew');
-    // On the leg itself, so the marker is in view when the newest Leg is fitted.
+    // On the leg itself, so the marker is in view when the newest Leg is
+    // fitted.
     await stubCrewBackend(
       page,
       [passage(0)],
@@ -657,7 +826,10 @@ test.describe('Where we are: crew and public share one layout', () => {
     );
     await page.goto('/where-we-are/');
     await waitForAccount(page, 'crew');
-    const passages = page.getByRole('region', { name: 'Passages', exact: true });
+    const passages = page.getByRole('region', {
+      name: 'Passages',
+      exact: true,
+    });
 
     await page.locator('button.nasha-stay').first().click();
 
@@ -678,45 +850,69 @@ test.describe('Where we are: crew and public share one layout', () => {
     await stubSignIn(page, 'signedOut');
     await page.goto('/where-we-are/');
     await waitForAccount(page, 'signedOut');
-    const list = page.getByRole('region', { name: 'Past passages', exact: true });
+    const list = page.getByRole('region', {
+      name: 'Past passages',
+      exact: true,
+    });
 
     await expect(list.getByRole('button')).toHaveCount(4);
     expect(
       await list
         .locator('li[data-passage]')
-        .evaluateAll((nodes) => nodes.map((node) => node.getAttribute('data-passage'))),
+        .evaluateAll((nodes) =>
+          nodes.map((node) => node.getAttribute('data-passage')),
+        ),
     ).toEqual(['stay', 'leg', 'stay', 'leg']);
     await expect(list.getByText('On a mooring').first()).toBeVisible();
-    await expect(page.locator('button.nasha-stay[aria-label^="Stay on a mooring"]')).toHaveCount(1);
-    await expect(page.locator('button.nasha-stay[aria-label^="Stay at anchor"]')).toHaveCount(1);
+    await expect(
+      page.locator('button.nasha-stay[aria-label^="Stay on a mooring"]'),
+    ).toHaveCount(1);
+    await expect(
+      page.locator('button.nasha-stay[aria-label^="Stay at anchor"]'),
+    ).toHaveCount(1);
 
-    await list.locator('li[data-passage=stay]').first().getByRole('button').click();
+    await list
+      .locator('li[data-passage=stay]')
+      .first()
+      .getByRole('button')
+      .click();
 
-    await expect(list.locator('li[data-passage=stay]').first().getByRole('button')).toHaveAttribute(
-      'aria-current',
-      'true',
-    );
+    await expect(
+      list.locator('li[data-passage=stay]').first().getByRole('button'),
+    ).toHaveAttribute('aria-current', 'true');
     await expect(page.locator('button.nasha-stay--selected')).toHaveCount(1);
     await expect(list).not.toContainText(/night/i);
     await expect(list.getByRole('radio')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: /Hide it|Show it/ })).toHaveCount(0);
-    await list.locator('li[data-passage=stay]').first().getByRole('button').click();
+    await expect(
+      page.getByRole('button', { name: /Hide it|Show it/ }),
+    ).toHaveCount(0);
+    await list
+      .locator('li[data-passage=stay]')
+      .first()
+      .getByRole('button')
+      .click();
     await expect(page.locator('button.nasha-stay--selected')).toHaveCount(0);
   });
 
   test('with only Stays to show, the public page still lists them and draws the map', async ({
     page,
   }) => {
-    await stubPublicPassages(page, [], false, [publicStay('stay-a', '2026-01-02T12:00:00Z')]);
+    await stubPublicPassages(page, [], false, [
+      publicStay('stay-a', '2026-01-02T12:00:00Z'),
+    ]);
     await stubBasemapToken(page);
     await stubSignIn(page, 'signedOut');
     await page.goto('/where-we-are/');
     await waitForAccount(page, 'signedOut');
 
     await expect(
-      page.getByRole('region', { name: 'Past passages', exact: true }).getByRole('button'),
+      page
+        .getByRole('region', { name: 'Past passages', exact: true })
+        .getByRole('button'),
     ).toHaveCount(1);
-    await expect(page.getByText('No passages yet.').filter({ visible: true })).toHaveCount(0);
+    await expect(
+      page.getByText('No passages yet.').filter({ visible: true }),
+    ).toHaveCount(0);
   });
 
   test('a Guest sees the public view, not the crew one', async ({ page }) => {
@@ -728,7 +924,9 @@ test.describe('Where we are: crew and public share one layout', () => {
     await waitForAccount(page, 'guest');
 
     await expectNoAudienceLabels(page);
-    await expect(page.getByRole('region', { name: 'Last known GPS fix' })).toHaveCount(0);
+    await expect(
+      page.getByRole('region', { name: 'Last known GPS fix' }),
+    ).toHaveCount(0);
   });
 
   test('a Lookout sees the crew view too', async ({ page }) => {
@@ -740,7 +938,9 @@ test.describe('Where we are: crew and public share one layout', () => {
     await waitForAccount(page, 'lookout');
 
     await expectNoAudienceLabels(page);
-    await expect(page.getByRole('region', { name: 'Last known GPS fix' })).toBeVisible();
+    await expect(
+      page.getByRole('region', { name: 'Last known GPS fix' }),
+    ).toBeVisible();
   });
 
   test('with no segments the cards say so, and only the Owner is told where to process them', async ({
@@ -753,15 +953,22 @@ test.describe('Where we are: crew and public share one layout', () => {
     await page.goto('/where-we-are/');
     await waitForAccount(page, 'crew');
 
-    const passages = page.getByRole('region', { name: 'Passages', exact: true });
+    const passages = page.getByRole('region', {
+      name: 'Passages',
+      exact: true,
+    });
     await expect(passages.getByText('No passages yet.')).toBeVisible();
     await expect(
-      page.getByRole('region', { name: 'Play the voyage' }).getByText('No passages yet.'),
+      page
+        .getByRole('region', { name: 'Play the voyage' })
+        .getByText('No passages yet.'),
     ).toBeVisible();
     await expect(page.getByText('Process the positions in')).toHaveCount(0);
   });
 
-  test('the Owner is pointed at Settings when there are no segments', async ({ page }) => {
+  test('the Owner is pointed at Settings when there are no segments', async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 1360, height: 900 });
     await stubSignIn(page, 'owner');
     await stubCrewBackend(page, []);
@@ -769,21 +976,33 @@ test.describe('Where we are: crew and public share one layout', () => {
     await page.goto('/where-we-are/');
     await waitForAccount(page, 'owner');
 
-    const passages = page.getByRole('region', { name: 'Passages', exact: true });
+    const passages = page.getByRole('region', {
+      name: 'Passages',
+      exact: true,
+    });
     await expect(passages.getByText('Process the positions in')).toBeVisible();
     await expect(
       passages.getByRole('link', { name: 'Settings, under Map and tracking' }),
     ).toHaveAttribute('href', '/admin/');
   });
 
-  // Three stubbed legs of very different length, so the fit has to differ; no real GPS fixes are needed.
-  test('picking a passage row moves the map to that leg, every time', async ({ page }) => {
+  // Three stubbed legs of very different length, so the fit has to differ; no
+  // real GPS fixes are needed.
+  test('picking a passage row moves the map to that leg, every time', async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 1360, height: 900 });
     await stubSignIn(page, 'crew');
-    await stubCrewBackend(page, [passage(0, 0.05), passage(1, 0.5), passage(2, 5)]);
+    await stubCrewBackend(page, [
+      passage(0, 0.05),
+      passage(1, 0.5),
+      passage(2, 5),
+    ]);
     await page.goto('/where-we-are/');
     await waitForAccount(page, 'crew');
-    const rows = page.getByRole('region', { name: 'Passages', exact: true }).getByRole('button');
+    const rows = page
+      .getByRole('region', { name: 'Passages', exact: true })
+      .getByRole('button');
     await expect(rows).toHaveCount(3);
     const scale = page.locator('.maplibregl-ctrl-scale');
     await expect(scale).toBeVisible();
@@ -806,7 +1025,8 @@ test.describe('Where we are: crew and public share one layout', () => {
       return previous;
     };
 
-    // Fitting is deterministic: the same leg gives the same view, a different leg a different one.
+    // Fitting is deterministic: the same leg gives the same view, a different
+    // leg a different one.
     const seen: string[] = [];
     for (const rowIdx of [2, 0, 2]) {
       await rows.nth(rowIdx).click();
@@ -822,10 +1042,17 @@ test.describe('Where we are: crew and public share one layout', () => {
   }) => {
     await page.setViewportSize({ width: 1360, height: 900 });
     await stubSignIn(page, 'crew');
-    await stubCrewBackend(page, [passage(0, 0.05), passage(1, 0.5), passage(2, 5)]);
+    await stubCrewBackend(page, [
+      passage(0, 0.05),
+      passage(1, 0.5),
+      passage(2, 5),
+    ]);
     await page.goto('/where-we-are/');
     await waitForAccount(page, 'crew');
-    const passages = page.getByRole('region', { name: 'Passages', exact: true });
+    const passages = page.getByRole('region', {
+      name: 'Passages',
+      exact: true,
+    });
     const rows = passages.getByRole('button');
     await expect(rows).toHaveCount(3);
     const scale = page.locator('.maplibregl-ctrl-scale');
@@ -848,7 +1075,8 @@ test.describe('Where we are: crew and public share one layout', () => {
       return previous;
     };
 
-    // The newest passage is open on arrival; the smallest one is picked, then put away.
+    // The newest passage is open on arrival; the smallest one is picked, then
+    // put away.
     await expect(rows.nth(0)).toHaveAttribute('aria-current', 'true');
     await rows.nth(2).click();
     await expect(rows.nth(2)).toHaveAttribute('aria-current', 'true');
@@ -859,7 +1087,8 @@ test.describe('Where we are: crew and public share one layout', () => {
     expect(all).not.toBe(small);
     await expect(page.getByText('Pick a passage to play it.')).toBeVisible();
 
-    // Putting it away does not bring the newest back; another passage opens and the map follows it.
+    // Putting it away does not bring the newest back; another passage opens and
+    // the map follows it.
     await rows.nth(1).click();
     await expect(rows.nth(1)).toHaveAttribute('aria-current', 'true');
     expect(await settledView()).not.toBe(all);
@@ -872,7 +1101,8 @@ test.describe('Where we are: crew and public share one layout', () => {
   }) => {
     for (const size of [
       { width: 1360, height: 900 },
-      // The narrowest desktop width: below it the list is replaced by the drop-down, which has no eye.
+      // The narrowest desktop width: below it the list is replaced by the
+      // drop-down, which has no eye.
       { width: 1024, height: 800 },
     ]) {
       await page.setViewportSize(size);
@@ -880,7 +1110,10 @@ test.describe('Where we are: crew and public share one layout', () => {
       await stubCrewBackend(page, [passage(0), passage(1)], [], [true, true]);
       await page.goto('/where-we-are/');
       await waitForAccount(page, 'owner');
-      const passages = page.getByRole('region', { name: 'Passages', exact: true });
+      const passages = page.getByRole('region', {
+        name: 'Passages',
+        exact: true,
+      });
       const items = passages.getByRole('listitem');
       const open = items.nth(0);
       const closed = items.nth(1);
@@ -888,29 +1121,37 @@ test.describe('Where we are: crew and public share one layout', () => {
       const eyeClosed = closed.locator('[data-visibility]');
       await expect(eyeOpen).toBeVisible();
 
-      // Open: vertically level with the From and To text, to its right and never over it.
+      // Open: vertically level with the From and To text, to its right and
+      // never over it.
       const fromTo = await textBoxOf(open.getByText(/^From /));
       const eye = await boxOf(eyeOpen);
       expect(eye.y).toBeLessThan(fromTo.y + fromTo.height);
       expect(eye.y + eye.height).toBeGreaterThan(fromTo.y);
       expect(eye.x).toBeGreaterThanOrEqual(fromTo.x + fromTo.width - 1);
-      // Closed: below the row's title line, and never under 24 px (WCAG 2.2 target size).
+      // Closed: below the row's title line, and never under 24 px (WCAG 2.2
+      // target size).
       const title = await boxOf(closed.getByText(/^Leg /).first());
       const closedEye = await boxOf(eyeClosed);
       expect(closedEye.y).toBeGreaterThan(title.y + title.height);
-      expect(Math.min(closedEye.width, closedEye.height)).toBeGreaterThanOrEqual(24);
+      expect(
+        Math.min(closedEye.width, closedEye.height),
+      ).toBeGreaterThanOrEqual(24);
       // The box is a rounded rectangle like the card, not a circle.
       await expect(eyeOpen).toHaveClass(/rounded-xl/);
       await expect(eyeOpen).not.toHaveClass(/rounded-full/);
     }
   });
 
-  // Only the Owner is sent publicVisible, and only the Owner gets the eye. The PUT is stubbed: CI has no API.
-  const HIDE = 'Not hidden. The public sees it only when the privacy rules allow. Hide it.';
+  // Only the Owner is sent publicVisible, and only the Owner gets the eye. The
+  // PUT is stubbed: CI has no API.
+  const HIDE =
+    'Not hidden. The public sees it only when the privacy rules allow. Hide it.';
   const SHOW = 'Hidden from the public. Show it.';
   const VISIBILITY_URL = '**/api/tracking/passages/*/visibility';
 
-  test('the Owner has an eye on every Leg card, open or closed', async ({ page }) => {
+  test('the Owner has an eye on every Leg card, open or closed', async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 1360, height: 900 });
     await stubSignIn(page, 'owner');
     await stubCrewBackend(page, [passage(0), passage(1)], [], [true, false]);
@@ -918,8 +1159,12 @@ test.describe('Where we are: crew and public share one layout', () => {
     await page.goto('/where-we-are/');
     await waitForAccount(page, 'owner');
 
-    const passages = page.getByRole('region', { name: 'Passages', exact: true });
-    // The newest Leg is open (hidden: Show it), the older one is closed (visible: Hide it).
+    const passages = page.getByRole('region', {
+      name: 'Passages',
+      exact: true,
+    });
+    // The newest Leg is open (hidden: Show it), the older one is closed
+    // (visible: Hide it).
     await expect(passages.getByRole('button', { name: SHOW })).toHaveCount(1);
     await expect(passages.getByRole('button', { name: HIDE })).toHaveCount(1);
     await expect(passages.getByText('From ')).toHaveCount(1);
@@ -935,9 +1180,14 @@ test.describe('Where we are: crew and public share one layout', () => {
       await page.goto('/where-we-are/');
       await waitForAccount(page, role);
 
-      const passages = page.getByRole('region', { name: 'Passages', exact: true });
+      const passages = page.getByRole('region', {
+        name: 'Passages',
+        exact: true,
+      });
       await expect(passages.getByRole('button')).toHaveCount(2);
-      await expect(page.getByRole('button', { name: /Hide it|Show it/ })).toHaveCount(0);
+      await expect(
+        page.getByRole('button', { name: /Hide it|Show it/ }),
+      ).toHaveCount(0);
     });
   }
 
@@ -959,7 +1209,10 @@ test.describe('Where we are: crew and public share one layout', () => {
 
     await page.goto('/where-we-are/');
     await waitForAccount(page, 'owner');
-    const passages = page.getByRole('region', { name: 'Passages', exact: true });
+    const passages = page.getByRole('region', {
+      name: 'Passages',
+      exact: true,
+    });
     const rows = passages.getByRole('button', { name: /^Leg / });
     // The older card is closed: its eye is the second one.
     await passages.getByRole('button', { name: HIDE }).nth(1).click();
@@ -969,12 +1222,15 @@ test.describe('Where we are: crew and public share one layout', () => {
     expect(sent[0]?.method).toBe('PUT');
     expect(sent[0]?.url).toBe('/api/tracking/passages/passage-0/visibility');
     expect(sent[0]?.body).toEqual({ visible: false });
-    // The click did not pick or open the older card: the newest is still the one marked.
+    // The click did not pick or open the older card: the newest is still the
+    // one marked.
     await expect(rows.first()).toHaveAttribute('aria-current', 'true');
     await expect(rows.nth(1)).not.toHaveAttribute('aria-current', 'true');
 
     await page.unroute(VISIBILITY_URL);
-    await page.route(VISIBILITY_URL, (route) => route.fulfill({ json: { visible: true } }));
+    await page.route(VISIBILITY_URL, (route) =>
+      route.fulfill({ json: { visible: true } }),
+    );
     await passages.getByRole('button', { name: SHOW }).click();
     await expect(passages.getByRole('button', { name: HIDE })).toHaveCount(2);
   });
@@ -996,7 +1252,10 @@ test.describe('Where we are: crew and public share one layout', () => {
 
     await page.goto('/where-we-are/');
     await waitForAccount(page, 'owner');
-    const passages = page.getByRole('region', { name: 'Passages', exact: true });
+    const passages = page.getByRole('region', {
+      name: 'Passages',
+      exact: true,
+    });
     const eye = passages.getByRole('button', { name: HIDE });
     await eye.click();
 
@@ -1010,21 +1269,31 @@ test.describe('Where we are: crew and public share one layout', () => {
   });
 });
 
-// The Owner's view of Stays: the eye and the kind menu button. Both calls are stubbed: CI has no API.
+// The Owner's view of Stays: the eye and the kind menu button. Both calls are
+// stubbed: CI has no API.
 test.describe('Where we are: the Owner and a Stay', () => {
   const KIND_URL = '**/api/tracking/stays/*/kind';
   const owned = { publicVisible: true };
 
-  async function openAsOwner(page: Page, extras: StayExtras = owned): Promise<Locator> {
+  async function openAsOwner(
+    page: Page,
+    extras: StayExtras = owned,
+  ): Promise<Locator> {
     await page.setViewportSize({ width: 1360, height: 900 });
     await stubSignIn(page, 'owner');
-    await stubCrewBackend(page, [passage(0)], [staySegment(0, 0, extras)], [true]);
+    await stubCrewBackend(
+      page,
+      [passage(0)],
+      [staySegment(0, 0, extras)],
+      [true],
+    );
     await page.goto('/where-we-are/');
     await waitForAccount(page, 'owner');
     return page.getByRole('region', { name: 'Passages', exact: true });
   }
 
-  const kindButton = (stay: Locator) => stay.getByRole('button', { name: /^Kind of stay: / });
+  const kindButton = (stay: Locator) =>
+    stay.getByRole('button', { name: /^Kind of stay: / });
 
   test('the Owner sees one kind button with the current kind, the same size as the eye and to its left', async ({
     page,
@@ -1033,9 +1302,13 @@ test.describe('Where we are: the Owner and a Stay', () => {
     const stay = passages.locator('li[data-passage=stay]');
 
     const button = kindButton(stay);
-    await expect(button).toHaveAccessibleName('Kind of stay: In a marina. Change');
+    await expect(button).toHaveAccessibleName(
+      'Kind of stay: In a marina. Change',
+    );
     await expect(button).toHaveAttribute('aria-haspopup', 'menu');
-    await expect(button.locator('[data-stay-kind-icon="Marina"]')).toHaveCount(1);
+    await expect(button.locator('[data-stay-kind-icon="Marina"]')).toHaveCount(
+      1,
+    );
     await expect(stay.getByRole('radio')).toHaveCount(0);
     await expect(stay.getByText('Set by you')).toHaveCount(0);
     const eye = stay.getByRole('button', { name: /^Not hidden\./ });
@@ -1044,10 +1317,17 @@ test.describe('Where we are: the Owner and a Stay', () => {
     const eyeBox = await eye.boundingBox();
     expect(kindBox).not.toBeNull();
     expect(eyeBox).not.toBeNull();
-    // The same size, side by side (the kind button to the left of the eye), nothing else asserted about pixels.
-    expect(Math.round(kindBox?.width ?? 0)).toBe(Math.round(eyeBox?.width ?? -1));
-    expect(Math.round(kindBox?.height ?? 0)).toBe(Math.round(eyeBox?.height ?? -1));
-    expect((kindBox?.x ?? 0) + (kindBox?.width ?? 0)).toBeLessThanOrEqual(eyeBox?.x ?? 0);
+    // The same size, side by side (the kind button to the left of the eye),
+    // nothing else asserted about pixels.
+    expect(Math.round(kindBox?.width ?? 0)).toBe(
+      Math.round(eyeBox?.width ?? -1),
+    );
+    expect(Math.round(kindBox?.height ?? 0)).toBe(
+      Math.round(eyeBox?.height ?? -1),
+    );
+    expect((kindBox?.x ?? 0) + (kindBox?.width ?? 0)).toBeLessThanOrEqual(
+      eyeBox?.x ?? 0,
+    );
     expect(Math.abs((kindBox?.y ?? 0) - (eyeBox?.y ?? 99999))).toBeLessThan(2);
   });
 
@@ -1077,14 +1357,18 @@ test.describe('Where we are: the Owner and a Stay', () => {
     expect(card).not.toBeNull();
     expect(kindBox).not.toBeNull();
     expect(eyeBox).not.toBeNull();
-    expect(Math.round(kindBox?.width ?? 0)).toBe(Math.round(eyeBox?.width ?? -1));
+    expect(Math.round(kindBox?.width ?? 0)).toBe(
+      Math.round(eyeBox?.width ?? -1),
+    );
     expect(kindBox?.x ?? 0).toBeGreaterThanOrEqual(card?.x ?? 0);
     expect((eyeBox?.x ?? 0) + (eyeBox?.width ?? 0)).toBeLessThanOrEqual(
       (card?.x ?? 0) + (card?.width ?? 0),
     );
     // The page itself does not scroll sideways.
     expect(
-      await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
     ).toBe(true);
     // The Owner's own choice is not announced on the card.
     await expect(stay.getByText('Set by you')).toHaveCount(0);
@@ -1113,22 +1397,32 @@ test.describe('Where we are: the Owner and a Stay', () => {
       'In a marina✓',
       'Laid up',
     ]);
-    await expect(menu.getByRole('menuitemradio', { name: /In a marina/ })).toHaveAttribute(
-      'aria-checked',
-      'true',
-    );
+    await expect(
+      menu.getByRole('menuitemradio', { name: /In a marina/ }),
+    ).toHaveAttribute('aria-checked', 'true');
     await menu.getByRole('menuitemradio', { name: 'At anchor' }).click();
 
-    await expect(kindButton(stay)).toHaveAccessibleName('Kind of stay: At anchor. Change');
+    await expect(kindButton(stay)).toHaveAccessibleName(
+      'Kind of stay: At anchor. Change',
+    );
     await expect(stay.getByText('Set by you')).toHaveCount(0);
     await expect(menu).toHaveCount(0);
     await expect(kindButton(stay)).toBeFocused();
-    await expect(page.locator('button.nasha-stay[aria-label^="Stay at anchor"]')).toHaveCount(1);
+    await expect(
+      page.locator('button.nasha-stay[aria-label^="Stay at anchor"]'),
+    ).toHaveCount(1);
     expect(sent).toEqual([
-      { method: 'PUT', url: '/api/tracking/stays/stay-0/kind', body: { kind: 'Anchor' } },
+      {
+        method: 'PUT',
+        url: '/api/tracking/stays/stay-0/kind',
+        body: { kind: 'Anchor' },
+      },
     ]);
     // Opening and picking did not pick the row.
-    await expect(stay.getByRole('button').first()).not.toHaveAttribute('aria-current', 'true');
+    await expect(stay.getByRole('button').first()).not.toHaveAttribute(
+      'aria-current',
+      'true',
+    );
   });
 
   test('the menu works from the keyboard: open, move, pick; Escape returns focus; Home and End; Tab closes', async ({
@@ -1167,7 +1461,9 @@ test.describe('Where we are: the Owner and a Stay', () => {
     await page.keyboard.press('Space');
     await page.keyboard.press('ArrowUp');
     await page.keyboard.press('Enter');
-    await expect(button).toHaveAccessibleName('Kind of stay: On a mooring. Change');
+    await expect(button).toHaveAccessibleName(
+      'Kind of stay: On a mooring. Change',
+    );
     await expect(button).toBeFocused();
     expect(sent).toEqual([{ kind: 'Mooring' }]);
   });
@@ -1212,16 +1508,22 @@ test.describe('Where we are: the Owner and a Stay', () => {
     await stay.getByRole('menuitemradio', { name: 'On a mooring' }).click();
 
     await expect(stay.getByText('Saving…')).toBeVisible();
-    await expect(kindButton(stay)).toHaveAccessibleName('Kind of stay: On a mooring. Change');
+    await expect(kindButton(stay)).toHaveAccessibleName(
+      'Kind of stay: On a mooring. Change',
+    );
     await expect(kindButton(stay)).toHaveAttribute('aria-busy', 'true');
     release();
     await expect(stay.getByRole('alert')).toHaveText(
       'The kind was not saved. Try again in a moment.',
     );
-    await expect(kindButton(stay)).toHaveAccessibleName('Kind of stay: In a marina. Change');
+    await expect(kindButton(stay)).toHaveAccessibleName(
+      'Kind of stay: In a marina. Change',
+    );
     await expect(kindButton(stay)).not.toHaveAttribute('aria-busy', 'true');
     await expect(stay.getByText('Set by you')).toHaveCount(0);
-    await expect(page.locator('button.nasha-stay[aria-label^="Stay in a marina"]')).toHaveCount(1);
+    await expect(
+      page.locator('button.nasha-stay[aria-label^="Stay in a marina"]'),
+    ).toHaveCount(1);
   });
 
   test('an Owner-set kind that the server sent shows the kind and no "set by you" text', async ({
@@ -1234,13 +1536,19 @@ test.describe('Where we are: the Owner and a Stay', () => {
     });
 
     const stay = passages.locator('li[data-passage=stay]');
-    await expect(kindButton(stay)).toHaveAccessibleName('Kind of stay: On a mooring. Change');
-    await expect(kindButton(stay).locator('[data-stay-kind-icon="Mooring"]')).toHaveCount(1);
+    await expect(kindButton(stay)).toHaveAccessibleName(
+      'Kind of stay: On a mooring. Change',
+    );
+    await expect(
+      kindButton(stay).locator('[data-stay-kind-icon="Mooring"]'),
+    ).toHaveCount(1);
     await expect(stay.getByText('Set by you')).toHaveCount(0);
     await expect(page.getByText(/Owner-set|Set by/i)).toHaveCount(0);
   });
 
-  test('the eye on a Stay hides it through the same route as a Leg', async ({ page }) => {
+  test('the eye on a Stay hides it through the same route as a Leg', async ({
+    page,
+  }) => {
     const sent: string[] = [];
     await page.route('**/api/tracking/passages/*/visibility', (route) => {
       sent.push(new URL(route.request().url()).pathname);
@@ -1251,13 +1559,20 @@ test.describe('Where we are: the Owner and a Stay', () => {
 
     await stay.getByRole('button', { name: /^Not hidden\./ }).click();
 
-    await expect(stay.getByRole('button', { name: /^Hidden from the public\./ })).toBeVisible();
+    await expect(
+      stay.getByRole('button', { name: /^Hidden from the public\./ }),
+    ).toBeVisible();
     expect(sent).toEqual(['/api/tracking/passages/stay-0/visibility']);
-    await expect(stay.getByRole('button').first()).not.toHaveAttribute('aria-current', 'true');
+    await expect(stay.getByRole('button').first()).not.toHaveAttribute(
+      'aria-current',
+      'true',
+    );
   });
 
   for (const role of ['crew', 'lookout', 'editor'] as const) {
-    test(`a ${role} sees the kind as plain text, with no choice and no eye`, async ({ page }) => {
+    test(`a ${role} sees the kind as plain text, with no choice and no eye`, async ({
+      page,
+    }) => {
       await page.setViewportSize({ width: 1360, height: 900 });
       await stubSignIn(page, role);
       await stubCrewBackend(
@@ -1267,13 +1582,20 @@ test.describe('Where we are: the Owner and a Stay', () => {
       );
       await page.goto('/where-we-are/');
       await waitForAccount(page, role);
-      const passages = page.getByRole('region', { name: 'Passages', exact: true });
+      const passages = page.getByRole('region', {
+        name: 'Passages',
+        exact: true,
+      });
 
       await expect(passages.getByText('At anchor')).toBeVisible();
       await expect(passages.getByRole('radio')).toHaveCount(0);
-      await expect(passages.getByRole('button', { name: /^Kind of stay/ })).toHaveCount(0);
+      await expect(
+        passages.getByRole('button', { name: /^Kind of stay/ }),
+      ).toHaveCount(0);
       await expect(passages.getByText('Set by you')).toHaveCount(0);
-      await expect(page.getByRole('button', { name: /Hide it|Show it/ })).toHaveCount(0);
+      await expect(
+        page.getByRole('button', { name: /Hide it|Show it/ }),
+      ).toHaveCount(0);
     });
   }
 
@@ -1291,13 +1613,24 @@ test.describe('Where we are: the Owner and a Stay', () => {
         await stubCrewBackend(
           page,
           [passage(0)],
-          [staySegment(0, 0, { ...owned, stayKindSource: 'Owner' }), staySegment(1, 2, owned)],
+          [
+            staySegment(0, 0, { ...owned, stayKindSource: 'Owner' }),
+            staySegment(1, 2, owned),
+          ],
           [true],
         );
         await page.goto('/where-we-are/');
         await waitForAccount(page, 'owner');
-        const passages = page.getByRole('region', { name: 'Passages', exact: true });
-        await passages.locator('li[data-passage=stay]').first().getByRole('button').first().click();
+        const passages = page.getByRole('region', {
+          name: 'Passages',
+          exact: true,
+        });
+        await passages
+          .locator('li[data-passage=stay]')
+          .first()
+          .getByRole('button')
+          .first()
+          .click();
 
         await expectNoBlockingAxeViolations(page);
         // And with the kind menu open.
@@ -1306,7 +1639,9 @@ test.describe('Where we are: the Owner and a Stay', () => {
           .first()
           .getByRole('button', { name: /^Kind of stay: / })
           .click();
-        await expect(page.getByRole('menu', { name: 'Kind of stay' })).toBeVisible();
+        await expect(
+          page.getByRole('menu', { name: 'Kind of stay' }),
+        ).toBeVisible();
         await expectNoBlockingAxeViolations(page);
       });
     }
@@ -1325,7 +1660,9 @@ test.describe('Where we are: the Owner and a Stay', () => {
       await stubSignIn(page, 'signedOut');
       await page.goto('/where-we-are/');
       await waitForAccount(page, 'signedOut');
-      await expect(page.getByRole('region', { name: 'Voyage controls' })).toBeVisible();
+      await expect(
+        page.getByRole('region', { name: 'Voyage controls' }),
+      ).toBeVisible();
       await expectNoBlockingAxeViolations(page);
 
       // A Stay has nothing to play, so the ribbon goes and the accordion stays.
@@ -1336,18 +1673,30 @@ test.describe('Where we are: the Owner and a Stay', () => {
         .getByRole('button')
         .first()
         .click();
-      await expect(page.getByRole('region', { name: 'Voyage controls' })).toHaveCount(0);
+      await expect(
+        page.getByRole('region', { name: 'Voyage controls' }),
+      ).toHaveCount(0);
       await expectNoBlockingAxeViolations(page);
     });
   }
 });
 
-// Leg titles from the places of the Stays around them (open item #124), pinned to leg-title.ts and segments-api.ts.
-// Made-up places throughout. Oldest first, leg k comes just before stay k, so leg 5 is the newest and has no Stay after it.
-const PLACES = ['Pelican Cove', 'Coral Harbour', undefined, undefined, 'Driftwood Bay'];
+// Leg titles from the places of the Stays around them (open item #124), pinned
+// to leg-title.ts and segments-api.ts. Made-up places throughout. Oldest first,
+// leg k comes just before stay k, so leg 5 is the newest and has no Stay after
+// it.
+const PLACES = [
+  'Pelican Cove',
+  'Coral Harbour',
+  undefined,
+  undefined,
+  'Driftwood Bay',
+];
 
 function namedStays(): ReturnType<typeof staySegment>[] {
-  return PLACES.map((place, idx) => staySegment(idx, 0, place === undefined ? {} : { place }));
+  return PLACES.map((place, idx) =>
+    staySegment(idx, 0, place === undefined ? {} : { place }),
+  );
 }
 
 function namedLegs(): ReturnType<typeof passage>[] {
@@ -1371,9 +1720,13 @@ test.describe('Where we are: Leg titles from named Stays', () => {
     await page.goto('/where-we-are/');
     await waitForAccount(page, 'crew');
 
-    const passages = page.getByRole('region', { name: 'Passages', exact: true });
+    const passages = page.getByRole('region', {
+      name: 'Passages',
+      exact: true,
+    });
     await expect(passages.locator('li[data-passage]')).toHaveCount(11);
-    // Newest first. Legs: "From X" with no Stay after, "To Y" with no name before, "Leg 4" with neither named, "X to Y".
+    // Newest first. Legs: "From X" with no Stay after, "To Y" with no name
+    // before, "Leg 4" with neither named, "X to Y".
     expect(await rowTitles(passages)).toEqual([
       'From Driftwood Bay',
       'Driftwood Bay',
@@ -1406,7 +1759,10 @@ test.describe('Where we are: Leg titles from named Stays', () => {
     const legs = page
       .getByRole('region', { name: 'Passages', exact: true })
       .locator('li[data-passage=leg]');
-    await legs.filter({ hasText: 'Pelican Cove to Coral Harbour' }).getByRole('button').click();
+    await legs
+      .filter({ hasText: 'Pelican Cove to Coral Harbour' })
+      .getByRole('button')
+      .click();
     await expect(play).toContainText('Pelican Cove to Coral Harbour');
     await legs.filter({ hasText: 'Leg 4' }).getByRole('button').click();
     await expect(play).toContainText('Leg 4');
@@ -1426,10 +1782,16 @@ test.describe('Where we are: Leg titles from named Stays', () => {
     await expect(row).toBeVisible();
     await expect(row).toContainText('From Driftwood Bay');
     await row.click();
-    const list = page.getByRole('region', { name: 'Passages list', exact: true });
+    const list = page.getByRole('region', {
+      name: 'Passages list',
+      exact: true,
+    });
     await expect(list.getByRole('button')).toHaveCount(11);
-    // Each item's title is its first line: a Stay is its place name, or "Stay" with no place.
-    const names = await list.locator('li > button span.font-semibold').allTextContents();
+    // Each item's title is its first line: a Stay is its place name, or "Stay"
+    // with no place.
+    const names = await list
+      .locator('li > button span.font-semibold')
+      .allTextContents();
     expect(names).toEqual([
       'From Driftwood Bay',
       'Driftwood Bay',
@@ -1443,7 +1805,9 @@ test.describe('Where we are: Leg titles from named Stays', () => {
       'Pelican Cove',
       'To Pelican Cove',
     ]);
-    await expect(list.locator('button[aria-current=true]')).toContainText('From Driftwood Bay');
+    await expect(list.locator('button[aria-current=true]')).toContainText(
+      'From Driftwood Bay',
+    );
   });
 
   test('the oldest loaded Leg is titled from olderStay, which is never a row, and a later page keeps every title right', async ({
@@ -1453,7 +1817,8 @@ test.describe('Where we are: Leg titles from named Stays', () => {
     await stubSignIn(page, 'crew');
     await stubCrewBackend(page, [], []);
     const cursors: (string | null)[] = [];
-    // Registered after the shared stub, so this answer is the one the page gets.
+    // Registered after the shared stub, so this answer is the one the page
+    // gets.
     await page.route('**/api/tracking/segments**', (route) => {
       const cursor = new URL(route.request().url()).searchParams.get('cursor');
       cursors.push(cursor);
@@ -1461,14 +1826,20 @@ test.describe('Where we are: Leg titles from named Stays', () => {
         json:
           cursor === null
             ? {
-                segments: [legSegment(passage(1)), staySegment(1, 0, { place: 'Coral Harbour' })],
+                segments: [
+                  legSegment(passage(1)),
+                  staySegment(1, 0, { place: 'Coral Harbour' }),
+                ],
                 nextCursor: 'older-1',
                 capped: false,
                 olderStay: staySegment(0, 0, { place: 'Pelican Cove' }),
                 legsOlder: 1,
               }
             : {
-                segments: [legSegment(passage(0)), staySegment(0, 0, { place: 'Pelican Cove' })],
+                segments: [
+                  legSegment(passage(0)),
+                  staySegment(0, 0, { place: 'Pelican Cove' }),
+                ],
                 capped: true,
                 legsOlder: 0,
               },
@@ -1477,10 +1848,18 @@ test.describe('Where we are: Leg titles from named Stays', () => {
     await page.goto('/where-we-are/');
     await waitForAccount(page, 'crew');
 
-    const passages = page.getByRole('region', { name: 'Passages', exact: true });
+    const passages = page.getByRole('region', {
+      name: 'Passages',
+      exact: true,
+    });
     await expect(passages.locator('li[data-passage]')).toHaveCount(2);
-    expect(await rowTitles(passages)).toEqual(['Coral Harbour', 'Pelican Cove to Coral Harbour']);
-    await expect(passages.getByText('Pelican Cove', { exact: true })).toHaveCount(0);
+    expect(await rowTitles(passages)).toEqual([
+      'Coral Harbour',
+      'Pelican Cove to Coral Harbour',
+    ]);
+    await expect(
+      passages.getByText('Pelican Cove', { exact: true }),
+    ).toHaveCount(0);
 
     await passages.getByRole('button', { name: 'Load older passages' }).click();
     await expect(passages.locator('li[data-passage]')).toHaveCount(4);
@@ -1500,10 +1879,16 @@ test.describe('Where we are: Leg titles from named Stays', () => {
     const first = passage(0);
     const titled = {
       ...first,
-      properties: { ...first.properties, title: 'Sandbar Point to Pelican Cove' },
+      properties: {
+        ...first.properties,
+        title: 'Sandbar Point to Pelican Cove',
+      },
     };
     await stubPublicPassages(page, [titled, passage(1)], false, [
-      { ...publicStay('stay-a', '2026-01-02T12:00:00Z'), place: 'Pelican Cove' },
+      {
+        ...publicStay('stay-a', '2026-01-02T12:00:00Z'),
+        place: 'Pelican Cove',
+      },
       publicStay('stay-b', '2026-01-05T12:00:00Z'),
     ]);
     await stubWorkingBasemapToken(page);
@@ -1511,9 +1896,13 @@ test.describe('Where we are: Leg titles from named Stays', () => {
     await page.goto('/where-we-are/');
     await waitForAccount(page, 'signedOut');
 
-    const list = page.getByRole('region', { name: 'Past passages', exact: true });
+    const list = page.getByRole('region', {
+      name: 'Past passages',
+      exact: true,
+    });
     await expect(list.locator('li[data-passage]')).toHaveCount(4);
-    // Newest first: the Stay with no place, the untitled second Leg, the named Stay, the Leg as the server titled it.
+    // Newest first: the Stay with no place, the untitled second Leg, the named
+    // Stay, the Leg as the server titled it.
     expect(await rowTitles(list)).toEqual([
       'Stay',
       'Leg 2',

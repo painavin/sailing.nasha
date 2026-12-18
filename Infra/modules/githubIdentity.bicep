@@ -1,5 +1,6 @@
-// The identity GitHub Actions signs in as through OIDC: no secret is stored in GitHub.
-// It may only publish to the static web app and the Functions app, and only for pushes to main of the given repo.
+// The identity GitHub Actions signs in as through OIDC: no secret is stored in
+// GitHub. It may only publish to the static web app and the Functions app, and
+// only for pushes to main of the given repo.
 param name string
 param location string
 param tags object
@@ -8,9 +9,11 @@ param branch string = 'main'
 param siteName string
 param functionAppName string
 
-// Contributor, scoped to the one static web app: enough to read its upload key and publish.
+// Contributor, scoped to the one static web app: enough to read its upload key
+// and publish.
 var contributorRoleId = 'b24988ac-6180-42a0-ab88-20f7382dd24c'
-// Website Contributor, scoped to the one Functions app: what Flex one-deploy over OIDC needs.
+// Website Contributor, scoped to the one Functions app: what Flex one-deploy
+// over OIDC needs.
 var websiteContributorRoleId = 'de139f84-1756-47ae-9be6-808fbbe84772'
 
 resource identity 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {

@@ -10,8 +10,9 @@
  *
  * Abstract
  *
- *      The public passages call over the generated client: anonymous, the stored and held-back legs only. Mapped to
- *      the map's own types; it names no route other than this one.
+ *      The public passages call over the generated client: anonymous, the
+ *      stored and held-back legs only. Mapped to the map's own types; it names
+ *      no route other than this one.
  *
  * Author
  *
@@ -27,9 +28,13 @@ import type { StayPoint, TrackCollection, TrackFeature } from '../map/types';
 
 const METRES_PER_NAUTICAL_MILE = 1852;
 
-// privacyRulesOff: the Owner has switched the delay and the hidden places off, so the page must not claim them.
-// Stays: what the server chose to send; the public answer has no radius, so none is drawn or guessed.
-export type PublicPassages = TrackCollection & { privacyRulesOff: boolean; stays: StayPoint[] };
+// privacyRulesOff: the Owner has switched the delay and the hidden places off,
+// so the page must not claim them. Stays: what the server chose to send; the
+// public answer has no radius, so none is drawn or guessed.
+export type PublicPassages = TrackCollection & {
+  privacyRulesOff: boolean;
+  stays: StayPoint[];
+};
 
 export async function fetchPublicPassages(
   client: Client<paths>,
@@ -98,9 +103,11 @@ export async function fetchPublicPassages(
       type: 'FeatureCollection',
       features,
       stays: stays.sort(
-        (first, second) => Date.parse(first.startedAt) - Date.parse(second.startedAt),
+        (first, second) =>
+          Date.parse(first.startedAt) - Date.parse(second.startedAt),
       ),
-      // The page treats anything but true (a stub or an older answer may omit it) as the rules being on.
+      // The page treats anything but true (a stub or an older answer may omit
+      // it) as the rules being on.
       privacyRulesOff: result.data.privacyRulesOff,
     },
   };

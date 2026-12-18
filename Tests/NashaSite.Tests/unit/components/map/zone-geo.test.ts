@@ -22,11 +22,18 @@ import {
 } from '@site/components/map/zone-geo';
 
 // Made-up positions in open ocean, never a real place.
-const haversineNm = (lon1: number, lat1: number, lon2: number, lat2: number) => {
+const haversineNm = (
+  lon1: number,
+  lat1: number,
+  lon2: number,
+  lat2: number,
+) => {
   const rad = (deg: number) => (deg * Math.PI) / 180;
   const a =
     Math.sin(rad(lat2 - lat1) / 2) ** 2 +
-    Math.cos(rad(lat1)) * Math.cos(rad(lat2)) * Math.sin(rad(lon2 - lon1) / 2) ** 2;
+    Math.cos(rad(lat1)) *
+      Math.cos(rad(lat2)) *
+      Math.sin(rad(lon2 - lon1) / 2) ** 2;
   return (2 * 6_371_008.8 * Math.asin(Math.sqrt(a))) / 1852;
 };
 
@@ -73,9 +80,14 @@ describe('zoneGeoJson and bounds', () => {
   it('is empty with no zone, and a polygon plus the centre with one', () => {
     expect(zoneGeoJson(null, 5).features).toEqual([]);
     const shown = zoneGeoJson({ lon: 20, lat: 10 }, 5);
-    expect(shown.features.map((feature) => feature.geometry.type)).toEqual(['Polygon', 'Point']);
+    expect(shown.features.map((feature) => feature.geometry.type)).toEqual([
+      'Polygon',
+      'Point',
+    ]);
     const pointOnly = zoneGeoJson({ lon: 20, lat: 10 }, null);
-    expect(pointOnly.features.map((feature) => feature.geometry.type)).toEqual(['Point']);
+    expect(pointOnly.features.map((feature) => feature.geometry.type)).toEqual([
+      'Point',
+    ]);
   });
 
   it('boundsInside tells a contained box from a spilling one', () => {

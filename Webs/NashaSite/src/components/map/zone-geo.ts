@@ -5,8 +5,8 @@
  *
  * Abstract
  *
- *      The privacy-zone preview circle: a great-circle ring around a centre, kept apart from MapLibre so it is
- *      testable.
+ *      The privacy-zone preview circle: a great-circle ring around a centre,
+ *      kept apart from MapLibre so it is testable.
  *
  * Author
  *
@@ -24,8 +24,9 @@ export const ZONE_RING_STEPS = 96;
 const toRad = (deg: number) => (deg * Math.PI) / 180;
 const toDeg = (rad: number) => (rad * 180) / Math.PI;
 
-// Longitudes are not wrapped, so a circle over the antimeridian is one continuous ring (lon beyond 180 is drawn on the
-// neighbouring world copy); wrapping would tear it across the map.
+// Longitudes are not wrapped, so a circle over the antimeridian is one
+// continuous ring (lon beyond 180 is drawn on the neighbouring world copy);
+// wrapping would tear it across the map.
 export function zoneRing(
   lon: number,
   lat: number,
@@ -38,7 +39,8 @@ export function zoneRing(
   for (let stepIdx = 0; stepIdx <= steps; stepIdx++) {
     const bearing = (stepIdx / steps) * 2 * Math.PI;
     const lat2 = Math.asin(
-      Math.sin(lat1) * Math.cos(angular) + Math.cos(lat1) * Math.sin(angular) * Math.cos(bearing),
+      Math.sin(lat1) * Math.cos(angular) +
+        Math.cos(lat1) * Math.sin(angular) * Math.cos(bearing),
     );
     const lonShift = Math.atan2(
       Math.sin(bearing) * Math.sin(angular) * Math.cos(lat1),
@@ -52,7 +54,9 @@ export function zoneRing(
   return ring;
 }
 
-export function ringBounds(ring: readonly (readonly [number, number])[]): Bounds {
+export function ringBounds(
+  ring: readonly (readonly [number, number])[],
+): Bounds {
   let west = Infinity;
   let south = Infinity;
   let east = -Infinity;
@@ -80,11 +84,16 @@ export interface ZoneGeoJson {
         geometry: { type: 'Polygon'; coordinates: number[][][] };
         properties: object;
       }
-    | { type: 'Feature'; geometry: { type: 'Point'; coordinates: number[] }; properties: object }
+    | {
+        type: 'Feature';
+        geometry: { type: 'Point'; coordinates: number[] };
+        properties: object;
+      }
   )[];
 }
 
-// The circle and its centre as one source; a centre with no usable radius is just the point, and none is empty.
+// The circle and its centre as one source; a centre with no usable radius is
+// just the point, and none is empty.
 export function zoneGeoJson(
   centre: { lon: number; lat: number } | null,
   radiusNm: number | null,
@@ -105,7 +114,10 @@ export function zoneGeoJson(
     features: [
       {
         type: 'Feature',
-        geometry: { type: 'Polygon', coordinates: [zoneRing(centre.lon, centre.lat, radiusNm)] },
+        geometry: {
+          type: 'Polygon',
+          coordinates: [zoneRing(centre.lon, centre.lat, radiusNm)],
+        },
         properties: {},
       },
       point,
@@ -120,6 +132,9 @@ export function zoneBounds(zone: ZoneShape): Bounds {
 // True when the whole box lies inside the view, so a change needs no refit.
 export function boundsInside(inner: Bounds, outer: Bounds): boolean {
   return (
-    inner[0] >= outer[0] && inner[1] >= outer[1] && inner[2] <= outer[2] && inner[3] <= outer[3]
+    inner[0] >= outer[0] &&
+    inner[1] >= outer[1] &&
+    inner[2] <= outer[2] &&
+    inner[3] <= outer[3]
   );
 }

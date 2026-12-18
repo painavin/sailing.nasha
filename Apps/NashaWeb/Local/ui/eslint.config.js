@@ -5,7 +5,8 @@ import { defineConfig, globalIgnores } from 'eslint/config';
 import globals from 'globals';
 import tseslint from 'typescript-eslint';
 
-// The site's rules (Webs/NashaSite/eslint.config.js) without Astro: strict, type-checked, React hooks.
+// The site's rules (Webs/NashaSite/eslint.config.js) without Astro: strict,
+// type-checked, React hooks.
 export default defineConfig([
   globalIgnores(['node_modules/', '../page/']),
   js.configs.recommended,

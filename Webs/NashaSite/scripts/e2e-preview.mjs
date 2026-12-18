@@ -5,9 +5,11 @@
  *
  * Abstract
  *
- *      Starts `astro preview` for the Playwright web server and keeps this process alive for as long as the server
- *      runs. Astro 7 can put the preview server into the background and exit at once, which Playwright reads as
- *      "the web server exited early"; here the process stays up, and stops the background server when asked to stop.
+ *      Starts `astro preview` for the Playwright web server and keeps this
+ *      process alive for as long as the server runs. Astro 7 can put the
+ *      preview server into the background and exit at once, which Playwright
+ *      reads as "the web server exited early"; here the process stays up, and
+ *      stops the background server when asked to stop.
  *
  * Author
  *
@@ -23,7 +25,9 @@ function stopBackgroundServer() {
   spawnSync('pnpm', [...astro, 'preview', 'stop'], { stdio: 'ignore' });
 }
 
-const child = spawn('pnpm', [...astro, 'preview', '--port', port], { stdio: 'inherit' });
+const child = spawn('pnpm', [...astro, 'preview', '--port', port], {
+  stdio: 'inherit',
+});
 
 let stopping = false;
 for (const signal of ['SIGINT', 'SIGTERM']) {
@@ -37,7 +41,8 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
 
 child.on('exit', (code) => {
   if (stopping) return;
-  // Exit 0 right after "Preview server running" means Astro moved the server to the background: stay up.
+  // Exit 0 right after "Preview server running" means Astro moved the server to
+  // the background: stay up.
   if (code === 0) {
     setInterval(() => undefined, 1 << 30);
     return;

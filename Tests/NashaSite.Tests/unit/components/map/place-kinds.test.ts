@@ -25,14 +25,19 @@ import {
 } from '@site/components/map/place-kinds';
 
 const csharp = readFileSync(
-  new URL('../../../../../Libs/NashaLib/Mapping/GeoNames/Domain/PlaceKind.cs', import.meta.url),
+  new URL(
+    '../../../../../Libs/NashaLib/Mapping/GeoNames/Domain/PlaceKind.cs',
+    import.meta.url,
+  ),
   'utf8',
 );
 
 describe('place kinds', () => {
   it('has the same keys and kinds as the C# table', () => {
     const fromCsharp: Record<string, string> = {};
-    for (const match of csharp.matchAll(/\["([A-Z]\.[A-Z0-9]+)"\]\s*=\s*PlaceKind\.(\w+)/g)) {
+    for (const match of csharp.matchAll(
+      /\["([A-Z]\.[A-Z0-9]+)"\]\s*=\s*PlaceKind\.(\w+)/g,
+    )) {
       fromCsharp[match[1] ?? ''] = (match[2] ?? '').toLowerCase();
     }
     expect(Object.keys(fromCsharp).length).toBeGreaterThan(20);
@@ -40,7 +45,7 @@ describe('place kinds', () => {
   });
 
   it('has the same non-town codes as the C# table', () => {
-    const line = /_notTowns = new\[\] \{([^}]*)\}/.exec(csharp)?.[1] ?? '';
+    const line = /_notTowns = new\[\]\s*\{([^}]*)\}/.exec(csharp)?.[1] ?? '';
     const codes = [...line.matchAll(/"(\w+)"/g)].map((match) => match[1]);
     expect(NOT_TOWNS).toEqual(codes);
   });
@@ -66,7 +71,9 @@ describe('place kinds', () => {
 
 describe('kind filter', () => {
   it('lists the table codes of the shown kinds only (regions stay on)', () => {
-    const filter = kindFilterExpression(new Set<PlaceKindWord>(['marina', 'bay']));
+    const filter = kindFilterExpression(
+      new Set<PlaceKindWord>(['marina', 'bay']),
+    );
     expect(filter[0]).toBe('any');
     const listed = ((filter[1] as unknown[])[2] as unknown[])[1];
     expect(listed).toEqual([
@@ -88,11 +95,15 @@ describe('kind filter', () => {
   });
 
   it('adds the town and other tests only when those kinds are shown', () => {
-    expect(JSON.stringify(kindFilterExpression(new Set<PlaceKindWord>(['town'])))).toContain('"P"');
-    expect(JSON.stringify(kindFilterExpression(new Set<PlaceKindWord>(['marina'])))).not.toContain(
-      '"P"',
-    );
-    expect(kindFilterExpression(new Set<PlaceKindWord>(['other']))).toHaveLength(3);
+    expect(
+      JSON.stringify(kindFilterExpression(new Set<PlaceKindWord>(['town']))),
+    ).toContain('"P"');
+    expect(
+      JSON.stringify(kindFilterExpression(new Set<PlaceKindWord>(['marina']))),
+    ).not.toContain('"P"');
+    expect(
+      kindFilterExpression(new Set<PlaceKindWord>(['other'])),
+    ).toHaveLength(3);
     expect(kindFilterExpression(new Set(KIND_CHOICES))).toHaveLength(4);
   });
 

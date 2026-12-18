@@ -122,7 +122,9 @@ export function useHeadingDropdownMenu(config?: UseHeadingDropdownMenuConfig) {
     if (!editor) return;
 
     const handleSelectionUpdate = () => {
-      setIsVisible(shouldShowButton({ editor, hideWhenUnavailable, level: levels }));
+      setIsVisible(
+        shouldShowButton({ editor, hideWhenUnavailable, level: levels }),
+      );
     };
 
     handleSelectionUpdate();

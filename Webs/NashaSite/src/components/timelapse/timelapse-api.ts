@@ -10,16 +10,18 @@
  *
  * Abstract
  *
- *      The two timelapse calls over the generated client, mapped to the map's own types.
+ *      The two timelapse calls over the generated client, mapped to the map's
+ *      own types.
  *
  * Author
  *
  *      Navin Pai
  *
  */
-// Anyone may call them: the server picks the source from the caller's role (the delayed public
-// passages, or the exact Legs for crew), so this file has no role logic and no way to ask for a
-// source. Crew answers are exact positions, fetched after sign-in and never built into a page.
+// Anyone may call them: the server picks the source from the caller's role (the
+// delayed public passages, or the exact Legs for crew), so this file has no
+// role logic and no way to ask for a source. Crew answers are exact positions,
+// fetched after sign-in and never built into a page.
 import type { Client } from 'openapi-fetch';
 import type { paths } from '../../api/schema';
 import { settle, type ApiResult } from '../logbook/data/logbook-api';
@@ -39,13 +41,18 @@ export interface TimelapseYear {
   tracks: TrackCollection;
 }
 
-export async function fetchTimelapseYears(client: Client<paths>): Promise<ApiResult<number[]>> {
+export async function fetchTimelapseYears(
+  client: Client<paths>,
+): Promise<ApiResult<number[]>> {
   const result = await settle(() => client.GET('/api/timelapse/years'));
   if (!result.ok) {
     return result;
   }
-  // The generated types call every number "number | string"; a bad value is dropped, never guessed.
-  const years = result.data.years.map(Number).filter((year) => Number.isInteger(year));
+  // The generated types call every number "number | string"; a bad value is
+  // dropped, never guessed.
+  const years = result.data.years
+    .map(Number)
+    .filter((year) => Number.isInteger(year));
   return { ok: true, data: years.sort((a, b) => b - a) };
 }
 

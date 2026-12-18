@@ -9,8 +9,8 @@
  *
  * Abstract
  *
- *      The early refresh the layout starts on every page, whether or not the page shows a value, so the cache is warm
- *      for the next page.
+ *      The early refresh the layout starts on every page, whether or not the
+ *      page shows a value, so the cache is warm for the next page.
  *
  * Author
  *
@@ -38,7 +38,8 @@ async function afterThePageCalls(): Promise<void> {
   await apiInFlight.whenIdle({ maxWaitMs: IDLE_WAIT_MAX_MS });
 }
 
-// Starts once the page has loaded and its own calls have settled, so it never joins a burst of page-load calls.
+// Starts once the page has loaded and its own calls have settled, so it never
+// joins a burst of page-load calls.
 export function startPublicSiteRefresh(): void {
   void afterThePageCalls().then(() => publicSiteStore().refresh());
 }

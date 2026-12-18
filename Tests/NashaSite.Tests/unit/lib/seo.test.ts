@@ -34,12 +34,18 @@ describe('canonicalUrl', () => {
   });
 
   it('adds the trailing slash Static Web Apps redirects to', () => {
-    expect(canonicalUrl(SITE_URL, '/privacy')).toBe('https://www.sailingnasha.com/privacy/');
-    expect(canonicalUrl(SITE_URL, '/privacy/')).toBe('https://www.sailingnasha.com/privacy/');
+    expect(canonicalUrl(SITE_URL, '/privacy')).toBe(
+      'https://www.sailingnasha.com/privacy/',
+    );
+    expect(canonicalUrl(SITE_URL, '/privacy/')).toBe(
+      'https://www.sailingnasha.com/privacy/',
+    );
   });
 
   it('leaves file addresses alone', () => {
-    expect(canonicalUrl(SITE_URL, '/feed.xml')).toBe('https://www.sailingnasha.com/feed.xml');
+    expect(canonicalUrl(SITE_URL, '/feed.xml')).toBe(
+      'https://www.sailingnasha.com/feed.xml',
+    );
   });
 
   it('drops the query string and fragment', () => {
@@ -57,15 +63,20 @@ describe('absoluteUrl', () => {
   });
 
   it('passes absolute URLs through', () => {
-    expect(absoluteUrl(SITE_URL, 'https://cdn.example/a.jpg')).toBe('https://cdn.example/a.jpg');
+    expect(absoluteUrl(SITE_URL, 'https://cdn.example/a.jpg')).toBe(
+      'https://cdn.example/a.jpg',
+    );
   });
 });
 
 describe('isSitemapPage', () => {
-  it.each(['/404', '/404/', '/404.html', '/500/'])('drops the error page %s', (path) => {
-    expect(isNotFoundPath(path)).toBe(true);
-    expect(isSitemapPage(`${SITE_URL}${path}`)).toBe(false);
-  });
+  it.each(['/404', '/404/', '/404.html', '/500/'])(
+    'drops the error page %s',
+    (path) => {
+      expect(isNotFoundPath(path)).toBe(true);
+      expect(isSitemapPage(`${SITE_URL}${path}`)).toBe(false);
+    },
+  );
 
   it.each([
     '/account/',
@@ -80,19 +91,25 @@ describe('isSitemapPage', () => {
   });
 
   // Posts are not indexed; the Journal list itself is.
-  it.each(['/journal/post/', '/journal/post'])('drops the post page %s from the index', (path) => {
-    expect(isKeptOutOfIndexPath(path)).toBe(true);
-    expect(isSitemapPage(`${SITE_URL}${path}`)).toBe(false);
-  });
+  it.each(['/journal/post/', '/journal/post'])(
+    'drops the post page %s from the index',
+    (path) => {
+      expect(isKeptOutOfIndexPath(path)).toBe(true);
+      expect(isSitemapPage(`${SITE_URL}${path}`)).toBe(false);
+    },
+  );
 
   it('keeps the Journal list in the index', () => {
     expect(isKeptOutOfIndexPath('/journal/')).toBe(false);
     expect(isSitemapPage(`${SITE_URL}/journal/`)).toBe(true);
   });
 
-  it.each(['/', '/privacy/', '/blog/404-not-a-real-error/', '/accounting/'])('keeps %s', (path) => {
-    expect(isSitemapPage(`${SITE_URL}${path}`)).toBe(true);
-  });
+  it.each(['/', '/privacy/', '/blog/404-not-a-real-error/', '/accounting/'])(
+    'keeps %s',
+    (path) => {
+      expect(isSitemapPage(`${SITE_URL}${path}`)).toBe(true);
+    },
+  );
 });
 
 describe('JSON-LD', () => {
@@ -106,8 +123,12 @@ describe('JSON-LD', () => {
   });
 
   it('cannot close its own script tag', () => {
-    const text = serializeJsonLd({ description: '</script><script>alert(1)</script>' });
+    const text = serializeJsonLd({
+      description: '</script><script>alert(1)</script>',
+    });
     expect(text).not.toContain('<');
-    expect(JSON.parse(text)).toEqual({ description: '</script><script>alert(1)</script>' });
+    expect(JSON.parse(text)).toEqual({
+      description: '</script><script>alert(1)</script>',
+    });
   });
 });

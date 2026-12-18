@@ -14,9 +14,10 @@
  *
  * Abstract
  *
- *      The landing page's rules, kept out of the islands so Vitest can test them: the count tiles, the one list pane
- *      and its view, the assignee filter, sorting, overdue, and the list state kept in the URL (prototype D,
- *      site-design section 8 and logbook section 6).
+ *      The landing page's rules, kept out of the islands so Vitest can test
+ *      them: the count tiles, the one list pane and its view, the assignee
+ *      filter, sorting, overdue, and the list state kept in the URL (prototype
+ *      D, site-design section 8 and logbook section 6).
  *
  * Author
  *
@@ -38,7 +39,12 @@ import {
   type TaskSummary,
   type TaskStatus,
 } from './logbook-api';
-import { BOAT_TIME_ZONE_FALLBACK, boatDay, daysBetween, todayOnBoat } from './time';
+import {
+  BOAT_TIME_ZONE_FALLBACK,
+  boatDay,
+  daysBetween,
+  todayOnBoat,
+} from './time';
 
 export const STATUS_LABELS: Record<ProjectStatus, string> = {
   Planned: 'Planned',
@@ -61,9 +67,24 @@ export const PRIORITY_LABELS: Record<ProjectPriority, string> = {
   Low: 'Low',
 };
 
-const PRIORITY_RANK: Record<ProjectPriority, number> = { High: 0, Normal: 1, Low: 2 };
-const TASK_ORDER: Record<TaskStatus, number> = { InProgress: 0, Blocked: 1, ToDo: 2, Done: 3 };
-const STATUS_ORDER: ProjectStatus[] = ['Planned', 'Active', 'Blocked', 'Complete', 'Cancelled'];
+const PRIORITY_RANK: Record<ProjectPriority, number> = {
+  High: 0,
+  Normal: 1,
+  Low: 2,
+};
+const TASK_ORDER: Record<TaskStatus, number> = {
+  InProgress: 0,
+  Blocked: 1,
+  ToDo: 2,
+  Done: 3,
+};
+const STATUS_ORDER: ProjectStatus[] = [
+  'Planned',
+  'Active',
+  'Blocked',
+  'Complete',
+  'Cancelled',
+];
 
 // How soon "Due in N days" shows; later dates show no tag.
 const SOON_DAYS = 7;
@@ -85,8 +106,13 @@ export function plural(count: number, one: string, many = `${one}s`): string {
   return `${String(count)} ${count === 1 ? one : many}`;
 }
 
-// Same rule and look for tasks and projects: overdue, due today, or due within a week.
-export function timingFor(dueIso: string | null, today: string, timeZone: string): Timing | null {
+// Same rule and look for tasks and projects: overdue, due today, or due within
+// a week.
+export function timingFor(
+  dueIso: string | null,
+  today: string,
+  timeZone: string,
+): Timing | null {
   if (dueIso === null) {
     return null;
   }
@@ -98,12 +124,19 @@ export function timingFor(dueIso: string | null, today: string, timeZone: string
     return { kind: 'today', text: 'Due today' };
   }
   if (days <= SOON_DAYS) {
-    return { kind: 'soon', text: days === 1 ? 'Due tomorrow' : `Due in ${String(days)} days` };
+    return {
+      kind: 'soon',
+      text: days === 1 ? 'Due tomorrow' : `Due in ${String(days)} days`,
+    };
   }
   return null;
 }
 
-export function projectTiming(project: Project, today: string, timeZone: string): Timing | null {
+export function projectTiming(
+  project: Project,
+  today: string,
+  timeZone: string,
+): Timing | null {
   return isOpen(project) ? timingFor(project.dueDate, today, timeZone) : null;
 }
 
@@ -156,7 +189,8 @@ export const TILE_IDS = [
 export type TileId = (typeof TILE_IDS)[number];
 
 export interface ListState {
-  // An assignee key from settings, or null for everyone. It narrows the projects already loaded.
+  // An assignee key from settings, or null for everyone. It narrows the
+  // projects already loaded.
   who: string | null;
   // The count tile that picks the list; null is the default, open projects.
   tile: TileId | null;
@@ -196,19 +230,28 @@ export function sortOptions(canSeeMoney: boolean): SortOption[] {
 }
 
 function sortOption(key: SortKey): SortOption {
-  return SORT_OPTIONS.find((option) => option.key === key) ?? { key: 'next', label: 'Next task' };
+  return (
+    SORT_OPTIONS.find((option) => option.key === key) ?? {
+      key: 'next',
+      label: 'Next task',
+    }
+  );
 }
 
 export function defaultDirection(key: SortKey | null): 1 | -1 {
   return key !== null && sortOption(key).descending === true ? -1 : 1;
 }
 
-function isOneOf<T extends string>(values: readonly T[], value: string | null): value is T {
+function isOneOf<T extends string>(
+  values: readonly T[],
+  value: string | null,
+): value is T {
   return value !== null && (values as readonly string[]).includes(value);
 }
 
-// Links written before logbook section 6 carried `show=<status>`; each maps to the tile that holds that status.
-// `show=open`, `show=all` and anything else is the default list.
+// Links written before logbook section 6 carried `show=<status>`; each maps to
+// the tile that holds that status. `show=open`, `show=all` and anything else is
+// the default list.
 const OLD_SHOW_TILES: Readonly<Record<string, TileId>> = {
   Planned: 'planned',
   Blocked: 'blocked',
@@ -220,7 +263,8 @@ const OLD_SHOW_TILES: Readonly<Record<string, TileId>> = {
   Testing: 'active',
 };
 
-// The tile the URL names (`tile` wins over an old `show`); anything unknown is the default.
+// The tile the URL names (`tile` wins over an old `show`); anything unknown is
+// the default.
 export function parseView(search: string): Pick<ListState, 'tile'> {
   const query = new URLSearchParams(search);
   const tileValue = query.get('tile');
@@ -236,22 +280,31 @@ export function parseView(search: string): Pick<ListState, 'tile'> {
   };
 }
 
-// Anything unknown in the URL falls back to the default, so an old or edited link still opens.
+// Anything unknown in the URL falls back to the default, so an old or edited
+// link still opens.
 export function parseListState(search: string, settings: Settings): ListState {
   const query = new URLSearchParams(search);
   const whoKey = query.get('who');
-  const who = assigneesOf(settings).some((person) => person.key === whoKey) ? whoKey : null;
+  const who = assigneesOf(settings).some((person) => person.key === whoKey)
+    ? whoKey
+    : null;
   const sortValue = query.get('sort');
   let sort: SortKey | null = isOneOf(SORT_KEYS, sortValue) ? sortValue : null;
-  if (sort !== null && !settings.canSeeMoney && sortOption(sort).money === true) {
+  if (
+    sort !== null &&
+    !settings.canSeeMoney &&
+    sortOption(sort).money === true
+  ) {
     sort = null;
   }
   const dirValue = query.get('dir');
-  const dir: 1 | -1 = dirValue === '-1' ? -1 : dirValue === '1' ? 1 : defaultDirection(sort);
+  const dir: 1 | -1 =
+    dirValue === '-1' ? -1 : dirValue === '1' ? 1 : defaultDirection(sort);
   return { who, ...parseView(search), sort, dir: sort === null ? 1 : dir };
 }
 
-// Only what differs from the default goes in the URL, so the plain address stays plain.
+// Only what differs from the default goes in the URL, so the plain address
+// stays plain.
 export function serializeListState(state: ListState): string {
   const query = new URLSearchParams();
   if (state.who !== null) {
@@ -284,7 +337,11 @@ export interface Context {
   who: string | null;
 }
 
-export function makeContext(now: Date, timeZone: string, who: string | null): Context {
+export function makeContext(
+  now: Date,
+  timeZone: string,
+  who: string | null,
+): Context {
   return { today: todayOnBoat(now, timeZone), timeZone, who };
 }
 
@@ -292,8 +349,12 @@ function isMine(task: TaskSummary, who: string | null): boolean {
   return who === null || task.assignedTo === who;
 }
 
-// The assignee filter keeps projects assigned to that person or with at least one task for them.
-export function forWho(summaries: readonly ProjectSummary[], who: string | null): ProjectSummary[] {
+// The assignee filter keeps projects assigned to that person or with at least
+// one task for them.
+export function forWho(
+  summaries: readonly ProjectSummary[],
+  who: string | null,
+): ProjectSummary[] {
   return who === null
     ? [...summaries]
     : summaries.filter(
@@ -303,16 +364,26 @@ export function forWho(summaries: readonly ProjectSummary[], who: string | null)
       );
 }
 
-export function openTasksFor(summary: ProjectSummary, who: string | null): TaskSummary[] {
-  return summary.tasks.filter((task) => task.status !== 'Done' && isMine(task, who));
+export function openTasksFor(
+  summary: ProjectSummary,
+  who: string | null,
+): TaskSummary[] {
+  return summary.tasks.filter(
+    (task) => task.status !== 'Done' && isMine(task, who),
+  );
 }
 
 // The earliest open task with a due date, for the person chosen (if any).
-export function nextTask(summary: ProjectSummary, ctx: Context): TaskSummary | null {
+export function nextTask(
+  summary: ProjectSummary,
+  ctx: Context,
+): TaskSummary | null {
   if (!isOpen(summary.project)) {
     return null;
   }
-  const dated = openTasksFor(summary, ctx.who).filter((task) => task.dueDate !== null);
+  const dated = openTasksFor(summary, ctx.who).filter(
+    (task) => task.dueDate !== null,
+  );
   dated.sort((left, right) =>
     boatDay(left.dueDate ?? '', ctx.timeZone).localeCompare(
       boatDay(right.dueDate ?? '', ctx.timeZone),
@@ -321,11 +392,15 @@ export function nextTask(summary: ProjectSummary, ctx: Context): TaskSummary | n
   return dated[0] ?? null;
 }
 
-export function overdueTasks(summary: ProjectSummary, ctx: Context): TaskSummary[] {
+export function overdueTasks(
+  summary: ProjectSummary,
+  ctx: Context,
+): TaskSummary[] {
   return summary.tasks.filter(
     (task) =>
       isMine(task, ctx.who) &&
-      taskTiming(task, summary.project, ctx.today, ctx.timeZone)?.kind === 'overdue',
+      taskTiming(task, summary.project, ctx.today, ctx.timeZone)?.kind ===
+        'overdue',
   );
 }
 
@@ -341,19 +416,30 @@ export function viewLabel(state: Pick<ListState, 'tile'>): string {
   return TILES.find((item) => item.id === state.tile)?.label ?? 'Open projects';
 }
 
-// "10 of 87 shown" under a pane that has more to load; the total is the server's, never the number loaded.
+// "10 of 87 shown" under a pane that has more to load; the total is the
+// server's, never the number loaded.
 export function shownText(pane: Pane): string {
   return `${String(pane.items.length)} of ${String(pane.total)} shown`;
 }
 
-// What the live region says after a load: "10 more loaded in Completed. 20 of 87 shown."
-export function loadedAnnouncement(before: Pane, after: Pane, label: string): string {
+// What the live region says after a load: "10 more loaded in Completed. 20 of
+// 87 shown."
+export function loadedAnnouncement(
+  before: Pane,
+  after: Pane,
+  label: string,
+): string {
   const added = after.items.length - before.items.length;
   return `${String(added)} more loaded in ${label}. ${shownText(after)}.`;
 }
 
-// The loaded projects the person's filter leaves, in the chosen order (the server's when none).
-export function visibleInPane(pane: Pane, state: ListState, ctx: Context): ProjectSummary[] {
+// The loaded projects the person's filter leaves, in the chosen order (the
+// server's when none).
+export function visibleInPane(
+  pane: Pane,
+  state: ListState,
+  ctx: Context,
+): ProjectSummary[] {
   const list = forWho(pane.items, ctx.who);
   const key = state.sort;
   if (key === null) {
@@ -361,8 +447,10 @@ export function visibleInPane(pane: Pane, state: ListState, ctx: Context): Proje
   }
   return list.sort(
     (left, right) =>
-      compare(sortValue(left, key, ctx), sortValue(right, key, ctx)) * state.dir ||
-      PRIORITY_RANK[left.project.priority] - PRIORITY_RANK[right.project.priority] ||
+      compare(sortValue(left, key, ctx), sortValue(right, key, ctx)) *
+        state.dir ||
+      PRIORITY_RANK[left.project.priority] -
+        PRIORITY_RANK[right.project.priority] ||
       left.project.title.localeCompare(right.project.title),
   );
 }
@@ -377,7 +465,8 @@ export interface TileDefinition {
   // Closed work that isn't a result: drawn quieter than the rest.
   muted?: boolean;
   panel: Dashboard['panels'][number]['panel'];
-  // The view of the list this tile picks: its set, with the count the dashboard sends for the panel.
+  // The view of the list this tile picks: its set, with the count the dashboard
+  // sends for the panel.
   view: ProjectView;
 }
 
@@ -411,7 +500,13 @@ export const TILES: readonly TileDefinition[] = [
     view: 'Overdue',
   },
   { id: 'complete', label: 'Completed', panel: 'Completed', view: 'Completed' },
-  { id: 'cancelled', label: 'Cancelled', muted: true, panel: 'Cancelled', view: 'Cancelled' },
+  {
+    id: 'cancelled',
+    label: 'Cancelled',
+    muted: true,
+    panel: 'Cancelled',
+    view: 'Cancelled',
+  },
 ];
 
 export interface TileCount {
@@ -423,11 +518,14 @@ export interface TileCount {
   muted: boolean;
 }
 
-// Counts for the whole vessel, whoever Tasks for names: the server can't narrow them to a person. A tile's
-// count is the total of the list it picks, except Overdue tasks, which counts tasks (the list holds their projects).
+// Counts for the whole vessel, whoever Tasks for names: the server can't narrow
+// them to a person. A tile's count is the total of the list it picks, except
+// Overdue tasks, which counts tasks (the list holds their projects).
 export function tileCounts(dashboard: Dashboard): TileCount[] {
   return TILES.map((tile) => {
-    const total = toNumber(dashboard.panels.find((panel) => panel.panel === tile.panel)?.total);
+    const total = toNumber(
+      dashboard.panels.find((panel) => panel.panel === tile.panel)?.total,
+    );
     return tile.id === 'overdue'
       ? {
           id: tile.id,
@@ -456,7 +554,8 @@ export interface MoneyTotals {
   currency: string;
 }
 
-// One row per currency, from the dashboard (null for Crew: the API sends no money).
+// One row per currency, from the dashboard (null for Crew: the API sends no
+// money).
 export function moneyTotals(dashboard: Dashboard): MoneyTotals[] {
   return (dashboard.money ?? []).map((entry) => {
     const budget = toNumber(entry.budget);
@@ -471,7 +570,11 @@ export function moneyTotals(dashboard: Dashboard): MoneyTotals[] {
   });
 }
 
-export function formatMoney(amount: number, currency: string, maximumFractionDigits = 0): string {
+export function formatMoney(
+  amount: number,
+  currency: string,
+  maximumFractionDigits = 0,
+): string {
   return new Intl.NumberFormat('en-US', {
     style: 'currency',
     currency,
@@ -479,7 +582,11 @@ export function formatMoney(amount: number, currency: string, maximumFractionDig
   }).format(amount);
 }
 
-function sortValue(summary: ProjectSummary, key: SortKey, ctx: Context): string | number {
+function sortValue(
+  summary: ProjectSummary,
+  key: SortKey,
+  ctx: Context,
+): string | number {
   const { project } = summary;
   switch (key) {
     case 'next': {
@@ -487,7 +594,9 @@ function sortValue(summary: ProjectSummary, key: SortKey, ctx: Context): string 
       return dueDate === null ? '9999' : boatDay(dueDate, ctx.timeZone);
     }
     case 'due':
-      return project.dueDate === null ? '9999' : boatDay(project.dueDate, ctx.timeZone);
+      return project.dueDate === null
+        ? '9999'
+        : boatDay(project.dueDate, ctx.timeZone);
     case 'title':
       return project.title.toLocaleLowerCase('en-US');
     case 'status':
@@ -495,7 +604,9 @@ function sortValue(summary: ProjectSummary, key: SortKey, ctx: Context): string 
     case 'priority':
       return PRIORITY_RANK[project.priority];
     case 'tasks':
-      return summary.tasks.length === 0 ? 0 : doneCount(summary.tasks) / summary.tasks.length;
+      return summary.tasks.length === 0
+        ? 0
+        : doneCount(summary.tasks) / summary.tasks.length;
     case 'updated':
       return Date.parse(summary.lastActivity);
     case 'budget':
@@ -518,8 +629,9 @@ export interface RecentProject {
   lastActivity: string;
 }
 
-// The dashboard's newest-updated projects, which are right across the whole vessel; with Tasks for chosen only
-// the loaded projects can be narrowed to the person, so it comes from those.
+// The dashboard's newest-updated projects, which are right across the whole
+// vessel; with Tasks for chosen only the loaded projects can be narrowed to the
+// person, so it comes from those.
 export function recentlyUpdated(
   dashboard: Dashboard,
   pane: Pane,
@@ -527,16 +639,24 @@ export function recentlyUpdated(
 ): RecentProject[] {
   const fromList =
     who === null
-      ? (dashboard.panels.find((panel) => panel.panel === 'RecentlyUpdated')?.projects ?? []).map(
-          (project) => ({ project, lastActivity: project.updatedAt }),
-        )
+      ? (
+          dashboard.panels.find((panel) => panel.panel === 'RecentlyUpdated')
+            ?.projects ?? []
+        ).map((project) => ({ project, lastActivity: project.updatedAt }))
       : forWho(pane.items, who)
-          .map((summary) => ({ project: summary.project, lastActivity: summary.lastActivity }))
-          .sort((left, right) => Date.parse(right.lastActivity) - Date.parse(left.lastActivity));
+          .map((summary) => ({
+            project: summary.project,
+            lastActivity: summary.lastActivity,
+          }))
+          .sort(
+            (left, right) =>
+              Date.parse(right.lastActivity) - Date.parse(left.lastActivity),
+          );
   return fromList.slice(0, RECENT_COUNT);
 }
 
-// ---- people: from the settings, never hard-coded (the people list from sign-ins, through the API) ----
+// ---- people: from the settings, never hard-coded (the people list from
+// sign-ins, through the API) ----
 
 export interface Assignee {
   // Opaque: compare it, never show it or read meaning into it.
@@ -544,9 +664,13 @@ export interface Assignee {
   name: string;
 }
 
-// The one place the settings' people are read, so a change in the response's shape is one line here.
+// The one place the settings' people are read, so a change in the response's
+// shape is one line here.
 export function assigneesOf(settings: Settings): Assignee[] {
-  return settings.assignees.map((person) => ({ key: person.key, name: person.name }));
+  return settings.assignees.map((person) => ({
+    key: person.key,
+    name: person.name,
+  }));
 }
 
 export const FORMER_MEMBER = 'Former member';
@@ -558,7 +682,8 @@ export function assigneeTone(settings: Settings, key: string | null): number {
   );
 }
 
-// A key no longer in the list (someone whose role was removed) shows the name the API sent, if any.
+// A key no longer in the list (someone whose role was removed) shows the name
+// the API sent, if any.
 export function assigneeName(
   settings: Settings,
   key: string | null,
@@ -568,12 +693,18 @@ export function assigneeName(
     return null;
   }
   return (
-    assigneesOf(settings).find((person) => person.key === key)?.name ?? sentName ?? FORMER_MEMBER
+    assigneesOf(settings).find((person) => person.key === key)?.name ??
+    sentName ??
+    FORMER_MEMBER
   );
 }
 
-// The project's assignee, with the API's name for someone no longer in the list.
-export function projectAssigneeName(settings: Settings, project: Project): string | null {
+// The project's assignee, with the API's name for someone no longer in the
+// list.
+export function projectAssigneeName(
+  settings: Settings,
+  project: Project,
+): string | null {
   return assigneeName(
     settings,
     project.assignedTo,
@@ -583,12 +714,18 @@ export function projectAssigneeName(settings: Settings, project: Project): strin
   );
 }
 
-// The task's own copy of its assignee's name (assignedToName), for someone no longer in the list.
-export function taskAssigneeName(settings: Settings, task: TaskSummary): string | null {
+// The task's own copy of its assignee's name (assignedToName), for someone no
+// longer in the list.
+export function taskAssigneeName(
+  settings: Settings,
+  task: TaskSummary,
+): string | null {
   return assigneeName(
     settings,
     task.assignedTo,
-    task.assignedToName !== null && task.assignedToName !== '' ? task.assignedToName : null,
+    task.assignedToName !== null && task.assignedToName !== ''
+      ? task.assignedToName
+      : null,
   );
 }
 
@@ -603,7 +740,8 @@ function isTimeZone(value: string): boolean {
   }
 }
 
-// From the settings; before they load, or if the zone isn't a real one, the fallback.
+// From the settings; before they load, or if the zone isn't a real one, the
+// fallback.
 export function boatTimeZoneOf(settings: Settings | null): string {
   const sent = settings?.boatTimeZone ?? '';
   return sent !== '' && isTimeZone(sent) ? sent : BOAT_TIME_ZONE_FALLBACK;
@@ -611,9 +749,15 @@ export function boatTimeZoneOf(settings: Settings | null): string {
 
 // ---- money attachments ----
 
-// The API leaves receipts and invoices out for Crew; the page drops them too, as it does `money`.
-export function visibleAttachments(note: Note, canSeeMoney: boolean): Attachment[] {
-  return canSeeMoney ? note.attachments : note.attachments.filter((item) => !item.isMoney);
+// The API leaves receipts and invoices out for Crew; the page drops them too,
+// as it does `money`.
+export function visibleAttachments(
+  note: Note,
+  canSeeMoney: boolean,
+): Attachment[] {
+  return canSeeMoney
+    ? note.attachments
+    : note.attachments.filter((item) => !item.isMoney);
 }
 
 export function visibleNote(note: Note, canSeeMoney: boolean): Note {
@@ -628,7 +772,8 @@ export function visibleNote(note: Note, canSeeMoney: boolean): Note {
 // ---- only the latest answer counts ----
 
 export interface RequestSequence {
-  // Starts a request; the returned check is true only while no later request has started.
+  // Starts a request; the returned check is true only while no later request
+  // has started.
   start: () => () => boolean;
 }
 
@@ -653,7 +798,8 @@ export interface ListReturn {
   search: string;
   scrollY: number;
   projectId: string;
-  // How many projects of the pane were loaded, so coming back reloads as far as the person had got.
+  // How many projects of the pane were loaded, so coming back reloads as far as
+  // the person had got.
   loaded: number;
 }
 
@@ -670,7 +816,10 @@ export function parseListReturn(raw: string | null): ListReturn | null {
     if (typeof value !== 'object' || value === null) {
       return null;
     }
-    const { search, scrollY, projectId, loaded } = value as Record<string, unknown>;
+    const { search, scrollY, projectId, loaded } = value as Record<
+      string,
+      unknown
+    >;
     if (
       typeof search !== 'string' ||
       typeof scrollY !== 'number' ||
@@ -692,7 +841,9 @@ export function parseListReturn(raw: string | null): ListReturn | null {
 
 // Only a whole number comes back from storage, however it was written.
 function parseLoaded(value: unknown): number {
-  return typeof value === 'number' && Number.isInteger(value) && value > 0 ? value : 0;
+  return typeof value === 'number' && Number.isInteger(value) && value > 0
+    ? value
+    : 0;
 }
 
 export function listHref(saved: ListReturn | null): string {

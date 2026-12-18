@@ -9,16 +9,17 @@
  *
  * Abstract
  *
- *      The privacy-zone list editor: add, change or remove a zone. Add and Edit open a dialog with a map
- *      (ZoneDialog).
+ *      The privacy-zone list editor: add, change or remove a zone. Add and Edit
+ *      open a dialog with a map (ZoneDialog).
  *
  * Author
  *
  *      Navin Pai
  *
  */
-// The server asks for confirmation when a change can make positions public; its answer shows under
-// the row, with the zones concerned named here (names only, never coordinates in a log).
+// The server asks for confirmation when a change can make positions public; its
+// answer shows under the row, with the zones concerned named here (names only,
+// never coordinates in a log).
 import { useState } from 'react';
 import type { CtlProps } from './controls';
 import { Icon } from './icons';
@@ -61,7 +62,9 @@ export function ZonesEditor({ setting, model }: CtlProps) {
 
   return (
     <div className="w-full">
-      {zones.length === 0 ? <p className="text-sm text-ink-muted">No privacy zones yet.</p> : null}
+      {zones.length === 0 ? (
+        <p className="text-sm text-ink-muted">No privacy zones yet.</p>
+      ) : null}
       <ul
         aria-labelledby={idOf(setting.key, 'label')}
         className="divide-y divide-line rounded-md border border-line"
@@ -97,7 +100,9 @@ export function ZonesEditor({ setting, model }: CtlProps) {
                 onClick={() => {
                   model.save(
                     setting,
-                    zones.filter((_, other) => other !== index) as unknown as Json,
+                    zones.filter(
+                      (_, other) => other !== index,
+                    ) as unknown as Json,
                   );
                 }}
               >
@@ -109,8 +114,12 @@ export function ZonesEditor({ setting, model }: CtlProps) {
       </ul>
       {risk && (risk.removed.length > 0 || risk.shrunk.length > 0) ? (
         <p className="mt-2 text-sm text-amber-950 dark:text-amber-100">
-          {risk.removed.length > 0 ? `Removed: ${risk.removed.join(', ')}. ` : ''}
-          {risk.shrunk.length > 0 ? `Moved or smaller: ${risk.shrunk.join(', ')}.` : ''}
+          {risk.removed.length > 0
+            ? `Removed: ${risk.removed.join(', ')}. `
+            : ''}
+          {risk.shrunk.length > 0
+            ? `Moved or smaller: ${risk.shrunk.join(', ')}.`
+            : ''}
         </p>
       ) : null}
       <button
@@ -130,7 +139,12 @@ export function ZonesEditor({ setting, model }: CtlProps) {
             editing === -1
               ? EMPTY_DRAFT
               : draftOf(
-                  zones[editing] ?? { name: '', lat: 0, lon: 0, radiusNm: ZONE_DEFAULT_RADIUS_NM },
+                  zones[editing] ?? {
+                    name: '',
+                    lat: 0,
+                    lon: 0,
+                    radiusNm: ZONE_DEFAULT_RADIUS_NM,
+                  },
                 )
           }
           startNearBrowser={editing === -1}

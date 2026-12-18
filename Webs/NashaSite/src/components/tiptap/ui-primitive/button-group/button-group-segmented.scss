@@ -33,16 +33,22 @@
   color: var(--tt-segmented-control-text-color);
 }
 
-.tiptap-button-group.tiptap-segmented-control > .tiptap-button[data-size='small'] {
+.tiptap-button-group.tiptap-segmented-control
+  > .tiptap-button[data-size='small'] {
   font-size: 0.6875rem;
 }
 
-.tiptap-button-group.tiptap-segmented-control > .tiptap-button:hover:not(:disabled) {
+.tiptap-button-group.tiptap-segmented-control
+  > .tiptap-button:hover:not(:disabled) {
   color: var(--tt-segmented-control-active-text-color);
 }
 
 .tiptap-button-group.tiptap-segmented-control
-  > .tiptap-button:is([data-active='true'], [aria-pressed='true'], [aria-selected='true']) {
+  > .tiptap-button:is(
+    [data-active='true'],
+    [aria-pressed='true'],
+    [aria-selected='true']
+  ) {
   background-color: var(--tt-segmented-control-active-bg);
   color: var(--tt-segmented-control-active-text-color);
   box-shadow: var(--tt-segmented-control-active-shadow);

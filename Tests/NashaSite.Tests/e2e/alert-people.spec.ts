@@ -5,8 +5,9 @@
  *
  * Abstract
  *
- *      The "Who is alerted" card on the Owner's settings page, against stubbed /api/settings and /api/alerts calls:
- *      CI has no API. Made-up people only; the key and the token are fake.
+ *      The "Who is alerted" card on the Owner's settings page, against stubbed
+ *      /api/settings and /api/alerts calls: CI has no API. Made-up people only;
+ *      the key and the token are fake.
  *
  * Author
  *
@@ -15,9 +16,18 @@
  */
 // Nothing here ever shows an unmasked email or a Pushover key.
 import type { Page, Route } from '@playwright/test';
-import { sampleResponse, sampleSetting } from '../unit/components/admin/settings/fixtures';
+import {
+  sampleResponse,
+  sampleSetting,
+} from '../unit/components/admin/settings/fixtures';
 import type { SettingView } from '@site/components/admin/settings/model';
-import { expect, expectNoBlockingAxeViolations, stubSignIn, test, waitForAccount } from './support';
+import {
+  expect,
+  expectNoBlockingAxeViolations,
+  stubSignIn,
+  test,
+  waitForAccount,
+} from './support';
 
 const RECIPIENTS = 'Nasha:Alerts:Recipients';
 const FAKE_TOKEN = 'T'.repeat(30);
@@ -52,9 +62,27 @@ const freshPeople = (): Person[] => [
     subscribed: true,
     email: 'o•••@example.com',
   },
-  { personId: CREW_ID, name: 'Alex Sample', roles: ['crew'], subscribed: true, email: null },
-  { personId: LOOKOUT_ID, name: 'Sam Lookout', roles: ['lookout'], subscribed: true, email: null },
-  { personId: EDITOR_ID, name: 'Sam Editor', roles: ['editor'], subscribed: false, email: null },
+  {
+    personId: CREW_ID,
+    name: 'Alex Sample',
+    roles: ['crew'],
+    subscribed: true,
+    email: null,
+  },
+  {
+    personId: LOOKOUT_ID,
+    name: 'Sam Lookout',
+    roles: ['lookout'],
+    subscribed: true,
+    email: null,
+  },
+  {
+    personId: EDITOR_ID,
+    name: 'Sam Editor',
+    roles: ['editor'],
+    subscribed: false,
+    email: null,
+  },
 ];
 
 function recipientsRow(value: string[]): SettingView {
@@ -90,7 +118,10 @@ function addressRow(): SettingView {
   });
 }
 
-async function stubAll(page: Page, initial: string[] = [OWNER_ID, CREW_ID]): Promise<Stub> {
+async function stubAll(
+  page: Page,
+  initial: string[] = [OWNER_ID, CREW_ID],
+): Promise<Stub> {
   const people = freshPeople();
   const stub: Stub = {
     recipientPuts: [],
@@ -117,7 +148,10 @@ async function stubAll(page: Page, initial: string[] = [OWNER_ID, CREW_ID]): Pro
   const peopleAnswer = () => ({
     people: people
       .filter(
-        (person) => person.subscribed || ids.includes(person.personId) || person.email !== null,
+        (person) =>
+          person.subscribed ||
+          ids.includes(person.personId) ||
+          person.email !== null,
       )
       .map((person) => ({
         personId: person.personId,
@@ -129,7 +163,9 @@ async function stubAll(page: Page, initial: string[] = [OWNER_ID, CREW_ID]): Pro
         },
         email: person.email,
         onList: ids.includes(person.personId),
-        position: ids.includes(person.personId) ? ids.indexOf(person.personId) + 1 : null,
+        position: ids.includes(person.personId)
+          ? ids.indexOf(person.personId) + 1
+          : null,
         eligible: true,
       })),
   });
@@ -143,8 +179,14 @@ async function stubAll(page: Page, initial: string[] = [OWNER_ID, CREW_ID]): Pro
     if (url.pathname === '/api/settings/changes') {
       return route.fulfill({ json: { changes: [] } });
     }
-    if (decodeURIComponent(url.pathname) === `/api/settings/${RECIPIENTS}` && method === 'PUT') {
-      const body = route.request().postDataJSON() as { value: string[]; confirm: boolean };
+    if (
+      decodeURIComponent(url.pathname) === `/api/settings/${RECIPIENTS}` &&
+      method === 'PUT'
+    ) {
+      const body = route.request().postDataJSON() as {
+        value: string[];
+        confirm: boolean;
+      };
       stub.recipientPuts.push(body);
       ids = body.value;
       eTagCount += 1;
@@ -161,11 +203,15 @@ async function stubAll(page: Page, initial: string[] = [OWNER_ID, CREW_ID]): Pro
       return route.fulfill({ json: peopleAnswer() });
     }
     if (path === '/api/alerts/pushover/me') {
-      return route.fulfill({ json: { subscribed: true, since: '2026-12-01T12:00:00+00:00' } });
+      return route.fulfill({
+        json: { subscribed: true, since: '2026-12-01T12:00:00+00:00' },
+      });
     }
     const email = /^\/api\/alerts\/people\/([^/]+)\/email$/.exec(path);
     if (email) {
-      const person = people.find((candidate) => candidate.personId === email[1]);
+      const person = people.find(
+        (candidate) => candidate.personId === email[1],
+      );
       if (method === 'PUT') {
         const body = route.request().postDataJSON() as { email: string };
         stub.emailPuts.push({ personId: email[1] ?? '', email: body.email });
@@ -175,18 +221,24 @@ async function stubAll(page: Page, initial: string[] = [OWNER_ID, CREW_ID]): Pro
         if (person) person.email = null;
       }
       return route.fulfill({
-        json: peopleAnswer().people.find((candidate) => candidate.personId === email[1]),
+        json: peopleAnswer().people.find(
+          (candidate) => candidate.personId === email[1],
+        ),
       });
     }
     const pushover = /^\/api\/alerts\/people\/([^/]+)\/pushover$/.exec(path);
     if (pushover && method === 'DELETE') {
       stub.pushoverDeletes.push(pushover[1] ?? '');
-      const person = people.find((candidate) => candidate.personId === pushover[1]);
+      const person = people.find(
+        (candidate) => candidate.personId === pushover[1],
+      );
       if (person) person.subscribed = false;
       return route.fulfill({
         json: {
           message: 'Their stored Pushover key is removed.',
-          person: peopleAnswer().people.find((candidate) => candidate.personId === pushover[1]),
+          person: peopleAnswer().people.find(
+            (candidate) => candidate.personId === pushover[1],
+          ),
         },
       });
     }
@@ -195,8 +247,18 @@ async function stubAll(page: Page, initial: string[] = [OWNER_ID, CREW_ID]): Pro
       return route.fulfill({
         json: {
           people: [
-            { personId: OWNER_ID, name: 'Dev Owner', status: 'ok', detail: null },
-            { personId: LOOKOUT_ID, name: 'Sam Lookout', status: 'cleared', detail: null },
+            {
+              personId: OWNER_ID,
+              name: 'Dev Owner',
+              status: 'ok',
+              detail: null,
+            },
+            {
+              personId: LOOKOUT_ID,
+              name: 'Sam Lookout',
+              status: 'cleared',
+              detail: null,
+            },
           ],
         },
       });
@@ -226,7 +288,9 @@ async function openCard(page: Page, initial?: string[]): Promise<Stub> {
     .getByRole('navigation', { name: 'Settings categories' })
     .getByRole('button', { name: 'Alerts and devices', exact: true })
     .click();
-  await expect(page.getByRole('heading', { level: 4, name: /On the alert list/ })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { level: 4, name: /On the alert list/ }),
+  ).toBeVisible();
   return stub;
 }
 
@@ -270,7 +334,9 @@ test.describe('the Who is alerted card, desktop', () => {
     await page.getByRole('button', { name: 'Confirm' }).click();
 
     await expect(page.getByText('Saved', { exact: true })).toBeVisible();
-    expect(stub.recipientPuts).toEqual([{ value: [CREW_ID, OWNER_ID], confirm: true }]);
+    expect(stub.recipientPuts).toEqual([
+      { value: [CREW_ID, OWNER_ID], confirm: true },
+    ]);
     await expect(person(page, 'Alex Sample')).toContainText('1.');
   });
 
@@ -280,16 +346,23 @@ test.describe('the Who is alerted card, desktop', () => {
     const stub = await openCard(page);
 
     const select = page.getByLabel('Add to the alert list');
-    await expect(select.locator('option')).toHaveText(['Choose a person', 'Sam Lookout']);
+    await expect(select.locator('option')).toHaveText([
+      'Choose a person',
+      'Sam Lookout',
+    ]);
     await select.selectOption({ label: 'Sam Lookout' });
     await page.getByRole('button', { name: 'Add', exact: true }).click();
     await page.getByRole('button', { name: 'Confirm' }).click();
 
     await expect(page.getByText('Saved', { exact: true })).toBeVisible();
-    expect(stub.recipientPuts).toEqual([{ value: [OWNER_ID, CREW_ID, LOOKOUT_ID], confirm: true }]);
+    expect(stub.recipientPuts).toEqual([
+      { value: [OWNER_ID, CREW_ID, LOOKOUT_ID], confirm: true },
+    ]);
   });
 
-  test('Remove from list asks first and removes only them from the list', async ({ page }) => {
+  test('Remove from list asks first and removes only them from the list', async ({
+    page,
+  }) => {
     const stub = await openCard(page);
 
     await person(page, 'Alex Sample')
@@ -311,7 +384,9 @@ test.describe('the Who is alerted card, desktop', () => {
     await crew.getByLabel(/Add an email/).fill('person@example.com');
     await crew.getByRole('button', { name: /Save email/ }).click();
     await expect(crew).toContainText('s•••@example.com');
-    expect(stub.emailPuts).toEqual([{ personId: CREW_ID, email: 'person@example.com' }]);
+    expect(stub.emailPuts).toEqual([
+      { personId: CREW_ID, email: 'person@example.com' },
+    ]);
     await expect(crew.getByLabel(/Replace the email/)).toHaveValue('');
 
     await crew.getByRole('button', { name: /Remove email/ }).click();
@@ -319,14 +394,20 @@ test.describe('the Who is alerted card, desktop', () => {
     expect(stub.emailDeletes).toEqual([CREW_ID]);
   });
 
-  test('removing a subscriber says it does not unsubscribe them at Pushover', async ({ page }) => {
+  test('removing a subscriber says it does not unsubscribe them at Pushover', async ({
+    page,
+  }) => {
     const stub = await openCard(page);
 
     await person(page, 'Alex Sample')
       .getByRole('button', { name: /Remove subscriber/ })
       .click();
-    await expect(page.getByText(/does not unsubscribe them at Pushover/)).toBeVisible();
-    await page.getByRole('button', { name: 'Remove subscriber', exact: true }).click();
+    await expect(
+      page.getByText(/does not unsubscribe them at Pushover/),
+    ).toBeVisible();
+    await page
+      .getByRole('button', { name: 'Remove subscriber', exact: true })
+      .click();
 
     await expect(person(page, 'Alex Sample')).toContainText('Not subscribed');
     expect(stub.pushoverDeletes).toEqual([CREW_ID]);
@@ -337,7 +418,9 @@ test.describe('the Who is alerted card, desktop', () => {
   }) => {
     const stub = await openCard(page);
 
-    await page.getByRole('button', { name: 'Check subscribers', exact: true }).click();
+    await page
+      .getByRole('button', { name: 'Check subscribers', exact: true })
+      .click();
 
     await expect(page.getByText('Dev Owner: works')).toBeVisible();
     await expect(
@@ -379,7 +462,8 @@ test.describe('the Who is alerted card, desktop', () => {
             json: {
               title: 'Bad Request',
               status: 400,
-              detail: 'Pushover says that application token is not valid. Nothing was changed.',
+              detail:
+                'Pushover says that application token is not valid. Nothing was changed.',
             },
           })
         : route.fallback(),
@@ -394,22 +478,32 @@ test.describe('the Who is alerted card, desktop', () => {
     await expect(page.locator('#alert-token-status')).toHaveText('Not set');
   });
 
-  test('a token of the wrong shape is refused before it is sent', async ({ page }) => {
+  test('a token of the wrong shape is refused before it is sent', async ({
+    page,
+  }) => {
     const stub = await openCard(page);
 
     await page.getByLabel('New token').fill('too-short');
     await page.getByRole('button', { name: 'Save token' }).click();
 
-    await expect(page.getByText('A Pushover token is 30 letters and digits.')).toBeVisible();
+    await expect(
+      page.getByText('A Pushover token is 30 letters and digits.'),
+    ).toBeVisible();
     expect(stub.tokenPuts).toEqual([]);
   });
 
-  test('the Owner’s own Pushover state and button are on the card', async ({ page }) => {
+  test('the Owner’s own Pushover state and button are on the card', async ({
+    page,
+  }) => {
     await openCard(page);
 
-    await expect(page.locator('#alert-own-pushover-status')).toContainText('Subscribed since');
+    await expect(page.locator('#alert-own-pushover-status')).toContainText(
+      'Subscribed since',
+    );
     await expect(page.locator('#alert-own-heading')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Unsubscribe' })).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'Unsubscribe' }),
+    ).toBeVisible();
   });
 
   for (const colorScheme of ['light', 'dark'] as const) {

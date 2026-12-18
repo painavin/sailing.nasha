@@ -25,7 +25,10 @@ import { useTiptapEditor } from '@site/components/tiptap/hooks/use-tiptap-editor
 import { useIsBreakpoint } from '@site/components/tiptap/hooks/use-is-breakpoint';
 
 // --- Lib ---
-import { isEditorShortcutEvent, isExtensionAvailable } from '@site/components/tiptap/tiptap-utils';
+import {
+  isEditorShortcutEvent,
+  isExtensionAvailable,
+} from '@site/components/tiptap/tiptap-utils';
 
 // --- Icons ---
 import { ImagePlusIcon } from '@site/components/tiptap/icons/image-plus-icon';
@@ -59,7 +62,8 @@ export function canInsertImage(editor: Editor | null): boolean {
   // Silent: editors without the upload extension are a supported state — the
   // button hides via `hideWhenUnavailable` (e.g. page-docx inserts images
   // through its own action) — not a configuration mistake to warn about.
-  if (!isExtensionAvailable(editor, 'imageUpload', { silent: true })) return false;
+  if (!isExtensionAvailable(editor, 'imageUpload', { silent: true }))
+    return false;
 
   return editor.can().insertContent({ type: 'imageUpload' });
 }
@@ -109,7 +113,8 @@ export function shouldShowButton(props: {
 
   // Silent by intent: `hideWhenUnavailable` means "absence is fine, just
   // don't render" — see canInsertImage.
-  if (!isExtensionAvailable(editor, 'imageUpload', { silent: true })) return false;
+  if (!isExtensionAvailable(editor, 'imageUpload', { silent: true }))
+    return false;
 
   if (!editor.isActive('code')) {
     return canInsertImage(editor);
@@ -155,7 +160,11 @@ export function shouldShowButton(props: {
  * ```
  */
 export function useImageUpload(config?: UseImageUploadConfig) {
-  const { editor: providedEditor, hideWhenUnavailable = false, onInserted } = config || {};
+  const {
+    editor: providedEditor,
+    hideWhenUnavailable = false,
+    onInserted,
+  } = config || {};
 
   const { editor } = useTiptapEditor(providedEditor);
   const isMobile = useIsBreakpoint();
@@ -199,7 +208,8 @@ export function useImageUpload(config?: UseImageUploadConfig) {
       enabled: isVisible && canInsert,
       enableOnContentEditable: !isMobile,
       enableOnFormTags: true,
-      ignoreEventWhen: (event) => event.defaultPrevented || !isEditorShortcutEvent(editor, event),
+      ignoreEventWhen: (event) =>
+        event.defaultPrevented || !isEditorShortcutEvent(editor, event),
     },
   );
 

@@ -10,8 +10,8 @@
  *
  * Abstract
  *
- *      The tab bar: real links, so Back and bookmarks work. On a phone it scrolls sideways, with an edge fade on
- *      whichever side has more tabs.
+ *      The tab bar: real links, so Back and bookmarks work. On a phone it
+ *      scrolls sideways, with an edge fade on whichever side has more tabs.
  *
  * Author
  *
@@ -34,9 +34,14 @@ const { active } = Astro.props;
       const isPrivate = tab.roles !== undefined;
       // Hidden until /.auth/me shows a matching role; on its own pages it's shown, since only they reach them.
       const gate =
-        isPrivate && !isActive ? { [ROLES_ATTRIBUTE]: tab.roles.join(' '), hidden: true } : {};
+        isPrivate && !isActive
+          ? { [ROLES_ATTRIBUTE]: tab.roles.join(' '), hidden: true }
+          : {};
       return (
-        <li class:list={['flex flex-none', isPrivate && 'private relative']} {...gate}>
+        <li
+          class:list={['flex flex-none', isPrivate && 'private relative']}
+          {...gate}
+        >
           <a
             href={tab.href}
             aria-current={isActive ? 'page' : undefined}
@@ -70,7 +75,10 @@ const { active } = Astro.props;
 </nav>
 
 <style>
-  /* Signed-in tabs sit after a divider, so crew always know which pages aren't public. */
+  /*
+   * Signed-in tabs sit after a divider, so crew always know which pages aren't
+   * public.
+   */
   .private:not([hidden]) {
     margin-left: 10px;
   }
@@ -120,15 +128,21 @@ const { active } = Astro.props;
 <script>
   import { TABS_CHANGED_EVENT } from '../../lib/site-tabs';
 
-  for (const wrap of document.querySelectorAll<HTMLElement>('[data-site-tabs]')) {
+  for (const wrap of document.querySelectorAll<HTMLElement>(
+    '[data-site-tabs]',
+  )) {
     const tabs = wrap.querySelector('ul');
     if (tabs === null) {
       continue;
     }
-    // Fades only while the row really overflows; the 4 px slack ignores sub-pixel rounding.
+    // Fades only while the row really overflows; the 4 px slack ignores
+    // sub-pixel rounding.
     const updateFades = () => {
       wrap.classList.toggle('more-l', tabs.scrollLeft > 4);
-      wrap.classList.toggle('more-r', tabs.scrollLeft + tabs.clientWidth < tabs.scrollWidth - 4);
+      wrap.classList.toggle(
+        'more-r',
+        tabs.scrollLeft + tabs.clientWidth < tabs.scrollWidth - 4,
+      );
     };
     tabs.addEventListener('scroll', updateFades, { passive: true });
     window.addEventListener('resize', updateFades);

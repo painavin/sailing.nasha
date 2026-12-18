@@ -9,8 +9,9 @@
  *
  * Abstract
  *
- *      Tests: SiteCarousel's first paint (the built-in photo, no group, no Pause). Rotation, Pause and reduced motion
- *      need a browser and are in e2e/our-story.spec.ts.
+ *      Tests: SiteCarousel's first paint (the built-in photo, no group, no
+ *      Pause). Rotation, Pause and reduced motion need a browser and are in
+ *      e2e/our-story.spec.ts.
  *
  * Author
  *

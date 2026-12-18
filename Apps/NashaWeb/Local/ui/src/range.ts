@@ -1,4 +1,5 @@
-// The time range of the input: prefilled from the span of the stored GPS fixes, with quick choices. Times are UTC.
+// The time range of the input: prefilled from the span of the stored GPS fixes,
+// with quick choices. Times are UTC.
 export type QuickRange = 'day' | 'threeDays' | 'all';
 
 export interface Range {
@@ -10,7 +11,8 @@ export interface Range {
 const DAY_MS = 24 * 60 * 60 * 1000;
 const toInput = (ms: number): string => new Date(ms).toISOString().slice(0, 19);
 
-// The span ends one second after the last GPS fix, because the API's `to` is exclusive.
+// The span ends one second after the last GPS fix, because the API's `to` is
+// exclusive.
 export function quickRange(
   kind: QuickRange,
   firstGpsFix: string | null,

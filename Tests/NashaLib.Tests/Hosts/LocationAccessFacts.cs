@@ -10,8 +10,9 @@
  *
  * Abstract
  *
- *      Who sees the exact position: Crew and Lookout, and Editor and Owner who include both. Guest and signed-out
- *      callers never do, and Lookout gains nothing else (the logbook stays closed to it).
+ *      Who sees the exact position: Crew and Lookout, and Editor and Owner who
+ *      include both. Guest and signed-out callers never do, and Lookout gains
+ *      nothing else (the logbook stays closed to it).
  *
  * Author
  *
@@ -34,9 +35,13 @@ public class LocationAccessFacts
     [InlineData(LogbookCaller.Crew, true)]
     [InlineData(LogbookCaller.Editor, true)]
     [InlineData(LogbookCaller.Owner, true)]
-    public void OnlyCrewLookoutEditorAndOwnerSeeTheExactPosition(LogbookCaller caller, bool allowed)
+    public void OnlyCrewLookoutEditorAndOwnerSeeTheExactPosition(
+        LogbookCaller caller,
+        bool allowed
+    )
     {
-        Result<IReadOnlySet<Role>> result = new RoleGuard().RequireLocationAccess(LogbookApiFixture.As(caller));
+        Result<IReadOnlySet<Role>> result =
+            new RoleGuard().RequireLocationAccess(LogbookApiFixture.As(caller));
 
         Assert.Equal(allowed, result.IsSuccess);
         if (!allowed)
@@ -48,7 +53,10 @@ public class LocationAccessFacts
     [Fact]
     public void LookoutStillHasNoLogbookAccess()
     {
-        Result<IReadOnlySet<Role>> result = new RoleGuard().RequireRole(LogbookApiFixture.As(LogbookCaller.Lookout), AreaRules.ReadRole(Area.Logbook));
+        Result<IReadOnlySet<Role>> result = new RoleGuard().RequireRole(
+            LogbookApiFixture.As(LogbookCaller.Lookout),
+            AreaRules.ReadRole(Area.Logbook)
+        );
 
         Assert.True(result.IsFailure);
     }

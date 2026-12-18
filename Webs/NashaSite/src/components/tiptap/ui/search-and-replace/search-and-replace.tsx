@@ -48,7 +48,12 @@ import {
 import type { ButtonProps } from '@site/components/tiptap/ui-primitive/button';
 import { Button } from '@site/components/tiptap/ui-primitive/button';
 import { ButtonGroup } from '@site/components/tiptap/ui-primitive/button-group';
-import { Card, CardBody, CardFooter, CardHeader } from '@site/components/tiptap/ui-primitive/card';
+import {
+  Card,
+  CardBody,
+  CardFooter,
+  CardHeader,
+} from '@site/components/tiptap/ui-primitive/card';
 import {
   InputGroup,
   InputGroupAddon,
@@ -61,7 +66,9 @@ import { Switch } from '@site/components/tiptap/ui-primitive/switch';
 import '@site/components/tiptap/ui/search-and-replace/search-and-replace.scss';
 
 export interface SearchAndReplaceProps
-  extends Omit<React.HTMLAttributes<HTMLDivElement>, 'children'>, UseSearchAndReplaceConfig {
+  extends
+    Omit<React.HTMLAttributes<HTMLDivElement>, 'children'>,
+    UseSearchAndReplaceConfig {
   /**
    * Whether the panel is active. While `false` the panel stays mounted but
    * hidden: highlights are cleared and the entered terms are kept, so
@@ -132,7 +139,10 @@ function RegexExampleButton({
   children: React.ReactNode;
 }) {
   return (
-    <ButtonGroup className="tiptap-search-replace-regex-example-row" orientation="horizontal">
+    <ButtonGroup
+      className="tiptap-search-replace-regex-example-row"
+      orientation="horizontal"
+    >
       <Button
         type="button"
         className="tiptap-search-replace-regex-example-button"
@@ -153,26 +163,27 @@ function RegexExampleButton({
  * wire `onClick` to show the `SearchAndReplace` panel wherever your layout
  * places it (the panel itself binds Mod+F via its `onOpen` prop).
  */
-export const SearchAndReplaceButton = forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, children, ...props }, ref) => {
-    return (
-      <Button
-        type="button"
-        className={className}
-        variant="ghost"
-        role="button"
-        tabIndex={-1}
-        aria-label="Search and replace"
-        tooltip="Search and replace"
-        shortcutKeys={SEARCH_AND_REPLACE_SHORTCUT_KEY}
-        ref={ref}
-        {...props}
-      >
-        {children || <SearchIcon className="tiptap-button-icon" />}
-      </Button>
-    );
-  },
-);
+export const SearchAndReplaceButton = forwardRef<
+  HTMLButtonElement,
+  ButtonProps
+>(({ className, children, ...props }, ref) => {
+  return (
+    <Button
+      type="button"
+      className={className}
+      variant="ghost"
+      role="button"
+      tabIndex={-1}
+      aria-label="Search and replace"
+      tooltip="Search and replace"
+      shortcutKeys={SEARCH_AND_REPLACE_SHORTCUT_KEY}
+      ref={ref}
+      {...props}
+    >
+      {children || <SearchIcon className="tiptap-button-icon" />}
+    </Button>
+  );
+});
 
 SearchAndReplaceButton.displayName = 'SearchAndReplaceButton';
 
@@ -185,7 +196,10 @@ SearchAndReplaceButton.displayName = 'SearchAndReplaceButton';
  *
  * For fully custom UIs, use the `useSearchAndReplace` hook instead.
  */
-export const SearchAndReplace = forwardRef<HTMLDivElement, SearchAndReplaceProps>(
+export const SearchAndReplace = forwardRef<
+  HTMLDivElement,
+  SearchAndReplaceProps
+>(
   (
     {
       editor: providedEditor,
@@ -522,7 +536,10 @@ export const SearchAndReplace = forwardRef<HTMLDivElement, SearchAndReplaceProps
                   align="inline-end"
                   className="tiptap-search-replace-keyboard-hint-addon"
                 >
-                  <kbd className="tiptap-search-replace-keyboard-hint" aria-hidden="true">
+                  <kbd
+                    className="tiptap-search-replace-keyboard-hint"
+                    aria-hidden="true"
+                  >
                     ↵
                   </kbd>
                 </InputGroupAddon>
@@ -546,7 +563,10 @@ export const SearchAndReplace = forwardRef<HTMLDivElement, SearchAndReplaceProps
                   align="inline-end"
                   className="tiptap-search-replace-keyboard-hint-addon"
                 >
-                  <kbd className="tiptap-search-replace-keyboard-hint" aria-hidden="true">
+                  <kbd
+                    className="tiptap-search-replace-keyboard-hint"
+                    aria-hidden="true"
+                  >
                     ↵
                   </kbd>
                 </InputGroupAddon>
@@ -562,7 +582,10 @@ export const SearchAndReplace = forwardRef<HTMLDivElement, SearchAndReplaceProps
                 disabled={!canSearch}
                 onClick={toggleCaseSensitive}
               >
-                <CaseSensitiveIcon className="tiptap-button-icon" aria-hidden="true" />
+                <CaseSensitiveIcon
+                  className="tiptap-button-icon"
+                  aria-hidden="true"
+                />
                 <span className="tiptap-button-text">Match case</span>
               </Button>
 
@@ -574,7 +597,10 @@ export const SearchAndReplace = forwardRef<HTMLDivElement, SearchAndReplaceProps
                 disabled={!canSearch}
                 onClick={toggleWholeWord}
               >
-                <WholeWordIcon className="tiptap-button-icon" aria-hidden="true" />
+                <WholeWordIcon
+                  className="tiptap-button-icon"
+                  aria-hidden="true"
+                />
                 <span className="tiptap-button-text">Whole words</span>
               </Button>
             </div>
@@ -583,11 +609,18 @@ export const SearchAndReplace = forwardRef<HTMLDivElement, SearchAndReplaceProps
           <Separator orientation="horizontal" />
 
           <div className="tiptap-search-replace-regex-toggle">
-            <label data-option="use-regex" className="tiptap-search-replace-regex-toggle-row">
+            <label
+              data-option="use-regex"
+              className="tiptap-search-replace-regex-toggle-row"
+            >
               <span className="tiptap-search-replace-regex-toggle-label">
                 Use regular expression
               </span>
-              <Switch checked={useRegex} onCheckedChange={toggleUseRegex} disabled={!canSearch} />
+              <Switch
+                checked={useRegex}
+                onCheckedChange={toggleUseRegex}
+                disabled={!canSearch}
+              />
             </label>
 
             {useRegex && (

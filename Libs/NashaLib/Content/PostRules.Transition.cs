@@ -9,7 +9,8 @@
  *
  * Abstract
  *
- *      The PUT state table: from the stored state (or none) and the wanted state to what happens. Pure.
+ *      The PUT state table: from the stored state (or none) and the wanted
+ *      state to what happens. Pure.
  *
  * Author
  *
@@ -34,7 +35,10 @@ public enum PostWriteAction
 public static partial class PostRules
 {
     // `current` is null for a post that does not exist yet (a create).
-    public static Result<PostWriteAction> Transition(PostState? current, PostState wanted)
+    public static Result<PostWriteAction> Transition(
+        PostState? current,
+        PostState wanted
+    )
     {
         switch (wanted)
         {
@@ -46,12 +50,19 @@ public static partial class PostRules
                 {
                     PostState.Published => PostWriteAction.Unpublish,
                     PostState.Unpublished => PostWriteAction.Save,
-                    _ => Error.Validation("state", current is null ? "A new post is a Draft or Published." : "A post that was never published cannot be unpublished."),
+                    _ => Error.Validation(
+                        "state",
+                        current is null
+                            ? "A new post is a Draft or Published."
+                            : "A post that was never published cannot be unpublished."
+                    ),
                 };
 
             default:
                 return current == PostState.Published
-                    ? Error.Busy("Unpublish the post first; a published post cannot go back to a draft.")
+                    ? Error.Busy(
+                        "Unpublish the post first; a published post cannot go back to a draft."
+                    )
                     : PostWriteAction.Save;
         }
     }

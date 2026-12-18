@@ -1,4 +1,5 @@
-// The playback clock: how far the playhead moves in an interval, in GPS fixes per second or in the GPS fixes' own time.
+// The playback clock: how far the playhead moves in an interval, in GPS fixes
+// per second or in the GPS fixes' own time.
 export const RATES = [1, 2, 5, 10, 50, 200] as const;
 export const REAL_TIME_FACTORS = [1, 10, 60, 600] as const;
 
@@ -6,11 +7,13 @@ export type Speed = { mode: 'rate'; perSecond: number } | { mode: 'realtime'; fa
 
 export interface Clock {
   index: number;
-  // Rate: the fraction of a GPS fix owed. Real time: milliseconds of recorded time since times[index].
+  // Rate: the fraction of a GPS fix owed. Real time: milliseconds of recorded
+  // time since times[index].
   carry: number;
 }
 
-// Moves the clock on by dtMs of wall time. times are the GPS fixes' times in ms. It never passes the last GPS fix.
+// Moves the clock on by dtMs of wall time. times are the GPS fixes' times in
+// ms. It never passes the last GPS fix.
 export function advance(clock: Clock, dtMs: number, speed: Speed, times: readonly number[]): Clock {
   const last = times.length - 1;
   if (last < 0 || dtMs <= 0) {
@@ -36,7 +39,8 @@ export function advance(clock: Clock, dtMs: number, speed: Speed, times: readonl
   return { index, carry: index >= last ? 0 : carry };
 }
 
-// Reduced motion: the page never starts playing by itself and the map jumps rather than glides.
+// Reduced motion: the page never starts playing by itself and the map jumps
+// rather than glides.
 export function prefersReducedMotion(): boolean {
   return window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 }

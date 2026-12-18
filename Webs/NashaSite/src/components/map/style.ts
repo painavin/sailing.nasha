@@ -9,8 +9,9 @@
  *
  * Abstract
  *
- *      The MapLibre style for one theme: Protomaps layers over our own PMTiles, glyphs and sprites, with the track
- *      layers on top. Pure data; no map library is loaded here, so it is testable without a browser.
+ *      The MapLibre style for one theme: Protomaps layers over our own PMTiles,
+ *      glyphs and sprites, with the track layers on top. Pure data; no map
+ *      library is loaded here, so it is testable without a browser.
  *
  * Author
  *
@@ -33,7 +34,8 @@ export const STAY_LAYERS = {
   dashed: 'stays-dashed',
 } as const;
 
-// A Stay with no known radius is drawn at least this big, so its circle is not a dot under its marker.
+// A Stay with no known radius is drawn at least this big, so its circle is not
+// a dot under its marker.
 export const MIN_STAY_RADIUS_M = 30;
 
 export interface StaysGeoJson {
@@ -56,7 +58,11 @@ export function toStaysGeoJson(
       geometry: {
         type: 'Polygon',
         coordinates: [
-          circleRing(stay.lon, stay.lat, Math.max(stay.radiusM ?? 0, MIN_STAY_RADIUS_M)),
+          circleRing(
+            stay.lon,
+            stay.lat,
+            Math.max(stay.radiusM ?? 0, MIN_STAY_RADIUS_M),
+          ),
         ],
       },
       properties: {
@@ -74,15 +80,17 @@ export const TRACK_LAYERS = {
   speed: 'tracks-speed',
 } as const;
 
-// Speed colouring: brand teal and navy ramps only (page 4), slow to fast, as knots at each stop. A cruising
-// catamaran spends most of its time between the first and last stop.
+// Speed colouring: brand teal and navy ramps only (page 4), slow to fast, as
+// knots at each stop. A cruising catamaran spends most of its time between the
+// first and last stop.
 export const SPEED_STOPS_KN = [2.5, 5.5, 8] as const;
 export const SPEED_RAMP = {
   light: ['#73cdd9', '#0066a1', '#153066'],
   dark: ['#283d91', '#00b4c5', '#e8f2f5'],
 } as const satisfies Record<MapTheme, readonly [string, string, string]>;
 
-// A leg that isn't the picked one is dimmed so the picked one reads at a glance; nothing picked, all full.
+// A leg that isn't the picked one is dimmed so the picked one reads at a
+// glance; nothing picked, all full.
 export function lineOpacity(selectedId: string | null): number {
   return selectedId === null ? 1 : 0.5;
 }
@@ -91,10 +99,21 @@ export function lineOpacity(selectedId: string | null): number {
 export const ATTRIBUTION =
   '<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">© OpenStreetMap contributors</a> · <a href="https://protomaps.com" target="_blank" rel="noopener noreferrer">Protomaps</a>';
 
-// Track colours chosen for 3:1 against the water and land of each flavour (WCAG 1.4.11); see where-we-are.
+// Track colours chosen for 3:1 against the water and land of each flavour (WCAG
+// 1.4.11); see where-we-are.
 export const TRACK_COLOURS = {
-  light: { casing: '#ffffff', line: '#153066', selectedCasing: '#153066', selected: '#00b4c5' },
-  dark: { casing: '#0a1530', line: '#73cdd9', selectedCasing: '#0a1530', selected: '#ffffff' },
+  light: {
+    casing: '#ffffff',
+    line: '#153066',
+    selectedCasing: '#153066',
+    selected: '#00b4c5',
+  },
+  dark: {
+    casing: '#0a1530',
+    line: '#73cdd9',
+    selectedCasing: '#0a1530',
+    selected: '#ffffff',
+  },
 } as const satisfies Record<MapTheme, Record<string, string>>;
 
 // The one shape the tracks source takes: a leg per feature, named by featureId.
@@ -107,7 +126,8 @@ export interface TrackGeoJson {
   }[];
 }
 
-// The picked leg (or every leg when none is picked) as one short segment per step, each with its speed in knots.
+// The picked leg (or every leg when none is picked) as one short segment per
+// step, each with its speed in knots.
 export interface SpeedGeoJson {
   type: 'FeatureCollection';
   features: {
@@ -121,7 +141,10 @@ export function toSpeedGeoJson(
   features: readonly TrackFeature[],
   selectedId: string | null,
 ): SpeedGeoJson {
-  const shown = selectedId === null ? features : features.filter((leg) => leg.id === selectedId);
+  const shown =
+    selectedId === null
+      ? features
+      : features.filter((leg) => leg.id === selectedId);
   return {
     type: 'FeatureCollection',
     features: shown.flatMap((leg) => {
@@ -134,7 +157,10 @@ export function toSpeedGeoJson(
           : [
               {
                 type: 'Feature' as const,
-                geometry: { type: 'LineString' as const, coordinates: [[...from], [...to]] },
+                geometry: {
+                  type: 'LineString' as const,
+                  coordinates: [[...from], [...to]],
+                },
                 properties: { sog },
               },
             ];
@@ -143,8 +169,9 @@ export function toSpeedGeoJson(
   };
 }
 
-// "/basemap" or "https://host/basemap" → absolute with no trailing slash (PMTiles needs an absolute URL).
-// A plain base only: MapLibre adds ".json" and ".png" to the sprite URL, so a query token can't ride on it.
+// "/basemap" or "https://host/basemap" → absolute with no trailing slash
+// (PMTiles needs an absolute URL). A plain base only: MapLibre adds ".json" and
+// ".png" to the sprite URL, so a query token can't ride on it.
 export function resolveBasemapUrl(basemapUrl: string, origin: string): string {
   const absolute = new URL(basemapUrl, origin);
   absolute.search = '';
@@ -201,7 +228,10 @@ export function buildStyle(
         type: 'line',
         source: STAYS_SOURCE,
         filter: ['==', ['get', 'approximate'], false],
-        paint: { 'line-color': colours.line, 'line-width': ['case', ['get', 'selected'], 5, 2] },
+        paint: {
+          'line-color': colours.line,
+          'line-width': ['case', ['get', 'selected'], 5, 2],
+        },
       },
       {
         id: STAY_LAYERS.dashed,
@@ -248,7 +278,10 @@ export function buildStyle(
         id: TRACK_LAYERS.speed,
         type: 'line',
         source: SPEED_SOURCE,
-        layout: { 'line-cap': 'butt', visibility: speeding ? 'visible' : 'none' },
+        layout: {
+          'line-cap': 'butt',
+          visibility: speeding ? 'visible' : 'none',
+        },
         paint: {
           'line-width': 6,
           'line-color': [
@@ -269,11 +302,14 @@ export function buildStyle(
 }
 
 // Matches nothing when nothing is selected.
-export function selectionFilter(selectedId: string | null): ['==', ['get', string], string] {
+export function selectionFilter(
+  selectedId: string | null,
+): ['==', ['get', string], string] {
   return ['==', ['get', 'featureId'], selectedId ?? ''];
 }
 
-// The tracks as plain GeoJSON for the map's source; featureId lets a click and a filter name a leg.
+// The tracks as plain GeoJSON for the map's source; featureId lets a click and
+// a filter name a leg.
 export function toGeoJson(tracks: {
   features: readonly {
     id: string;
@@ -287,7 +323,10 @@ export function toGeoJson(tracks: {
       type: 'Feature',
       geometry: {
         type: 'LineString',
-        coordinates: feature.geometry.coordinates.map(([lon, lat]) => [lon, lat]),
+        coordinates: feature.geometry.coordinates.map(([lon, lat]) => [
+          lon,
+          lat,
+        ]),
       },
       properties: { featureId: feature.id },
     })),

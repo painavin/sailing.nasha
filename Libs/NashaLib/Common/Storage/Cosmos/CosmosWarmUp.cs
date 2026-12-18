@@ -5,7 +5,8 @@
  *
  * Abstract
  *
- *      First use of the singleton CosmosClient measured 6-9 s in production (2026-12-09); this pays it at host start.
+ *      First use of the singleton CosmosClient measured 6-9 s in production
+ *      (2026-12-09); this pays it at host start.
  *
  * Author
  *
@@ -23,11 +24,18 @@ internal sealed class CosmosWarmUp(Container container) : IStorageWarmUp
 {
     public async Task RunAsync(CancellationToken cancellationToken)
     {
-        // Token, account and container metadata, then a one-row query to open the data connections.
-        await container.ReadContainerAsync(cancellationToken: cancellationToken);
+        // Token, account and container metadata, then a one-row query to open
+        // the data connections.
+        await container.ReadContainerAsync(
+            cancellationToken: cancellationToken
+        );
         using FeedIterator feed = container.GetItemQueryStreamIterator(
-            new QueryDefinition("SELECT TOP 1 c.id FROM c"), requestOptions: new QueryRequestOptions { MaxItemCount = 1 });
-        using ResponseMessage response = await feed.ReadNextAsync(cancellationToken);
+            new QueryDefinition("SELECT TOP 1 c.id FROM c"),
+            requestOptions: new QueryRequestOptions { MaxItemCount = 1 }
+        );
+        using ResponseMessage response = await feed.ReadNextAsync(
+            cancellationToken
+        );
         response.EnsureSuccessStatusCode();
     }
 }

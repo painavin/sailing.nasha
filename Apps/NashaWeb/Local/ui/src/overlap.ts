@@ -1,4 +1,5 @@
-// Segments overlap by one GPS fix at a Leg and Stay boundary, and a Stay can end later than its last GPS fix. Pure.
+// Segments overlap by one GPS fix at a Leg and Stay boundary, and a Stay can
+// end later than its last GPS fix. Pure.
 import { formatSeconds, gpsFixIdx } from './format';
 import type { GpsFix, Segment, StayAttemptEvent } from './types';
 
@@ -6,7 +7,8 @@ type Range = Pick<Segment, 'kind' | 'firstIdx' | 'lastIdx'>;
 
 export interface Coverage {
   segments: number;
-  // The GPS fixes of each segment added up: a shared GPS fix is in two rows and counted in both.
+  // The GPS fixes of each segment added up: a shared GPS fix is in two rows and
+  // counted in both.
   rowTotal: number;
   // Every GPS fix once, wherever it is saved or shared.
   distinct: number;
@@ -16,7 +18,8 @@ export interface Coverage {
   shared: number;
 }
 
-// Counts by index range, so a boundary GPS fix in two segments is counted once in the total.
+// Counts by index range, so a boundary GPS fix in two segments is counted once
+// in the total.
 export function coverage(segments: readonly Range[]): Coverage {
   const legs = new Set<number>();
   const stays = new Set<number>();
@@ -49,7 +52,8 @@ export function coverage(segments: readonly Range[]): Coverage {
   };
 }
 
-// The GPS fix indexes where one segment ends and another starts: a real shared GPS fix, in both. An extended Stay end has a different index.
+// The GPS fix indexes where one segment ends and another starts: a real shared
+// GPS fix, in both. An extended Stay end has a different index.
 export function sharedIdxs(segments: readonly Range[]): Set<number> {
   const starts = new Set<number>();
   const shared = new Set<number>();
@@ -67,11 +71,13 @@ export function sharedIdxs(segments: readonly Range[]): Set<number> {
 export interface Extension {
   // How much later the end is than the time of the last member GPS fix.
   seconds: number;
-  // The GPS fix the end time belongs to (it starts the next Leg and is not a member), when it can be found.
+  // The GPS fix the end time belongs to (it starts the next Leg and is not a
+  // member), when it can be found.
   departureIdx: number | null;
 }
 
-// An extended end is the sat-still gap's: the Stay's End is the time of the GPS fix after the gap, not of its own last GPS fix.
+// An extended end is the sat-still gap's: the Stay's End is the time of the
+// GPS fix after the gap, not of its own last GPS fix.
 export function endExtension(
   segment: Pick<Segment, 'kind' | 'end' | 'lastIdx'>,
   gpsFixes: readonly GpsFix[],
@@ -92,7 +98,8 @@ export function endExtension(
   };
 }
 
-// The same for a Stay candidate: its duration is longer than from its anchor to its last GPS fix.
+// The same for a Stay candidate: its duration is longer than from its anchor to
+// its last GPS fix.
 export function attemptExtension(
   attempt: Pick<StayAttemptEvent, 'anchorIdx' | 'lastIdx' | 'durationSeconds'>,
   gpsFixes: readonly GpsFix[],

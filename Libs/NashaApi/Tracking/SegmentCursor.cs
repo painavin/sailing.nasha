@@ -5,9 +5,11 @@
  *
  * Abstract
  *
- *      The opaque cursor the segments answer hands out for "load older": a base64url JSON position (the oldest segment sent
- *      so far, and how many have been sent), bound to the vessel. It names a place in a list, never authority: the vessel and
- *      the caller's role are checked on every request, and a forged position only moves the page.
+ *      The opaque cursor the segments answer hands out for "load older": a
+ *      base64url JSON position (the oldest segment sent so far, and how many
+ *      have been sent), bound to the vessel. It names a place in a list, never
+ *      authority: the vessel and the caller's role are checked on every
+ *      request, and a forged position only moves the page.
  *
  * Author
  *
@@ -17,13 +19,15 @@
 using System;
 using System.Buffers.Text;
 using System.Text.Json;
-
 using NashaLib.Common;
-
 
 namespace NashaApi.Apis;
 
-public sealed record SegmentPosition(DateTimeOffset Start, string Id, int Loaded);
+public sealed record SegmentPosition(
+    DateTimeOffset Start,
+    string Id,
+    int Loaded
+);
 
 public static class SegmentCursor
 {
@@ -33,17 +37,31 @@ public static class SegmentCursor
 
     private const int MaxIdLength = 100;
 
-    private sealed record Payload(string Vessel, long Ticks, string Id, int Loaded);
+    private sealed record Payload(
+        string Vessel,
+        long Ticks,
+        string Id,
+        int Loaded
+    );
 
     public static string Encode(string vesselId, SegmentPosition position)
     {
         ArgumentNullException.ThrowIfNull(position);
 
-        return Base64Url.EncodeToString(JsonSerializer.SerializeToUtf8Bytes(
-            new Payload(vesselId, position.Start.UtcTicks, position.Id, position.Loaded)));
+        return Base64Url.EncodeToString(
+            JsonSerializer.SerializeToUtf8Bytes(
+                new Payload(
+                    vesselId,
+                    position.Start.UtcTicks,
+                    position.Id,
+                    position.Loaded
+                )
+            )
+        );
     }
 
-    // Anything that isn't a cursor this API issued for this vessel is a 400, never an exception.
+    // Anything that isn't a cursor this API issued for this vessel is a 400,
+    // never an exception.
     public static Result<SegmentPosition> Decode(string cursor, string vesselId)
     {
         ArgumentNullException.ThrowIfNull(cursor);
@@ -56,26 +74,47 @@ public static class SegmentCursor
         Payload? payload;
         try
         {
-            payload = JsonSerializer.Deserialize<Payload>(Base64Url.DecodeFromChars(cursor));
+            payload = JsonSerializer.Deserialize<Payload>(
+                Base64Url.DecodeFromChars(cursor)
+            );
         }
-        catch (Exception exception) when (exception is JsonException or FormatException or NotSupportedException)
+        catch (Exception exception)
+            when (exception
+                    is JsonException
+                        or FormatException
+                        or NotSupportedException
+            )
         {
             return Invalid();
         }
 
-        if (payload is null
-            || !string.Equals(payload.Vessel, vesselId, StringComparison.Ordinal)
+        if (
+            payload is null
+            || !string.Equals(
+                payload.Vessel,
+                vesselId,
+                StringComparison.Ordinal
+            )
             || payload.Ticks < DateTime.MinValue.Ticks
             || payload.Ticks > DateTime.MaxValue.Ticks
             || payload.Loaded < 0
             || string.IsNullOrEmpty(payload.Id)
-            || payload.Id.Length > MaxIdLength)
+            || payload.Id.Length > MaxIdLength
+        )
         {
             return Invalid();
         }
 
-        return new SegmentPosition(new DateTimeOffset(payload.Ticks, TimeSpan.Zero), payload.Id, payload.Loaded);
+        return new SegmentPosition(
+            new DateTimeOffset(payload.Ticks, TimeSpan.Zero),
+            payload.Id,
+            payload.Loaded
+        );
     }
 
-    private static Error Invalid() => Error.Validation(Parameter, "The cursor isn't valid for this list. Reload the page.");
+    private static Error Invalid() =>
+        Error.Validation(
+            Parameter,
+            "The cursor isn't valid for this list. Reload the page."
+        );
 }

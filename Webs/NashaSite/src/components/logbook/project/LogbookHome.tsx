@@ -11,8 +11,10 @@
  *
  * Abstract
  *
- *      The logbook landing page (/logbook/): prototype D's count tiles, the Tasks-for filter and one list pane whose
- *      contents the selected tile picks, loading more on request or as the page is scrolled, and Recently updated.
+ *      The logbook landing page (/logbook/): prototype D's count tiles, the
+ *      Tasks-for filter and one list pane whose contents the selected tile
+ *      picks, loading more on request or as the page is scrolled, and Recently
+ *      updated.
  *
  * Author
  *
@@ -20,8 +22,19 @@
  *
  */
 // Everything is fetched after sign-in.
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
-import { browserStorage, ROLES_CHECKED_ATTRIBUTE, readRolesCache } from '../../../lib/roles-cache';
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+} from 'react';
+import {
+  browserStorage,
+  ROLES_CHECKED_ATTRIBUTE,
+  readRolesCache,
+} from '../../../lib/roles-cache';
 import { TABS_CHANGED_EVENT } from '../../../lib/site-tabs';
 import { FailureNote } from './Dialogs';
 import type { FailureView } from '../data/forms';
@@ -106,11 +119,15 @@ type Phase =
   | { kind: 'failed'; failure: FailureView }
   | { kind: 'ready'; overview: Overview };
 
-// A different view of the list (a tile was chosen): loading it, or why it failed.
+// A different view of the list (a tile was chosen): loading it, or why it
+// failed.
 export type PaneFetch =
-  { kind: 'idle' } | { kind: 'loading' } | { kind: 'failed'; failure: FailureView };
+  | { kind: 'idle' }
+  | { kind: 'loading' }
+  | { kind: 'failed'; failure: FailureView };
 
-// What the pane's "Load more" is doing: loading now, or why the last try failed.
+// What the pane's "Load more" is doing: loading now, or why the last try
+// failed.
 export interface MoreStatus {
   loading: boolean;
   failure: FailureView | null;
@@ -119,7 +136,8 @@ export interface MoreStatus {
 const IDLE: MoreStatus = { loading: false, failure: null };
 const FETCH_IDLE: PaneFetch = { kind: 'idle' };
 
-// More people than this, and the Tasks-for switch wraps on a phone instead of running off the side.
+// More people than this, and the Tasks-for switch wraps on a phone instead of
+// running off the side.
 const SWITCH_ONE_LINE_MAX = 3;
 
 const LIST_HEADING_ID = 'lb-list-h';
@@ -145,7 +163,8 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
   const [announcement, setAnnouncement] = useState('');
   const restored = useRef(false);
   const loadingMore = useRef(false);
-  // Bumped by every reload and every change of view, so a "load more" on its way meanwhile is dropped.
+  // Bumped by every reload and every change of view, so a "load more" on its
+  // way meanwhile is dropped.
   const generation = useRef(0);
   const pane = useRef<Pane | null>(null);
   const current = useRef<ListState>(DEFAULT_LIST_STATE);
@@ -154,15 +173,17 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
   const pending = useRef<PendingFocus | null>(null);
   // What is drawn, for the quiet refresh and the snapshot.
   const shown = useRef<Overview | null>(null);
-  // How many projects the last visit had loaded, so the first request asks for that many at once.
+  // How many projects the last visit had loaded, so the first request asks for
+  // that many at once.
   const wanted = useRef(0);
   // Set once an answer from the API (not a remembered one) has been drawn.
   const live = useRef(false);
-  // Counts the person's own changes to the pane (more loaded, another view), so a refresh that was
-  // already on its way never overwrites them.
+  // Counts the person's own changes to the pane (more loaded, another view), so
+  // a refresh that was already on its way never overwrites them.
   const paneEdits = useRef(0);
 
-  // Leaving the page (or the island unmounting) cancels the reads still on their way.
+  // Leaving the page (or the island unmounting) cancels the reads still on
+  // their way.
   useEffect(
     () => () => {
       api.abortReads();
@@ -179,11 +200,18 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
     current.current = state;
   }, [state]);
 
-  // Puts a newer answer in place of the one on screen. A person who has since chosen another view, or
-  // loaded more, keeps their list: only the counts and settings change then.
+  // Puts a newer answer in place of the one on screen. A person who has since
+  // chosen another view, or loaded more, keeps their list: only the counts and
+  // settings change then.
   const applyQuietly = useCallback(
-    (onScreen: Overview, data: Overview, view: ProjectView, editsBefore: number) => {
-      const sameList = shownView.current === view && paneEdits.current === editsBefore;
+    (
+      onScreen: Overview,
+      data: Overview,
+      view: ProjectView,
+      editsBefore: number,
+    ) => {
+      const sameList =
+        shownView.current === view && paneEdits.current === editsBefore;
       const next: Overview = sameList
         ? data
         : { ...onScreen, settings: data.settings, dashboard: data.dashboard };
@@ -198,8 +226,9 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
     [],
   );
 
-  // Only the latest answer is applied, so a slow earlier load can't overwrite a newer one. With `quiet`, and
-  // a list already on screen, the answer replaces it in place: nothing blanks, scroll and focus stay.
+  // Only the latest answer is applied, so a slow earlier load can't overwrite a
+  // newer one. With `quiet`, and a list already on screen, the answer replaces
+  // it in place: nothing blanks, scroll and focus stay.
   const fetchOverview = useCallback(
     (options: { quiet?: boolean; scrollY?: number } = {}) => {
       const isLatest = requests.start();
@@ -211,8 +240,11 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
         generation.current += 1;
         loadingMore.current = false;
       }
-      // The URL already says which tile was chosen, so its list is fetched with the rest.
-      const view = quietStart ? shownView.current : viewOf(parseView(window.location.search));
+      // The URL already says which tile was chosen, so its list is fetched with
+      // the rest.
+      const view = quietStart
+        ? shownView.current
+        : viewOf(parseView(window.location.search));
       shownView.current = view;
       const target = Math.max(wanted.current, loadedBefore);
       void (async () => {
@@ -222,17 +254,20 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
           ...(cached === null ? {} : { settings: cached }),
           ...(limit === undefined ? {} : { limit }),
         });
-        // Remembered settings are drawn only once they are confirmed against the roles.
+        // Remembered settings are drawn only once they are confirmed against
+        // the roles.
         const first =
           asked.ok && cached !== null
             ? await withConfirmedSettings(api, cached, asked.data)
             : asked;
         if (!first.ok) {
-          // Cancelled because the page went: nothing to show, nothing to forget.
+          // Cancelled because the page went: nothing to show, nothing to
+          // forget.
           if (first.aborted === true) {
             return;
           }
-          // A refused or failed refresh never leaves the remembered copy to be drawn again.
+          // A refused or failed refresh never leaves the remembered copy to be
+          // drawn again.
           invalidateSnapshot(storage);
           clearSettingsCache(storage);
           const failure = await readFailure(first);
@@ -241,7 +276,8 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
           }
           return;
         }
-        // The first request is capped by the API; what was loaded beyond that comes in as few calls as it can.
+        // The first request is capped by the API; what was loaded beyond that
+        // comes in as few calls as it can.
         let data = first.data;
         let incomplete = false;
         if (target > data.pane.items.length && data.pane.nextCursor !== null) {
@@ -268,10 +304,16 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
         setMore(IDLE);
         setPaneFetch(FETCH_IDLE);
         setAnnouncement(
-          incomplete ? 'Some of the projects you had open could not be loaded again.' : '',
+          incomplete
+            ? 'Some of the projects you had open could not be loaded again.'
+            : '',
         );
         if (options.scrollY !== undefined) {
-          pending.current = { scrollY: options.scrollY, projectIds: [], fallbackHeading: false };
+          pending.current = {
+            scrollY: options.scrollY,
+            projectIds: [],
+            fallbackHeading: false,
+          };
         }
         setState(parseListState(window.location.search, data.settings));
         setPhase({ kind: 'ready', overview: data });
@@ -280,16 +322,19 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
     [api, requests, applyQuietly],
   );
 
-  // Draws what was remembered the moment the page is up, then asks for the real answer. Anything that
-  // can edit or see money waits for the header's sign-in check first, so a role that has been taken away
-  // never sees the old, wider copy (the server decides anyway; this only avoids a flash).
+  // Draws what was remembered the moment the page is up, then asks for the real
+  // answer. Anything that can edit or see money waits for the header's sign-in
+  // check first, so a role that has been taken away never sees the old, wider
+  // copy (the server decides anyway; this only avoids a flash).
   useLayoutEffect(() => {
     const storage = browserStorage();
     const view = viewOf(parseView(window.location.search));
-    // Before draw(): a drawn snapshot makes the fetch quiet, and a quiet fetch asks for the view shown.
+    // Before draw(): a drawn snapshot makes the fetch quiet, and a quiet fetch
+    // asks for the view shown.
     shownView.current = view;
     const saved = parseListReturn(sessionStorage.getItem(LIST_RETURN_KEY));
-    wanted.current = saved?.search === window.location.search ? saved.loaded : 0;
+    wanted.current =
+      saved?.search === window.location.search ? saved.loaded : 0;
     const draw = () => {
       const snapshot = readSnapshot(storage, Date.now(), view);
       if (snapshot !== null && !live.current) {
@@ -301,16 +346,24 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
     };
     let timer: number | undefined;
     const remembered = readSnapshot(storage, Date.now(), view);
-    const checked = document.documentElement.hasAttribute(ROLES_CHECKED_ATTRIBUTE);
+    const checked = document.documentElement.hasAttribute(
+      ROLES_CHECKED_ATTRIBUTE,
+    );
     const onChecked = () => {
-      // The header stores the roles right after this event, so look once it has.
+      // The header stores the roles right after this event, so look once it
+      // has.
       timer = window.setTimeout(draw, 0);
     };
     if (remembered !== null) {
-      if (checked || !(remembered.settings.canEdit || remembered.settings.canSeeMoney)) {
+      if (
+        checked ||
+        !(remembered.settings.canEdit || remembered.settings.canSeeMoney)
+      ) {
         draw();
       } else {
-        document.addEventListener(TABS_CHANGED_EVENT, onChecked, { once: true });
+        document.addEventListener(TABS_CHANGED_EVENT, onChecked, {
+          once: true,
+        });
       }
     }
     fetchOverview({ quiet: true });
@@ -320,9 +373,10 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
     };
   }, [fetchOverview]);
 
-  // A page restored from the back/forward cache is exactly as it was left: check the person is still
-  // signed in, then bring the list up to date in place. A list known to be stale (a change dropped its
-  // snapshot) is blanked first rather than shown, and put back where it was.
+  // A page restored from the back/forward cache is exactly as it was left:
+  // check the person is still signed in, then bring the list up to date in
+  // place. A list known to be stale (a change dropped its snapshot) is blanked
+  // first rather than shown, and put back where it was.
   useEffect(() => {
     const onPageShow = (event: PageTransitionEvent) => {
       if (!event.persisted) {
@@ -356,7 +410,8 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
     fetchOverview();
   };
 
-  // A tile picked a different set: fetch its first page; the tiles stay as they are.
+  // A tile picked a different set: fetch its first page; the tiles stay as they
+  // are.
   const showView = useCallback(
     (view: ProjectView) => {
       shownView.current = view;
@@ -381,7 +436,10 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
         setPaneFetch(FETCH_IDLE);
         setPhase((previous) =>
           previous.kind === 'ready'
-            ? { kind: 'ready', overview: { ...previous.overview, pane: result.data } }
+            ? {
+                kind: 'ready',
+                overview: { ...previous.overview, pane: result.data },
+              }
             : previous,
         );
       });
@@ -400,8 +458,8 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
     [showView],
   );
 
-  // One more page. A button press also moves focus to the first new row; the scroll trigger never moves
-  // focus. Only the latest answer counts.
+  // One more page. A button press also moves focus to the first new row; the
+  // scroll trigger never moves focus. Only the latest answer counts.
   const loadMore = useCallback(
     (via: 'button' | 'scroll') => {
       const before = pane.current;
@@ -427,12 +485,20 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
           return;
         }
         const merged = mergePane(before, result.data);
-        const added = merged.items.slice(before.items.length).map((item) => item.project.id);
+        const added = merged.items
+          .slice(before.items.length)
+          .map((item) => item.project.id);
         if (via === 'button') {
-          pending.current = { scrollY: null, projectIds: added, fallbackHeading: true };
+          pending.current = {
+            scrollY: null,
+            projectIds: added,
+            fallbackHeading: true,
+          };
         }
         paneEdits.current += 1;
-        setAnnouncement(loadedAnnouncement(before, merged, viewLabel(current.current)));
+        setAnnouncement(
+          loadedAnnouncement(before, merged, viewLabel(current.current)),
+        );
         setMore(IDLE);
         setPhase((previous) =>
           previous.kind === 'ready'
@@ -474,19 +540,25 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
     }
   }, []);
 
-  // The URL follows the list state, so Back, reload and a shared link all show the same list.
+  // The URL follows the list state, so Back, reload and a shared link all show
+  // the same list.
   useEffect(() => {
     if (phase.kind !== 'ready') {
       return;
     }
     const search = serializeListState(state);
     if (search !== window.location.search) {
-      window.history.replaceState(window.history.state, '', `${window.location.pathname}${search}`);
+      window.history.replaceState(
+        window.history.state,
+        '',
+        `${window.location.pathname}${search}`,
+      );
     }
   }, [phase, state]);
 
-  // Coming back from a project: the list is already as long as it was (one request, or the snapshot), so
-  // scroll to where it was and focus that project's row again.
+  // Coming back from a project: the list is already as long as it was (one
+  // request, or the snapshot), so scroll to where it was and focus that
+  // project's row again.
   useEffect(() => {
     if (phase.kind !== 'ready' || restored.current) {
       return;
@@ -511,7 +583,12 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
   const remember = (projectId: string) => {
     // The list as loaded so far, so Back draws it all at once.
     if (shown.current !== null) {
-      writeSnapshot(browserStorage(), Date.now(), shownView.current, shown.current);
+      writeSnapshot(
+        browserStorage(),
+        Date.now(),
+        shownView.current,
+        shown.current,
+      );
     }
     sessionStorage.setItem(
       LIST_RETURN_KEY,
@@ -604,7 +681,14 @@ interface HeadingProps {
   onWho: (who: string | null) => void;
 }
 
-function ListHeading({ settings, state, now, timeZone, count, onWho }: HeadingProps) {
+function ListHeading({
+  settings,
+  state,
+  now,
+  timeZone,
+  count,
+  onWho,
+}: HeadingProps) {
   const people = settings === null ? [] : assigneesOf(settings);
   const options = [{ key: null, name: 'Everyone' }, ...people];
   return (
@@ -617,7 +701,9 @@ function ListHeading({ settings, state, now, timeZone, count, onWho }: HeadingPr
         <div className="lb-head-right">
           <fieldset
             className={
-              people.length > SWITCH_ONE_LINE_MAX ? 'lb-seg lb-big lb-seg-many' : 'lb-seg lb-big'
+              people.length > SWITCH_ONE_LINE_MAX
+                ? 'lb-seg lb-big lb-seg-many'
+                : 'lb-seg lb-big'
             }
           >
             <legend>Tasks for</legend>
@@ -647,7 +733,10 @@ function ListHeading({ settings, state, now, timeZone, count, onWho }: HeadingPr
 
 // "Tuesday 8 Dec 2026", the boat's date today.
 export function todayLine(now: Date, timeZone: string): string {
-  const weekday = new Intl.DateTimeFormat('en-US', { weekday: 'long', timeZone }).format(now);
+  const weekday = new Intl.DateTimeFormat('en-US', {
+    weekday: 'long',
+    timeZone,
+  }).format(now);
   return `${weekday} ${formatFullDay(now.toISOString(), timeZone)}`;
 }
 
@@ -671,7 +760,8 @@ interface ViewProps {
   searchApi?: Pick<LogbookApi, 'search' | 'loadPane'>;
 }
 
-// What the landing page draws; money only when settings say so (canSeeMoney, security section 1).
+// What the landing page draws; money only when settings say so (canSeeMoney,
+// security section 1).
 export function ProjectsView({
   overview,
   state,
@@ -738,7 +828,10 @@ export function ProjectsView({
                 <select
                   value={state.sort ?? ''}
                   onChange={(event) => {
-                    const sort = event.target.value === '' ? null : (event.target.value as SortKey);
+                    const sort =
+                      event.target.value === ''
+                        ? null
+                        : (event.target.value as SortKey);
                     onState({ ...state, sort, dir: defaultDirection(sort) });
                   }}
                 >
@@ -764,12 +857,17 @@ export function ProjectsView({
             )}
             {searchApi !== undefined && <SearchBox search={search} />}
             {settings.canEdit && (
-              <button type="button" className="lb-btn lb-small" onClick={onCreate}>
+              <button
+                type="button"
+                className="lb-btn lb-small"
+                onClick={onCreate}
+              >
                 <Icon name="plus" /> New project
               </button>
             )}
           </div>
-          {/* Announced on its own, so the buttons below aren't inside a live region. */}
+          {/* Announced on its own, so the buttons below aren't inside a live
+              region. */}
           <p className="sr-only" role="status">
             {announcement === '' ? filterAnnouncement : announcement}
           </p>
@@ -782,7 +880,8 @@ export function ProjectsView({
                   : `Showing ${String(list.length)} of the ${String(pane.items.length)} loaded`}
               {person !== null && (
                 <>
-                  {' · '}Projects assigned to, or with tasks for, <strong>{person}</strong>
+                  {' · '}Projects assigned to, or with tasks for,{' '}
+                  <strong>{person}</strong>
                 </>
               )}
               {tileLabel !== null && <> · {tileLabel}</>}
@@ -815,7 +914,10 @@ export function ProjectsView({
           )}
           {!searching && fetch.kind === 'failed' && (
             <div className="lb-pad">
-              <FailureNote failure={fetch.failure} onReload={onRetry ?? (() => undefined)} />
+              <FailureNote
+                failure={fetch.failure}
+                onReload={onRetry ?? (() => undefined)}
+              />
             </div>
           )}
           {searching && <SearchNote state={search.state} />}
@@ -854,15 +956,18 @@ export function ProjectsView({
               {...(onOpen === undefined ? {} : { onOpen })}
             />
           )}
-          {!searching && idle && pane.nextCursor !== null && onMore !== undefined && (
-            <MoreControl
-              pane={pane}
-              label={viewLabel(state)}
-              status={more}
-              auto={person === null}
-              onMore={onMore}
-            />
-          )}
+          {!searching &&
+            idle &&
+            pane.nextCursor !== null &&
+            onMore !== undefined && (
+              <MoreControl
+                pane={pane}
+                label={viewLabel(state)}
+                status={more}
+                auto={person === null}
+                onMore={onMore}
+              />
+            )}
         </section>
         <Pane
           recent={recentlyUpdated(dashboard, pane, state.who)}
@@ -880,14 +985,15 @@ interface MoreProps {
   pane: Pane;
   label: string;
   status: MoreStatus;
-  // Load as the end of the list scrolls into view. Off while Tasks for narrows the list, so a short
-  // filtered list doesn't keep loading page after page.
+  // Load as the end of the list scrolls into view. Off while Tasks for narrows
+  // the list, so a short filtered list doesn't keep loading page after page.
   auto: boolean;
   onMore: (via: 'button' | 'scroll') => void;
 }
 
-// A visible Load more button (keyboard and screen readers), plus an unseen marker that loads the next
-// page when scrolled into view. Neither moves focus unless the person pressed the button.
+// A visible Load more button (keyboard and screen readers), plus an unseen
+// marker that loads the next page when scrolled into view. Neither moves focus
+// unless the person pressed the button.
 function MoreControl({ pane, label, status, auto, onMore }: MoreProps) {
   const marker = useRef<HTMLDivElement>(null);
   const loaded = pane.items.length;
@@ -951,7 +1057,8 @@ interface TilesProps {
   onState: (state: ListState) => void;
 }
 
-// The counts are the whole vessel's, from the dashboard, never from the rows loaded.
+// The counts are the whole vessel's, from the dashboard, never from the rows
+// loaded.
 function Tiles({ overview, state, onState }: TilesProps) {
   const counts = tileCounts(overview.dashboard);
   const toggle = (id: TileId) => {
@@ -968,7 +1075,11 @@ function Tiles({ overview, state, onState }: TilesProps) {
             key={tile.id}
             type="button"
             className={
-              tile.alert ? 'lb-tile lb-alert' : tile.muted ? 'lb-tile lb-muted' : 'lb-tile'
+              tile.alert
+                ? 'lb-tile lb-alert'
+                : tile.muted
+                  ? 'lb-tile lb-muted'
+                  : 'lb-tile'
             }
             aria-pressed={state.tile === tile.id}
             onClick={() => {
@@ -993,7 +1104,8 @@ interface TableProps {
   state: ListState;
   person: string | null;
   empty: string;
-  // Search results: project id → where the words were found. Sorting is off, the server's order stands.
+  // Search results: project id → where the words were found. Sorting is off,
+  // the server's order stands.
   matches?: ReadonlyMap<string, string>;
   onState: (state: ListState) => void;
   onOpen?: (projectId: string) => void;
@@ -1017,11 +1129,17 @@ function ProjectTable({
     { key: 'status', label: 'Status', cls: 'status' },
     { key: 'priority', label: 'Priority', cls: 'prio' },
     { key: 'tasks', label: 'Tasks', cls: 'tasks' },
-    { key: 'next', label: person === null ? 'Next task' : `Next task (${person})`, cls: 'next' },
+    {
+      key: 'next',
+      label: person === null ? 'Next task' : `Next task (${person})`,
+      cls: 'next',
+    },
     { key: 'due', label: 'Due', cls: 'due' },
     { key: 'notes', label: 'Notes', cls: 'notes' },
     { key: 'updated', label: 'Updated', cls: 'updated' },
-    ...(money ? [{ key: 'budget' as const, label: 'Spent of budget', cls: 'money' }] : []),
+    ...(money
+      ? [{ key: 'budget' as const, label: 'Spent of budget', cls: 'money' }]
+      : []),
   ];
   const link = (event: MouseEvent<HTMLAnchorElement>, projectId: string) => {
     if (!event.defaultPrevented) {
@@ -1036,7 +1154,11 @@ function ProjectTable({
           {columns.map((column) => {
             if (matches !== undefined || column.key === 'notes') {
               return (
-                <th key={column.key} scope="col" className={`lb-c-${column.cls}`}>
+                <th
+                  key={column.key}
+                  scope="col"
+                  className={`lb-c-${column.cls}`}
+                >
                   {column.label}
                 </th>
               );
@@ -1048,7 +1170,11 @@ function ProjectTable({
                 key={key}
                 scope="col"
                 className={`lb-c-${column.cls}`}
-                {...(sorted ? { 'aria-sort': state.dir === 1 ? 'ascending' : 'descending' } : {})}
+                {...(sorted
+                  ? {
+                      'aria-sort': state.dir === 1 ? 'ascending' : 'descending',
+                    }
+                  : {})}
               >
                 <button
                   type="button"
@@ -1057,7 +1183,9 @@ function ProjectTable({
                   }}
                 >
                   {column.label}
-                  <Icon name={sorted ? (state.dir === 1 ? 'up' : 'down') : 'sort'} />
+                  <Icon
+                    name={sorted ? (state.dir === 1 ? 'up' : 'down') : 'sort'}
+                  />
                 </button>
               </th>
             );
@@ -1076,7 +1204,8 @@ function ProjectTable({
           const { project, tasks } = summary;
           const next = nextTask(summary, ctx);
           const projectMoney = money ? project.money : null;
-          const hasBudget = projectMoney?.budget !== null && projectMoney?.budget !== undefined;
+          const hasBudget =
+            projectMoney?.budget !== null && projectMoney?.budget !== undefined;
           const currency = projectMoney?.currency ?? 'USD';
           const budget = toNumber(projectMoney?.budget);
           const cost = toNumber(projectMoney?.spent);
@@ -1095,7 +1224,9 @@ function ProjectTable({
                 </a>
                 <span className="lb-cat">{project.category}</span>
                 {matches?.has(project.id) === true && (
-                  <span className="lb-match">Matched in {matches.get(project.id)}</span>
+                  <span className="lb-match">
+                    Matched in {matches.get(project.id)}
+                  </span>
                 )}
                 {project.assignedTo !== null && (
                   <span className="lb-owner">
@@ -1123,7 +1254,13 @@ function ProjectTable({
                   <span>
                     {doneCount(tasks)} of {tasks.length} done
                   </span>
-                  <Bar percent={tasks.length === 0 ? 0 : (doneCount(tasks) / tasks.length) * 100} />
+                  <Bar
+                    percent={
+                      tasks.length === 0
+                        ? 0
+                        : (doneCount(tasks) / tasks.length) * 100
+                    }
+                  />
                 </span>
               </td>
               <td className="lb-c-next">
@@ -1131,9 +1268,18 @@ function ProjectTable({
                   <span className="lb-next">
                     <span>
                       <span className="lb-phone-only">Next task </span>
-                      <span className="lb-num">{formatDay(next.dueDate, ctx.timeZone, now)}</span>
+                      <span className="lb-num">
+                        {formatDay(next.dueDate, ctx.timeZone, now)}
+                      </span>
                     </span>
-                    <TimingTag timing={taskTiming(next, project, ctx.today, ctx.timeZone)} />
+                    <TimingTag
+                      timing={taskTiming(
+                        next,
+                        project,
+                        ctx.today,
+                        ctx.timeZone,
+                      )}
+                    />
                   </span>
                 ) : (
                   <span className="lb-muted">
@@ -1152,7 +1298,9 @@ function ProjectTable({
                         {formatDay(project.dueDate, ctx.timeZone, now)}
                       </span>
                     </span>
-                    <TimingTag timing={projectTiming(project, ctx.today, ctx.timeZone)} />
+                    <TimingTag
+                      timing={projectTiming(project, ctx.today, ctx.timeZone)}
+                    />
                   </span>
                 )}
               </td>
@@ -1184,7 +1332,9 @@ function ProjectTable({
                     <span className="lb-spend">
                       <span className="lb-spend-text">
                         {formatMoney(cost, currency)}{' '}
-                        <span className="lb-muted">of {formatMoney(budget, currency)}</span>
+                        <span className="lb-muted">
+                          of {formatMoney(budget, currency)}
+                        </span>
                       </span>
                       {budget > 0 && (
                         <Bar

@@ -5,19 +5,33 @@
  *
  * Abstract
  *
- *      A one-row picker that opens inline into a bounded, scrolling list: for choosing one of many (30, 50) where a
- *      native drop-down would fill the screen.
+ *      A one-row picker that opens inline into a bounded, scrolling list: for
+ *      choosing one of many (30, 50) where a native drop-down would fill the
+ *      screen.
  *
  * Author
  *
  *      Navin Pai
  *
  */
-// The row is a button (aria-expanded, aria-controls); the list is a labelled region of buttons, the
-// chosen one aria-current, with a roving tab stop. Styled with the site's tokens; Where we are uses
-// it first.
-import { useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { chosenValue, LIST_KEYS, nextIndex, rowSpeech, type ListKey } from './accordion-picker-nav';
+// The row is a button (aria-expanded, aria-controls); the list is a labelled
+// region of buttons, the chosen one aria-current, with a roving tab stop.
+// Styled with the site's tokens; Where we are uses it first.
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react';
+import {
+  chosenValue,
+  LIST_KEYS,
+  nextIndex,
+  rowSpeech,
+  type ListKey,
+} from './accordion-picker-nav';
 
 export interface AccordionItem {
   id: string;
@@ -34,7 +48,8 @@ interface Props {
   selectedId: string | null;
   // null: the chosen item was chosen again and allowDeselect is on.
   onSelect: (id: string | null) => void;
-  // Choosing the chosen item again puts it away (onSelect(null)); off by default.
+  // Choosing the chosen item again puts it away (onSelect(null)); off by
+  // default.
   allowDeselect?: boolean;
   // Names the row for screen readers: "Passage".
   label: string;
@@ -53,7 +68,8 @@ interface Props {
 // Spoken on the chosen item when choosing it again puts it away.
 export const DESELECT_HINT = 'Selected, choose again to put it away. ';
 
-const FOCUS = 'focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent';
+const FOCUS =
+  'focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent';
 
 function Chevron({ open }: { open: boolean }) {
   return (
@@ -93,14 +109,16 @@ export function AccordionPicker({
   const selectedIdx = items.findIndex((item) => item.id === selectedId);
   const selected = selectedIdx < 0 ? undefined : items[selectedIdx];
 
-  // On opening, the chosen item is scrolled into view and takes focus (the first, when none is chosen).
+  // On opening, the chosen item is scrolled into view and takes focus (the
+  // first, when none is chosen).
   useEffect(() => {
     if (open) {
       const target = itemRefs.current[Math.max(0, selectedIdx)];
       target?.focus({ preventScroll: true });
       target?.scrollIntoView({ block: 'nearest' });
     }
-    // Only the opening matters; a later change of the chosen item must not move focus.
+    // Only the opening matters; a later change of the chosen item must not move
+    // focus.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
@@ -121,16 +139,22 @@ export function AccordionPicker({
     if (!LIST_KEYS.includes(event.key)) {
       return;
     }
-    const current = itemRefs.current.findIndex((node) => node === document.activeElement);
+    const current = itemRefs.current.findIndex(
+      (node) => node === document.activeElement,
+    );
     if (current < 0 && event.key !== 'Home' && event.key !== 'End') {
       return;
     }
     event.preventDefault();
-    itemRefs.current[nextIndex(current, items.length, event.key as ListKey)]?.focus();
+    itemRefs.current[
+      nextIndex(current, items.length, event.key as ListKey)
+    ]?.focus();
   };
 
   const speech =
-    selected === undefined ? null : rowSpeech(label, selected.kind, selectedIdx + 1, items.length);
+    selected === undefined
+      ? null
+      : rowSpeech(label, selected.kind, selectedIdx + 1, items.length);
   return (
     <div className={className}>
       <button
@@ -157,7 +181,9 @@ export function AccordionPicker({
           ) : (
             <>
               <span className="sr-only">{speech.before}</span>
-              <span className="block truncate font-semibold">{selected.label}</span>
+              <span className="block truncate font-semibold">
+                {selected.label}
+              </span>
               {selected.meta !== undefined && (
                 <span className="block truncate text-sm text-ink-muted tabular-nums">
                   {selected.meta}
@@ -190,9 +216,14 @@ export function AccordionPicker({
                     aria-current={chosen ? 'true' : undefined}
                     tabIndex={itemIdx === Math.max(0, selectedIdx) ? 0 : -1}
                     onClick={() => {
-                      // Choosing the chosen one again changes nothing, unless it may be put away.
+                      // Choosing the chosen one again changes nothing, unless
+                      // it may be put away.
                       close();
-                      const result = chosenValue(item.id, selectedId, allowDeselect);
+                      const result = chosenValue(
+                        item.id,
+                        selectedId,
+                        allowDeselect,
+                      );
                       if (result.call) {
                         onSelect(result.value);
                       }
@@ -200,13 +231,20 @@ export function AccordionPicker({
                     className={`flex min-h-11 w-full items-center gap-3 rounded-lg border px-3 py-2 text-left ${FOCUS} ${chosen ? 'border-ink bg-page' : 'border-transparent hover:border-line hover:bg-page'}`}
                   >
                     {item.icon !== undefined && (
-                      <span className="shrink-0 text-ink-muted" aria-hidden="true">
+                      <span
+                        className="shrink-0 text-ink-muted"
+                        aria-hidden="true"
+                      >
                         {item.icon}
                       </span>
                     )}
                     <span className="min-w-0 flex-1">
-                      {item.kind !== undefined && <span className="sr-only">{item.kind}, </span>}
-                      {chosen && allowDeselect && <span className="sr-only">{DESELECT_HINT}</span>}
+                      {item.kind !== undefined && (
+                        <span className="sr-only">{item.kind}, </span>
+                      )}
+                      {chosen && allowDeselect && (
+                        <span className="sr-only">{DESELECT_HINT}</span>
+                      )}
                       <span className="block font-semibold">{item.label}</span>
                       {item.meta !== undefined && (
                         <span className="block text-sm text-ink-muted tabular-nums">

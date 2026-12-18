@@ -26,7 +26,8 @@ const cards = [
     href: '/journal/',
     tab: 'Journal',
     title: 'From the logbook',
-    summary: 'Passages, life aboard and boat projects. The first entries are on their way.',
+    summary:
+      'Passages, life aboard and boat projects. The first entries are on their way.',
     go: 'Read',
   },
   {
@@ -48,7 +49,8 @@ const cards = [
     href: '/our-story/',
     tab: 'Our story',
     title: 'Na + Sha',
-    summary: 'Two names, one boat, and what “Nasha” means in several languages.',
+    summary:
+      'Two names, one boat, and what “Nasha” means in several languages.',
     go: 'Our story',
   },
 ];
@@ -68,7 +70,13 @@ const cards = [
         >
           <span class="eyebrow text-ink-muted">{card.tab}</span>
           <h3 class="display text-[1.75rem]">
-            {card.title ?? <PublicText field="cruisingRegion" empty="Where we are" client:load />}
+            {card.title ?? (
+              <PublicText
+                field="cruisingRegion"
+                empty="Where we are"
+                client:load
+              />
+            )}
           </h3>
           <span class="text-ink-muted">{card.summary}</span>
           <span class="mt-auto pt-3 font-bold text-accent" aria-hidden="true">

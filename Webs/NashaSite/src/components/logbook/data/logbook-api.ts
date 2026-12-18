@@ -14,8 +14,9 @@
  *
  * Abstract
  *
- *      The logbook's calls to NashaApi, over the generated client. Every call answers with an ApiResult, so each page
- *      handles 401, 403, 404, 412 and 400 the same way.
+ *      The logbook's calls to NashaApi, over the generated client. Every call
+ *      answers with an ApiResult, so each page handles 401, 403, 404, 412 and
+ *      400 the same way.
  *
  * Author
  *
@@ -44,12 +45,18 @@ export type TaskStatus = Schemas['ProjectTaskStatus'];
 export type LogbookClient = Client<paths>;
 
 export type ApiFailureKind =
-  'unauthorized' | 'forbidden' | 'notFound' | 'conflict' | 'validation' | 'failed';
+  | 'unauthorized'
+  | 'forbidden'
+  | 'notFound'
+  | 'conflict'
+  | 'validation'
+  | 'failed';
 
 export interface Problem {
   title: string | null;
   detail: string | null;
-  // RFC 9457 extension: field name → messages, when the API sends them (ASP.NET's ValidationProblemDetails).
+  // RFC 9457 extension: field name → messages, when the API sends them
+  // (ASP.NET's ValidationProblemDetails).
   errors: Record<string, string[]>;
 }
 
@@ -60,7 +67,8 @@ export interface ApiFailure {
   problem: Problem | null;
   // A read that got no answer within its time, even after the retry.
   timedOut?: true;
-  // The page cancelled it (left, or asked again); not a failure to show or to clean up after.
+  // The page cancelled it (left, or asked again); not a failure to show or to
+  // clean up after.
   aborted?: true;
   // The server's short trace reference, when it answered.
   reference?: string;
@@ -68,10 +76,12 @@ export interface ApiFailure {
 
 export type ApiResult<T> = { ok: true; data: T } | ApiFailure;
 
-// What the landing page needs of a task; the list sends this much, the detail sends the full task.
+// What the landing page needs of a task; the list sends this much, the detail
+// sends the full task.
 export type TaskSummary = Schemas['ProjectTaskSummaryResponse'];
 
-// A project with everything the landing page counts: its tasks and how many notes it has.
+// A project with everything the landing page counts: its tasks and how many
+// notes it has.
 export interface ProjectSummary {
   project: Project;
   tasks: TaskSummary[];
@@ -85,8 +95,9 @@ export interface ProjectSummary {
 export type ProjectView = Schemas['ProjectView'];
 export type Dashboard = Schemas['DashboardResponse'];
 
-// The one list pane: the view's projects loaded so far, the server's exact total for the view,
-// and the cursor for the next page (null when everything is loaded).
+// The one list pane: the view's projects loaded so far, the server's exact
+// total for the view, and the cursor for the next page (null when everything is
+// loaded).
 export interface Pane {
   view: ProjectView;
   total: number;
@@ -101,7 +112,8 @@ export interface Overview {
 }
 
 export interface OverviewOptions {
-  // Settings the page already holds (logbook-cache.ts), so they aren't fetched again.
+  // Settings the page already holds (logbook-cache.ts), so they aren't fetched
+  // again.
   settings?: Settings;
   // How many projects the first page asks for.
   limit?: number;
@@ -114,7 +126,8 @@ export interface ViewQuery {
   limit?: number;
 }
 
-// int32 and double fields arrive typed as `number | string` (OpenAPI 3.1 from .NET).
+// int32 and double fields arrive typed as `number | string` (OpenAPI 3.1 from
+// .NET).
 export function toNumber(value: number | string | null | undefined): number {
   if (value === null || value === undefined) {
     return 0;
@@ -138,7 +151,9 @@ export function parseProblem(body: unknown): Problem | null {
   if (isRecord(rawErrors)) {
     for (const [field, messages] of Object.entries(rawErrors)) {
       const list: unknown[] = Array.isArray(messages) ? messages : [messages];
-      const texts = list.filter((message): message is string => typeof message === 'string');
+      const texts = list.filter(
+        (message): message is string => typeof message === 'string',
+      );
       if (texts.length > 0) {
         errors[field] = texts;
       }
@@ -175,7 +190,9 @@ interface FetchOutcome<T> {
 }
 
 // A network failure is reported as `failed` with status 0, never swallowed.
-export async function settle<T>(call: () => Promise<FetchOutcome<T>>): Promise<ApiResult<T>> {
+export async function settle<T>(
+  call: () => Promise<FetchOutcome<T>>,
+): Promise<ApiResult<T>> {
   let outcome: FetchOutcome<T>;
   try {
     outcome = await call();
@@ -228,7 +245,8 @@ export function summarise(detail: ProjectDetail): ProjectSummary {
   };
 }
 
-// The list's items carry each project with its task summaries and counts, so one request draws the page.
+// The list's items carry each project with its task summaries and counts, so
+// one request draws the page.
 export function summariesOf(
   items: readonly Schemas['ProjectListItemResponse'][],
 ): ProjectSummary[] {
@@ -251,21 +269,26 @@ export function paneOf(response: Schemas['ProjectPaneResponse']): Pane {
   };
 }
 
-// Everything after this one is loaded into the pane, so a list that was open comes back as it was.
+// Everything after this one is loaded into the pane, so a list that was open
+// comes back as it was.
 export function mergePane(current: Pane, more: Pane): Pane {
   const known = new Set(current.items.map((item) => item.project.id));
   return {
     view: current.view,
     // The newest total: projects may have come or gone since the first page.
     total: more.total,
-    items: [...current.items, ...more.items.filter((item) => !known.has(item.project.id))],
+    items: [
+      ...current.items,
+      ...more.items.filter((item) => !known.has(item.project.id)),
+    ],
     nextCursor: more.nextCursor,
   };
 }
 
 export interface LogbookApiOptions {
-  // Runs after every create, change or delete has settled (done or refused), so what the page
-  // remembered of the list is dropped and the next visit asks again.
+  // Runs after every create, change or delete has settled (done or refused), so
+  // what the page remembered of the list is dropped and the next visit asks
+  // again.
   onWrite?: () => void;
   // Cancels the reads still on their way (the page is going).
   abortReads?: () => void;
@@ -278,7 +301,9 @@ export function createLogbookApi(
 ) {
   const { onWrite, abortReads } = options;
   const vessel = { vesselId };
-  const written = async <T>(call: () => Promise<ApiResult<T>>): Promise<ApiResult<T>> => {
+  const written = async <T>(
+    call: () => Promise<ApiResult<T>>,
+  ): Promise<ApiResult<T>> => {
     try {
       return await call();
     } finally {
@@ -294,7 +319,9 @@ export function createLogbookApi(
 
     settings: () =>
       settle(() =>
-        client.GET('/api/vessels/{vesselId}/logbook/settings', { params: { path: vessel } }),
+        client.GET('/api/vessels/{vesselId}/logbook/settings', {
+          params: { path: vessel },
+        }),
       ),
 
     // One page of one view, from the cursor when there is one.
@@ -306,13 +333,16 @@ export function createLogbookApi(
             query: {
               view: query.view,
               ...(query.cursor ? { cursor: query.cursor } : {}),
-              ...(query.limit === undefined ? {} : { limit: String(query.limit) }),
+              ...(query.limit === undefined
+                ? {}
+                : { limit: String(query.limit) }),
             },
           },
         }),
       ),
 
-    // Projects whose project, task and note text holds every word; Crew, Editor and Owner.
+    // Projects whose project, task and note text holds every word; Crew, Editor
+    // and Owner.
     search: (q: string) =>
       settle(() =>
         client.GET('/api/vessels/{vesselId}/logbook/search', {
@@ -322,10 +352,13 @@ export function createLogbookApi(
 
     dashboard: () =>
       settle(() =>
-        client.GET('/api/vessels/{vesselId}/logbook/dashboard', { params: { path: vessel } }),
+        client.GET('/api/vessels/{vesselId}/logbook/dashboard', {
+          params: { path: vessel },
+        }),
       ),
 
-    // One page of a view as a Pane: the first page, or the next one to merge in.
+    // One page of a view as a Pane: the first page, or the next one to merge
+    // in.
     loadPane: async (query: ViewQuery): Promise<ApiResult<Pane>> => {
       const result = await api.listView(query);
       if (!result.ok) {
@@ -336,12 +369,17 @@ export function createLogbookApi(
             ok: false,
             kind: 'failed',
             status: 200,
-            problem: { title: null, detail: 'The list was missing from the answer.', errors: {} },
+            problem: {
+              title: null,
+              detail: 'The list was missing from the answer.',
+              errors: {},
+            },
           }
         : { ok: true, data: paneOf(result.data.pane) };
     },
 
-    // Load more until `target` projects are in, for coming back to where the list was.
+    // Load more until `target` projects are in, for coming back to where the
+    // list was.
     loadUpTo: async (pane: Pane, target: number): Promise<ApiResult<Pane>> => {
       let current = pane;
       while (current.items.length < target && current.nextCursor !== null) {
@@ -368,7 +406,10 @@ export function createLogbookApi(
     createProject: (body: ProjectRequest) =>
       written(() =>
         settle(() =>
-          client.POST('/api/vessels/{vesselId}/projects', { params: { path: vessel }, body }),
+          client.POST('/api/vessels/{vesselId}/projects', {
+            params: { path: vessel },
+            body,
+          }),
         ),
       ),
 
@@ -401,22 +442,39 @@ export function createLogbookApi(
         ),
       ),
 
-    updateTask: (projectId: string, taskId: string, etag: string, body: TaskRequest) =>
+    updateTask: (
+      projectId: string,
+      taskId: string,
+      etag: string,
+      body: TaskRequest,
+    ) =>
       written(() =>
         settle(() =>
-          client.PUT('/api/vessels/{vesselId}/projects/{projectId}/tasks/{taskId}', {
-            params: { path: { ...project(projectId), taskId }, header: { 'If-Match': etag } },
-            body,
-          }),
+          client.PUT(
+            '/api/vessels/{vesselId}/projects/{projectId}/tasks/{taskId}',
+            {
+              params: {
+                path: { ...project(projectId), taskId },
+                header: { 'If-Match': etag },
+              },
+              body,
+            },
+          ),
         ),
       ),
 
     deleteTask: (projectId: string, taskId: string, etag: string) =>
       written(() =>
         settle(() =>
-          client.DELETE('/api/vessels/{vesselId}/projects/{projectId}/tasks/{taskId}', {
-            params: { path: { ...project(projectId), taskId }, header: { 'If-Match': etag } },
-          }),
+          client.DELETE(
+            '/api/vessels/{vesselId}/projects/{projectId}/tasks/{taskId}',
+            {
+              params: {
+                path: { ...project(projectId), taskId },
+                header: { 'If-Match': etag },
+              },
+            },
+          ),
         ),
       ),
 
@@ -427,7 +485,8 @@ export function createLogbookApi(
         }),
       ),
 
-    // A new note is text, an optional cost and links; its photos and PDFs go up afterwards (requestUpload, logbook section 2).
+    // A new note is text, an optional cost and links; its photos and PDFs go up
+    // afterwards (requestUpload, logbook section 2).
     createNote: (
       projectId: string,
       text: string,
@@ -450,7 +509,8 @@ export function createLogbookApi(
         ),
       ),
 
-    // An edit changes the text, the cost (no cost clears it, logbook section 5) and the links (the whole list; omitted leaves them).
+    // An edit changes the text, the cost (no cost clears it, logbook section 5)
+    // and the links (the whole list; omitted leaves them).
     updateNote: (
       projectId: string,
       noteId: string,
@@ -461,26 +521,40 @@ export function createLogbookApi(
     ) =>
       written(() =>
         settle(() =>
-          client.PUT('/api/vessels/{vesselId}/projects/{projectId}/notes/{noteId}', {
-            params: { path: { ...project(projectId), noteId }, header: { 'If-Match': etag } },
-            body: {
-              text,
-              ...(cost === undefined ? {} : { cost }),
-              ...(links === undefined ? {} : { links }),
+          client.PUT(
+            '/api/vessels/{vesselId}/projects/{projectId}/notes/{noteId}',
+            {
+              params: {
+                path: { ...project(projectId), noteId },
+                header: { 'If-Match': etag },
+              },
+              body: {
+                text,
+                ...(cost === undefined ? {} : { cost }),
+                ...(links === undefined ? {} : { links }),
+              },
             },
-          }),
+          ),
         ),
       ),
 
-    // Photos and PDFs: ask for a slot, renew its link, say the file is uploaded, read it, remove it.
-    // A note's files are added after the note exists; these change the note, so each drops what the page remembered.
-    requestUpload: (projectId: string, noteId: string, body: Schemas['UploadAttachmentRequest']) =>
+    // Photos and PDFs: ask for a slot, renew its link, say the file is
+    // uploaded, read it, remove it. A note's files are added after the note
+    // exists; these change the note, so each drops what the page remembered.
+    requestUpload: (
+      projectId: string,
+      noteId: string,
+      body: Schemas['UploadAttachmentRequest'],
+    ) =>
       written(() =>
         settle(() =>
-          client.POST('/api/vessels/{vesselId}/projects/{projectId}/notes/{noteId}/attachments', {
-            params: { path: { ...project(projectId), noteId } },
-            body,
-          }),
+          client.POST(
+            '/api/vessels/{vesselId}/projects/{projectId}/notes/{noteId}/attachments',
+            {
+              params: { path: { ...project(projectId), noteId } },
+              body,
+            },
+          ),
         ),
       ),
 
@@ -489,7 +563,9 @@ export function createLogbookApi(
         settle(() =>
           client.POST(
             '/api/vessels/{vesselId}/projects/{projectId}/notes/{noteId}/attachments/{attachmentId}/upload',
-            { params: { path: { ...project(projectId), noteId, attachmentId } } },
+            {
+              params: { path: { ...project(projectId), noteId, attachmentId } },
+            },
           ),
         ),
       ),
@@ -499,22 +575,31 @@ export function createLogbookApi(
         settle(() =>
           client.POST(
             '/api/vessels/{vesselId}/projects/{projectId}/notes/{noteId}/attachments/{attachmentId}/complete',
-            { params: { path: { ...project(projectId), noteId, attachmentId } } },
+            {
+              params: { path: { ...project(projectId), noteId, attachmentId } },
+            },
           ),
         ),
       ),
 
-    deleteAttachment: (projectId: string, noteId: string, attachmentId: string) =>
+    deleteAttachment: (
+      projectId: string,
+      noteId: string,
+      attachmentId: string,
+    ) =>
       written(() =>
         settle(() =>
           client.DELETE(
             '/api/vessels/{vesselId}/projects/{projectId}/notes/{noteId}/attachments/{attachmentId}',
-            { params: { path: { ...project(projectId), noteId, attachmentId } } },
+            {
+              params: { path: { ...project(projectId), noteId, attachmentId } },
+            },
           ),
         ),
       ),
 
-    // A short-lived read link for one Ready file; asked for when a thumbnail or a PDF row is about to be seen.
+    // A short-lived read link for one Ready file; asked for when a thumbnail or
+    // a PDF row is about to be seen.
     readLink: (projectId: string, noteId: string, attachmentId: string) =>
       settle(() =>
         client.GET(
@@ -526,14 +611,21 @@ export function createLogbookApi(
     deleteNote: (projectId: string, noteId: string, etag: string) =>
       written(() =>
         settle(() =>
-          client.DELETE('/api/vessels/{vesselId}/projects/{projectId}/notes/{noteId}', {
-            params: { path: { ...project(projectId), noteId }, header: { 'If-Match': etag } },
-          }),
+          client.DELETE(
+            '/api/vessels/{vesselId}/projects/{projectId}/notes/{noteId}',
+            {
+              params: {
+                path: { ...project(projectId), noteId },
+                header: { 'If-Match': etag },
+              },
+            },
+          ),
         ),
       ),
 
-    // The landing page: the settings (unless the caller already has fresh ones), the dashboard's counts and
-    // the first page of the view the URL asks for, `limit` long when coming back to a list that was longer.
+    // The landing page: the settings (unless the caller already has fresh
+    // ones), the dashboard's counts and the first page of the view the URL asks
+    // for, `limit` long when coming back to a list that was longer.
     overview: async (
       view: ProjectView,
       options: OverviewOptions = {},
@@ -543,11 +635,16 @@ export function createLogbookApi(
       const settingsAsked =
         options.settings === undefined
           ? api.settings()
-          : Promise.resolve<ApiResult<Settings>>({ ok: true, data: options.settings });
+          : Promise.resolve<ApiResult<Settings>>({
+              ok: true,
+              data: options.settings,
+            });
       const paneAsked = api.loadPane(
         options.limit === undefined ? { view } : { view, limit: options.limit },
       );
-      const dashboardAsked = Promise.race([settingsAsked, paneAsked]).then(() => api.dashboard());
+      const dashboardAsked = Promise.race([settingsAsked, paneAsked]).then(() =>
+        api.dashboard(),
+      );
       const [settings, pane, dashboard] = await Promise.all([
         settingsAsked,
         paneAsked,
@@ -564,7 +661,11 @@ export function createLogbookApi(
       }
       return {
         ok: true,
-        data: { settings: settings.data, pane: pane.data, dashboard: dashboard.data },
+        data: {
+          settings: settings.data,
+          pane: pane.data,
+          dashboard: dashboard.data,
+        },
       };
     },
   };

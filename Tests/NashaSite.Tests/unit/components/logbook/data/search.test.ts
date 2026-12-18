@@ -33,7 +33,9 @@ function response(count: number, truncated = false, total = count) {
     results: items.map((item, resultIdx) => ({
       item,
       matchedIn:
-        resultIdx === 0 ? (['Note', 'Project'] as const).slice() : (['Task'] as const).slice(),
+        resultIdx === 0
+          ? (['Note', 'Project'] as const).slice()
+          : (['Task'] as const).slice(),
     })),
     total,
     truncated,
@@ -52,14 +54,18 @@ describe('searchQueryOf', () => {
   });
 
   it('stops at the length the server allows', () => {
-    expect(searchQueryOf('a'.repeat(SEARCH_MAX_LENGTH + 20))).toHaveLength(SEARCH_MAX_LENGTH);
+    expect(searchQueryOf('a'.repeat(SEARCH_MAX_LENGTH + 20))).toHaveLength(
+      SEARCH_MAX_LENGTH,
+    );
   });
 });
 
 describe('matchedText', () => {
   it('lists the places in a fixed order whatever order they arrive in', () => {
     expect(matchedText(['Note', 'Project'])).toBe('the project and its notes');
-    expect(matchedText(['Note', 'Task', 'Project'])).toBe('the project, its tasks and its notes');
+    expect(matchedText(['Note', 'Task', 'Project'])).toBe(
+      'the project, its tasks and its notes',
+    );
     expect(matchedText(['Task'])).toBe('its tasks');
     expect(matchedText([])).toBe('');
   });
@@ -69,13 +75,17 @@ describe('hitsOf and resultsLine', () => {
   it('keeps the server order and says where each project matched', () => {
     const hits = hitsOf(response(2));
     expect(hits.items).toHaveLength(2);
-    expect(hits.matches.get(hits.items[0]?.project.id ?? '')).toBe('the project and its notes');
+    expect(hits.matches.get(hits.items[0]?.project.id ?? '')).toBe(
+      'the project and its notes',
+    );
     expect(hits.matches.get(hits.items[1]?.project.id ?? '')).toBe('its tasks');
     expect(resultsLine(hits, 'winch')).toBe('2 of all projects match “winch”.');
   });
 
   it('says so when nothing matches', () => {
-    expect(resultsLine(hitsOf(response(0)), 'zzz')).toBe('No projects match “zzz”.');
+    expect(resultsLine(hitsOf(response(0)), 'zzz')).toBe(
+      'No projects match “zzz”.',
+    );
   });
 
   it('says the list was cut when the server truncated it', () => {
@@ -85,7 +95,9 @@ describe('hitsOf and resultsLine', () => {
 
   it('says the scope: the tile’s projects, or all projects with no tile', () => {
     const hits = hitsOf(response(2));
-    expect(resultsLine(hits, 'x', scopeOf('active'))).toBe('2 of the Active projects match “x”.');
+    expect(resultsLine(hits, 'x', scopeOf('active'))).toBe(
+      '2 of the Active projects match “x”.',
+    );
     expect(resultsLine(hits, 'x', scopeOf('overdue'))).toBe(
       '2 of the projects with overdue tasks match “x”.',
     );
@@ -100,9 +112,9 @@ describe('hitsOf and resultsLine', () => {
     expect(resultsLine(inTile, 'x', scopeOf('active'))).toContain(
       'Showing 1 of the Active projects that match “x”, from the first 2 of 900 matches in all projects',
     );
-    expect(resultsLine(narrow(cut, new Set()), 'x', scopeOf('active'))).toContain(
-      'No Active projects match “x” in the first 2 found',
-    );
+    expect(
+      resultsLine(narrow(cut, new Set()), 'x', scopeOf('active')),
+    ).toContain('No Active projects match “x” in the first 2 found');
   });
 
   it('reads the total when it arrives as a string', () => {
@@ -112,8 +124,12 @@ describe('hitsOf and resultsLine', () => {
 
 describe('searchFailureText', () => {
   it('has its own words for too many searches and for a role that may not search', () => {
-    expect(searchFailureText(failure(429, 'failed'))).toContain('Wait a minute');
-    expect(searchFailureText(failure(403, 'forbidden'))).toContain('can’t search');
+    expect(searchFailureText(failure(429, 'failed'))).toContain(
+      'Wait a minute',
+    );
+    expect(searchFailureText(failure(403, 'forbidden'))).toContain(
+      'can’t search',
+    );
   });
 
   it('leaves other failures to the usual message', () => {
@@ -129,7 +145,10 @@ describe('narrow', () => {
 
     const narrowed = narrow(hits, new Set([third, second, 'unrelated']));
 
-    expect(narrowed.items.map((item) => item.project.id)).toEqual([second, third]);
+    expect(narrowed.items.map((item) => item.project.id)).toEqual([
+      second,
+      third,
+    ]);
     expect([...narrowed.matches.keys()]).toEqual([second, third]);
     expect(narrowed.fetched).toBe(3);
   });
@@ -138,7 +157,10 @@ describe('narrow', () => {
 describe('scopeOf', () => {
   it('is the tile’s own view, and null with no tile', () => {
     expect(scopeOf(null)).toBeNull();
-    expect(scopeOf('active')).toEqual({ view: 'Active', name: 'Active projects' });
+    expect(scopeOf('active')).toEqual({
+      view: 'Active',
+      name: 'Active projects',
+    });
     expect(scopeOf('high')?.name).toBe('High priority projects');
     expect(scopeOf('overdue')?.view).toBe('Overdue');
   });
@@ -147,14 +169,23 @@ describe('scopeOf', () => {
 describe('viewMemberIds', () => {
   it('follows the cursors of the tile’s view until the end', async () => {
     const pages = new Map([
-      [null, { items: [{ project: { id: 'a' } }, { project: { id: 'b' } }], nextCursor: 'c1' }],
+      [
+        null,
+        {
+          items: [{ project: { id: 'a' } }, { project: { id: 'b' } }],
+          nextCursor: 'c1',
+        },
+      ],
       ['c1', { items: [{ project: { id: 'c' } }], nextCursor: null }],
     ]);
     const asked: (string | null)[] = [];
     const api = {
       loadPane: (query: { view: string; cursor?: string | null }) => {
         asked.push(query.cursor ?? null);
-        return Promise.resolve({ ok: true as const, data: pages.get(query.cursor ?? null) });
+        return Promise.resolve({
+          ok: true as const,
+          data: pages.get(query.cursor ?? null),
+        });
       },
     };
 

@@ -5,8 +5,8 @@
  *
  * Abstract
  *
- *      DELETE /api/vessels/{vesselId}/projects/{projectId}/notes/{noteId} on the Functions host;
- *      LogbookApi does the work and the role checks.
+ *      DELETE /api/vessels/{vesselId}/projects/{projectId}/notes/{noteId} on
+ *      the Functions host; LogbookApi does the work and the role checks.
  *
  * Author
  *
@@ -15,29 +15,46 @@
  */
 using System.Threading;
 using System.Threading.Tasks;
-
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Azure.Functions.Worker;
-
 using NashaApi.Apis;
 using NashaApi.Helpers;
 
 namespace NashaFn.Apis.Http;
 
-public sealed class DeleteProjectNote(PrincipalReader reader, LogbookApi logbookApi)
+public sealed class DeleteProjectNote(
+    PrincipalReader reader,
+    LogbookApi logbookApi
+)
 {
     [Function(nameof(DeleteProjectNote))]
     public async Task<IActionResult> Run(
-        [HttpTrigger(AuthorizationLevel.Anonymous, "delete", Route = LogbookRoutes.Note)] HttpRequest request,
+        [HttpTrigger(
+            AuthorizationLevel.Anonymous,
+            "delete",
+            Route = LogbookRoutes.Note
+        )]
+            HttpRequest request,
         string vesselId,
         string projectId,
         string noteId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         PerUserResponse.MarkNoStore(request.HttpContext.Response);
         NashaPrincipal principal = reader.Read(request);
-        DeleteNoteCommand command = new(new NoteRef(vesselId, projectId, noteId), LogbookHttp.IfMatch(request));
-        return LogbookHttp.ToHttp(await logbookApi.DeleteNoteAsync(principal, command, cancellationToken), principal);
+        DeleteNoteCommand command = new(
+            new NoteRef(vesselId, projectId, noteId),
+            LogbookHttp.IfMatch(request)
+        );
+        return LogbookHttp.ToHttp(
+            await logbookApi.DeleteNoteAsync(
+                principal,
+                command,
+                cancellationToken
+            ),
+            principal
+        );
     }
 }

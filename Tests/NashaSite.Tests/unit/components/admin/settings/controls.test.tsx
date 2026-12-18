@@ -64,7 +64,9 @@ describe('the number stepper unit', () => {
 
   it('keeps the minus, number and plus on one line and the unit as its own row', () => {
     const html = render(stepper);
-    expect(html).toMatch(/<div class="inline-flex items-center gap-1\.5">\s*<button/);
+    expect(html).toMatch(
+      /<div class="inline-flex items-center gap-1\.5">\s*<button/,
+    );
     expect(html).toMatch(
       /<\/button><\/div><span id="[^"]+" class="text-center text-sm text-ink-muted">minutes<\/span>/,
     );
@@ -72,10 +74,15 @@ describe('the number stepper unit', () => {
 
   it('still announces the unit: the number box is described by it', () => {
     const html = render(stepper);
-    const unitId = /<span id="([^"]+)" class="text-center[^"]*">minutes<\/span>/.exec(html)?.[1];
+    const unitId =
+      /<span id="([^"]+)" class="text-center[^"]*">minutes<\/span>/.exec(
+        html,
+      )?.[1];
     expect(unitId).toBeTruthy();
     expect(html).toContain(unitId ?? 'missing');
-    expect(/aria-describedby="[^"]*"/.exec(html)?.[0]).toContain(unitId ?? 'missing');
+    expect(/aria-describedby="[^"]*"/.exec(html)?.[0]).toContain(
+      unitId ?? 'missing',
+    );
   });
 
   it('looks as before when the setting has no unit', () => {
@@ -117,7 +124,11 @@ describe('a run-time file choice', () => {
   it('shows a warning with the same words when nothing is chosen, and the menu stays usable', () => {
     const setting = {
       ...fileChoice,
-      notice: { text: 'No basemap file is chosen.', warning: true, locked: false },
+      notice: {
+        text: 'No basemap file is chosen.',
+        warning: true,
+        locked: false,
+      },
     };
     expect(render(setting)).not.toContain('disabled=""');
     expect(render(setting)).toContain('Not chosen');
@@ -162,14 +173,20 @@ describe('a fact row in the settings list', () => {
   });
   const rowHtml = (setting: SettingView) =>
     renderToStaticMarkup(
-      <Row setting={setting} model={model as unknown as SettingsModel} flash={false} />,
+      <Row
+        setting={setting}
+        model={model as unknown as SettingsModel}
+        flash={false}
+      />,
     );
 
   it('is one horizontal row at every width: the label block first and flexible, the value last on the right', () => {
     const html = rowHtml(fact);
     expect(html).toContain('flex-row items-start justify-between');
     expect(html).not.toContain('flex-col');
-    expect(html.indexOf('>Version<')).toBeLessThan(html.indexOf('0.26.1214.1553'));
+    expect(html.indexOf('>Version<')).toBeLessThan(
+      html.indexOf('0.26.1214.1553'),
+    );
     expect(html).toContain('min-w-0 flex-1');
     expect(html).toMatch(/max-w-\[60%\] min-w-0 pt-0\.5 text-right/);
   });
@@ -178,7 +195,11 @@ describe('a fact row in the settings list', () => {
     const editable = rowHtml(stepper);
     expect(editable).toContain('flex-col');
     expect(editable).not.toContain('max-w-[60%]');
-    const list = rowHtml({ ...fact, key: 'Nasha:People:RoleList', type: 'list' });
+    const list = rowHtml({
+      ...fact,
+      key: 'Nasha:People:RoleList',
+      type: 'list',
+    });
     expect(list).toContain('flex flex-col gap-3');
     expect(list).not.toContain('max-w-[60%]');
   });

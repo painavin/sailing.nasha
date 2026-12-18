@@ -9,8 +9,10 @@
  *
  * Abstract
  *
- *      The logbook search box in the "All projects" card header, against a stubbed /api: what it asks, what it shows
- *      for a result, no result, a cut-off list and "too many searches", and that clearing brings the list back.
+ *      The logbook search box in the "All projects" card header, against a
+ *      stubbed /api: what it asks, what it shows for a result, no result, a
+ *      cut-off list and "too many searches", and that clearing brings the list
+ *      back.
  *
  * Author
  *
@@ -39,17 +41,24 @@ const API = '/api/vessels/nasha';
 function json(route: Route, status: number, body: unknown) {
   return route.fulfill({
     status,
-    contentType: status >= 400 ? 'application/problem+json' : 'application/json',
+    contentType:
+      status >= 400 ? 'application/problem+json' : 'application/json',
     body: JSON.stringify(body),
   });
 }
 
 type Source = Schemas['LogbookSearchSource'];
 
-// Answers the landing page and the search; `q` of the request decides the answer. Returns the searches asked.
-async function mockSearch(page: Page, role: 'owner' | 'crew', signIn: SignInState = role) {
+// Answers the landing page and the search; `q` of the request decides the
+// answer. Returns the searches asked.
+async function mockSearch(
+  page: Page,
+  role: 'owner' | 'crew',
+  signIn: SignInState = role,
+) {
   await page.clock.setFixedTime(SAMPLE_NOW);
-  // Only the Load more button, so the list does not load a page by itself (docs/guides/e2e-specs.md rule 5).
+  // Only the Load more button, so the list does not load a page by itself
+  // (docs/guides/e2e-specs.md rule 5).
   await page.addInitScript(() => {
     Reflect.deleteProperty(window, 'IntersectionObserver');
   });
@@ -72,12 +81,19 @@ async function mockSearch(page: Page, role: 'owner' | 'crew', signIn: SignInStat
       return json(route, 200, sampleDashboard(role));
     }
     if (path === `${API}/projects`) {
-      const view = url.searchParams.get('view') as Schemas['ProjectView'] | null;
+      const view = url.searchParams.get('view') as
+        Schemas['ProjectView'] | null;
       if (view === null) {
         return json(route, 400, { status: 400, title: 'Bad Request' });
       }
-      // The tiles' sets are fixed here: Active holds the first sample project, Blocked the second.
-      const inTile = view === 'Active' ? items[0] : view === 'Blocked' ? items[1] : undefined;
+      // The tiles' sets are fixed here: Active holds the first sample project,
+      // Blocked the second.
+      const inTile =
+        view === 'Active'
+          ? items[0]
+          : view === 'Blocked'
+            ? items[1]
+            : undefined;
       return json(route, 200, {
         sections: [],
         pane:
@@ -131,18 +147,26 @@ test.describe('logbook search box', () => {
     page.getByRole('table', { name: 'All projects' }).locator('tbody tr');
   const tile = (page: Page, label: string) =>
     page.getByRole('button', { name: new RegExp(`^\\d+\\s*${label}`) });
-  const searchButton = (page: Page) => page.getByRole('button', { name: 'Search', exact: true });
+  const searchButton = (page: Page) =>
+    page.getByRole('button', { name: 'Search', exact: true });
 
-  test('sits in the All projects header between the title and New project', async ({ page }) => {
+  test('sits in the All projects header between the title and New project', async ({
+    page,
+  }) => {
     await mockSearch(page, 'owner');
     await page.goto('/logbook/');
 
     const card = page.locator('section.lb-list');
     await expect(card.getByRole('search')).toBeVisible();
-    const title = await boxOf(card.getByRole('heading', { name: 'All projects' }));
+    const title = await boxOf(
+      card.getByRole('heading', { name: 'All projects' }),
+    );
     const field = await boxOf(box(page));
-    const create = await boxOf(page.getByRole('button', { name: 'New project' }));
-    // Relations only: the box is to the right of the title and to the left of the button, on one row.
+    const create = await boxOf(
+      page.getByRole('button', { name: 'New project' }),
+    );
+    // Relations only: the box is to the right of the title and to the left of
+    // the button, on one row.
     expect(field.x).toBeGreaterThan(title.x + title.width - 1);
     expect(field.x + field.width).toBeLessThan(create.x + 1);
     expect(Math.abs(field.y - create.y)).toBeLessThan(create.height);
@@ -154,7 +178,9 @@ test.describe('logbook search box', () => {
     await page.goto('/logbook/');
 
     const title = await boxOf(
-      page.locator('section.lb-list').getByRole('heading', { name: 'All projects' }),
+      page
+        .locator('section.lb-list')
+        .getByRole('heading', { name: 'All projects' }),
     );
     const field = await boxOf(box(page));
     expect(field.y).toBeGreaterThan(title.y + title.height - 1);
@@ -177,7 +203,9 @@ test.describe('logbook search box', () => {
     ).toBeVisible();
     expect(asked).toEqual(['watermaker']);
     await expect(rows(page)).toHaveCount(2);
-    await expect(rows(page).first()).toContainText('Matched in the project and its notes');
+    await expect(rows(page).first()).toContainText(
+      'Matched in the project and its notes',
+    );
     await expect(rows(page).nth(1)).toContainText('Matched in its tasks');
     // The tiles stay: they say which projects the search covers.
     await expect(page.locator('.lb-tiles')).toBeVisible();
@@ -192,10 +220,14 @@ test.describe('logbook search box', () => {
     await box(page).press('Enter');
 
     await expect(
-      page.getByRole('status').filter({ hasText: '1 of the Active projects match “watermaker”.' }),
+      page
+        .getByRole('status')
+        .filter({ hasText: '1 of the Active projects match “watermaker”.' }),
     ).toBeVisible();
     await expect(rows(page)).toHaveCount(1);
-    await expect(rows(page).first()).toContainText('Matched in the project and its notes');
+    await expect(rows(page).first()).toContainText(
+      'Matched in the project and its notes',
+    );
     expect(asked).toEqual(['watermaker']);
   });
 
@@ -211,12 +243,17 @@ test.describe('logbook search box', () => {
 
     await tile(page, 'Blocked').click();
     await expect(
-      page.getByRole('status').filter({ hasText: '1 of the Blocked projects match' }),
+      page
+        .getByRole('status')
+        .filter({ hasText: '1 of the Blocked projects match' }),
     ).toBeVisible();
     await expect(rows(page).first()).toContainText('Matched in its tasks');
 
     await tile(page, 'Blocked').click();
-    await expect(tile(page, 'Blocked')).toHaveAttribute('aria-pressed', 'false');
+    await expect(tile(page, 'Blocked')).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
     await expect(
       page.getByRole('status').filter({ hasText: '2 of all projects match' }),
     ).toBeVisible();
@@ -224,7 +261,9 @@ test.describe('logbook search box', () => {
     expect(asked).toEqual(['watermaker']);
   });
 
-  test('says the scope when nothing matches and when the list was cut short', async ({ page }) => {
+  test('says the scope when nothing matches and when the list was cut short', async ({
+    page,
+  }) => {
     await mockSearch(page, 'crew');
     await page.goto('/logbook/');
     await tile(page, 'Active').click();
@@ -232,14 +271,17 @@ test.describe('logbook search box', () => {
     await box(page).fill('nothing');
     await box(page).press('Enter');
     await expect(
-      page.getByRole('status').filter({ hasText: 'No Active projects match “nothing”.' }),
+      page
+        .getByRole('status')
+        .filter({ hasText: 'No Active projects match “nothing”.' }),
     ).toBeVisible();
 
     await box(page).fill('many');
     await box(page).press('Enter');
     await expect(
       page.getByRole('status').filter({
-        hasText: 'Showing 1 of the Active projects that match “many”, from the first 3 of 900',
+        hasText:
+          'Showing 1 of the Active projects that match “many”, from the first 3 of 900',
       }),
     ).toBeVisible();
   });
@@ -255,7 +297,9 @@ test.describe('logbook search box', () => {
     expect(asked).toEqual(['watermaker']);
   });
 
-  test('clearing returns to the normal list and keeps the focus in the box', async ({ page }) => {
+  test('clearing returns to the normal list and keeps the focus in the box', async ({
+    page,
+  }) => {
     await mockSearch(page, 'crew');
     await page.goto('/logbook/');
     await expect(page.locator('.lb-tiles')).toBeVisible();
@@ -268,7 +312,9 @@ test.describe('logbook search box', () => {
     await expect(box(page)).toHaveValue('');
     await expect(box(page)).toBeFocused();
     await expect(page.locator('.lb-tiles')).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Clear search' })).toHaveCount(0);
+    await expect(
+      page.getByRole('button', { name: 'Clear search' }),
+    ).toHaveCount(0);
     await expect(page.getByText('Matched in')).toHaveCount(0);
   });
 
@@ -299,7 +345,9 @@ test.describe('logbook search box', () => {
     await expect(page.locator('.lb-tiles')).toBeVisible();
   });
 
-  test('says when nothing matches, in words and with no table', async ({ page }) => {
+  test('says when nothing matches, in words and with no table', async ({
+    page,
+  }) => {
     await mockSearch(page, 'crew');
     await page.goto('/logbook/');
 
@@ -307,12 +355,16 @@ test.describe('logbook search box', () => {
     await box(page).press('Enter');
 
     await expect(
-      page.getByRole('status').filter({ hasText: 'No projects match “nothing”.' }),
+      page
+        .getByRole('status')
+        .filter({ hasText: 'No projects match “nothing”.' }),
     ).toBeVisible();
     await expect(page.getByRole('table')).toHaveCount(0);
   });
 
-  test('says the list was cut short when the server truncated it', async ({ page }) => {
+  test('says the list was cut short when the server truncated it', async ({
+    page,
+  }) => {
     await mockSearch(page, 'crew');
     await page.goto('/logbook/');
 
@@ -337,11 +389,15 @@ test.describe('logbook search box', () => {
     await box(page).press('Enter');
 
     await expect(
-      page.getByRole('status').filter({ hasText: 'Too many searches. Wait a minute' }),
+      page
+        .getByRole('status')
+        .filter({ hasText: 'Too many searches. Wait a minute' }),
     ).toBeVisible();
     await box(page).fill('nothing');
     await box(page).press('Enter');
-    await expect(page.getByRole('status').filter({ hasText: 'No projects match' })).toBeVisible();
+    await expect(
+      page.getByRole('status').filter({ hasText: 'No projects match' }),
+    ).toBeVisible();
   });
 
   test('an empty box searches for nothing', async ({ page }) => {
@@ -356,7 +412,9 @@ test.describe('logbook search box', () => {
     await expect(page.locator('.lb-tiles')).toBeVisible();
   });
 
-  test('has no blocking accessibility violations, with results showing', async ({ page }) => {
+  test('has no blocking accessibility violations, with results showing', async ({
+    page,
+  }) => {
     await mockSearch(page, 'owner');
     await page.goto('/logbook/');
     await box(page).fill('watermaker');

@@ -10,8 +10,9 @@
  *
  * Abstract
  *
- *      INTERIM wordmark until Shannon's vector files arrive. It imitates page 4: Bodoni Moda (OFL) capitals at wght
- *      750 / opsz 6 converted to outlines, the A crossbars swapped for wave swashes.
+ *      INTERIM wordmark until Shannon's vector files arrive. It imitates page
+ *      4: Bodoni Moda (OFL) capitals at wght 750 / opsz 6 converted to
+ *      outlines, the A crossbars swapped for wave swashes.
  *
  * Author
  *
@@ -20,7 +21,8 @@
  */
 interface Props {
   class?: string;
-  // Give a label when the wordmark is the only name on screen; otherwise it's hidden from screen readers.
+  // Give a label when the wordmark is the only name on screen; otherwise it's
+  // hidden from screen readers.
   label?: string;
 }
 
@@ -29,7 +31,8 @@ const glyphs =
   'M33.8 -150V-7.2H57V0H5V-7.2H26.2V-142.8H5V-150ZM158.2 -150V-142.8H137.1V2H126.8L28.6 -150H68.7L129.5 -56V-142.8H107.5V-150ZM259 -152.8 309.5 -7.2H326.2V0H253.8V-7.2H270.4L235.6 -114.5L198.1 -7.2H216.5V0H172.2V-7.2H189.8L241.4 -152.8ZM400.6 2.8Q390 2.8 381.7 -0.5Q373.5 -3.9 367.1 -9.6L352 2H345.4V-46.4H352.6Q355.5 -39 359.5 -31.6Q363.5 -24.2 369 -18Q374.5 -11.9 381.8 -8.2Q389.1 -4.5 398.6 -4.5Q407.6 -4.5 414.4 -7.3Q421.2 -10.2 425 -15.4Q428.7 -20.7 428.7 -28.1Q428.7 -36.1 424.4 -41.4Q420 -46.7 412.9 -50.5Q405.8 -54.4 397.2 -57.8Q388.7 -61.2 380.1 -65.3Q371.5 -69.4 364.4 -75.3Q357.3 -81.2 353 -89.9Q348.6 -98.6 348.6 -111.3Q348.6 -124.2 354.9 -133.3Q361.2 -142.4 371.5 -147.2Q381.8 -152 393.8 -152Q402.3 -152 409.9 -149.3Q417.5 -146.5 423.7 -141.3L438.5 -152H444.6V-105.9H437.4Q433 -117.5 427.1 -126.2Q421.2 -134.8 413.5 -139.5Q405.7 -144.3 395.7 -144.3Q384.6 -144.3 378 -139.6Q371.5 -134.9 371.5 -125.9Q371.5 -118.8 375.8 -113.8Q380.2 -108.9 387.3 -105Q394.4 -101.2 402.9 -97.7Q411.4 -94.1 419.9 -89.8Q428.4 -85.5 435.5 -79.4Q442.7 -73.4 447 -64.8Q451.4 -56.1 451.4 -43.7Q451.4 -29.5 444.5 -19Q437.7 -8.6 426.2 -2.9Q414.7 2.8 400.6 2.8ZM622.8 -150V-142.8H604.9V-7.2H622.8V0H553.5V-7.2H571.1V-70.4H519.9V-7.2H537.4V0H467.9V-7.2H486.1V-142.8H467.9V-150H537.4V-142.8H519.9V-77.6H571.1V-142.8H553.5V-150ZM723.7 -152.8 774.2 -7.2H790.9V0H718.5V-7.2H735.1L700.3 -114.5L662.8 -7.2H681.2V0H636.9V-7.2H654.5L706.1 -152.8Z';
 const swashes =
   'M150.0 -24C172.0 -44 196.0 -40 218.0 -46C236.0 -51 248.0 -60 262.0 -62L266.0 -50C250.0 -46 238.0 -36 218.0 -32C196.0 -28 172.0 -34 150.0 -24ZM614.7 -24C636.7 -44 660.7 -40 682.7 -46C700.7 -51 712.7 -60 726.7 -62L730.7 -50C714.7 -46 702.7 -36 682.7 -32C660.7 -28 636.7 -34 614.7 -24Z';
-const inlines = 'M43 -143L120 -24M510 -138V-12M252.0 -140L278.0 -14M716.7 -140L742.7 -14';
+const inlines =
+  'M43 -143L120 -24M510 -138V-12M252.0 -140L278.0 -14M716.7 -140L742.7 -14';
 const swashInlines =
   'M162.0 -30C180.0 -40 198.0 -38 218.0 -39.5C236.0 -42 248.0 -52 261.0 -55M626.7 -30C644.7 -40 662.7 -38 682.7 -39.5C700.7 -42 712.7 -52 725.7 -55';
 ---
@@ -44,11 +47,21 @@ const swashInlines =
   focusable="false"
 >
   <path fill="currentColor" d={glyphs}></path>
-  <g fill="none" stroke="var(--color-nasha-teal)" stroke-width="2.4" stroke-linecap="round">
+  <g
+    fill="none"
+    stroke="var(--color-nasha-teal)"
+    stroke-width="2.4"
+    stroke-linecap="round"
+  >
     <path d={inlines}></path>
   </g>
   <path fill="currentColor" d={swashes}></path>
-  <g fill="none" stroke="var(--color-nasha-teal)" stroke-width="2.4" stroke-linecap="round">
+  <g
+    fill="none"
+    stroke="var(--color-nasha-teal)"
+    stroke-width="2.4"
+    stroke-linecap="round"
+  >
     <path d={swashInlines}></path>
   </g>
 </svg>

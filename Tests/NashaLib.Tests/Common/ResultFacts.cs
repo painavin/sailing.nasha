@@ -65,9 +65,12 @@ public class ResultFacts
     [Fact]
     public void ReadingTheValueOfAFailureThrows()
     {
-        Result<int> result = Result.Failure<int>(Error.BoatOffline("no check-in for 2h"));
+        Result<int> result = Result.Failure<int>(
+            Error.BoatOffline("no check-in for 2h")
+        );
 
-        InvalidOperationException exception = Assert.Throws<InvalidOperationException>(() => result.Value);
+        InvalidOperationException exception =
+            Assert.Throws<InvalidOperationException>(() => result.Value);
         Assert.Contains("BoatOffline", exception.Message);
     }
 

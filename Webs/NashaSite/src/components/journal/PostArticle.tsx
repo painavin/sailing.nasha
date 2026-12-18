@@ -9,7 +9,8 @@
  *
  * Abstract
  *
- *      One post as a page: back link, kind and audience, the h1, the lead, author and date, the cover and the text.
+ *      One post as a page: back link, kind and audience, the h1, the lead,
+ *      author and date, the cover and the text.
  *
  * Author
  *
@@ -21,7 +22,14 @@ import { PostBody } from './PostBody';
 import { photoIds } from './post-fields';
 import { AudienceBadge, KindChip } from './PostMeta';
 import { PostPhoto } from './PostPhoto';
-import { editHref, isUntitled, postDate, postHeading, postTitle, shownDate } from './post-format';
+import {
+  editHref,
+  isUntitled,
+  postDate,
+  postHeading,
+  postTitle,
+  shownDate,
+} from './post-format';
 
 export interface PostArticleProps {
   post: PostResponse;
@@ -29,7 +37,11 @@ export interface PostArticleProps {
   onReloadPhoto?: () => void;
 }
 
-export function PostArticle({ post, canEdit, onReloadPhoto }: PostArticleProps) {
+export function PostArticle({
+  post,
+  canEdit,
+  onReloadPhoto,
+}: PostArticleProps) {
   // A cover that is also in the text is not drawn twice.
   const cover = photoIds(post.body).includes(post.coverMediaId ?? '')
     ? undefined
@@ -38,7 +50,10 @@ export function PostArticle({ post, canEdit, onReloadPhoto }: PostArticleProps) 
   return (
     <article>
       <p>
-        <a className="font-semibold text-accent underline underline-offset-4" href="/journal/">
+        <a
+          className="font-semibold text-accent underline underline-offset-4"
+          href="/journal/"
+        >
           <span aria-hidden="true">← </span>Journal
         </a>
       </p>
@@ -47,7 +62,9 @@ export function PostArticle({ post, canEdit, onReloadPhoto }: PostArticleProps) 
           <KindChip kind={post.kind} />
           <AudienceBadge audience={post.audience} />
         </p>
-        <h1 className="mt-3 display text-4xl sm:text-5xl">{postHeading(post)}</h1>
+        <h1 className="mt-3 display text-4xl sm:text-5xl">
+          {postHeading(post)}
+        </h1>
         <p className="mt-4 text-sm text-ink-muted">
           {post.authorName === null || post.authorName === undefined ? null : (
             <>{post.authorName} · </>
@@ -68,7 +85,10 @@ export function PostArticle({ post, canEdit, onReloadPhoto }: PostArticleProps) 
         <PostBody body={post.body} media={post.media} skipTitle {...reload} />
       </div>
       <footer className="mt-12 flex flex-wrap items-center gap-4 border-t border-line pt-6">
-        <a className="font-semibold text-accent underline underline-offset-4" href="/journal/">
+        <a
+          className="font-semibold text-accent underline underline-offset-4"
+          href="/journal/"
+        >
           <span aria-hidden="true">← </span>Back to the journal
         </a>
         {canEdit ? (

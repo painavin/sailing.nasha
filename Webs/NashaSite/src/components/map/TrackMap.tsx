@@ -9,16 +9,17 @@
  *
  * Abstract
  *
- *      The island that picks the map implementation. Callers pass GeoJSON and our own types and get a map plus its
- *      text alternative; which library draws it is one config value, PUBLIC_MAP_PROVIDER (default "maplibre").
+ *      The island that picks the map implementation. Callers pass GeoJSON and
+ *      our own types and get a map plus its text alternative; which library
+ *      draws it is one config value, PUBLIC_MAP_PROVIDER (default "maplibre").
  *
  * Author
  *
  *      Navin Pai
  *
  */
-// To add a provider: implement TrackMapProps in a new file, then add it to PROVIDERS and
-// MapProviderName.
+// To add a provider: implement TrackMapProps in a new file, then add it to
+// PROVIDERS and MapProviderName.
 import { lazy, Suspense, type ComponentType } from 'react';
 import { TrackLegList } from './TrackLegList';
 import type { MapProviderName, TrackMapProps } from './types';
@@ -28,7 +29,9 @@ const PROVIDERS: Record<MapProviderName, ComponentType<TrackMapProps>> = {
   maplibre: lazy(() => import('./MapLibreTrackMap')),
 };
 
-export function providerFromConfig(configured: string | undefined): MapProviderName {
+export function providerFromConfig(
+  configured: string | undefined,
+): MapProviderName {
   return configured !== undefined && configured in PROVIDERS
     ? (configured as MapProviderName)
     : 'maplibre';
@@ -45,7 +48,9 @@ export default function TrackMap(props: TrackMapProps) {
     fill = false,
   } = props;
   const Implementation =
-    PROVIDERS[provider ?? providerFromConfig(import.meta.env.PUBLIC_MAP_PROVIDER)];
+    PROVIDERS[
+      provider ?? providerFromConfig(import.meta.env.PUBLIC_MAP_PROVIDER)
+    ];
   return (
     <div className={fill ? 'h-full' : undefined}>
       <Suspense fallback={<p role="status">Loading the map…</p>}>
@@ -54,8 +59,8 @@ export default function TrackMap(props: TrackMapProps) {
       {!bare && (
         <>
           <p className="mt-2 text-sm text-ink-muted">
-            Click the map, then use the arrow keys to move it and plus and minus to zoom. The list
-            below does everything the map does.
+            Click the map, then use the arrow keys to move it and plus and minus
+            to zoom. The list below does everything the map does.
           </p>
           <TrackLegList
             tracks={tracks}

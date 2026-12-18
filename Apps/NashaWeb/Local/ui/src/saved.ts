@@ -1,6 +1,8 @@
-// Which GPS fixes the splitter actually saves for a segment. It does not keep the GPS fixes themselves (they stay in the
-// position log): a segment stores its first and last position, its sums, and a Stay also its centre and radius. An open Leg
-// also keeps a checkpoint at a settled GPS fix. Everything else is only counted. Pure.
+// Which GPS fixes the splitter actually saves for a segment. It does not keep
+// the GPS fixes themselves (they stay in the position log): a segment stores
+// its first and last position, its sums, and a Stay also its centre and radius.
+// An open Leg also keeps a checkpoint at a settled GPS fix. Everything else is
+// only counted. Pure.
 import type { GpsFix, Segment } from './types';
 
 export type SavedRole = 'first' | 'last' | 'checkpoint';
@@ -10,7 +12,8 @@ export interface Saved {
   role: SavedRole;
 }
 
-// The words used everywhere for a saved position: by the segment kind and the role.
+// The words used everywhere for a saved position: by the segment kind and the
+// role.
 export type SavedLabel =
   'Leg Start' | 'Leg End' | 'Stay Start' | 'Stay End' | 'Stay Centre' | 'Checkpoint';
 
@@ -31,12 +34,16 @@ export const LABEL_TEXT: Record<SavedLabel, string> = {
   Checkpoint: 'the settled GPS fix an open Leg keeps, so a run can carry on from it',
 };
 
-// One identity for a segment however it is shown: its kind and first GPS fix. The open segment of the live run and the same
-// segment once the final run closes it have the same key, so a row keeps its place and its expanded state across steps.
+// One identity for a segment however it is shown: its kind and first GPS fix.
+// The open segment of the live run and the same segment once the final run
+// closes it have the same key, so a row keeps its place and its expanded state
+// across steps.
 export const segmentKey = (segment: Pick<Segment, 'kind' | 'firstIdx'>): string =>
   `${segment.kind}:${String(segment.firstIdx)}`;
 
-// The saved GPS fixes of one segment. A checkpoint is an open Leg's: it belongs to a Leg whose GPS fixes it falls among, never to the Stay that shares a boundary.
+// The saved GPS fixes of one segment. A checkpoint is an open Leg's: it belongs
+// to a Leg whose GPS fixes it falls among, never to the Stay that shares a
+// boundary.
 export function savedFor(segment: Segment, checkpointIdxs: readonly number[]): Saved[] {
   const saved: Saved[] = [];
   if (segment.firstIdx >= 0) {
@@ -53,7 +60,8 @@ export function savedFor(segment: Segment, checkpointIdxs: readonly number[]): S
   return saved.sort((left, right) => left.idx - right.idx);
 }
 
-// The labels for the raw table: every saved position of a GPS fix, so a GPS fix can be a Stay End and a Leg Start at once.
+// The labels for the raw table: every saved position of a GPS fix, so a GPS fix
+// can be a Stay End and a Leg Start at once.
 export function savedMarks(
   segments: readonly Segment[],
   checkpointIdxs: readonly number[],
@@ -73,18 +81,21 @@ export function savedMarks(
   return marks;
 }
 
-// "Show on map" never zooms out: it goes to 15 if the map is further out, and stays where it is when closer.
+// "Show on map" never zooms out: it goes to 15 if the map is further out, and
+// stays where it is when closer.
 export const SHOW_ZOOM = 15;
 export const showZoom = (current: number): number => Math.max(current, SHOW_ZOOM);
 
 export interface MapFocus {
   longitude: number;
   latitude: number;
-  // A new object each click, so showing the same place twice moves the map again.
+  // A new object each click, so showing the same place twice moves the map
+  // again.
   at: number;
 }
 
-// The local time of a saved GPS fix, in the zone the splitter looked up for that end of the segment.
+// The local time of a saved GPS fix, in the zone the splitter looked up for
+// that end of the segment.
 export function localTime(gpsFix: GpsFix | undefined, zone: string | null): string | null {
   if (!gpsFix || zone === null) {
     return null;

@@ -10,8 +10,9 @@
  *
  * Abstract
  *
- *      Links on a note: the same checks as the server's NoteLinks, so a bad address is caught before sending. The
- *      server checks again; nothing here fetches an address.
+ *      Links on a note: the same checks as the server's NoteLinks, so a bad
+ *      address is caught before sending. The server checks again; nothing here
+ *      fetches an address.
  *
  * Author
  *
@@ -23,7 +24,12 @@ import type { Attachment } from '../data/logbook-api';
 // The values are owned by logbook section 9 (LogbookLimits).
 export const LINK_LIMITS = { url: 2048, title: 120, perNote: 1000 } as const;
 
-const YOUTUBE_HOSTS = new Set(['youtube.com', 'www.youtube.com', 'm.youtube.com', 'youtu.be']);
+const YOUTUBE_HOSTS = new Set([
+  'youtube.com',
+  'www.youtube.com',
+  'm.youtube.com',
+  'youtu.be',
+]);
 const YOUTUBE_ID = /^[A-Za-z0-9_-]{11}$/;
 const YOUTUBE_PATHS = ['/embed/', '/shorts/', '/live/'];
 
@@ -63,7 +69,8 @@ export function checkLinkUrl(raw: string): string | null {
   return null;
 }
 
-// The video id of a YouTube address, or null; the server sets the same id and the player uses only that.
+// The video id of a YouTube address, or null; the server sets the same id and
+// the player uses only that.
 export function youTubeId(address: string): string | null {
   let url: URL;
   try {
@@ -80,10 +87,17 @@ export function youTubeId(address: string): string | null {
   } else if (url.pathname === '/watch') {
     candidate = url.searchParams.get('v');
   } else {
-    const prefix = YOUTUBE_PATHS.find((known) => url.pathname.startsWith(known));
-    candidate = prefix === undefined ? null : url.pathname.slice(prefix.length).split('/')[0];
+    const prefix = YOUTUBE_PATHS.find((known) =>
+      url.pathname.startsWith(known),
+    );
+    candidate =
+      prefix === undefined
+        ? null
+        : url.pathname.slice(prefix.length).split('/')[0];
   }
-  return candidate !== null && candidate !== undefined && YOUTUBE_ID.test(candidate)
+  return candidate !== null &&
+    candidate !== undefined &&
+    YOUTUBE_ID.test(candidate)
     ? candidate
     : null;
 }
@@ -104,7 +118,8 @@ export function linkLabel(item: Attachment): string {
   }
 }
 
-// The player's address: only an id that passed the check, on the privacy-enhanced host.
+// The player's address: only an id that passed the check, on the
+// privacy-enhanced host.
 export function embedUrl(videoId: string): string | null {
   return YOUTUBE_ID.test(videoId)
     ? `https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&rel=0`

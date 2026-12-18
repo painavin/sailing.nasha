@@ -5,8 +5,9 @@
  *
  * Abstract
  *
- *      Serverless harness: serves dist/ from disk through Playwright routing, so the e2e suite runs where no port can
- *      be opened (the Claude sandbox). Enabled by NASHA_E2E_SERVERLESS=1; guide: docs/guides/e2e-specs.md.
+ *      Serverless harness: serves dist/ from disk through Playwright routing,
+ *      so the e2e suite runs where no port can be opened (the Claude sandbox).
+ *      Enabled by NASHA_E2E_SERVERLESS=1; guide: docs/guides/e2e-specs.md.
  *
  * Author
  *
@@ -47,7 +48,8 @@ async function readIfFile(candidate: string): Promise<Buffer | null> {
   }
 }
 
-// Like `astro preview`: the exact file, then <path>/index.html, then the 404 page with status 404.
+// Like `astro preview`: the exact file, then <path>/index.html, then the 404
+// page with status 404.
 async function serveDist(route: Route): Promise<void> {
   const url = new URL(route.request().url());
   if (url.origin !== SERVERLESS_ORIGIN) {
@@ -66,7 +68,8 @@ async function serveDist(route: Route): Promise<void> {
   for (const candidate of candidates) {
     const body = await readIfFile(candidate);
     if (body) {
-      const contentType = CONTENT_TYPES[path.extname(candidate)] ?? 'application/octet-stream';
+      const contentType =
+        CONTENT_TYPES[path.extname(candidate)] ?? 'application/octet-stream';
       await route.fulfill({ status: 200, body, contentType });
       return;
     }
@@ -79,7 +82,8 @@ async function serveDist(route: Route): Promise<void> {
   });
 }
 
-// Registered on the context, so a page's own page.route stubs (/api, /.auth) take priority.
+// Registered on the context, so a page's own page.route stubs (/api, /.auth)
+// take priority.
 export async function serveBuiltSite(context: BrowserContext): Promise<void> {
   await context.route('**/*', serveDist);
 }

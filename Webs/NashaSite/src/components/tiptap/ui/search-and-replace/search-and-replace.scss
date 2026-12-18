@@ -117,7 +117,9 @@
   border-radius: var(--tt-radius-lg);
 }
 
-.tiptap-search-replace-input-group:has([data-slot='tiptap-input-group-control']:focus-visible) {
+.tiptap-search-replace-input-group:has(
+  [data-slot='tiptap-input-group-control']:focus-visible
+) {
   border-color: var(--tiptap-search-replace-focus-border);
 }
 
@@ -126,7 +128,8 @@
   display: none;
 }
 
-.tiptap-search-replace-input-group:focus-within .tiptap-search-replace-keyboard-hint-addon {
+.tiptap-search-replace-input-group:focus-within
+  .tiptap-search-replace-keyboard-hint-addon {
   display: flex;
 }
 
@@ -250,7 +253,9 @@
   box-shadow: 0 0 0 3px var(--tiptap-search-replace-focus-ring);
 }
 
-.tiptap-search-replace-regex-toggle-row:has([data-slot='tiptap-switch'][data-disabled]) {
+.tiptap-search-replace-regex-toggle-row:has(
+  [data-slot='tiptap-switch'][data-disabled]
+) {
   cursor: not-allowed;
   opacity: 0.5;
 }
@@ -285,9 +290,17 @@
    concerns (keeping the scrolled-to match clear of sticky chrome) are the
    consumer's — e.g. pass `scrollIntoViewOptions={{ block: "center" }}`. */
 .find-and-replace-result {
-  background-color: color-mix(in srgb, var(--tt-brand-color-300) 20%, transparent);
+  background-color: color-mix(
+    in srgb,
+    var(--tt-brand-color-300) 20%,
+    transparent
+  );
 }
 
 .find-and-replace-result-current {
-  background-color: color-mix(in srgb, var(--tt-color-green-base) 40%, transparent);
+  background-color: color-mix(
+    in srgb,
+    var(--tt-color-green-base) 40%,
+    transparent
+  );
 }

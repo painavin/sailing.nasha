@@ -5,7 +5,8 @@
  *
  * Abstract
  *
- *      PUT /api/tracking/stays/{segmentId}/kind (open item #75): the Owner sets the kind of one Stay.
+ *      PUT /api/tracking/stays/{segmentId}/kind (open item #75): the Owner sets
+ *      the kind of one Stay.
  *
  * Author
  *
@@ -13,7 +14,6 @@
  *
  */
 using System;
-
 using NashaLib.Settings;
 using NashaLib.Tracking;
 
@@ -26,11 +26,19 @@ public static class StayKindRoutes
     public const string Kind = "tracking/stays/{segmentId}/kind";
 
     // One enum name: a request body above this is refused unread.
-    [FixedLimit(FixedLimitArea.Requests, "Largest body the stay kind call accepts", "bytes")]
+    [FixedLimit(
+        FixedLimitArea.Requests,
+        "Largest body the stay kind call accepts",
+        "bytes"
+    )]
     public const int MaxRequestBytes = 256;
 
     // Real ids are about 40 characters; anything longer is not one.
-    [FixedLimit(FixedLimitArea.Requests, "Longest segment id the stay kind call accepts", "characters")]
+    [FixedLimit(
+        FixedLimitArea.Requests,
+        "Longest segment id the stay kind call accepts",
+        "characters"
+    )]
     public const int MaxSegmentIdLength = 128;
 }
 

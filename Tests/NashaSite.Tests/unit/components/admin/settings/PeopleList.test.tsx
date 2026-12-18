@@ -20,7 +20,10 @@ import {
   type PeopleListViewProps,
 } from '@site/components/admin/settings/PeopleList';
 
-function render(overrides: Partial<PeopleListViewProps> = {}, query = new URLSearchParams()) {
+function render(
+  overrides: Partial<PeopleListViewProps> = {},
+  query = new URLSearchParams(),
+) {
   const props: PeopleListViewProps = {
     list: samplePeopleAnswer(query),
     text: '',
@@ -41,11 +44,20 @@ function render(overrides: Partial<PeopleListViewProps> = {}, query = new URLSea
 describe('PeopleListView', () => {
   it('starts with the summary, then a labelled search, then a heading for every working group', () => {
     const html = render();
-    expect(html).toContain('30 people: 1 Owner, 0 Editors, 3 Crew, 1 Lookout, 25 Guests');
+    expect(html).toContain(
+      '30 people: 1 Owner, 0 Editors, 3 Crew, 1 Lookout, 25 Guests',
+    );
     expect(html).toContain('<label for="p-search"');
     expect(html).toContain('Search people by name');
-    for (const heading of ['Owner (1)', 'Editors (0)', 'Crew (3)', 'Lookout (1)']) {
-      expect(html).toMatch(new RegExp(`<h4[^>]*>${heading.replace(/[()]/g, '\\$&')}</h4>`));
+    for (const heading of [
+      'Owner (1)',
+      'Editors (0)',
+      'Crew (3)',
+      'Lookout (1)',
+    ]) {
+      expect(html).toMatch(
+        new RegExp(`<h4[^>]*>${heading.replace(/[()]/g, '\\$&')}</h4>`),
+      );
     }
     expect(html).toContain('Nobody yet');
   });
@@ -59,7 +71,10 @@ describe('PeopleListView', () => {
   });
 
   it('opens the Guests with a first page, a shown count and "Show 10 more"', () => {
-    const html = render({ guestsOpen: true }, new URLSearchParams({ role: 'guest', take: '10' }));
+    const html = render(
+      { guestsOpen: true },
+      new URLSearchParams({ role: 'guest', take: '10' }),
+    );
     expect(html).toContain('25 Guests, hide them');
     expect(html).toContain('aria-expanded="true"');
     expect(html).toContain('Showing 10 of 25 Guests');
@@ -69,7 +84,9 @@ describe('PeopleListView', () => {
   it('never says "no role", and has a polite live region for the new count', () => {
     const html = render({ announcement: 'Showing 20 of 25 Guests' });
     expect(html.toLowerCase()).not.toContain('no role');
-    expect(html).toMatch(/<p role="status" aria-live="polite"[^>]*>Showing 20 of 25 Guests<\/p>/);
+    expect(html).toMatch(
+      /<p role="status" aria-live="polite"[^>]*>Showing 20 of 25 Guests<\/p>/,
+    );
   });
 
   it('while searching shows the match count and only the groups that have a match', () => {
@@ -93,10 +110,14 @@ describe('PeopleListView', () => {
 
   it('puts the groups in a focusable, bounded region so the page never grows without limit', () => {
     const html = render();
-    expect(html).toMatch(/role="region" aria-label="People by role" tabindex="0"[^>]*max-h-/);
+    expect(html).toMatch(
+      /role="region" aria-label="People by role" tabindex="0"[^>]*max-h-/,
+    );
   });
 
   it('shows a failure as an alert', () => {
-    expect(render({ error: 'The search could not be run.' })).toContain('<p role="alert"');
+    expect(render({ error: 'The search could not be run.' })).toContain(
+      '<p role="alert"',
+    );
   });
 });

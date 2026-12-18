@@ -9,8 +9,9 @@
  *
  * Abstract
  *
- *      Tests the built site: the Journal and the post page load nothing of the editor's copied TipTap template
- *      (its Radix menus, its toolbar, its styles), and no page but the editor carries the template's variables.
+ *      Tests the built site: the Journal and the post page load nothing of the
+ *      editor's copied TipTap template (its Radix menus, its toolbar, its
+ *      styles), and no page but the editor carries the template's variables.
  *
  * Author
  *
@@ -32,12 +33,13 @@ function html(name: string): string {
   return found.html;
 }
 
-// The scripts and styles a page loads, and every chunk those import, by their built names.
+// The scripts and styles a page loads, and every chunk those import, by their
+// built names.
 function assetsOf(name: string): string[] {
   const seen = new Set<string>();
-  const queue = [...html(name).matchAll(/\/_astro\/([^"')\s]+\.(?:js|css))/g)].map(
-    (m) => m[1] ?? '',
-  );
+  const queue = [
+    ...html(name).matchAll(/\/_astro\/([^"')\s]+\.(?:js|css))/g),
+  ].map((m) => m[1] ?? '');
   while (queue.length > 0) {
     const file = queue.pop();
     if (file === undefined || seen.has(file)) {
@@ -46,7 +48,9 @@ function assetsOf(name: string): string[] {
     seen.add(file);
     if (file.endsWith('.js')) {
       const text = readFileSync(join(DIST, '_astro', file), 'utf8');
-      for (const match of text.matchAll(/from\s*"\.\/([^"]+\.js)"|import\("\.\/([^"]+\.js)"\)/g)) {
+      for (const match of text.matchAll(
+        /from\s*"\.\/([^"]+\.js)"|import\("\.\/([^"]+\.js)"\)/g,
+      )) {
         const next = match[1] ?? match[2];
         if (next !== undefined) {
           queue.push(next);
@@ -69,11 +73,18 @@ const TEMPLATE_MARKERS = [
 
 describe('the editor template stays on the editor page', () => {
   it('is not loaded by the Journal, the post page or the home page', () => {
-    for (const name of ['journal/index.html', 'journal/post/index.html', 'index.html']) {
+    for (const name of [
+      'journal/index.html',
+      'journal/post/index.html',
+      'index.html',
+    ]) {
       for (const file of assetsOf(name)) {
         const text = readFileSync(join(DIST, '_astro', file), 'utf8');
         for (const marker of TEMPLATE_MARKERS) {
-          expect(text.includes(marker), `${name} loads ${file}, which holds ${marker}`).toBe(false);
+          expect(
+            text.includes(marker),
+            `${name} loads ${file}, which holds ${marker}`,
+          ).toBe(false);
         }
       }
     }

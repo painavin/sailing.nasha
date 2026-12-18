@@ -10,8 +10,9 @@
  *
  * Abstract
  *
- *      How logbook records look in Cosmos: the envelope, string enums, fixed-width UTC dates that sort as
- *      strings, a clean round trip past Cosmos's own properties, and the delete mark.
+ *      How logbook records look in Cosmos: the envelope, string
+ *      enums, fixed-width UTC dates that sort as strings, a clean round trip
+ *      past Cosmos's own properties, and the delete mark.
  *
  * Author
  *
@@ -31,19 +32,71 @@ namespace NashaLib.Tests;
 
 public class CosmosDocumentMappingFacts
 {
-    private static readonly DateTimeOffset _at = new(2026, 12, 8, 9, 30, 0, TimeSpan.FromHours(-5));
+    private static readonly DateTimeOffset _at = new(
+        2026,
+        12,
+        8,
+        9,
+        30,
+        0,
+        TimeSpan.FromHours(-5)
+    );
 
-    private static readonly AuditStamp _stamp = new("creator", _at, "updater", _at.AddMinutes(5));
+    private static readonly AuditStamp _stamp = new(
+        "creator",
+        _at,
+        "updater",
+        _at.AddMinutes(5)
+    );
 
-    private static readonly Project _project = new("p1", Vessels.Nasha, "Rig check", null, "Rigging", ProjectPriority.High,
-        ProjectStatus.Blocked, "Waiting on the rigger", _at, null, null, new ProjectMoney(1234.56m), _stamp);
+    private static readonly Project _project = new(
+        "p1",
+        Vessels.Nasha,
+        "Rig check",
+        null,
+        "Rigging",
+        ProjectPriority.High,
+        ProjectStatus.Blocked,
+        "Waiting on the rigger",
+        _at,
+        null,
+        null,
+        new ProjectMoney(1234.56m),
+        _stamp
+    );
 
-    private static readonly ProjectTask _task = new("t1", Vessels.Nasha, "p1", "Order shackles", ProjectTaskStatus.InProgress,
-        null, "navin", null, _stamp);
+    private static readonly ProjectTask _task = new(
+        "t1",
+        Vessels.Nasha,
+        "p1",
+        "Order shackles",
+        ProjectTaskStatus.InProgress,
+        null,
+        "navin",
+        null,
+        _stamp
+    );
 
-    private static readonly ProjectNote _note = new("n1", Vessels.Nasha, "p1", "Mast stepped.", _at,
-        [new NoteAttachment("a1", NoteAttachmentKind.Document, "receipt.pdf", "application/pdf", 1024, true, NoteAttachmentStatus.Ready)],
-        Role.Editor, _stamp);
+    private static readonly ProjectNote _note = new(
+        "n1",
+        Vessels.Nasha,
+        "p1",
+        "Mast stepped.",
+        _at,
+        [
+            new NoteAttachment(
+                "a1",
+                NoteAttachmentKind.Document,
+                "receipt.pdf",
+                "application/pdf",
+                1024,
+                true,
+                NoteAttachmentStatus.Ready
+            ),
+        ],
+        Role.Editor,
+        _stamp
+    );
 
     // What Cosmos adds to every document it returns.
     private static JsonObject AsReturnedByCosmos(JsonObject document)
@@ -62,16 +115,41 @@ public class CosmosDocumentMappingFacts
     {
         JsonObject document = CosmosDocumentMapping.ToDocument(_project);
 
-        Assert.Equal(["id", "type", "projectId"], document.Select(property => property.Key).Take(3));
+        Assert.Equal(
+            ["id", "type", "projectId"],
+            document.Select(property => property.Key).Take(3)
+        );
         Assert.Equal("project:p1", (string?)document["id"]);
         Assert.Equal("project", (string?)document["type"]);
         Assert.Equal("p1", (string?)document["projectId"]);
         Assert.Equal(Vessels.Nasha, (string?)document["vesselId"]);
         Assert.Equal("Blocked", (string?)document["status"]);
         Assert.Equal("High", (string?)document["priority"]);
-        Assert.Equal(new DateTimeOffset(2026, 12, 8, 14, 30, 0, TimeSpan.Zero).ToUnixTimeMilliseconds(), (long?)document["startDate"]);
+        Assert.Equal(
+            new DateTimeOffset(
+                2026,
+                12,
+                8,
+                14,
+                30,
+                0,
+                TimeSpan.Zero
+            ).ToUnixTimeMilliseconds(),
+            (long?)document["startDate"]
+        );
         Assert.Equal(1234.56m, (decimal?)document["money"]!["budget"]);
-        Assert.Equal(new DateTimeOffset(2026, 12, 8, 14, 35, 0, TimeSpan.Zero).ToUnixTimeMilliseconds(), (long?)document["stamp"]!["updatedAt"]);
+        Assert.Equal(
+            new DateTimeOffset(
+                2026,
+                12,
+                8,
+                14,
+                35,
+                0,
+                TimeSpan.Zero
+            ).ToUnixTimeMilliseconds(),
+            (long?)document["stamp"]!["updatedAt"]
+        );
         Assert.False(document.ContainsKey("deleting"));
     }
 
@@ -88,18 +166,50 @@ public class CosmosDocumentMappingFacts
         Assert.Equal("note:p1:n1", (string?)note["id"]);
         Assert.Equal("n1", (string?)note["noteId"]);
         Assert.Equal("Editor", (string?)note["authorRole"]);
-        Assert.Equal(new DateTimeOffset(2026, 12, 8, 14, 30, 0, TimeSpan.Zero).ToUnixTimeMilliseconds(), (long?)note["recordedAt"]);
+        Assert.Equal(
+            new DateTimeOffset(
+                2026,
+                12,
+                8,
+                14,
+                30,
+                0,
+                TimeSpan.Zero
+            ).ToUnixTimeMilliseconds(),
+            (long?)note["recordedAt"]
+        );
         Assert.Equal("Document", (string?)note["attachments"]![0]!["kind"]);
     }
 
     [Fact]
     public void RecordsReadBackPastCosmossOwnProperties()
     {
-        Assert.Equal(_project, CosmosDocumentMapping.ToProject(AsReturnedByCosmos(CosmosDocumentMapping.ToDocument(_project))));
-        Assert.Equal(_task, CosmosDocumentMapping.ToTask(AsReturnedByCosmos(CosmosDocumentMapping.ToDocument(_task))));
+        Assert.Equal(
+            _project,
+            CosmosDocumentMapping.ToProject(
+                AsReturnedByCosmos(CosmosDocumentMapping.ToDocument(_project))
+            )
+        );
+        Assert.Equal(
+            _task,
+            CosmosDocumentMapping.ToTask(
+                AsReturnedByCosmos(CosmosDocumentMapping.ToDocument(_task))
+            )
+        );
 
-        ProjectNote note = CosmosDocumentMapping.ToNote(AsReturnedByCosmos(CosmosDocumentMapping.ToDocument(_note)));
-        Assert.Equal(_note with { Attachments = [] }, note with { Attachments = [] });
+        ProjectNote note = CosmosDocumentMapping.ToNote(
+            AsReturnedByCosmos(CosmosDocumentMapping.ToDocument(_note))
+        );
+        Assert.Equal(
+            _note with
+            {
+                Attachments = [],
+            },
+            note with
+            {
+                Attachments = [],
+            }
+        );
         Assert.Equal(_note.Attachments, note.Attachments);
     }
 
@@ -108,10 +218,13 @@ public class CosmosDocumentMappingFacts
     {
         JsonObject task = CosmosDocumentMapping.ToDocument(_task);
 
-        Assert.Throws<InvalidDataException>(() => CosmosDocumentMapping.ToNote(task));
+        Assert.Throws<InvalidDataException>(() =>
+            CosmosDocumentMapping.ToNote(task)
+        );
     }
 
-    // A stored date is an int64 of epoch milliseconds, so numeric order is chronological order whatever the offset.
+    // A stored date is an int64 of epoch milliseconds, so numeric order is
+    // chronological order whatever the offset.
     [Fact]
     public void DatesAreEpochMillisecondsSoTheyOrderAsNumbers()
     {
@@ -119,24 +232,59 @@ public class CosmosDocumentMappingFacts
         {
             new DateTimeOffset(2026, 12, 8, 14, 0, 0, TimeSpan.Zero),
             new DateTimeOffset(2026, 12, 8, 14, 0, 0, 1, TimeSpan.Zero),
-            new DateTimeOffset(2026, 12, 8, 9, 0, 0, 500, TimeSpan.FromHours(-5)),
+            new DateTimeOffset(
+                2026,
+                12,
+                8,
+                9,
+                0,
+                0,
+                500,
+                TimeSpan.FromHours(-5)
+            ),
             new DateTimeOffset(2026, 12, 9, 1, 0, 0, TimeSpan.FromHours(10)),
         };
 
-        List<long> written = instants.Select(instant => (long)CosmosDocumentMapping.ToDocument(_note with { RecordedAt = instant })["recordedAt"]!).ToList();
+        List<long> written = instants
+            .Select(instant =>
+                (long)
+                    CosmosDocumentMapping.ToDocument(
+                        _note with
+                        {
+                            RecordedAt = instant,
+                        }
+                    )["recordedAt"]!
+            )
+            .ToList();
 
-        Assert.Equal(instants.Select(instant => instant.ToUnixTimeMilliseconds()), written);
         Assert.Equal(
-            instants.Select((instant, idx) => (instant, idx)).OrderBy(pair => pair.instant).Select(pair => pair.idx),
-            written.Select((milliseconds, idx) => (milliseconds, idx)).OrderBy(pair => pair.milliseconds).Select(pair => pair.idx));
+            instants.Select(instant => instant.ToUnixTimeMilliseconds()),
+            written
+        );
+        Assert.Equal(
+            instants
+                .Select((instant, idx) => (instant, idx))
+                .OrderBy(pair => pair.instant)
+                .Select(pair => pair.idx),
+            written
+                .Select((milliseconds, idx) => (milliseconds, idx))
+                .OrderBy(pair => pair.milliseconds)
+                .Select(pair => pair.idx)
+        );
     }
 
-    // Documents written before projects had an owner have no assignedTo, and read as no one.
+    // Documents written before projects had an owner have no assignedTo, and
+    // read as no one.
     [Fact]
     public void AnOlderProjectDocumentWithoutAnOwnerReadsAsUnassigned()
     {
-        Project owned = _project with { AssignedTo = "bbbbbbbb-0000-4000-8000-000000000001" };
-        JsonObject document = AsReturnedByCosmos(CosmosDocumentMapping.ToDocument(owned));
+        Project owned = _project with
+        {
+            AssignedTo = "bbbbbbbb-0000-4000-8000-000000000001",
+        };
+        JsonObject document = AsReturnedByCosmos(
+            CosmosDocumentMapping.ToDocument(owned)
+        );
 
         Assert.Equal(owned, CosmosDocumentMapping.ToProject(document));
         document.Remove("assignedTo");
@@ -146,13 +294,23 @@ public class CosmosDocumentMappingFacts
     [Fact]
     public void TheDeleteMarkKeepsTheProjectAndWhoseDeleteItIs()
     {
-        JsonObject marked = CosmosDocumentMapping.MarkDeleting(AsReturnedByCosmos(CosmosDocumentMapping.ToDocument(_project)), "\"v1\"");
+        JsonObject marked = CosmosDocumentMapping.MarkDeleting(
+            AsReturnedByCosmos(CosmosDocumentMapping.ToDocument(_project)),
+            "\"v1\""
+        );
 
         Assert.True(CosmosDocumentMapping.IsDeleting(marked));
-        Assert.Equal("\"v1\"", CosmosDocumentMapping.DeleteAuthorisedBy(marked));
+        Assert.Equal(
+            "\"v1\"",
+            CosmosDocumentMapping.DeleteAuthorisedBy(marked)
+        );
         Assert.DoesNotContain(marked, property => property.Key.StartsWith('_'));
         Assert.Equal(_project, CosmosDocumentMapping.ToProject(marked));
-        Assert.False(CosmosDocumentMapping.IsDeleting(CosmosDocumentMapping.ToDocument(_project)));
+        Assert.False(
+            CosmosDocumentMapping.IsDeleting(
+                CosmosDocumentMapping.ToDocument(_project)
+            )
+        );
     }
 
     [Theory]
@@ -174,7 +332,15 @@ public class CosmosDocumentMappingFacts
     [Fact]
     public void IdsHaveALengthLimit()
     {
-        Assert.True(CosmosDocumentMapping.IsValidId(new string('a', CosmosDocumentMapping.MaxIdLength)));
-        Assert.False(CosmosDocumentMapping.IsValidId(new string('a', CosmosDocumentMapping.MaxIdLength + 1)));
+        Assert.True(
+            CosmosDocumentMapping.IsValidId(
+                new string('a', CosmosDocumentMapping.MaxIdLength)
+            )
+        );
+        Assert.False(
+            CosmosDocumentMapping.IsValidId(
+                new string('a', CosmosDocumentMapping.MaxIdLength + 1)
+            )
+        );
     }
 }

@@ -9,9 +9,10 @@
  *
  * Abstract
  *
- *      Who is calling and their roles, from Static Web Apps' x-ms-client-principal header. Static Web
- *      Apps sets userRoles at sign-in from our roles function, which passes on the Entra app roles
- *      only the four known roles count, and none means Guest.
+ *      Who is calling and their roles, from Static Web Apps'
+ *      x-ms-client-principal header. Static Web Apps sets userRoles at sign-in
+ *      from our roles function, which passes on the Entra app roles only the
+ *      four known roles count, and none means Guest.
  *
  * Author
  *
@@ -23,13 +24,11 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
-
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Primitives;
 using NashaLib.Common;
 using NashaLib.Settings;
-
 
 namespace NashaApi.Helpers;
 
@@ -41,13 +40,15 @@ public sealed record NashaPrincipal
 
     public string? IdentityProvider { get; init; }
 
-    // Empty unless signed in; a signed-in person with no app role holds Guest alone.
+    // Empty unless signed in; a signed-in person with no app role holds Guest
+    // alone.
     public IReadOnlySet<Role> Roles { get; init; } = new HashSet<Role>();
 
     public bool IsAuthenticated => User is not null;
 }
 
-// One provider, External ID with email codes (staticwebapp.config.json), plus NashaWeb's development sign-in.
+// One provider, External ID with email codes (staticwebapp.config.json), plus
+// NashaWeb's development sign-in.
 public static class SignInProviders
 {
     public const string Entra = "entra";
@@ -55,26 +56,48 @@ public static class SignInProviders
     // Accepted only in Local.
     public const string Dev = "dev";
 
-    public static bool IsAccepted(string? provider, NashaEnvironment environment) =>
-        provider == Entra || (provider == Dev && environment == NashaEnvironment.Local);
+    public static bool IsAccepted(
+        string? provider,
+        NashaEnvironment environment
+    ) =>
+        provider == Entra
+        || (provider == Dev && environment == NashaEnvironment.Local);
 }
 
 public static class ClientPrincipalHeader
 {
     public const string Name = "x-ms-client-principal";
 
-    // Far above a real principal (no claims are forwarded to the API); anything larger is refused unread.
-    [FixedLimit(FixedLimitArea.Requests, "Longest sign-in principal header accepted; a longer one is refused unread", "characters")]
+    // Far above a real principal (no claims are forwarded to the API); anything
+    // larger is refused unread.
+    [FixedLimit(
+        FixedLimitArea.Requests,
+        "Longest sign-in principal header accepted; a longer one is refused unread",
+        "characters"
+    )]
     public const int MaxEncodedLength = 8 * 1024;
 
-    // Static Web Apps' two built-in roles plus our four, with room to spare; more means the header isn't one it sent.
-    [FixedLimit(FixedLimitArea.Requests, "Most roles a sign-in principal may carry", "roles")]
+    // Static Web Apps' two built-in roles plus our four, with room to spare;
+    // more means the header isn't one it sent.
+    [FixedLimit(
+        FixedLimitArea.Requests,
+        "Most roles a sign-in principal may carry",
+        "roles"
+    )]
     public const int MaxRoles = 16;
 
-    private static readonly string[] _builtInRoles = ["anonymous", "authenticated"];
+    private static readonly string[] _builtInRoles =
+    [
+        "anonymous",
+        "authenticated",
+    ];
 
-    // Strict: anything missing, malformed, duplicated or from an unknown provider is anonymous.
-    public static NashaPrincipal Parse(string? encoded, NashaEnvironment environment)
+    // Strict: anything missing, malformed, duplicated or from an unknown
+    // provider is anonymous.
+    public static NashaPrincipal Parse(
+        string? encoded,
+        NashaEnvironment environment
+    )
     {
         if (string.IsNullOrEmpty(encoded) || encoded.Length > MaxEncodedLength)
         {
@@ -90,8 +113,10 @@ public static class ClientPrincipalHeader
         string json;
         try
         {
-            json = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true)
-                .GetString(buffer, 0, length);
+            json = new UTF8Encoding(
+                encoderShouldEmitUTF8Identifier: false,
+                throwOnInvalidBytes: true
+            ).GetString(buffer, 0, length);
         }
         catch (DecoderFallbackException)
         {
@@ -100,7 +125,10 @@ public static class ClientPrincipalHeader
 
         try
         {
-            using JsonDocument document = JsonDocument.Parse(json, new JsonDocumentOptions { AllowDuplicateProperties = false });
+            using JsonDocument document = JsonDocument.Parse(
+                json,
+                new JsonDocumentOptions { AllowDuplicateProperties = false }
+            );
             return FromJson(document.RootElement, environment);
         }
         catch (JsonException)
@@ -109,32 +137,55 @@ public static class ClientPrincipalHeader
         }
     }
 
-    // The same shape Static Web Apps sends; used by NashaWeb's development sign-in and the tests.
-    public static string Encode(string identityProvider, string userId, string userDetails, IEnumerable<Role> roles)
+    // The same shape Static Web Apps sends; used by NashaWeb's development
+    // sign-in and the tests.
+    public static string Encode(
+        string identityProvider,
+        string userId,
+        string userDetails,
+        IEnumerable<Role> roles
+    )
     {
         ArgumentNullException.ThrowIfNull(roles);
 
-        string json = JsonSerializer.Serialize(new
-        {
-            identityProvider,
-            userId,
-            userDetails,
-            userRoles = _builtInRoles.Concat(roles.Distinct().Order().Select(RoleRules.ToSiteRoleName)).ToArray(),
-        });
+        string json = JsonSerializer.Serialize(
+            new
+            {
+                identityProvider,
+                userId,
+                userDetails,
+                userRoles = _builtInRoles
+                    .Concat(
+                        roles
+                            .Distinct()
+                            .Order()
+                            .Select(RoleRules.ToSiteRoleName)
+                    )
+                    .ToArray(),
+            }
+        );
         return Convert.ToBase64String(Encoding.UTF8.GetBytes(json));
     }
 
-    private static NashaPrincipal FromJson(JsonElement root, NashaEnvironment environment)
+    private static NashaPrincipal FromJson(
+        JsonElement root,
+        NashaEnvironment environment
+    )
     {
-        if (root.ValueKind != JsonValueKind.Object
+        if (
+            root.ValueKind != JsonValueKind.Object
             || !TryGetString(root, "identityProvider", out string? provider)
             || !TryGetString(root, "userId", out _)
-            || !TryGetString(root, "userDetails", out string? userDetails))
+            || !TryGetString(root, "userDetails", out string? userDetails)
+        )
         {
             return NashaPrincipal.Anonymous;
         }
 
-        if (!SignInProviders.IsAccepted(provider, environment) || !IdentityKey.TryParse(userDetails, out IdentityKey? user))
+        if (
+            !SignInProviders.IsAccepted(provider, environment)
+            || !IdentityKey.TryParse(userDetails, out IdentityKey? user)
+        )
         {
             return NashaPrincipal.Anonymous;
         }
@@ -144,12 +195,22 @@ public static class ClientPrincipalHeader
             return NashaPrincipal.Anonymous;
         }
 
-        // Signed in with no app role is Guest, whatever the header says; it never reads "guest" from it.
-        return new NashaPrincipal { User = user, IdentityProvider = provider, Roles = roles.Count == 0 ? new HashSet<Role> { Role.Guest } : roles };
+        // Signed in with no app role is Guest, whatever the header says; it
+        // never reads "guest" from it.
+        return new NashaPrincipal
+        {
+            User = user,
+            IdentityProvider = provider,
+            Roles = roles.Count == 0 ? new HashSet<Role> { Role.Guest } : roles,
+        };
     }
 
-    // A malformed userRoles marks the header as not from Static Web Apps. Names we don't know are not roles here.
-    private static bool TryReadRoles(JsonElement root, out IReadOnlySet<Role> roles)
+    // A malformed userRoles marks the header as not from Static Web Apps. Names
+    // we don't know are not roles here.
+    private static bool TryReadRoles(
+        JsonElement root,
+        out IReadOnlySet<Role> roles
+    )
     {
         HashSet<Role> known = new();
         roles = known;
@@ -158,7 +219,10 @@ public static class ClientPrincipalHeader
             return true;
         }
 
-        if (element.ValueKind != JsonValueKind.Array || element.GetArrayLength() > MaxRoles)
+        if (
+            element.ValueKind != JsonValueKind.Array
+            || element.GetArrayLength() > MaxRoles
+        )
         {
             return false;
         }
@@ -179,10 +243,17 @@ public static class ClientPrincipalHeader
         return true;
     }
 
-    private static bool TryGetString(JsonElement element, string name, out string value)
+    private static bool TryGetString(
+        JsonElement element,
+        string name,
+        out string value
+    )
     {
         value = string.Empty;
-        if (!element.TryGetProperty(name, out JsonElement property) || property.ValueKind != JsonValueKind.String)
+        if (
+            !element.TryGetProperty(name, out JsonElement property)
+            || property.ValueKind != JsonValueKind.String
+        )
         {
             return false;
         }

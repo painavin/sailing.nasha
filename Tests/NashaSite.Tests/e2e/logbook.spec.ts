@@ -12,8 +12,9 @@
  *
  * Abstract
  *
- *      The logbook pages against a mocked /api (the real one needs sign-in and stream A's operations). page.route
- *      answers in the browser, so this runs against `pnpm preview` and NashaWeb alike.
+ *      The logbook pages against a mocked /api (the real one needs sign-in and
+ *      stream A's operations). page.route answers in the browser, so this runs
+ *      against `pnpm preview` and NashaWeb alike.
  *
  * Author
  *
@@ -41,31 +42,39 @@ import {
 } from './support';
 
 type Role = 'owner' | 'crew';
-type Handler = (route: Route, method: string, path: string) => Promise<boolean> | boolean;
+type Handler = (
+  route: Route,
+  method: string,
+  path: string,
+) => Promise<boolean> | boolean;
 
 const API = '/api/vessels/nasha';
 
 function json(route: Route, status: number, body: unknown) {
   return route.fulfill({
     status,
-    contentType: status >= 400 ? 'application/problem+json' : 'application/json',
+    contentType:
+      status >= 400 ? 'application/problem+json' : 'application/json',
     body: JSON.stringify(body),
   });
 }
 
-// How the stubbed list pages: `extraCompleted` finished projects beyond the six sample ones, shown ten
-// at a time. The cursors are the fixtures' own (`cur-<offset>`); the page never reads them.
+// How the stubbed list pages: `extraCompleted` finished projects beyond the six
+// sample ones, shown ten at a time. The cursors are the fixtures' own
+// (`cur-<offset>`); the page never reads them.
 interface Paging {
   extraCompleted: number;
-  // The page loads the next page when its end scrolls into view; off unless a test is about that, because
-  // whether the end is in view depends on layout and would add pages to a count that is asserted.
+  // The page loads the next page when its end scrolls into view; off unless a
+  // test is about that, because whether the end is in view depends on layout
+  // and would add pages to a count that is asserted.
   autoLoad?: boolean;
   extraCancelled?: number;
   firstPage: number;
 }
 
-// Answers the logbook routes from the fixtures; `override` sees each call first. /.auth/me and
-// /api/me say the person is signed in with that role, unless `signIn` says otherwise.
+// Answers the logbook routes from the fixtures; `override` sees each call
+// first. /.auth/me and /api/me say the person is signed in with that role,
+// unless `signIn` says otherwise.
 async function mockLogbook(
   page: Page,
   role: Role,
@@ -75,7 +84,8 @@ async function mockLogbook(
 ) {
   await page.clock.setFixedTime(SAMPLE_NOW);
   if (paging.autoLoad !== true) {
-    // The page then offers only the Load more button (it checks for the observer).
+    // The page then offers only the Load more button (it checks for the
+    // observer).
     await page.addInitScript(() => {
       Reflect.deleteProperty(window, 'IntersectionObserver');
     });
@@ -86,7 +96,8 @@ async function mockLogbook(
     const request = route.request();
     const path = new URL(request.url()).pathname;
     const method = request.method();
-    // Every page warms the public site values; that call is not what these specs count.
+    // Every page warms the public site values; that call is not what these
+    // specs count.
     if (path === '/api/public/site') {
       return json(route, 404, { status: 404, title: 'Ignored by this test' });
     }
@@ -115,7 +126,11 @@ async function mockLogbook(
       const query = new URL(request.url()).searchParams;
       const view = query.get('view') as Schemas['ProjectView'] | null;
       if (view === null) {
-        return json(route, 400, { status: 400, title: 'Bad Request', detail: 'A view is needed.' });
+        return json(route, 400, {
+          status: 400,
+          title: 'Bad Request',
+          detail: 'A view is needed.',
+        });
       }
       const limit = query.get('limit');
       return json(route, 200, {
@@ -138,7 +153,11 @@ async function mockLogbook(
     if (detail !== undefined && method === 'GET') {
       return json(route, 200, detail);
     }
-    return json(route, 404, { status: 404, title: 'Not Found', detail: 'No such record.' });
+    return json(route, 404, {
+      status: 404,
+      title: 'Not Found',
+      detail: 'No such record.',
+    });
   });
   // Registered after the catch-all, so it answers /api/me and /.auth/me first.
   await stubSignIn(page, signIn);
@@ -154,23 +173,44 @@ test.describe('logbook landing page', () => {
   const projectCalls = <T extends { path: string }>(calls: T[]) =>
     calls.filter((call) => call.path === `${API}/projects`);
 
-  test('shows the count tiles, the list and the money for an Owner', async ({ page }) => {
+  test('shows the count tiles, the list and the money for an Owner', async ({
+    page,
+  }) => {
     await mockLogbook(page, 'owner');
     await page.goto('/logbook/');
 
-    await expect(page.getByRole('heading', { level: 1, name: 'Projects' })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Projects' }),
+    ).toBeVisible();
     await expect(tile(page, 'Blocked')).toBeVisible();
-    await expect(page.getByRole('heading', { name: 'All projects' })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { name: 'All projects' }),
+    ).toBeVisible();
     await expect(page.getByRole('combobox', { name: 'Show' })).toHaveCount(0);
-    await expect(page.getByRole('group', { name: 'Money, open projects' })).toBeVisible();
-    // Money sits in the side pane, directly above Recently updated, not among the tiles.
+    await expect(
+      page.getByRole('group', { name: 'Money, open projects' }),
+    ).toBeVisible();
+    // Money sits in the side pane, directly above Recently updated, not among
+    // the tiles.
     const side = page.locator('.lb-pane');
-    await expect(side.getByRole('group', { name: 'Money, open projects' })).toBeVisible();
-    await expect(side.getByRole('heading', { level: 2 })).toHaveText(['Money', 'Recently updated']);
+    await expect(
+      side.getByRole('group', { name: 'Money, open projects' }),
+    ).toBeVisible();
+    await expect(side.getByRole('heading', { level: 2 })).toHaveText([
+      'Money',
+      'Recently updated',
+    ]);
     await expect(page.locator('.lb-tiles').getByRole('group')).toHaveCount(0);
-    await expect(page.getByRole('columnheader', { name: /Spent of budget/ })).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Watermaker install' }).first()).toBeVisible();
-    await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'noindex');
+    await expect(
+      page.getByRole('columnheader', { name: /Spent of budget/ }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('link', { name: 'Watermaker install' }).first(),
+    ).toBeVisible();
+    await expect(page.locator('meta[name="robots"]')).toHaveAttribute(
+      'content',
+      'noindex',
+    );
     // One list, not sections: one table.
     await expect(page.getByRole('table')).toHaveCount(1);
   });
@@ -179,34 +219,49 @@ test.describe('logbook landing page', () => {
     await mockLogbook(page, 'crew');
     await page.goto('/logbook/');
 
-    await expect(page.getByRole('link', { name: 'Watermaker install' }).first()).toBeVisible();
-    await expect(page.getByRole('group', { name: 'Money, open projects' })).toHaveCount(0);
-    await expect(page.getByRole('columnheader', { name: /budget/i })).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'New project' })).toHaveCount(0);
+    await expect(
+      page.getByRole('link', { name: 'Watermaker install' }).first(),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('group', { name: 'Money, open projects' }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole('columnheader', { name: /budget/i }),
+    ).toHaveCount(0);
+    await expect(page.getByRole('button', { name: 'New project' })).toHaveCount(
+      0,
+    );
     await expect(page.locator('[data-money]')).toHaveCount(0);
   });
 
-  test('keeps the Tasks for filter and the sort in the URL', async ({ page }) => {
+  test('keeps the Tasks for filter and the sort in the URL', async ({
+    page,
+  }) => {
     await mockLogbook(page, 'owner');
     await page.goto('/logbook/');
 
     await page.getByRole('radio', { name: 'Alex Sample' }).check();
     await expect(page).toHaveURL(/\?who=u-3f9a$/);
-    await expect(page.getByText('Projects assigned to, or with tasks for,')).toBeVisible();
+    await expect(
+      page.getByText('Projects assigned to, or with tasks for,'),
+    ).toBeVisible();
 
-    await page.getByRole('columnheader', { name: 'Due' }).getByRole('button').click();
+    await page
+      .getByRole('columnheader', { name: 'Due' })
+      .getByRole('button')
+      .click();
     await expect(page).toHaveURL(/who=u-3f9a&sort=due/);
-    await expect(page.getByRole('columnheader', { name: 'Due' })).toHaveAttribute(
-      'aria-sort',
-      'ascending',
-    );
+    await expect(
+      page.getByRole('columnheader', { name: 'Due' }),
+    ).toHaveAttribute('aria-sort', 'ascending');
 
     await page.reload();
-    await expect(page.getByRole('radio', { name: 'Alex Sample' })).toBeChecked();
-    await expect(page.getByRole('columnheader', { name: 'Due' })).toHaveAttribute(
-      'aria-sort',
-      'ascending',
-    );
+    await expect(
+      page.getByRole('radio', { name: 'Alex Sample' }),
+    ).toBeChecked();
+    await expect(
+      page.getByRole('columnheader', { name: 'Due' }),
+    ).toHaveAttribute('aria-sort', 'ascending');
   });
 
   test('a tile filters the one list to its set, says so, and a second click clears it', async ({
@@ -218,15 +273,23 @@ test.describe('logbook landing page', () => {
 
     await tile(page, 'Overdue tasks').click();
     await expect(page).toHaveURL(/tile=overdue/);
-    await expect(tile(page, 'Overdue tasks')).toHaveAttribute('aria-pressed', 'true');
+    await expect(tile(page, 'Overdue tasks')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     await expect(rows(page)).toHaveCount(1);
-    await expect(rows(page).first()).toContainText('Port bilge pump replacement');
+    await expect(rows(page).first()).toContainText(
+      'Port bilge pump replacement',
+    );
     await expect(page.getByText('Showing 1 · Overdue tasks')).toBeVisible();
 
     // A second click on the same tile goes back to the default list.
     await tile(page, 'Overdue tasks').click();
     await expect(page).not.toHaveURL(/tile=/);
-    await expect(tile(page, 'Overdue tasks')).toHaveAttribute('aria-pressed', 'false');
+    await expect(tile(page, 'Overdue tasks')).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
     await expect(rows(page)).toHaveCount(5);
 
     await tile(page, 'High priority').click();
@@ -239,7 +302,11 @@ test.describe('logbook landing page', () => {
   test('the Cancelled tile lists only Cancelled projects, and a second press returns to open', async ({
     page,
   }) => {
-    const CANCELLED: Paging = { extraCompleted: 0, extraCancelled: 3, firstPage: 10 };
+    const CANCELLED: Paging = {
+      extraCompleted: 0,
+      extraCancelled: 3,
+      firstPage: 10,
+    };
     await mockLogbook(page, 'owner', undefined, 'owner', CANCELLED);
     await page.goto('/logbook/');
     await expect(rows(page)).toHaveCount(5);
@@ -248,14 +315,20 @@ test.describe('logbook landing page', () => {
 
     await tile(page, 'Cancelled').click();
     await expect(page).toHaveURL(/\?tile=cancelled$/);
-    await expect(tile(page, 'Cancelled')).toHaveAttribute('aria-pressed', 'true');
+    await expect(tile(page, 'Cancelled')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     await expect(rows(page)).toHaveCount(3);
     await expect(rows(page).filter({ hasText: 'Dropped job' })).toHaveCount(3);
     await expect(page.getByText('Showing 3 · Cancelled')).toBeVisible();
 
     await tile(page, 'Cancelled').click();
     await expect(page).not.toHaveURL(/tile=|show=/);
-    await expect(tile(page, 'Cancelled')).toHaveAttribute('aria-pressed', 'false');
+    await expect(tile(page, 'Cancelled')).toHaveAttribute(
+      'aria-pressed',
+      'false',
+    );
     await expect(rows(page)).toHaveCount(5);
   });
 
@@ -285,13 +358,18 @@ test.describe('logbook landing page', () => {
 
     for (const search of ['?show=open', '?show=all', '?show=Nonsense']) {
       await page.goto(`/logbook/${search}`);
-      await expect(page.locator('.lb-tile[aria-pressed="true"]')).toHaveCount(0);
+      await expect(page.locator('.lb-tile[aria-pressed="true"]')).toHaveCount(
+        0,
+      );
       await expect(rows(page)).toHaveCount(5);
     }
 
     // tile= wins over show=, and what the page writes never carries show=.
     await page.goto('/logbook/?tile=high&show=Cancelled');
-    await expect(tile(page, 'High priority')).toHaveAttribute('aria-pressed', 'true');
+    await expect(tile(page, 'High priority')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
     await tile(page, 'Blocked').click();
     await expect(page).toHaveURL(/\?tile=blocked$/);
   });
@@ -317,7 +395,9 @@ test.describe('logbook landing page', () => {
         if (grid === null) {
           throw new Error('no tile row');
         }
-        const boxes = [...grid.children].map((child) => child.getBoundingClientRect());
+        const boxes = [...grid.children].map((child) =>
+          child.getBoundingClientRect(),
+        );
         const rowTops = new Set(boxes.map((box) => Math.round(box.top)));
         const rowWidths = [...rowTops].map((top) =>
           boxes
@@ -326,9 +406,12 @@ test.describe('logbook landing page', () => {
         );
         return {
           grid: grid.scrollWidth <= grid.clientWidth,
-          tilesFit: [...grid.children].every((child) => child.scrollWidth <= child.clientWidth),
+          tilesFit: [...grid.children].every(
+            (child) => child.scrollWidth <= child.clientWidth,
+          ),
           rows: rowTops.size,
-          // Every row reaches the same right edge: no empty cell, no short last row.
+          // Every row reaches the same right edge: no empty cell, no short last
+          // row.
           flush: Math.max(...rowWidths) - Math.min(...rowWidths) < 40,
         };
       });
@@ -343,7 +426,9 @@ test.describe('logbook landing page', () => {
     }
   });
 
-  test('a tile in the URL opens with its list, and an unknown one falls back', async ({ page }) => {
+  test('a tile in the URL opens with its list, and an unknown one falls back', async ({
+    page,
+  }) => {
     const calls = await mockLogbook(page, 'owner');
     await page.goto('/logbook/?tile=blocked');
     await expect(tile(page, 'Blocked')).toHaveAttribute('aria-pressed', 'true');
@@ -356,7 +441,9 @@ test.describe('logbook landing page', () => {
     await expect(page).toHaveURL(/\/logbook\/$/);
   });
 
-  test('on a phone the rows become cards with a Sort menu', async ({ page }) => {
+  test('on a phone the rows become cards with a Sort menu', async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 390, height: 844 });
     await mockLogbook(page, 'owner');
     await page.goto('/logbook/');
@@ -370,21 +457,34 @@ test.describe('logbook landing page', () => {
     await expect(page).not.toHaveURL(/sort=/);
   });
 
-  test('Back from a project returns to the list as it was', async ({ page }) => {
+  test('Back from a project returns to the list as it was', async ({
+    page,
+  }) => {
     await mockLogbook(page, 'owner');
     await page.goto('/logbook/?who=u-3f9a&tile=high');
 
-    await page.getByRole('link', { name: 'Watermaker install' }).first().click();
+    await page
+      .getByRole('link', { name: 'Watermaker install' })
+      .first()
+      .click();
     await expect(page).toHaveURL(/\/logbook\/project\/\?id=watermaker$/);
-    await expect(page.getByRole('heading', { level: 1, name: 'Watermaker install' })).toBeFocused();
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Watermaker install' }),
+    ).toBeFocused();
 
     await page.getByRole('link', { name: 'All projects' }).click();
     await expect(page).toHaveURL(/\/logbook\/\?who=u-3f9a&tile=high$/);
-    await expect(page.getByRole('radio', { name: 'Alex Sample' })).toBeChecked();
-    await expect(tile(page, 'High priority')).toHaveAttribute('aria-pressed', 'true');
+    await expect(
+      page.getByRole('radio', { name: 'Alex Sample' }),
+    ).toBeChecked();
+    await expect(tile(page, 'High priority')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
   });
 
-  // 86 more finished projects than the six samples: 87 Completed, ten shown at a time.
+  // 86 more finished projects than the six samples: 87 Completed, ten shown at
+  // a time.
   const LONG: Paging = { extraCompleted: 86, extraCancelled: 3, firstPage: 10 };
 
   test('counts every project in a tile but loads only the first page of the list', async ({
@@ -393,11 +493,14 @@ test.describe('logbook landing page', () => {
     const calls = await mockLogbook(page, 'owner', undefined, 'owner', LONG);
     await page.goto('/logbook/');
 
-    // The default list is the open work: the 87 completed projects aren't loaded at all.
+    // The default list is the open work: the 87 completed projects aren't
+    // loaded at all.
     await expect(rows(page)).toHaveCount(5);
     await expect(tile(page, 'Completed')).toContainText('87');
     expect(projectCalls(calls)).toHaveLength(1);
-    expect(calls.filter((call) => /projects\/[^/]+/.test(call.path))).toHaveLength(0);
+    expect(
+      calls.filter((call) => /projects\/[^/]+/.test(call.path)),
+    ).toHaveLength(0);
 
     await tile(page, 'Completed').click();
     await expect(rows(page)).toHaveCount(10);
@@ -405,7 +508,9 @@ test.describe('logbook landing page', () => {
     await expect(page.getByText('Showing 87 · Completed')).toBeVisible();
   });
 
-  test('every tile’s count is the total of the list it picks', async ({ page }) => {
+  test('every tile’s count is the total of the list it picks', async ({
+    page,
+  }) => {
     await mockLogbook(page, 'owner', undefined, 'owner', LONG);
     await page.goto('/logbook/');
     await expect(rows(page)).toHaveCount(5);
@@ -422,7 +527,9 @@ test.describe('logbook landing page', () => {
     ] as const) {
       await tile(page, label).click();
       await expect(tile(page, label)).toHaveAttribute('aria-pressed', 'true');
-      await expect(page.getByText(`Showing ${String(expected)} · ${label}`)).toBeVisible();
+      await expect(
+        page.getByText(`Showing ${String(expected)} · ${label}`),
+      ).toBeVisible();
       await expect(rows(page)).toHaveCount(Math.min(expected, 10));
     }
   });
@@ -434,23 +541,32 @@ test.describe('logbook landing page', () => {
     await page.goto('/logbook/?tile=complete');
     await expect(rows(page)).toHaveCount(10);
 
-    const more = page.getByRole('button', { name: 'Load more projects in Completed' });
+    const more = page.getByRole('button', {
+      name: 'Load more projects in Completed',
+    });
     await more.focus();
     await page.keyboard.press('Enter');
 
     await expect(rows(page)).toHaveCount(20);
-    await expect(page.getByRole('status').filter({ hasText: 'more loaded' })).toHaveText(
-      '10 more loaded in Completed. 20 of 87 shown.',
-    );
-    await expect(page.getByRole('link', { name: 'Old job 10', exact: true })).toBeFocused();
-    await expect(page.getByText('20 of 87 shown', { exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('status').filter({ hasText: 'more loaded' }),
+    ).toHaveText('10 more loaded in Completed. 20 of 87 shown.');
+    await expect(
+      page.getByRole('link', { name: 'Old job 10', exact: true }),
+    ).toBeFocused();
+    await expect(
+      page.getByText('20 of 87 shown', { exact: true }),
+    ).toBeVisible();
     expect(projectCalls(calls)).toHaveLength(2);
   });
 
   test('scrolling to the end of the list loads the next page by itself, until all are in', async ({
     page,
   }) => {
-    await mockLogbook(page, 'owner', undefined, 'owner', { ...LONG, autoLoad: true });
+    await mockLogbook(page, 'owner', undefined, 'owner', {
+      ...LONG,
+      autoLoad: true,
+    });
     await page.goto('/logbook/?tile=complete');
     await expect(rows(page)).toHaveCount(10);
 
@@ -459,7 +575,9 @@ test.describe('logbook landing page', () => {
       await expect(rows(page)).toHaveCount(87, { timeout: 300 });
     }).toPass({ timeout: 30_000 });
 
-    await expect(page.getByRole('button', { name: /^Load more/ })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Load more/ })).toHaveCount(
+      0,
+    );
     await expect(tile(page, 'Completed')).toContainText('87');
   });
 
@@ -482,10 +600,14 @@ test.describe('logbook landing page', () => {
     expect(projectCalls(calls)).toHaveLength(1);
 
     await page.getByRole('button', { name: /^Load more/ }).click();
-    await expect(page.getByText('20 of 87 shown', { exact: true })).toBeVisible();
+    await expect(
+      page.getByText('20 of 87 shown', { exact: true }),
+    ).toBeVisible();
   });
 
-  test('a failed Load more says so and the button tries again', async ({ page }) => {
+  test('a failed Load more says so and the button tries again', async ({
+    page,
+  }) => {
     let failures = 1;
     await mockLogbook(
       page,
@@ -519,9 +641,14 @@ test.describe('logbook landing page', () => {
     await expect(page.getByRole('alert')).toHaveCount(0);
   });
 
-  test('a slow answer for a tile you have left is dropped', async ({ page }) => {
+  test('a slow answer for a tile you have left is dropped', async ({
+    page,
+  }) => {
     await mockLogbook(page, 'owner', async (route, _method, path) => {
-      if (path === `${API}/projects` && route.request().url().includes('view=Blocked')) {
+      if (
+        path === `${API}/projects` &&
+        route.request().url().includes('view=Blocked')
+      ) {
         await new Promise((resolve) => setTimeout(resolve, 600));
         await json(route, 200, {
           sections: [],
@@ -544,7 +671,9 @@ test.describe('logbook landing page', () => {
     await expect(rows(page).filter({ hasText: 'LiFePO4' })).toHaveCount(0);
   });
 
-  test('a failed tile load says so and offers to try again', async ({ page }) => {
+  test('a failed tile load says so and offers to try again', async ({
+    page,
+  }) => {
     let failures = 1;
     await mockLogbook(page, 'owner', (route, _method, path) => {
       if (
@@ -553,9 +682,11 @@ test.describe('logbook landing page', () => {
         failures > 0
       ) {
         failures -= 1;
-        return json(route, 500, { status: 500, title: 'Server error', detail: 'Down' }).then(
-          () => true,
-        );
+        return json(route, 500, {
+          status: 500,
+          title: 'Server error',
+          detail: 'Down',
+        }).then(() => true);
       }
       return false;
     });
@@ -563,7 +694,9 @@ test.describe('logbook landing page', () => {
     await tile(page, 'Blocked').click();
 
     await expect(page.getByRole('alert')).toBeVisible();
-    await expect(page.getByText('The projects could not be loaded.')).toBeVisible();
+    await expect(
+      page.getByText('The projects could not be loaded.'),
+    ).toBeVisible();
     await page.getByRole('button', { name: 'Try again' }).click();
     await expect(rows(page)).toHaveCount(2);
     await expect(page.getByRole('alert')).toHaveCount(0);
@@ -597,23 +730,34 @@ test.describe('logbook landing page', () => {
     await expect(rows(page)).toHaveCount(30);
 
     await page.getByRole('link', { name: 'Old job 25', exact: true }).click();
-    await expect(page.getByRole('heading', { level: 1, name: 'Old job 25' })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { level: 1, name: 'Old job 25' }),
+    ).toBeVisible();
     await page.getByRole('link', { name: 'All projects' }).click();
 
     await expect(rows(page)).toHaveCount(30);
-    await expect(tile(page, 'Completed')).toHaveAttribute('aria-pressed', 'true');
-    await expect(page.getByRole('link', { name: 'Old job 25', exact: true })).toBeFocused();
+    await expect(tile(page, 'Completed')).toHaveAttribute(
+      'aria-pressed',
+      'true',
+    );
+    await expect(
+      page.getByRole('link', { name: 'Old job 25', exact: true }),
+    ).toBeFocused();
     // The restore asked for the other 20 after the first page, with a cursor.
     const restore = projectCalls(calls).filter((call) => call.body === null);
     expect(restore.length).toBeGreaterThan(0);
   });
 
   for (const colorScheme of ['light', 'dark'] as const) {
-    test(`axe finds no serious or critical violations (${colorScheme})`, async ({ page }) => {
+    test(`axe finds no serious or critical violations (${colorScheme})`, async ({
+      page,
+    }) => {
       await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
       await mockLogbook(page, 'owner', undefined, 'owner', LONG);
       await page.goto('/logbook/?tile=complete');
-      await expect(page.getByRole('link', { name: 'Galley faucet leak' }).first()).toBeVisible();
+      await expect(
+        page.getByRole('link', { name: 'Galley faucet leak' }).first(),
+      ).toBeVisible();
       await page.getByRole('button', { name: /^Load more/ }).click();
       await expect(rows(page)).toHaveCount(20);
       await expectNoBlockingAxeViolations(page);
@@ -628,7 +772,10 @@ test.describe('logbook landing page', () => {
       await expect(tile(page, 'Cancelled')).toContainText('3');
       await expectNoBlockingAxeViolations(page);
       await tile(page, 'Cancelled').click();
-      await expect(tile(page, 'Cancelled')).toHaveAttribute('aria-pressed', 'true');
+      await expect(tile(page, 'Cancelled')).toHaveAttribute(
+        'aria-pressed',
+        'true',
+      );
       await expectNoBlockingAxeViolations(page);
     });
   }
@@ -637,8 +784,8 @@ test.describe('logbook landing page', () => {
 const SNAPSHOT_KEY = 'nasha.logbook.snapshot';
 const SETTINGS_KEY = 'nasha.logbook.settings';
 
-// The list remembers its last answer for this tab: Back draws it at once, then the real
-// answer replaces it quietly.
+// The list remembers its last answer for this tab: Back draws it at once, then
+// the real answer replaces it quietly.
 test.describe('logbook remembers its list', () => {
   const OLD = 'Watermaker install';
   const NEW = 'Watermaker install (renamed)';
@@ -651,7 +798,8 @@ test.describe('logbook remembers its list', () => {
   const stored = (page: Page, key: string) =>
     page.evaluate((name) => sessionStorage.getItem(name), key);
 
-  // Serves the list late, and renamed once `state.renamed`, for what the person sees on Back.
+  // Serves the list late, and renamed once `state.renamed`, for what the person
+  // sees on Back.
   function slowList(
     role: Role,
     state: { delayMs: number; renamed: boolean },
@@ -666,11 +814,15 @@ test.describe('logbook remembers its list', () => {
       }
       const query = new URL(route.request().url()).searchParams;
       const limit = query.get('limit');
-      const pane = sampleViewPage(role, query.get('view') as Schemas['ProjectView'], {
-        cursor: query.get('cursor'),
-        limit: limit === null ? null : Number(limit),
-        extraCompleted,
-      });
+      const pane = sampleViewPage(
+        role,
+        query.get('view') as Schemas['ProjectView'],
+        {
+          cursor: query.get('cursor'),
+          limit: limit === null ? null : Number(limit),
+          extraCompleted,
+        },
+      );
       await json(route, 200, {
         sections: [],
         pane: {
@@ -698,43 +850,56 @@ test.describe('logbook remembers its list', () => {
     });
 
     await rowLink(page, OLD).click();
-    await expect(page.getByRole('heading', { level: 1, name: OLD })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { level: 1, name: OLD }),
+    ).toBeVisible();
     state.delayMs = 2000;
     state.renamed = true;
-    const listCallsBefore = calls.filter((call) => call.path === `${API}/projects`).length;
+    const listCallsBefore = calls.filter(
+      (call) => call.path === `${API}/projects`,
+    ).length;
     await page.getByRole('link', { name: 'All projects' }).click();
 
-    // Well before the 2 s answer: the old rows, no skeleton, the counts and the money.
+    // Well before the 2 s answer: the old rows, no skeleton, the counts and the
+    // money.
     await expect(rowLink(page, OLD)).toBeVisible({ timeout: 1000 });
     await expect(page.getByText('Loading the logbook…')).toHaveCount(0);
-    await expect(page.getByRole('group', { name: 'Money, open projects' })).toBeVisible();
+    await expect(
+      page.getByRole('group', { name: 'Money, open projects' }),
+    ).toBeVisible();
     // Then the real answer replaces it, and a polite status says so.
     await expect(rowLink(page, NEW)).toBeVisible({ timeout: 6000 });
-    await expect(page.locator('p.sr-only[role="status"]', { hasText: 'List updated' })).toHaveCount(
-      1,
-    );
-    expect(calls.filter((call) => call.path === `${API}/projects`).length).toBeGreaterThan(
-      listCallsBefore,
-    );
+    await expect(
+      page.locator('p.sr-only[role="status"]', { hasText: 'List updated' }),
+    ).toHaveCount(1);
+    expect(
+      calls.filter((call) => call.path === `${API}/projects`).length,
+    ).toBeGreaterThan(listCallsBefore);
   });
 
-  test('says nothing when the real answer is the same as what was drawn', async ({ page }) => {
+  test('says nothing when the real answer is the same as what was drawn', async ({
+    page,
+  }) => {
     const state = { delayMs: 0, renamed: false };
     await mockLogbook(page, 'owner', slowList('owner', state));
     await page.goto('/logbook/');
     await rowLink(page, OLD).click();
-    await expect(page.getByRole('heading', { level: 1, name: OLD })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { level: 1, name: OLD }),
+    ).toBeVisible();
     state.delayMs = 300;
     await page.getByRole('link', { name: 'All projects' }).click();
     await expect(rowLink(page, OLD)).toBeVisible();
     await page.waitForTimeout(800);
 
-    await expect(page.locator('p.sr-only[role="status"]', { hasText: 'List updated' })).toHaveCount(
-      0,
-    );
+    await expect(
+      page.locator('p.sr-only[role="status"]', { hasText: 'List updated' }),
+    ).toHaveCount(0);
   });
 
-  test('Back asks for the saved number of projects in one request', async ({ page }) => {
+  test('Back asks for the saved number of projects in one request', async ({
+    page,
+  }) => {
     const state = { delayMs: 0, renamed: false };
     const calls = await mockLogbook(
       page,
@@ -753,8 +918,9 @@ test.describe('logbook remembers its list', () => {
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
     const before = calls.length;
 
-    // Back draws the 30 saved rows from the snapshot at once, so the rows alone do not say the request was
-    // made; wait for the list answer before counting.
+    // Back draws the 30 saved rows from the snapshot at once, so the rows alone
+    // do not say the request was made; wait for the list answer before
+    // counting.
     const answered = page.waitForResponse(
       (response) =>
         new URL(response.url()).pathname === `${API}/projects` &&
@@ -771,58 +937,81 @@ test.describe('logbook remembers its list', () => {
     expect(listAsks).toHaveLength(1);
   });
 
-  test('settings are fetched once for the landing page and the project page', async ({ page }) => {
+  test('settings are fetched once for the landing page and the project page', async ({
+    page,
+  }) => {
     const calls = await mockLogbook(page, 'owner');
     await page.goto('/logbook/');
     await expect(rowLink(page, OLD)).toBeVisible();
     // Kept once the header has checked the roles.
     await expect.poll(() => stored(page, SETTINGS_KEY)).not.toBeNull();
     await rowLink(page, OLD).click();
-    await expect(page.getByRole('heading', { level: 1, name: OLD })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { level: 1, name: OLD }),
+    ).toBeVisible();
     await page.getByRole('link', { name: 'All projects' }).click();
     await expect(rowLink(page, OLD)).toBeVisible();
 
-    expect(calls.filter((call) => call.path.endsWith('/logbook/settings'))).toHaveLength(1);
+    expect(
+      calls.filter((call) => call.path.endsWith('/logbook/settings')),
+    ).toHaveLength(1);
     expect(await stored(page, SETTINGS_KEY)).not.toBeNull();
   });
 
-  test('after editing a project the list shows the change', async ({ page }) => {
+  test('after editing a project the list shows the change', async ({
+    page,
+  }) => {
     const state = { delayMs: 0, renamed: false };
     const list = slowList('owner', state);
-    const calls = await mockLogbook(page, 'owner', async (route, method, path) => {
-      if (method === 'PUT' && path === `${API}/projects/watermaker`) {
-        state.renamed = true;
-        await json(route, 200, sampleDetails('owner')[0]?.project);
-        return true;
-      }
-      return list(route, method, path);
-    });
+    const calls = await mockLogbook(
+      page,
+      'owner',
+      async (route, method, path) => {
+        if (method === 'PUT' && path === `${API}/projects/watermaker`) {
+          state.renamed = true;
+          await json(route, 200, sampleDetails('owner')[0]?.project);
+          return true;
+        }
+        return list(route, method, path);
+      },
+    );
     await page.goto('/logbook/');
     await rowLink(page, OLD).click();
-    await expect(page.getByRole('heading', { level: 1, name: OLD })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { level: 1, name: OLD }),
+    ).toBeVisible();
     expect(await stored(page, SNAPSHOT_KEY)).not.toBeNull();
 
     await page.getByRole('button', { name: 'Edit project' }).click();
     await page.getByRole('button', { name: 'Save changes' }).click();
-    await expect.poll(() => calls.some((call) => call.method === 'PUT')).toBe(true);
+    await expect
+      .poll(() => calls.some((call) => call.method === 'PUT'))
+      .toBe(true);
     await expect(page.getByRole('dialog')).toHaveCount(0);
     expect(await stored(page, SNAPSHOT_KEY)).toBeNull();
     await page.getByRole('link', { name: 'All projects' }).click();
 
     await expect(rowLink(page, NEW)).toBeVisible();
-    await expect(rows(page).getByRole('link', { name: OLD, exact: true })).toHaveCount(0);
+    await expect(
+      rows(page).getByRole('link', { name: OLD, exact: true }),
+    ).toHaveCount(0);
   });
 
   test('signing out clears what was remembered, so the next person starts clean', async ({
     page,
   }) => {
     await page.route('**/.auth/logout**', (route) =>
-      route.fulfill({ contentType: 'text/html', body: '<title>Signed out</title>' }),
+      route.fulfill({
+        contentType: 'text/html',
+        body: '<title>Signed out</title>',
+      }),
     );
     await mockLogbook(page, 'owner');
     await page.goto('/logbook/');
     await rowLink(page, OLD).click();
-    await expect(page.getByRole('heading', { level: 1, name: OLD })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { level: 1, name: OLD }),
+    ).toBeVisible();
     expect(await stored(page, SNAPSHOT_KEY)).not.toBeNull();
     expect(await stored(page, SETTINGS_KEY)).not.toBeNull();
 
@@ -834,7 +1023,9 @@ test.describe('logbook remembers its list', () => {
     expect(await stored(page, SETTINGS_KEY)).toBeNull();
   });
 
-  test('Crew never get money from a snapshot an Owner made in the same tab', async ({ page }) => {
+  test('Crew never get money from a snapshot an Owner made in the same tab', async ({
+    page,
+  }) => {
     await page.addInitScript(() => {
       // Records any moment the page showed money, however brief.
       const seen = () => {
@@ -842,13 +1033,20 @@ test.describe('logbook remembers its list', () => {
           sessionStorage.setItem('sawMoney', location.pathname);
         }
       };
-      new MutationObserver(seen).observe(document, { childList: true, subtree: true });
+      new MutationObserver(seen).observe(document, {
+        childList: true,
+        subtree: true,
+      });
     });
     await mockLogbook(page, 'owner');
     await page.goto('/logbook/');
-    await expect(page.getByRole('group', { name: 'Money, open projects' })).toBeVisible();
+    await expect(
+      page.getByRole('group', { name: 'Money, open projects' }),
+    ).toBeVisible();
     await rowLink(page, OLD).click();
-    await expect(page.getByRole('heading', { level: 1, name: OLD })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { level: 1, name: OLD }),
+    ).toBeVisible();
     expect(await stored(page, SNAPSHOT_KEY)).not.toBeNull();
     await page.evaluate(() => {
       sessionStorage.removeItem('sawMoney');
@@ -860,18 +1058,27 @@ test.describe('logbook remembers its list', () => {
     await waitForAccount(page, 'crew');
     await expect(rowLink(page, OLD)).toBeVisible();
 
-    await expect(page.getByRole('group', { name: 'Money, open projects' })).toHaveCount(0);
+    await expect(
+      page.getByRole('group', { name: 'Money, open projects' }),
+    ).toHaveCount(0);
     expect(await stored(page, 'sawMoney')).toBeNull();
     expect(
-      await page.evaluate((key) => sessionStorage.getItem(key) ?? '', SNAPSHOT_KEY),
+      await page.evaluate(
+        (key) => sessionStorage.getItem(key) ?? '',
+        SNAPSHOT_KEY,
+      ),
     ).not.toContain('"budget"');
   });
 
-  test('a refused refresh drops the snapshot and shows the failure', async ({ page }) => {
+  test('a refused refresh drops the snapshot and shows the failure', async ({
+    page,
+  }) => {
     await mockLogbook(page, 'crew');
     await page.goto('/logbook/');
     await rowLink(page, OLD).click();
-    await expect(page.getByRole('heading', { level: 1, name: OLD })).toBeVisible();
+    await expect(
+      page.getByRole('heading', { level: 1, name: OLD }),
+    ).toBeVisible();
     expect(await stored(page, SNAPSHOT_KEY)).not.toBeNull();
 
     // Same sign-in, but the API now refuses the list.
@@ -884,37 +1091,54 @@ test.describe('logbook remembers its list', () => {
     });
     await page.getByRole('link', { name: 'All projects' }).click();
 
-    await expect(page.getByRole('alert')).toContainText('Your sign-in has ended');
+    await expect(page.getByRole('alert')).toContainText(
+      'Your sign-in has ended',
+    );
     await expect(rowLink(page, OLD)).toHaveCount(0);
     expect(await stored(page, SNAPSHOT_KEY)).toBeNull();
   });
 
-  test('a page restored from the back/forward cache is revalidated in place', async ({ page }) => {
+  test('a page restored from the back/forward cache is revalidated in place', async ({
+    page,
+  }) => {
     const state = { delayMs: 0, renamed: false };
     const calls = await mockLogbook(page, 'owner', slowList('owner', state));
     await page.goto('/logbook/');
     await expect(rowLink(page, OLD)).toBeVisible();
-    const before = calls.filter((call) => call.path === `${API}/projects`).length;
+    const before = calls.filter(
+      (call) => call.path === `${API}/projects`,
+    ).length;
     state.renamed = true;
 
     await page.evaluate(() => {
-      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+      window.dispatchEvent(
+        new PageTransitionEvent('pageshow', { persisted: true }),
+      );
     });
 
     await expect(rowLink(page, NEW)).toBeVisible();
-    expect(calls.filter((call) => call.path === `${API}/projects`).length).toBeGreaterThan(before);
+    expect(
+      calls.filter((call) => call.path === `${API}/projects`).length,
+    ).toBeGreaterThan(before);
     // An ordinary load's pageshow does nothing.
     const after = calls.length;
     await page.evaluate(() => {
-      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: false }));
+      window.dispatchEvent(
+        new PageTransitionEvent('pageshow', { persisted: false }),
+      );
     });
     await page.waitForTimeout(300);
     expect(calls).toHaveLength(after);
   });
 
-  test('a page restored after sign-out shows nothing and goes to sign in', async ({ page }) => {
+  test('a page restored after sign-out shows nothing and goes to sign in', async ({
+    page,
+  }) => {
     await page.route('**/.auth/login/**', (route) =>
-      route.fulfill({ contentType: 'text/html', body: '<title>Sign in</title>' }),
+      route.fulfill({
+        contentType: 'text/html',
+        body: '<title>Sign in</title>',
+      }),
     );
     await mockLogbook(page, 'owner');
     await page.goto('/logbook/');
@@ -923,10 +1147,14 @@ test.describe('logbook remembers its list', () => {
     await stubSignIn(page, 'signedOut');
 
     await page.evaluate(() => {
-      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+      window.dispatchEvent(
+        new PageTransitionEvent('pageshow', { persisted: true }),
+      );
     });
 
-    await page.waitForURL(/\/\.auth\/login\/entra\?post_login_redirect_uri=\/logbook\//);
+    await page.waitForURL(
+      /\/\.auth\/login\/entra\?post_login_redirect_uri=\/logbook\//,
+    );
     expect(await stored(page, SNAPSHOT_KEY)).toBeNull();
   });
 
@@ -934,25 +1162,42 @@ test.describe('logbook remembers its list', () => {
     page,
   }) => {
     await page.route('**/.auth/login/**', (route) =>
-      route.fulfill({ contentType: 'text/html', body: '<title>Sign in</title>' }),
+      route.fulfill({
+        contentType: 'text/html',
+        body: '<title>Sign in</title>',
+      }),
     );
     const calls = await mockLogbook(page, 'owner');
     await page.goto('/logbook/project/?id=watermaker');
-    await expect(page.getByRole('heading', { level: 1, name: OLD })).toBeVisible();
-    const before = calls.filter((call) => call.path === `${API}/projects/watermaker`).length;
+    await expect(
+      page.getByRole('heading', { level: 1, name: OLD }),
+    ).toBeVisible();
+    const before = calls.filter(
+      (call) => call.path === `${API}/projects/watermaker`,
+    ).length;
 
     await page.evaluate(() => {
-      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+      window.dispatchEvent(
+        new PageTransitionEvent('pageshow', { persisted: true }),
+      );
     });
     await expect
-      .poll(() => calls.filter((call) => call.path === `${API}/projects/watermaker`).length)
+      .poll(
+        () =>
+          calls.filter((call) => call.path === `${API}/projects/watermaker`)
+            .length,
+      )
       .toBeGreaterThan(before);
 
     await stubSignIn(page, 'signedOut');
     await page.evaluate(() => {
-      window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+      window.dispatchEvent(
+        new PageTransitionEvent('pageshow', { persisted: true }),
+      );
     });
-    await page.waitForURL(/\/\.auth\/login\/entra\?post_login_redirect_uri=\/logbook\/project\//);
+    await page.waitForURL(
+      /\/\.auth\/login\/entra\?post_login_redirect_uri=\/logbook\/project\//,
+    );
   });
 });
 
@@ -962,17 +1207,24 @@ test.describe('project page', () => {
     await page.goto('/logbook/project/?id=lifepo4');
 
     await expect(
-      page.getByRole('heading', { level: 1, name: 'LiFePO4 house battery upgrade' }),
+      page.getByRole('heading', {
+        level: 1,
+        name: 'LiFePO4 house battery upgrade',
+      }),
     ).toBeVisible();
     await expect(page.getByText('Blocked because')).toBeVisible();
     for (const term of ['Created', 'Due', 'Started', 'Finished']) {
-      await expect(page.getByRole('term').filter({ hasText: term })).toBeVisible();
+      await expect(
+        page.getByRole('term').filter({ hasText: term }),
+      ).toBeVisible();
     }
     await expect(page.getByText('Overdue 3 days').first()).toBeVisible();
     await expect(page.getByRole('button', { name: /Edit/ })).toHaveCount(0);
   });
 
-  test('shows the latest notes and loads the older ones on request', async ({ page }) => {
+  test('shows the latest notes and loads the older ones on request', async ({
+    page,
+  }) => {
     await mockLogbook(page, 'crew');
     await page.goto('/logbook/project/?id=watermaker');
 
@@ -980,57 +1232,77 @@ test.describe('project page', () => {
     await expect(log).toHaveCount(5);
     await page.getByRole('button', { name: 'Show 2 older notes' }).click();
     await expect(log).toHaveCount(7);
-    await expect(page.getByRole('button', { name: 'Show only the latest notes' })).toHaveAttribute(
-      'aria-expanded',
-      'true',
-    );
+    await expect(
+      page.getByRole('button', { name: 'Show only the latest notes' }),
+    ).toHaveAttribute('aria-expanded', 'true');
   });
 
-  test('Add note posts the text and focuses the new entry', async ({ page }) => {
+  test('Add note posts the text and focuses the new entry', async ({
+    page,
+  }) => {
     let added = false;
-    const calls = await mockLogbook(page, 'owner', async (route, method, path) => {
-      if (method === 'POST' && path.endsWith('/projects/watermaker/notes')) {
-        added = true;
-        await json(route, 200, { ...sampleAllNotes('owner')[0], id: 'n-new', text: 'Tee fitted.' });
-        return true;
-      }
-      if (added && method === 'GET' && path.endsWith('/projects/watermaker')) {
-        const detail = sampleDetails('owner')[0];
-        const fresh = {
-          ...sampleAllNotes('owner')[0],
-          id: 'n-new',
-          text: 'Tee fitted.',
-          recordedAt: SAMPLE_NOW.toISOString(),
-        };
-        await json(route, 200, {
-          ...detail,
-          latestNotes: [fresh, ...(detail?.latestNotes ?? []).slice(0, 4)],
-          notesTotal: 8,
-        });
-        return true;
-      }
-      return false;
-    });
+    const calls = await mockLogbook(
+      page,
+      'owner',
+      async (route, method, path) => {
+        if (method === 'POST' && path.endsWith('/projects/watermaker/notes')) {
+          added = true;
+          await json(route, 200, {
+            ...sampleAllNotes('owner')[0],
+            id: 'n-new',
+            text: 'Tee fitted.',
+          });
+          return true;
+        }
+        if (
+          added &&
+          method === 'GET' &&
+          path.endsWith('/projects/watermaker')
+        ) {
+          const detail = sampleDetails('owner')[0];
+          const fresh = {
+            ...sampleAllNotes('owner')[0],
+            id: 'n-new',
+            text: 'Tee fitted.',
+            recordedAt: SAMPLE_NOW.toISOString(),
+          };
+          await json(route, 200, {
+            ...detail,
+            latestNotes: [fresh, ...(detail?.latestNotes ?? []).slice(0, 4)],
+            notesTotal: 8,
+          });
+          return true;
+        }
+        return false;
+      },
+    );
     await page.goto('/logbook/project/?id=watermaker');
 
     await page.getByRole('button', { name: 'Add note' }).click();
     // One Attach control, with photo, PDF and link in its menu.
     await page.getByRole('button', { name: 'Attach' }).click();
     for (const entry of ['Choose photos', 'PDF or document', 'Link']) {
-      await expect(page.getByRole('menuitem', { name: new RegExp(entry) })).toBeVisible();
+      await expect(
+        page.getByRole('menuitem', { name: new RegExp(entry) }),
+      ).toBeVisible();
     }
     await page.keyboard.press('Escape');
     await expect(page.getByRole('menuitem')).toHaveCount(0);
     await expect(page.getByRole('button', { name: 'Attach' })).toBeFocused();
     await page.getByRole('button', { name: 'Save note' }).click();
     await expect(
-      page.getByText('Write the note or add a photo, PDF or link before saving.'),
+      page.getByText(
+        'Write the note or add a photo, PDF or link before saving.',
+      ),
     ).toBeVisible();
 
-    // With a link attached the text may stay empty, and the button was never disabled.
+    // With a link attached the text may stay empty, and the button was never
+    // disabled.
     await page.getByRole('button', { name: 'Attach' }).click();
     await page.getByRole('menuitem', { name: /Link/ }).click();
-    await page.getByLabel('Link address (https only)').fill('https://example.com/manual');
+    await page
+      .getByLabel('Link address (https only)')
+      .fill('https://example.com/manual');
     await expect(page.getByRole('button', { name: 'Save note' })).toBeEnabled();
     await page.getByRole('button', { name: 'Save note' }).click();
     await expect(page.locator('#note-n-new')).toBeFocused();
@@ -1048,12 +1320,20 @@ test.describe('project page', () => {
     await page.goto('/logbook/project/?id=watermaker');
     await page.getByRole('button', { name: 'Add note' }).click();
     await page.getByRole('button', { name: 'Attach' }).click();
-    await expect(page.getByRole('menuitem', { name: /Choose photos/ })).toBeVisible();
-    await expect(page.getByRole('menuitem', { name: /Take photo/ })).toHaveCount(0);
+    await expect(
+      page.getByRole('menuitem', { name: /Choose photos/ }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('menuitem', { name: /Take photo/ }),
+    ).toHaveCount(0);
   });
 
   test.describe('on a phone (touch)', () => {
-    test.use({ hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+    test.use({
+      hasTouch: true,
+      isMobile: true,
+      viewport: { width: 390, height: 844 },
+    });
 
     test('Take photo is a camera input and its photo joins the list like a chosen one', async ({
       page,
@@ -1064,18 +1344,22 @@ test.describe('project page', () => {
       await page.getByRole('button', { name: 'Attach' }).click();
       const take = page.getByRole('menuitem', { name: /Take photo/ });
       await expect(take).toBeVisible();
-      await expect(page.getByRole('menuitem', { name: /Choose photos/ })).toBeVisible();
+      await expect(
+        page.getByRole('menuitem', { name: /Choose photos/ }),
+      ).toBeVisible();
       await page.keyboard.press('Escape');
 
-      const camera = page.locator('input[type="file"][aria-label="Take photo"]');
+      const camera = page.locator(
+        'input[type="file"][aria-label="Take photo"]',
+      );
       await expect(camera).toHaveAttribute('capture', 'environment');
       await expect(camera).not.toHaveAttribute('multiple', /.*/);
-      await expect(page.locator('input[type="file"][aria-label="Choose photos"]')).toHaveAttribute(
-        'multiple',
-        '',
-      );
+      await expect(
+        page.locator('input[type="file"][aria-label="Choose photos"]'),
+      ).toHaveAttribute('multiple', '');
 
-      // A 1x1 PNG: the row appears at once, ready or unreadable, the same as for the library input.
+      // A 1x1 PNG: the row appears at once, ready or unreadable, the same as
+      // for the library input.
       await camera.setInputFiles({
         name: 'shot.png',
         mimeType: 'image/png',
@@ -1120,17 +1404,27 @@ test.describe('project page', () => {
     await mockLogbook(page, 'owner', async (route, method) => {
       if (method === 'PUT') {
         ifMatch = route.request().headers()['if-match'] ?? null;
-        await json(route, 412, { status: 412, title: 'Precondition Failed', detail: 'Changed.' });
+        await json(route, 412, {
+          status: 412,
+          title: 'Precondition Failed',
+          detail: 'Changed.',
+        });
         return true;
       }
       return false;
     });
     await page.goto('/logbook/project/?id=watermaker');
 
-    await page.getByRole('button', { name: /^Edit note from 7 Dec 2026/ }).click();
-    await page.getByLabel(/Edit the note from/).fill('Feed line run; tee tomorrow.');
+    await page
+      .getByRole('button', { name: /^Edit note from 7 Dec 2026/ })
+      .click();
+    await page
+      .getByLabel(/Edit the note from/)
+      .fill('Feed line run; tee tomorrow.');
     await page.getByRole('button', { name: 'Save note' }).click();
-    await expect(page.getByRole('alert')).toContainText('Someone else changed this');
+    await expect(page.getByRole('alert')).toContainText(
+      'Someone else changed this',
+    );
     await expect(page.getByRole('button', { name: 'Reload' })).toBeVisible();
     expect(ifMatch).toMatch(/^"note-/);
   });
@@ -1138,7 +1432,11 @@ test.describe('project page', () => {
   test('a 403 shows a clear message', async ({ page }) => {
     await mockLogbook(page, 'owner', async (route, method) => {
       if (method === 'DELETE') {
-        await json(route, 403, { status: 403, title: 'Forbidden', detail: 'Editor required.' });
+        await json(route, 403, {
+          status: 403,
+          title: 'Forbidden',
+          detail: 'Editor required.',
+        });
         return true;
       }
       return false;
@@ -1159,7 +1457,11 @@ test.describe('project page', () => {
     page,
   }) => {
     await page.route('**/.auth/login/**', (route) =>
-      route.fulfill({ status: 200, contentType: 'text/html', body: '<title>Sign in</title>' }),
+      route.fulfill({
+        status: 200,
+        contentType: 'text/html',
+        body: '<title>Sign in</title>',
+      }),
     );
     await mockLogbook(
       page,
@@ -1176,25 +1478,36 @@ test.describe('project page', () => {
       /\/\.auth\/login\/entra\?post_login_redirect_uri=\/logbook\/project\/%3Fid%3Dwatermaker/,
     );
 
-    // Back from sign-in and still refused: a Sign in link this time, not another redirect.
+    // Back from sign-in and still refused: a Sign in link this time, not
+    // another redirect.
     await page.goto('/logbook/project/?id=watermaker');
-    await expect(page.getByRole('alert')).toContainText('Your sign-in has ended');
-    await expect(page.getByRole('link', { name: 'Sign in', exact: true }).last()).toBeVisible();
+    await expect(page.getByRole('alert')).toContainText(
+      'Your sign-in has ended',
+    );
+    await expect(
+      page.getByRole('link', { name: 'Sign in', exact: true }).last(),
+    ).toBeVisible();
     expect(page.url()).toContain('/logbook/project/?id=watermaker');
   });
 
-  test('a 401 while still signed in shows the message instead of looping', async ({ page }) => {
+  test('a 401 while still signed in shows the message instead of looping', async ({
+    page,
+  }) => {
     await mockLogbook(page, 'crew', async (route) => {
       await json(route, 401, { status: 401, title: 'Unauthorized' });
       return true;
     });
     await page.goto('/logbook/');
 
-    await expect(page.getByRole('alert')).toContainText('Your sign-in has ended');
+    await expect(page.getByRole('alert')).toContainText(
+      'Your sign-in has ended',
+    );
     expect(page.url()).toMatch(/\/logbook\/$/);
   });
 
-  test('a 401 on saving keeps the text and offers sign-in without leaving', async ({ page }) => {
+  test('a 401 on saving keeps the text and offers sign-in without leaving', async ({
+    page,
+  }) => {
     await mockLogbook(page, 'owner', async (route, method) => {
       if (method === 'POST') {
         await json(route, 401, { status: 401, title: 'Unauthorized' });
@@ -1215,7 +1528,9 @@ test.describe('project page', () => {
     await expect(page.getByLabel('New note')).toHaveValue('Tee fitted.');
   });
 
-  test('an unknown person in the URL falls back to Everyone', async ({ page }) => {
+  test('an unknown person in the URL falls back to Everyone', async ({
+    page,
+  }) => {
     await mockLogbook(page, 'crew');
     await page.goto('/logbook/?who=someone-gone');
 
@@ -1223,7 +1538,9 @@ test.describe('project page', () => {
     await expect(page).toHaveURL(/\/logbook\/$/);
   });
 
-  test('photos open in a viewer that the arrow keys move through', async ({ page }) => {
+  test('photos open in a viewer that the arrow keys move through', async ({
+    page,
+  }) => {
     await mockLogbook(page, 'crew');
     await page.goto('/logbook/project/?id=watermaker');
 
@@ -1238,14 +1555,20 @@ test.describe('project page', () => {
     await expect(thumb).toBeFocused();
   });
 
-  test('a new project starts on the signed-in person, who can be changed', async ({ page }) => {
-    const calls = await mockLogbook(page, 'owner', async (route, method, path) => {
-      if (method === 'POST' && path === `${API}/projects`) {
-        await json(route, 200, sampleDetails('owner')[0]?.project);
-        return true;
-      }
-      return false;
-    });
+  test('a new project starts on the signed-in person, who can be changed', async ({
+    page,
+  }) => {
+    const calls = await mockLogbook(
+      page,
+      'owner',
+      async (route, method, path) => {
+        if (method === 'POST' && path === `${API}/projects`) {
+          await json(route, 200, sampleDetails('owner')[0]?.project);
+          return true;
+        }
+        return false;
+      },
+    );
     await page.goto('/logbook/');
     await page.getByRole('button', { name: 'New project' }).click();
     const assigned = page.getByRole('dialog').getByLabel('Assigned to');
@@ -1253,7 +1576,9 @@ test.describe('project page', () => {
     await assigned.selectOption({ label: 'Sam Example' });
     await page.getByRole('dialog').getByLabel('Title').fill('Anchor light');
     await page.getByRole('button', { name: 'Create project' }).click();
-    await expect.poll(() => calls.some((call) => call.method === 'POST')).toBe(true);
+    await expect
+      .poll(() => calls.some((call) => call.method === 'POST'))
+      .toBe(true);
     expect(calls.find((call) => call.method === 'POST')?.body).toMatchObject({
       assignedTo: 'u-81c2',
     });
@@ -1277,36 +1602,50 @@ test.describe('project page', () => {
     await expect(assigned).toHaveValue('u-81c2');
     await assigned.selectOption({ label: 'Alex Sample' });
     await page.getByRole('button', { name: 'Save changes' }).click();
-    await expect.poll(() => calls.some((call) => call.method === 'PUT')).toBe(true);
+    await expect
+      .poll(() => calls.some((call) => call.method === 'PUT'))
+      .toBe(true);
     expect(calls.find((call) => call.method === 'PUT')?.body).toMatchObject({
       assignedTo: 'u-3f9a',
     });
   });
 
-  test('an unassigned project stays on nobody when edited', async ({ page }) => {
+  test('an unassigned project stays on nobody when edited', async ({
+    page,
+  }) => {
     await mockLogbook(page, 'owner');
     await page.goto('/logbook/project/?id=bilge');
     await page.getByRole('button', { name: 'Edit project' }).click();
-    await expect(page.getByRole('dialog').getByLabel('Assigned to')).toHaveValue('');
+    await expect(
+      page.getByRole('dialog').getByLabel('Assigned to'),
+    ).toHaveValue('');
   });
 
   test('a new task starts on the signed-in person', async ({ page }) => {
     await mockLogbook(page, 'owner');
     await page.goto('/logbook/project/?id=watermaker');
     await page.getByRole('button', { name: 'Add task' }).click();
-    await expect(page.getByRole('dialog').getByLabel('Assigned to')).toHaveValue('u-3f9a');
+    await expect(
+      page.getByRole('dialog').getByLabel('Assigned to'),
+    ).toHaveValue('u-3f9a');
   });
 
-  test('ticking a task saves it Done with its own If-Match and says so', async ({ page }) => {
+  test('ticking a task saves it Done with its own If-Match and says so', async ({
+    page,
+  }) => {
     let ifMatch: string | null = null;
-    const calls = await mockLogbook(page, 'owner', async (route, method, path) => {
-      if (method === 'PUT' && /\/tasks\/[^/]+$/.test(path)) {
-        ifMatch = route.request().headers()['if-match'] ?? null;
-        await json(route, 200, {});
-        return true;
-      }
-      return false;
-    });
+    const calls = await mockLogbook(
+      page,
+      'owner',
+      async (route, method, path) => {
+        if (method === 'PUT' && /\/tasks\/[^/]+$/.test(path)) {
+          ifMatch = route.request().headers()['if-match'] ?? null;
+          await json(route, 200, {});
+          return true;
+        }
+        return false;
+      },
+    );
     await page.goto('/logbook/project/?id=watermaker');
     const box = page.getByRole('checkbox', {
       name: 'Mark task done: Plumb product line to the port tank',
@@ -1314,7 +1653,9 @@ test.describe('project page', () => {
     await expect(box).not.toBeChecked();
     await box.focus();
     await page.keyboard.press('Space');
-    await expect(page.getByRole('status').filter({ hasText: 'Task marked done' })).toBeAttached();
+    await expect(
+      page.getByRole('status').filter({ hasText: 'Task marked done' }),
+    ).toBeAttached();
     expect(ifMatch).toMatch(/^"task-/);
     expect(calls.find((call) => call.method === 'PUT')?.body).toMatchObject({
       name: 'Plumb product line to the port tank',
@@ -1337,14 +1678,24 @@ test.describe('project page', () => {
     });
     await expect(box).toBeChecked();
     await box.click();
-    await expect.poll(() => calls.some((call) => call.method === 'PUT')).toBe(true);
-    expect(calls.find((call) => call.method === 'PUT')?.body).toMatchObject({ status: 'ToDo' });
+    await expect
+      .poll(() => calls.some((call) => call.method === 'PUT'))
+      .toBe(true);
+    expect(calls.find((call) => call.method === 'PUT')?.body).toMatchObject({
+      status: 'ToDo',
+    });
   });
 
-  test('a refused tick is put back and the 412 says someone else changed it', async ({ page }) => {
+  test('a refused tick is put back and the 412 says someone else changed it', async ({
+    page,
+  }) => {
     await mockLogbook(page, 'owner', async (route, method) => {
       if (method === 'PUT') {
-        await json(route, 412, { status: 412, title: 'Precondition Failed', detail: 'Changed.' });
+        await json(route, 412, {
+          status: 412,
+          title: 'Precondition Failed',
+          detail: 'Changed.',
+        });
         return true;
       }
       return false;
@@ -1354,11 +1705,15 @@ test.describe('project page', () => {
       name: 'Mark task done: Plumb product line to the port tank',
     });
     await box.click();
-    await expect(page.getByRole('alert')).toContainText('Someone else changed this');
+    await expect(page.getByRole('alert')).toContainText(
+      'Someone else changed this',
+    );
     await expect(box).not.toBeChecked();
   });
 
-  test('Crew see the project owner but no checkbox and no Money group', async ({ page }) => {
+  test('Crew see the project owner but no checkbox and no Money group', async ({
+    page,
+  }) => {
     await mockLogbook(page, 'crew');
     await page.goto('/logbook/project/?id=watermaker');
     await expect(page.getByText('Sam Example').first()).toBeVisible();
@@ -1366,7 +1721,9 @@ test.describe('project page', () => {
   });
 
   for (const colorScheme of ['light', 'dark'] as const) {
-    test(`axe finds no serious or critical violations (${colorScheme})`, async ({ page }) => {
+    test(`axe finds no serious or critical violations (${colorScheme})`, async ({
+      page,
+    }) => {
       await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
       await mockLogbook(page, 'owner');
       await page.goto('/logbook/project/?id=watermaker');

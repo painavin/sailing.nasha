@@ -1,18 +1,19 @@
-// The zone of a position (open item #87): GeoTimeZone resolves on this machine, falls back only when it cannot, and a stored zone is judged once. Positions are made up.
+// The zone of a position (open item #87): GeoTimeZone resolves on this machine,
+// falls back only when it cannot, and a stored zone is judged once. Positions
+// are made up.
 using System;
 using System.Collections.Generic;
 using System.Linq;
-
 using NashaLib.Common;
 using NashaLib.Tracking;
-
 using Xunit;
-
 
 namespace NashaLib.Tests;
 
-// A lookup the test controls: the zone by a rule, and a count of the lookups made.
-internal sealed class FakeZones(Func<double, double, string?> rule) : IPositionZones
+// A lookup the test controls: the zone by a rule, and a count of the lookups
+// made.
+internal sealed class FakeZones(Func<double, double, string?> rule)
+    : IPositionZones
 {
     public int Lookups { get; private set; }
 
@@ -36,7 +37,10 @@ public sealed class PositionZonesFacts
 
         Assert.StartsWith("Etc/GMT", id, StringComparison.Ordinal);
         Assert.NotNull(SegmentZones.Find(id));
-        Assert.Equal(TimeSpan.FromHours(-2), SegmentZones.Find(id)!.BaseUtcOffset);
+        Assert.Equal(
+            TimeSpan.FromHours(-2),
+            SegmentZones.Find(id)!.BaseUtcOffset
+        );
     }
 
     [Fact]
@@ -46,17 +50,30 @@ public sealed class PositionZonesFacts
         string? east = _geo.ZoneIdAt(0.0, -22.4);
 
         Assert.NotEqual(west, east);
-        Assert.Equal(TimeSpan.FromHours(-2), SegmentZones.Find(west)!.BaseUtcOffset);
-        Assert.Equal(TimeSpan.FromHours(-1), SegmentZones.Find(east)!.BaseUtcOffset);
+        Assert.Equal(
+            TimeSpan.FromHours(-2),
+            SegmentZones.Find(west)!.BaseUtcOffset
+        );
+        Assert.Equal(
+            TimeSpan.FromHours(-1),
+            SegmentZones.Find(east)!.BaseUtcOffset
+        );
     }
 
     [Fact]
     public void EitherSideOfTheAntimeridianIsTwelveHoursEitherWay()
     {
-        TimeSpan west = SegmentZones.Find(_geo.ZoneIdAt(0.0, 179.9))!.BaseUtcOffset;
-        TimeSpan east = SegmentZones.Find(_geo.ZoneIdAt(0.0, -179.9))!.BaseUtcOffset;
+        TimeSpan west = SegmentZones
+            .Find(_geo.ZoneIdAt(0.0, 179.9))!
+            .BaseUtcOffset;
+        TimeSpan east = SegmentZones
+            .Find(_geo.ZoneIdAt(0.0, -179.9))!
+            .BaseUtcOffset;
 
-        Assert.Equal((TimeSpan.FromHours(12), TimeSpan.FromHours(-12)), (west, east));
+        Assert.Equal(
+            (TimeSpan.FromHours(12), TimeSpan.FromHours(-12)),
+            (west, east)
+        );
     }
 
     [Theory]
@@ -64,7 +81,10 @@ public sealed class PositionZonesFacts
     [InlineData(-91.0, 0.0)]
     [InlineData(0.0, 181.0)]
     [InlineData(double.NaN, 0.0)]
-    public void APositionTheLookupCannotResolveIsNullAndNeverThrows(double latitude, double longitude)
+    public void APositionTheLookupCannotResolveIsNullAndNeverThrows(
+        double latitude,
+        double longitude
+    )
     {
         Assert.Null(_geo.ZoneIdAt(latitude, longitude));
     }
@@ -72,8 +92,26 @@ public sealed class PositionZonesFacts
     [Fact]
     public void TheEtcZonesAGeoLookupAnswersAtSeaAreKnownOnThisMachine()
     {
-        // The ids a made-up open-sea sweep can store; a machine that did not know one would read it as absent and derive it again.
-        foreach (double lon in new[] { -179.0, -150.0, -120.0, -90.0, -60.0, -30.0, 0.0, 30.0, 60.0, 90.0, 120.0, 150.0, 179.0 })
+        // The ids a made-up open-sea sweep can store; a machine that did not
+        // know one would read it as absent and derive it again.
+        foreach (
+            double lon in new[]
+            {
+                -179.0,
+                -150.0,
+                -120.0,
+                -90.0,
+                -60.0,
+                -30.0,
+                0.0,
+                30.0,
+                60.0,
+                90.0,
+                120.0,
+                150.0,
+                179.0,
+            }
+        )
         {
             Assert.NotNull(SegmentZones.Find(_geo.ZoneIdAt(0.0, lon)));
         }
@@ -85,17 +123,31 @@ public sealed class PositionZonesFacts
         Assert.Null(SegmentZones.Find("Not/AZone"));
         Assert.Null(SegmentZones.Find(""));
         Assert.Null(SegmentZones.Find(null));
-        Segment stay = SegmentStoreContract.Make(0, SegmentKind.Stay) with { StartTimeZone = "Not/AZone", Centre = new GeoPoint(1, 2) };
+        Segment stay = SegmentStoreContract.Make(0, SegmentKind.Stay) with
+        {
+            StartTimeZone = "Not/AZone",
+            Centre = new GeoPoint(1, 2),
+        };
 
-        Assert.Equal("Asia/Tokyo", SegmentZones.StartZone(stay, FakeZones.Always("Asia/Tokyo")).Id);
-        Assert.Equal(TimeZoneInfo.Utc, SegmentZones.StartZone(stay, FakeZones.Always(null)));
+        Assert.Equal(
+            "Asia/Tokyo",
+            SegmentZones.StartZone(stay, FakeZones.Always("Asia/Tokyo")).Id
+        );
+        Assert.Equal(
+            TimeZoneInfo.Utc,
+            SegmentZones.StartZone(stay, FakeZones.Always(null))
+        );
     }
 
     [Fact]
     public void AStoredZoneIsUsedWithoutAnyLookup()
     {
         FakeZones lookup = FakeZones.Always("Asia/Tokyo");
-        Segment leg = SegmentStoreContract.Make(0) with { StartTimeZone = "Europe/Paris", EndTimeZone = "Asia/Kolkata" };
+        Segment leg = SegmentStoreContract.Make(0) with
+        {
+            StartTimeZone = "Europe/Paris",
+            EndTimeZone = "Asia/Kolkata",
+        };
 
         Assert.Equal("Europe/Paris", SegmentZones.StartZone(leg, lookup).Id);
         Assert.Equal("Asia/Kolkata", SegmentZones.EndZone(leg, lookup).Id);
@@ -105,24 +157,55 @@ public sealed class PositionZonesFacts
     [Fact]
     public void KeepOwnerChoicesKeepsTheStoredZoneAndFillsAMissingOneFromTheNewSegment()
     {
-        Segment incoming = SegmentStoreContract.Make(0) with { StartTimeZone = "Asia/Tokyo", EndTimeZone = "Asia/Tokyo" };
-        Segment stored = incoming with { StartTimeZone = "Europe/Paris", EndTimeZone = null };
+        Segment incoming = SegmentStoreContract.Make(0) with
+        {
+            StartTimeZone = "Asia/Tokyo",
+            EndTimeZone = "Asia/Tokyo",
+        };
+        Segment stored = incoming with
+        {
+            StartTimeZone = "Europe/Paris",
+            EndTimeZone = null,
+        };
 
         Segment kept = SegmentChecks.KeepOwnerChoices(incoming, stored);
 
-        Assert.Equal(("Europe/Paris", "Asia/Tokyo"), (kept.StartTimeZone, kept.EndTimeZone));
+        Assert.Equal(
+            ("Europe/Paris", "Asia/Tokyo"),
+            (kept.StartTimeZone, kept.EndTimeZone)
+        );
     }
 
     [Fact]
     public void AZoneIdRoundTripsAsWrittenAndAnUnknownOneFindsNoZone()
     {
-        Segment stay = SegmentStoreContract.Make(0, SegmentKind.Stay) with { StartTimeZone = "Asia/Tokyo", EndTimeZone = "Asia/Tokyo" };
-        System.Text.Json.Nodes.JsonObject document = SegmentDocument.ToDocument(stay);
+        Segment stay = SegmentStoreContract.Make(0, SegmentKind.Stay) with
+        {
+            StartTimeZone = "Asia/Tokyo",
+            EndTimeZone = "Asia/Tokyo",
+        };
+        System.Text.Json.Nodes.JsonObject document = SegmentDocument.ToDocument(
+            stay
+        );
 
         Segment same = SegmentDocument.FromDocument(Vessels.Nasha, document);
 
-        Assert.Equal(("Asia/Tokyo", "Asia/Tokyo"), (same.StartTimeZone, same.EndTimeZone));
+        Assert.Equal(
+            ("Asia/Tokyo", "Asia/Tokyo"),
+            (same.StartTimeZone, same.EndTimeZone)
+        );
         Assert.Null(SegmentZones.Find("Not/AZone"));
-        Assert.Equal("Asia/Tokyo", SegmentZones.StartZone(same with { StartTimeZone = null }, FakeZones.Always("Asia/Tokyo")).Id);
+        Assert.Equal(
+            "Asia/Tokyo",
+            SegmentZones
+                .StartZone(
+                    same with
+                    {
+                        StartTimeZone = null,
+                    },
+                    FakeZones.Always("Asia/Tokyo")
+                )
+                .Id
+        );
     }
 }

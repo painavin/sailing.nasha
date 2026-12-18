@@ -42,12 +42,38 @@ public partial class LogbookApiFacts
         F fixture = new();
         LogbookSeed seed = await fixture.SeedAsync();
 
-        ProjectNoteResponse byOwner = (await fixture.Api.CreateNoteAsync(F.Owner, new CreateNoteCommand(seed.ProjectRef, F.NoteRequest()), None)).Value;
-        ProjectNoteResponse byEditor = (await fixture.Api.CreateNoteAsync(F.Editor, new CreateNoteCommand(seed.ProjectRef, F.NoteRequest()), None)).Value;
-        ProjectNoteResponse byUnlisted = (await fixture.Api.CreateNoteAsync(
-            ApiHarness.SignedIn(F.UnlistedEditorId, Role.Editor), new CreateNoteCommand(seed.ProjectRef, F.NoteRequest()), None)).Value;
-        ProjectNoteResponse byUnlistedOwner = (await fixture.Api.CreateNoteAsync(
-            ApiHarness.SignedIn(F.UnlistedEditorId, Role.Owner, Role.Editor), new CreateNoteCommand(seed.ProjectRef, F.NoteRequest()), None)).Value;
+        ProjectNoteResponse byOwner = (
+            await fixture.Api.CreateNoteAsync(
+                F.Owner,
+                new CreateNoteCommand(seed.ProjectRef, F.NoteRequest()),
+                None
+            )
+        ).Value;
+        ProjectNoteResponse byEditor = (
+            await fixture.Api.CreateNoteAsync(
+                F.Editor,
+                new CreateNoteCommand(seed.ProjectRef, F.NoteRequest()),
+                None
+            )
+        ).Value;
+        ProjectNoteResponse byUnlisted = (
+            await fixture.Api.CreateNoteAsync(
+                ApiHarness.SignedIn(F.UnlistedEditorId, Role.Editor),
+                new CreateNoteCommand(seed.ProjectRef, F.NoteRequest()),
+                None
+            )
+        ).Value;
+        ProjectNoteResponse byUnlistedOwner = (
+            await fixture.Api.CreateNoteAsync(
+                ApiHarness.SignedIn(
+                    F.UnlistedEditorId,
+                    Role.Owner,
+                    Role.Editor
+                ),
+                new CreateNoteCommand(seed.ProjectRef, F.NoteRequest()),
+                None
+            )
+        ).Value;
 
         Assert.Equal(F.Now, byOwner.RecordedAt);
         Assert.Equal(TimeSpan.Zero, byOwner.RecordedAt.Offset);
@@ -55,10 +81,23 @@ public partial class LogbookApiFacts
         Assert.Equal("Shannon", byEditor.AuthorName);
         Assert.Equal("Editor", byUnlisted.AuthorName);
         Assert.Equal("Owner", byUnlistedOwner.AuthorName);
-        ProjectNote stored = (await fixture.Store.GetNoteAsync(Vessels.Nasha, seed.Project.Value.Id, byOwner.Id, None)).Value.Value;
+        ProjectNote stored = (
+            await fixture.Store.GetNoteAsync(
+                Vessels.Nasha,
+                seed.Project.Value.Id,
+                byOwner.Id,
+                None
+            )
+        )
+            .Value
+            .Value;
         Assert.Equal(Role.Owner, stored.AuthorRole);
         Assert.Equal(F.OwnerId.ToString("D"), stored.Stamp.CreatedBy);
-        Assert.DoesNotContain(F.OwnerId.ToString("D"), JsonSerializer.Serialize(byOwner, _web), StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(
+            F.OwnerId.ToString("D"),
+            JsonSerializer.Serialize(byOwner, _web),
+            StringComparison.OrdinalIgnoreCase
+        );
     }
 
     [Theory]
@@ -68,12 +107,27 @@ public partial class LogbookApiFacts
     {
         F fixture = new();
         LogbookSeed seed = await fixture.SeedAsync();
-        ProjectNoteRequest request = new("Photo of the chainplate", [new(NoteAttachmentKind.Photo, "c.jpg", "image/jpeg", 100, isMoney)]);
+        ProjectNoteRequest request = new(
+            "Photo of the chainplate",
+            [new(NoteAttachmentKind.Photo, "c.jpg", "image/jpeg", 100, isMoney)]
+        );
 
-        Result<ProjectNoteResponse> result = await fixture.Api.CreateNoteAsync(F.Owner, new CreateNoteCommand(seed.ProjectRef, request), None);
+        Result<ProjectNoteResponse> result = await fixture.Api.CreateNoteAsync(
+            F.Owner,
+            new CreateNoteCommand(seed.ProjectRef, request),
+            None
+        );
 
         Assert.Equal(ErrorKind.Validation, result.Error?.Kind);
-        Assert.Single((await fixture.Store.ListNotesAsync(Vessels.Nasha, seed.Project.Value.Id, None)).Value);
+        Assert.Single(
+            (
+                await fixture.Store.ListNotesAsync(
+                    Vessels.Nasha,
+                    seed.Project.Value.Id,
+                    None
+                )
+            ).Value
+        );
     }
 
     [Fact]
@@ -82,7 +136,14 @@ public partial class LogbookApiFacts
         F fixture = new();
         LogbookSeed seed = await fixture.SeedAsync();
 
-        Result<ProjectNoteResponse> result = await fixture.Api.CreateNoteAsync(F.Editor, new CreateNoteCommand(seed.ProjectRef, new ProjectNoteRequest("Text", [])), None);
+        Result<ProjectNoteResponse> result = await fixture.Api.CreateNoteAsync(
+            F.Editor,
+            new CreateNoteCommand(
+                seed.ProjectRef,
+                new ProjectNoteRequest("Text", [])
+            ),
+            None
+        );
 
         Assert.Empty(result.Value.Attachments);
     }
@@ -95,7 +156,11 @@ public partial class LogbookApiFacts
         F fixture = new();
         LogbookSeed seed = await fixture.SeedAsync();
 
-        Result<ProjectNoteResponse> created = await fixture.Api.CreateNoteAsync(F.Editor, new CreateNoteCommand(seed.ProjectRef, F.NoteRequest(text)), None);
+        Result<ProjectNoteResponse> created = await fixture.Api.CreateNoteAsync(
+            F.Editor,
+            new CreateNoteCommand(seed.ProjectRef, F.NoteRequest(text)),
+            None
+        );
 
         Assert.Equal(ErrorKind.Validation, created.Error?.Kind);
         Assert.Empty(fixture.Audit.Entries);
@@ -108,12 +173,46 @@ public partial class LogbookApiFacts
         LogbookSeed seed = await fixture.SeedAsync();
         fixture.Clock.Now = F.Now.AddDays(1);
 
-        ProjectNoteResponse updated = (await fixture.Api.UpdateNoteAsync(
-            F.Editor, new UpdateNoteCommand(seed.NoteRef, new ProjectNoteUpdateRequest("Rigger booked for 6 January."), seed.Note.ETag), None)).Value;
+        ProjectNoteResponse updated = (
+            await fixture.Api.UpdateNoteAsync(
+                F.Editor,
+                new UpdateNoteCommand(
+                    seed.NoteRef,
+                    new ProjectNoteUpdateRequest(
+                        "Rigger booked for 6 January."
+                    ),
+                    seed.Note.ETag
+                ),
+                None
+            )
+        ).Value;
 
-        ProjectNote stored = (await fixture.Store.GetNoteAsync(Vessels.Nasha, seed.Project.Value.Id, seed.Note.Value.Id, None)).Value.Value;
-        Assert.Equal(seed.Note.Value with { Text = "Rigger booked for 6 January.", Stamp = stored.Stamp }, stored);
-        Assert.Equal(seed.Note.Value.Stamp with { UpdatedBy = F.EditorId.ToString("D"), UpdatedAt = F.Now.AddDays(1) }, stored.Stamp);
+        ProjectNote stored = (
+            await fixture.Store.GetNoteAsync(
+                Vessels.Nasha,
+                seed.Project.Value.Id,
+                seed.Note.Value.Id,
+                None
+            )
+        )
+            .Value
+            .Value;
+        Assert.Equal(
+            seed.Note.Value with
+            {
+                Text = "Rigger booked for 6 January.",
+                Stamp = stored.Stamp,
+            },
+            stored
+        );
+        Assert.Equal(
+            seed.Note.Value.Stamp with
+            {
+                UpdatedBy = F.EditorId.ToString("D"),
+                UpdatedAt = F.Now.AddDays(1),
+            },
+            stored.Stamp
+        );
         Assert.Equal(seed.Note.Value.RecordedAt, updated.RecordedAt);
         Assert.Equal(F.Now.AddDays(1), updated.UpdatedAt);
         Assert.Equal("Navin", updated.AuthorName);
@@ -128,15 +227,39 @@ public partial class LogbookApiFacts
         for (int noteIdx = 0; noteIdx < 7; noteIdx++)
         {
             fixture.Clock.Now = F.Now.AddMinutes(noteIdx);
-            created.Add((await fixture.Api.CreateNoteAsync(F.Editor, new CreateNoteCommand(seed.ProjectRef, F.NoteRequest($"Entry {noteIdx}")), None)).Value.Id);
+            created.Add(
+                (
+                    await fixture.Api.CreateNoteAsync(
+                        F.Editor,
+                        new CreateNoteCommand(
+                            seed.ProjectRef,
+                            F.NoteRequest($"Entry {noteIdx}")
+                        ),
+                        None
+                    )
+                )
+                    .Value
+                    .Id
+            );
         }
 
-        ProjectNoteListResponse notes = (await fixture.Api.ListNotesAsync(F.Crew, seed.ProjectRef, None)).Value;
-        ProjectDetailResponse detail = (await fixture.Api.GetProjectAsync(F.Crew, seed.ProjectRef, None)).Value;
+        ProjectNoteListResponse notes = (
+            await fixture.Api.ListNotesAsync(F.Crew, seed.ProjectRef, None)
+        ).Value;
+        ProjectDetailResponse detail = (
+            await fixture.Api.GetProjectAsync(F.Crew, seed.ProjectRef, None)
+        ).Value;
 
-        List<string> newestFirst = created.AsEnumerable().Reverse().Append(seed.Note.Value.Id).ToList();
+        List<string> newestFirst = created
+            .AsEnumerable()
+            .Reverse()
+            .Append(seed.Note.Value.Id)
+            .ToList();
         Assert.Equal(newestFirst, notes.Notes.Select(note => note.Id));
-        Assert.Equal(newestFirst.Take(LogbookLimits.NotesOnProjectDetail), detail.LatestNotes.Select(note => note.Id));
+        Assert.Equal(
+            newestFirst.Take(LogbookLimits.NotesOnProjectDetail),
+            detail.LatestNotes.Select(note => note.Id)
+        );
         Assert.Equal(8, detail.NotesTotal);
     }
 }

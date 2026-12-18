@@ -16,13 +16,14 @@ using System.Collections.Generic;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
-
 using NashaLib.Common;
-
 
 namespace NashaLib.Tests;
 
-internal sealed class FakeConsole(bool isInputInteractive, params string?[] inputLines) : INashaConsole
+internal sealed class FakeConsole(
+    bool isInputInteractive,
+    params string?[] inputLines
+) : INashaConsole
 {
     private readonly Queue<string?> _inputLines = new(inputLines);
 
@@ -45,6 +46,8 @@ internal sealed class FakeConsole(bool isInputInteractive, params string?[] inpu
     {
         cancellationToken.ThrowIfCancellationRequested();
         LinesRead++;
-        return ValueTask.FromResult(_inputLines.Count > 0 ? _inputLines.Dequeue() : null);
+        return ValueTask.FromResult(
+            _inputLines.Count > 0 ? _inputLines.Dequeue() : null
+        );
     }
 }

@@ -1,5 +1,6 @@
-// The action group (svnasha-alerts) that budget alerts, and later operational alerts, notify.
-// The address comes in from the environment: it's personal data and is never committed.
+// The action group (svnasha-alerts) that budget alerts, and later operational
+// alerts, notify. The address comes in from the environment: it's personal data
+// and is never committed.
 param name string
 param tags object
 @secure()

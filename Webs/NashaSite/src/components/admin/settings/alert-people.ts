@@ -9,7 +9,8 @@
  *
  * Abstract
  *
- *      The pure side of the "Who is alerted" card: the list order and what each person's channels say.
+ *      The pure side of the "Who is alerted" card: the list order and what each
+ *      person's channels say.
  *
  * Author
  *
@@ -23,7 +24,8 @@ export const RECIPIENTS_KEY = 'Nasha:Alerts:Recipients';
 
 export const TOKEN_SHAPE = /^[A-Za-z0-9]{30}$/;
 
-// A rough check so an obvious slip is caught before the server's own check; the server decides.
+// A rough check so an obvious slip is caught before the server's own check; the
+// server decides.
 export const EMAIL_SHAPE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 // The list as the setting holds it: person ids in the order they are alerted.
@@ -33,7 +35,11 @@ export function idsOf(value: unknown): string[] {
     : [];
 }
 
-export function moveId(ids: readonly string[], id: string, direction: -1 | 1): string[] {
+export function moveId(
+  ids: readonly string[],
+  id: string,
+  direction: -1 | 1,
+): string[] {
   const from = ids.indexOf(id);
   const to = from + direction;
   if (from < 0 || to < 0 || to >= ids.length) {
@@ -58,15 +64,26 @@ export function addId(ids: readonly string[], id: string): string[] {
   return ids.includes(id) ? [...ids] : [...ids, id];
 }
 
-// "Anyone who has subscribed can be added": subscribed, able to be alerted, and not already on the list.
-export function addable(people: readonly AlertPerson[], ids: readonly string[]): AlertPerson[] {
+// "Anyone who has subscribed can be added": subscribed, able to be alerted, and
+// not already on the list.
+export function addable(
+  people: readonly AlertPerson[],
+  ids: readonly string[],
+): AlertPerson[] {
   return people.filter(
-    (person) => person.pushover.subscribed && person.eligible && !ids.includes(person.personId),
+    (person) =>
+      person.pushover.subscribed &&
+      person.eligible &&
+      !ids.includes(person.personId),
   );
 }
 
-// The people on the list in the list's order; an id the server no longer knows still shows, so it can be removed.
-export function listed(people: readonly AlertPerson[], ids: readonly string[]): AlertPerson[] {
+// The people on the list in the list's order; an id the server no longer knows
+// still shows, so it can be removed.
+export function listed(
+  people: readonly AlertPerson[],
+  ids: readonly string[],
+): AlertPerson[] {
   return ids.map(
     (id) =>
       people.find((person) => person.personId === id) ?? {
@@ -83,7 +100,9 @@ export function listed(people: readonly AlertPerson[], ids: readonly string[]): 
 }
 
 export function pushoverText(person: AlertPerson): string {
-  return person.pushover.subscribed ? subscribedSince(person.pushover.since) : NOT_SUBSCRIBED;
+  return person.pushover.subscribed
+    ? subscribedSince(person.pushover.since)
+    : NOT_SUBSCRIBED;
 }
 
 export function emailText(person: AlertPerson): string {
@@ -100,7 +119,11 @@ export function reachText(person: AlertPerson): string | null {
     : 'Nothing can reach this person: they have not subscribed.';
 }
 
-export function checkLine(name: string, status: string, detail: string | null | undefined): string {
+export function checkLine(
+  name: string,
+  status: string,
+  detail: string | null | undefined,
+): string {
   switch (status) {
     case 'ok':
       return `${name}: works`;
@@ -111,11 +134,15 @@ export function checkLine(name: string, status: string, detail: string | null | 
   }
 }
 
-export function tokenText(set: boolean, updatedAt: string | null | undefined): string {
+export function tokenText(
+  set: boolean,
+  updatedAt: string | null | undefined,
+): string {
   if (!set) {
     return 'Not set';
   }
-  const when = updatedAt === null || updatedAt === undefined ? null : new Date(updatedAt);
+  const when =
+    updatedAt === null || updatedAt === undefined ? null : new Date(updatedAt);
   return when === null || Number.isNaN(when.getTime())
     ? 'Set'
     : `Set on ${when.toLocaleDateString(undefined, { dateStyle: 'medium' })}`;

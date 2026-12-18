@@ -5,7 +5,8 @@
  *
  * Abstract
  *
- *      The running host's name, informational version and build date, as stamped by Common.targets.
+ *      The running host's name, informational version and build date, as
+ *      stamped by Common.targets.
  *
  * Author
  *
@@ -33,19 +34,29 @@ public sealed record ServiceIdentity(string Name, string Version)
         ArgumentNullException.ThrowIfNull(assembly);
 
         AssemblyName assemblyName = assembly.GetName();
-        string version = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion
+        string version = assembly
+            .GetCustomAttribute<AssemblyInformationalVersionAttribute>()
+            ?.InformationalVersion
             ?? assemblyName.Version?.ToString()
             ?? "0.0.0";
 
-        // A stamp that is present but malformed is a build bug, so ParseExact throws rather than hiding it.
-        string? buildDate = assembly.GetCustomAttributes<AssemblyMetadataAttribute>()
-            .FirstOrDefault(attribute => attribute.Key == BuildDateKey)?.Value;
+        // A stamp that is present but malformed is a build bug, so ParseExact
+        // throws rather than hiding it.
+        string? buildDate = assembly
+            .GetCustomAttributes<AssemblyMetadataAttribute>()
+            .FirstOrDefault(attribute => attribute.Key == BuildDateKey)
+            ?.Value;
 
         return new ServiceIdentity(assemblyName.Name ?? "unknown", version)
         {
             BuildDate = buildDate is null
                 ? null
-                : DateTimeOffset.ParseExact(buildDate, BuildDateFormat, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal),
+                : DateTimeOffset.ParseExact(
+                    buildDate,
+                    BuildDateFormat,
+                    CultureInfo.InvariantCulture,
+                    DateTimeStyles.AssumeUniversal
+                ),
         };
     }
 }

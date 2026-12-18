@@ -10,8 +10,9 @@
  *
  * Abstract
  *
- *      gps-fix-serving section 6 lifetime counters from GET /api/stats/lifetime. Public and anonymous, fetched in the
- *      browser; never built into a page.
+ *      gps-fix-serving section 6 lifetime counters from GET
+ *      /api/stats/lifetime. Public and anonymous, fetched in the browser; never
+ *      built into a page.
  *
  * Author
  *
@@ -21,7 +22,11 @@
 // Meaning of each field: gps-fix-processing section 7.
 import type { Client } from 'openapi-fetch';
 import type { paths } from '../api/schema';
-import { settle, toNumber, type ApiResult } from '../components/logbook/data/logbook-api';
+import {
+  settle,
+  toNumber,
+  type ApiResult,
+} from '../components/logbook/data/logbook-api';
 
 export interface LifetimeStats {
   readonly milesSailedNm: number;
@@ -36,7 +41,9 @@ export interface LifetimeStats {
 
 export const LIFETIME_FAILED = 'The numbers could not be loaded.';
 
-export async function fetchLifetimeStats(client: Client<paths>): Promise<ApiResult<LifetimeStats>> {
+export async function fetchLifetimeStats(
+  client: Client<paths>,
+): Promise<ApiResult<LifetimeStats>> {
   const result = await settle(() => client.GET('/api/stats/lifetime'));
   if (!result.ok) {
     return result;

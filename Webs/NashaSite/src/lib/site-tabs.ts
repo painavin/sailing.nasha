@@ -10,8 +10,9 @@
  *
  * Abstract
  *
- *      The site's tabs and the sign-in links in the header. Hiding a tab is cosmetic only: route rules gate the pages
- *      and NashaApi checks the area and role on every request.
+ *      The site's tabs and the sign-in links in the header. Hiding a tab is
+ *      cosmetic only: route rules gate the pages and NashaApi checks the area
+ *      and role on every request.
  *
  * Author
  *
@@ -19,18 +20,28 @@
  *
  */
 
-export type TabId = 'home' | 'journal' | 'where' | 'stats' | 'boat' | 'story' | 'logbook' | 'admin';
+export type TabId =
+  | 'home'
+  | 'journal'
+  | 'where'
+  | 'stats'
+  | 'boat'
+  | 'story'
+  | 'logbook'
+  | 'admin';
 
 export interface SiteTab {
   readonly id: TabId;
   readonly label: string;
   readonly href: string;
-  // Roles that see the tab; undefined means everyone. Same lists as the route rules.
+  // Roles that see the tab; undefined means everyone. Same lists as the route
+  // rules.
   readonly roles?: readonly string[];
 }
 
 export const LOGBOOK_ROLES = ['crew', 'editor', 'owner'] as const;
-// Who sees the exact position (the crew cards on Where we are): Lookout too, and nothing else of the logbook.
+// Who sees the exact position (the crew cards on Where we are): Lookout too,
+// and nothing else of the logbook.
 export const LOCATION_ROLES = ['crew', 'lookout', 'editor', 'owner'] as const;
 export const ADMIN_ROLES = ['owner'] as const;
 
@@ -49,8 +60,9 @@ export const ACCOUNT_PATH = '/account/';
 export const SIGN_OUT_PATH = '/.auth/logout?post_logout_redirect_uri=/';
 const SIGN_IN_BASE = '/.auth/login/entra?post_login_redirect_uri=';
 
-// Only our own paths come back after sign-in, with at most a plain query (/logbook/project/?id=…):
-// no other host, no "//" or "\", no fragment. Anything else goes home.
+// Only our own paths come back after sign-in, with at most a plain query
+// (/logbook/project/?id=…): no other host, no "//" or "\", no fragment.
+// Anything else goes home.
 const SAFE_RETURN_PATH = /^\/(?![/\\])[A-Za-z0-9\-._~/]*$/;
 const SAFE_RETURN_QUERY = /^\?[A-Za-z0-9\-._~=&%+]*$/;
 
@@ -58,29 +70,42 @@ export function safeReturnPath(returnTo: string): string {
   const queryAt = returnTo.indexOf('?');
   const path = queryAt === -1 ? returnTo : returnTo.slice(0, queryAt);
   const query = queryAt === -1 ? '' : returnTo.slice(queryAt);
-  const safe = SAFE_RETURN_PATH.test(path) && (query === '' || SAFE_RETURN_QUERY.test(query));
+  const safe =
+    SAFE_RETURN_PATH.test(path) &&
+    (query === '' || SAFE_RETURN_QUERY.test(query));
   return safe ? `${path}${query === '?' ? '' : query}` : '/';
 }
 
-// Encoded, so the page's own query stays inside the one parameter; slashes are left readable.
+// Encoded, so the page's own query stays inside the one parameter; slashes are
+// left readable.
 export function signInHref(returnTo: string): string {
-  return SIGN_IN_BASE + encodeURIComponent(safeReturnPath(returnTo)).replace(/%2F/g, '/');
+  return (
+    SIGN_IN_BASE +
+    encodeURIComponent(safeReturnPath(returnTo)).replace(/%2F/g, '/')
+  );
 }
 
 export function canSeeTab(tab: SiteTab, roles: readonly string[]): boolean {
-  return tab.roles === undefined || tab.roles.some((role) => roles.includes(role));
+  return (
+    tab.roles === undefined || tab.roles.some((role) => roles.includes(role))
+  );
 }
 
-// The tab a page belongs to, by its path: /logbook/project/ is in Logbook. Home matches only "/".
+// The tab a page belongs to, by its path: /logbook/project/ is in Logbook. Home
+// matches only "/".
 export function activeTabFor(pathname: string): TabId | undefined {
   const path = pathname.endsWith('/') ? pathname : `${pathname}/`;
-  return SITE_TABS.find((tab) => (tab.href === '/' ? path === '/' : path.startsWith(tab.href)))?.id;
+  return SITE_TABS.find((tab) =>
+    tab.href === '/' ? path === '/' : path.startsWith(tab.href),
+  )?.id;
 }
 
-// Elements shown only to some roles carry this attribute: a space-separated role list.
+// Elements shown only to some roles carry this attribute: a space-separated
+// role list.
 export const ROLES_ATTRIBUTE = 'data-show-for';
 
-// The opposite: elements shown to everyone except these roles (the public stand-in for a crew-only card, same size).
+// The opposite: elements shown to everyone except these roles (the public
+// stand-in for a crew-only card, same size).
 export const HIDE_FOR_ATTRIBUTE = 'data-hide-for';
 
 // Every element either attribute gates.
@@ -96,8 +121,12 @@ export interface RoleGated {
   hidden: boolean | string;
 }
 
-// Reveals or hides each role-gated element for the signed-in person's roles (signed out: none).
-export function applyRoleVisibility(elements: Iterable<RoleGated>, roles: readonly string[]): void {
+// Reveals or hides each role-gated element for the signed-in person's roles
+// (signed out: none).
+export function applyRoleVisibility(
+  elements: Iterable<RoleGated>,
+  roles: readonly string[],
+): void {
   for (const element of elements) {
     const showFor = element.getAttribute(ROLES_ATTRIBUTE);
     const hideFor = element.getAttribute(HIDE_FOR_ATTRIBUTE);
@@ -108,5 +137,6 @@ export function applyRoleVisibility(elements: Iterable<RoleGated>, roles: readon
   }
 }
 
-// Fired on document after the role-gated tabs change, so the tab bar can redo its edge fades.
+// Fired on document after the role-gated tabs change, so the tab bar can redo
+// its edge fades.
 export const TABS_CHANGED_EVENT = 'nasha:tabs-changed';

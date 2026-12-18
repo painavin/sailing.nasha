@@ -9,7 +9,8 @@
  *
  * Abstract
  *
- *      Tests: the public files client (answer cache, filter and sort, urls, descriptions, failures).
+ *      Tests: the public files client (answer cache, filter and sort, urls,
+ *      descriptions, failures).
  *
  * Author
  *
@@ -42,7 +43,8 @@ function answer(files: string[], over: Record<string, unknown> = {}): Response {
 function stub(...responses: (Response | Error)[]) {
   let calls = 0;
   const send = vi.fn<(request: Request) => Promise<Response>>(() => {
-    const next: Response | Error | undefined = responses[Math.min(calls, responses.length - 1)];
+    const next: Response | Error | undefined =
+      responses[Math.min(calls, responses.length - 1)];
     calls += 1;
     return next instanceof Error
       ? Promise.reject(next)
@@ -92,7 +94,10 @@ describe('publicFiles', () => {
     const files = await publicFiles('site', 'our-story');
 
     expect(files).toEqual([
-      { name: 'one photo.jpg', url: `${BASE}/our-story/one%20photo.jpg?${TOKEN}` },
+      {
+        name: 'one photo.jpg',
+        url: `${BASE}/our-story/one%20photo.jpg?${TOKEN}`,
+      },
     ]);
   });
 
@@ -168,7 +173,9 @@ describe('publicFilesAnswer', () => {
 
   it('reuses an answer with more than the margin left', async () => {
     const send = stub(
-      answer([], { expiresAt: new Date(Date.now() + 11 * 60 * 1000).toISOString() }),
+      answer([], {
+        expiresAt: new Date(Date.now() + 11 * 60 * 1000).toISOString(),
+      }),
     );
 
     await publicFilesAnswer('site', 'our-story');
@@ -178,7 +185,10 @@ describe('publicFilesAnswer', () => {
   });
 
   it('forgets a failure so the next caller asks again', async () => {
-    const send = stub(Response.json({ status: 429 }, { status: 429 }), answer(['a.jpg']));
+    const send = stub(
+      Response.json({ status: 429 }, { status: 429 }),
+      answer(['a.jpg']),
+    );
 
     expect((await publicFilesAnswer('site', 'our-story')).ok).toBe(false);
     await Promise.resolve();

@@ -9,8 +9,9 @@
  *
  * Abstract
  *
- *      The Test alarm row: one button with a plain confirmation, live status while the phones ring, the last results,
- *      and the server's own words for any error. Times are in the boat's zone.
+ *      The Test alarm row: one button with a plain confirmation, live status
+ *      while the phones ring, the last results, and the server's own words for
+ *      any error. Times are in the boat's zone.
  *
  * Author
  *
@@ -54,7 +55,11 @@ const PERSON_TONES: Record<PersonTone, string> = {
   bad: 'text-red-800 dark:text-red-300',
 };
 
-const PERSON_ICONS: Record<PersonTone, string> = { good: 'check', waiting: 'clock', bad: 'x' };
+const PERSON_ICONS: Record<PersonTone, string> = {
+  good: 'check',
+  waiting: 'clock',
+  bad: 'x',
+};
 
 export interface TestAlarmViewProps {
   settingKey: string;
@@ -75,7 +80,10 @@ function People({ view, timeZone }: { view: TestAlarmView; timeZone: string }) {
       {view.people.map((person) => {
         const line = personLine(person, timeZone);
         return (
-          <li key={person.label} className={`flex items-start gap-1.5 ${PERSON_TONES[line.tone]}`}>
+          <li
+            key={person.label}
+            className={`flex items-start gap-1.5 ${PERSON_TONES[line.tone]}`}
+          >
             <span className="mt-0.5">
               <Icon name={PERSON_ICONS[line.tone]} size={14} />
             </span>
@@ -93,26 +101,39 @@ function Extras({ view }: { view: TestAlarmView }) {
   const cleared = clearedLine(view.clearedKeys);
   const emailOnly = emailOnlyLine(view.emailOnly);
   const emailFailures = view.emails.filter((email) => !email.sent);
-  const emailed = view.emails.filter((email) => email.sent).map((email) => email.label);
+  const emailed = view.emails
+    .filter((email) => email.sent)
+    .map((email) => email.label);
   return (
     <>
-      {emailOnly ? <p className="mt-1 text-sm text-ink-muted">{emailOnly}</p> : null}
+      {emailOnly ? (
+        <p className="mt-1 text-sm text-ink-muted">{emailOnly}</p>
+      ) : null}
       {cleared ? (
-        <p className="mt-1 text-sm font-semibold text-red-800 dark:text-red-300">{cleared}</p>
+        <p className="mt-1 text-sm font-semibold text-red-800 dark:text-red-300">
+          {cleared}
+        </p>
       ) : null}
       {emailed.length > 0 ? (
         <p className="mt-1 text-sm text-ink-muted">
-          An information email, which cannot be acknowledged, was sent to {emailed.join(', ')}.
+          An information email, which cannot be acknowledged, was sent to{' '}
+          {emailed.join(', ')}.
         </p>
       ) : null}
       {emailFailures.map((email) => (
-        <p key={email.label} className="mt-1 text-sm text-red-800 dark:text-red-300">
+        <p
+          key={email.label}
+          className="mt-1 text-sm text-red-800 dark:text-red-300"
+        >
           The information email to {email.label} could not be sent
           {email.failure ? `: ${email.failure}` : '.'}
         </p>
       ))}
       {view.problems.map((problem) => (
-        <p key={problem} className="mt-1 text-sm text-red-800 dark:text-red-300">
+        <p
+          key={problem}
+          className="mt-1 text-sm text-red-800 dark:text-red-300"
+        >
           {problem}
         </p>
       ))}
@@ -121,7 +142,8 @@ function Extras({ view }: { view: TestAlarmView }) {
 }
 
 export function TestAlarmCardView(props: TestAlarmViewProps) {
-  const { settingKey, label, response, loadFailed, phase, notice, timeZone } = props;
+  const { settingKey, label, response, loadFailed, phase, notice, timeZone } =
+    props;
   const current = response?.current ?? null;
   const running = current?.status === 'running';
   const busy = phase === 'sending' || running;
@@ -150,8 +172,15 @@ export function TestAlarmCardView(props: TestAlarmViewProps) {
           onCancel={props.onCancel}
         />
       ) : null}
-      <div role="status" aria-live="polite" id={idOf(settingKey, 'status')} className="text-sm">
-        {phase === 'sending' ? <p className="text-ink-muted">Sending the test alarm…</p> : null}
+      <div
+        role="status"
+        aria-live="polite"
+        id={idOf(settingKey, 'status')}
+        className="text-sm"
+      >
+        {phase === 'sending' ? (
+          <p className="text-ink-muted">Sending the test alarm…</p>
+        ) : null}
         {notice && phase !== 'sending' ? (
           <p className={`font-semibold ${TONES[notice.tone]}`}>{notice.text}</p>
         ) : null}
@@ -170,21 +199,30 @@ export function TestAlarmCardView(props: TestAlarmViewProps) {
           </section>
         ) : null}
         {loadFailed ? (
-          <p className="text-sm text-ink-muted">The test alarm status could not be loaded.</p>
+          <p className="text-sm text-ink-muted">
+            The test alarm status could not be loaded.
+          </p>
         ) : null}
         {!response && !loadFailed ? (
           <p className="text-sm text-ink-muted">Loading the last results…</p>
         ) : null}
         {response && finished.length === 0 && !running ? (
-          <p className="text-sm text-ink-muted">No test alarm has been sent yet.</p>
+          <p className="text-sm text-ink-muted">
+            No test alarm has been sent yet.
+          </p>
         ) : null}
         {finished.length > 0 ? (
           <section aria-label="Last test alarms">
             <h4 className="text-sm font-semibold text-ink">Last results</h4>
             <ul className="mt-1 flex flex-col gap-2">
               {finished.map((view) => (
-                <li key={view.id} className="rounded-md border border-ink-muted/30 p-2">
-                  <p className={`text-sm font-semibold ${TONES[outcomeTone(view)]}`}>
+                <li
+                  key={view.id}
+                  className="rounded-md border border-ink-muted/30 p-2"
+                >
+                  <p
+                    className={`text-sm font-semibold ${TONES[outcomeTone(view)]}`}
+                  >
                     {formatBoatTime(view.startedAt, timeZone)}: {view.message}
                   </p>
                   <People view={view} timeZone={timeZone} />
@@ -240,7 +278,8 @@ export function TestAlarmCtl({
     };
   }, [reads]);
 
-  // A running test is followed until it ends; each look also lets the server read Pushover's receipts.
+  // A running test is followed until it ends; each look also lets the server
+  // read Pushover's receipts.
   const going = response?.current?.status === 'running';
   useEffect(() => {
     if (!going) {

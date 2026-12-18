@@ -9,7 +9,8 @@
  *
  * Abstract
  *
- *      Lets TypeScript accept the style imports of the copied TipTap template, which are .scss files.
+ *      Lets TypeScript accept the style imports of the copied TipTap template,
+ *      which are .scss files.
  *
  * Author
  *

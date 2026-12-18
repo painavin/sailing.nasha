@@ -11,8 +11,9 @@
  *
  * Abstract
  *
- *      The Crew section: Navin, Shannon, and the ship's cats Irish and Saoirse. The first photo is the built-in one,
- *      which the carousel island replaces when the site container has photos.
+ *      The Crew section: Navin, Shannon, and the ship's cats Irish and Saoirse.
+ *      The first photo is the built-in one, which the carousel island replaces
+ *      when the site container has photos.
  *
  * Author
  *
@@ -25,7 +26,11 @@ import SiteCarousel from './SiteCarousel';
 ---
 
 {/* Navin, Shannon, and the ship's cats Irish and Saoirse. */}
-<section id="crew" aria-labelledby="crew-title" class="scroll-mt-6 py-20 sm:py-28">
+<section
+  id="crew"
+  aria-labelledby="crew-title"
+  class="scroll-mt-6 py-20 sm:py-28"
+>
   <div class="mx-auto max-w-6xl px-5">
     <p class="eyebrow text-accent">On board</p>
     <h2 id="crew-title" class="display mt-3 text-4xl sm:text-5xl">
@@ -72,7 +77,10 @@ import SiteCarousel from './SiteCarousel';
             <h4 class="display text-3xl">{cat.name}</h4>
             {cat.pronunciation && (
               <p class="mt-1 text-sm text-ink-muted">
-                Say <span class="font-semibold text-ink">“{cat.pronunciation}”</span>
+                Say{' '}
+                <span class="font-semibold text-ink">
+                  “{cat.pronunciation}”
+                </span>
               </p>
             )}
             <p class="eyebrow mt-2 text-accent">{cat.role}</p>

@@ -5,7 +5,8 @@
  *
  * Abstract
  *
- *      The "Nasha" configuration section shared by every host, and its startup validation.
+ *      The "Nasha" configuration section shared by every host, and its startup
+ *      validation.
  *
  * Author
  *
@@ -13,7 +14,6 @@
  *
  */
 using System;
-
 using Microsoft.Extensions.Options;
 
 namespace NashaLib.Common;
@@ -22,12 +22,14 @@ public sealed class NashaOptions
 {
     public const string SectionName = "Nasha";
 
-    public const string EnvironmentKey = SectionName + ":" + nameof(Environment);
+    public const string EnvironmentKey =
+        SectionName + ":" + nameof(Environment);
 
     // Required: must be set explicitly in every host's configuration.
     public NashaEnvironment Environment { get; set; }
 
-    // NashaWeb only: the built site folder; relative paths resolve from the NashaWeb project folder.
+    // NashaWeb only: the built site folder; relative paths resolve from the
+    // NashaWeb project folder.
     public string? SiteRoot { get; set; }
 }
 
@@ -38,7 +40,8 @@ public sealed class NashaOptionsValidator : IValidateOptions<NashaOptions>
         if (!Enum.IsDefined(options.Environment))
         {
             return ValidateOptionsResult.Fail(
-                $"{NashaOptions.EnvironmentKey} must be one of {string.Join(", ", Enum.GetNames<NashaEnvironment>())}.");
+                $"{NashaOptions.EnvironmentKey} must be one of {string.Join(", ", Enum.GetNames<NashaEnvironment>())}."
+            );
         }
 
         return ValidateOptionsResult.Success;

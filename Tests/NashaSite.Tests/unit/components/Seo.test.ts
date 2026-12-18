@@ -16,12 +16,19 @@ import { experimental_AstroContainer as AstroContainer } from 'astro/container';
 import { describe, expect, it } from 'vitest';
 import Seo from '@site/components/Seo.astro';
 
-async function render(path: string, props: { image?: string; path?: string } = {}) {
+async function render(
+  path: string,
+  props: { image?: string; path?: string } = {},
+) {
   const container = await AstroContainer.create({
     astroConfig: { site: 'https://www.sailingnasha.com' },
   });
   return container.renderToString(Seo, {
-    props: { title: 'Privacy · SV Nasha', description: 'How we handle information.', ...props },
+    props: {
+      title: 'Privacy · SV Nasha',
+      description: 'How we handle information.',
+      ...props,
+    },
     request: new Request(`https://www.sailingnasha.com${path}`),
   });
 }
@@ -29,9 +36,15 @@ async function render(path: string, props: { image?: string; path?: string } = {
 describe('Seo', () => {
   it('gives every page a canonical URL and a link preview', async () => {
     const html = await render('/privacy/');
-    expect(html).toContain('<link rel="canonical" href="https://www.sailingnasha.com/privacy/">');
-    expect(html).toContain('<meta property="og:title" content="Privacy · SV Nasha">');
-    expect(html).toContain('<meta name="twitter:card" content="summary_large_image">');
+    expect(html).toContain(
+      '<link rel="canonical" href="https://www.sailingnasha.com/privacy/">',
+    );
+    expect(html).toContain(
+      '<meta property="og:title" content="Privacy · SV Nasha">',
+    );
+    expect(html).toContain(
+      '<meta name="twitter:card" content="summary_large_image">',
+    );
     expect(html).toContain(
       '<meta property="og:image" content="https://www.sailingnasha.com/og/default.png">',
     );
@@ -39,7 +52,9 @@ describe('Seo', () => {
   });
 
   it('sets the page title (WCAG 2.4.2)', async () => {
-    expect(await render('/privacy/')).toContain('<title>Privacy · SV Nasha</title>');
+    expect(await render('/privacy/')).toContain(
+      '<title>Privacy · SV Nasha</title>',
+    );
   });
 
   it('gives search engines the page description', async () => {
@@ -55,7 +70,9 @@ describe('Seo', () => {
 
   it('uses a page image when given, without the default image size', async () => {
     const html = await render('/blog/first/', { image: '/images/first.jpg' });
-    expect(html).toContain('content="https://www.sailingnasha.com/images/first.jpg"');
+    expect(html).toContain(
+      'content="https://www.sailingnasha.com/images/first.jpg"',
+    );
     expect(html).not.toContain('og:image:width');
   });
 

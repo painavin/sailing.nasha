@@ -5,8 +5,8 @@
  *
  * Abstract
  *
- *      The Pushover alarms section of the account page: only for Crew, Lookout, Editor and Owner (anyone else sees
- *      nothing at all).
+ *      The Pushover alarms section of the account page: only for Crew, Lookout,
+ *      Editor and Owner (anyone else sees nothing at all).
  *
  * Author
  *
@@ -38,7 +38,10 @@ export default function PushoverSection() {
     return null;
   }
   return (
-    <section aria-labelledby="pushover-heading" className="mt-8 border-t border-line pt-6">
+    <section
+      aria-labelledby="pushover-heading"
+      className="mt-8 border-t border-line pt-6"
+    >
       <h2 id="pushover-heading" className="font-display text-xl font-semibold">
         Pushover alarms
       </h2>

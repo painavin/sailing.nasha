@@ -64,7 +64,10 @@ const failure = (
   problem: detail === null ? null : { title: null, detail, errors: {} },
 });
 
-const request = (kind: 'Photo' | 'Document', sizeBytes: number): UploadRequest => ({
+const request = (
+  kind: 'Photo' | 'Document',
+  sizeBytes: number,
+): UploadRequest => ({
   kind,
   fileName: 'f',
   contentType: kind === 'Photo' ? 'image/jpeg' : 'application/pdf',
@@ -153,7 +156,11 @@ describe('uploadFile', () => {
     const { api, transfer, log } = harness();
     const resume = newResume();
     const result = await uploadFile(
-      { data: new Blob([new Uint8Array(800_000)]), request: request('Photo', 800_000), resume },
+      {
+        data: new Blob([new Uint8Array(800_000)]),
+        request: request('Photo', 800_000),
+        resume,
+      },
       api,
       transfer,
       () => undefined,
@@ -215,7 +222,8 @@ describe('uploadFile', () => {
   it('tries a failed block again, and gives up with a message after the last try', async () => {
     const flaky = harness({
       stage: (blockIdx, attempt) => {
-        if (blockIdx === 1 && attempt < 3) throw new TransferError('lost', null);
+        if (blockIdx === 1 && attempt < 3)
+          throw new TransferError('lost', null);
       },
     });
     const size = 10 * MIB;
@@ -266,16 +274,28 @@ describe('uploadFile', () => {
       request: request('Document', size),
       resume,
     };
-    const lost = await uploadFile(file, first.api, first.transfer, () => undefined);
+    const lost = await uploadFile(
+      file,
+      first.api,
+      first.transfer,
+      () => undefined,
+    );
     expect(lost.ok).toBe(false);
     expect([...resume.stagedBlocks]).toEqual([0, 1]);
-    const stagedBefore = first.log.staged.filter((blockIdx) => blockIdx < 2).length;
+    const stagedBefore = first.log.staged.filter(
+      (blockIdx) => blockIdx < 2,
+    ).length;
     expect(stagedBefore).toBe(2);
 
     failTail = false;
     first.log.staged.length = 0;
     first.log.calls.length = 0;
-    const done = await uploadFile(file, first.api, first.transfer, () => undefined);
+    const done = await uploadFile(
+      file,
+      first.api,
+      first.transfer,
+      () => undefined,
+    );
     expect(done.ok).toBe(true);
     // Blocks 0 and 1 are not sent again, and no new slot is asked for.
     expect(first.log.staged).toEqual([2, 3]);
@@ -325,20 +345,28 @@ describe('uploadFile', () => {
     );
     expect(result.ok).toBe(true);
     expect(log.calls).toEqual(['request', 'renew', 'complete']);
-    // Block 0 was already there; block 1 was tried twice (the refused try and the retry), then block 2.
+    // Block 0 was already there; block 1 was tried twice (the refused try and
+    // the retry), then block 2.
     expect(log.staged).toEqual([0, 1, 2]);
   });
 
   it('says what went wrong when the slot is refused, in words', async () => {
     for (const [kind, status, detail, text] of [
-      ['validation', 400, 'A note can have at most 1000 attachments.', /at most 1000/],
+      [
+        'validation',
+        400,
+        'A note can have at most 1000 attachments.',
+        /at most 1000/,
+      ],
       ['forbidden', 403, null, /Editors and the Owner/],
       ['unauthorized', 401, null, /sign-in has ended/],
       ['notFound', 404, null, /no longer in the logbook/],
       ['failed', 0, null, /couldn’t be reached/],
     ] as const) {
       const { api, transfer, log } = harness({
-        api: { requestUpload: () => Promise.resolve(failure(kind, status, detail)) },
+        api: {
+          requestUpload: () => Promise.resolve(failure(kind, status, detail)),
+        },
       });
       const result = await uploadFile(
         {
@@ -361,13 +389,21 @@ describe('uploadFile', () => {
       api: {
         completeUpload: () =>
           Promise.resolve(
-            failure('validation', 400, 'The file isn’t a genuine JPEG or WebP photo.'),
+            failure(
+              'validation',
+              400,
+              'The file isn’t a genuine JPEG or WebP photo.',
+            ),
           ),
       },
     });
     const resume = newResume();
     const result = await uploadFile(
-      { data: new Blob([new Uint8Array(10)]), request: request('Photo', 10), resume },
+      {
+        data: new Blob([new Uint8Array(10)]),
+        request: request('Photo', 10),
+        resume,
+      },
       api,
       transfer,
       () => undefined,
@@ -392,9 +428,17 @@ describe('uploadFile', () => {
       },
     });
     const resume = newResume();
-    const file = { data: new Blob([new Uint8Array(10)]), request: request('Photo', 10), resume };
-    expect((await uploadFile(file, api, transfer, () => undefined)).ok).toBe(false);
-    expect((await uploadFile(file, api, transfer, () => undefined)).ok).toBe(true);
+    const file = {
+      data: new Blob([new Uint8Array(10)]),
+      request: request('Photo', 10),
+      resume,
+    };
+    expect((await uploadFile(file, api, transfer, () => undefined)).ok).toBe(
+      false,
+    );
+    expect((await uploadFile(file, api, transfer, () => undefined)).ok).toBe(
+      true,
+    );
     expect(log.puts).toBe(1);
     expect(log.calls.filter((call) => call === 'request')).toHaveLength(1);
   });

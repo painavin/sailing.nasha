@@ -11,8 +11,9 @@
  *
  * Abstract
  *
- *      Browser-side helpers the islands share: the API client, sign-in after a 401, and drafts kept across a sign-in.
- *      Nothing here navigates away from a form (people section 5: sign-in is a full redirect).
+ *      Browser-side helpers the islands share: the API client, sign-in after a
+ *      401, and drafts kept across a sign-in. Nothing here navigates away from
+ *      a form (people section 5: sign-in is a full redirect).
  *
  * Author
  *
@@ -22,12 +23,23 @@
 import { createApiClient, NASHA_VESSEL } from '../../../api/client';
 import { installApiReporting } from '../../../api/report';
 import { createRequestScope } from '../../../api/resilient-fetch';
-import { enableClientLog, installGlobalErrorReporting } from '../../../lib/client-log';
-import { parseAuthMe, AUTH_ME_PATH, fetchJson } from '../../../pages/account/_account';
+import {
+  enableClientLog,
+  installGlobalErrorReporting,
+} from '../../../lib/client-log';
+import {
+  parseAuthMe,
+  AUTH_ME_PATH,
+  fetchJson,
+} from '../../../pages/account/_account';
 import { signInHref } from '../../../lib/site-tabs';
 import { describeFailure, type FailureView, type FieldSpec } from './forms';
 import { TABS_CHANGED_EVENT } from '../../../lib/site-tabs';
-import { browserStorage, clearRolesCache, ROLES_CHECKED_ATTRIBUTE } from '../../../lib/roles-cache';
+import {
+  browserStorage,
+  clearRolesCache,
+  ROLES_CHECKED_ATTRIBUTE,
+} from '../../../lib/roles-cache';
 import {
   invalidateSnapshot,
   readSettingsCache,
@@ -44,8 +56,9 @@ import {
   type Settings,
 } from './logbook-api';
 
-// Every change drops the remembered list, so coming back from an edit never shows the old rows.
-// Its reads time out and retry once; abortReads cancels them when the page goes.
+// Every change drops the remembered list, so coming back from an edit never
+// shows the old rows. Its reads time out and retry once; abortReads cancels
+// them when the page goes.
 export function logbookApi(): LogbookApi {
   const scope = createRequestScope();
   const client = createApiClient(scope);
@@ -62,7 +75,8 @@ export function logbookApi(): LogbookApi {
 
 let diagnosticsStarted = false;
 
-// From the first logbook call on, failures the server can't see are reported (client-log.ts).
+// From the first logbook call on, failures the server can't see are reported
+// (client-log.ts).
 function startDiagnostics(client: ReturnType<typeof createApiClient>): void {
   if (typeof window === 'undefined') {
     return;
@@ -78,8 +92,9 @@ function startDiagnostics(client: ReturnType<typeof createApiClient>): void {
 
 export type SessionState = 'signedIn' | 'signedOut' | 'unknown';
 
-// For a page restored from the back/forward cache: is the person still signed in? A failed check is
-// `unknown`, never "signed out", so being offline doesn't send anyone to sign in.
+// For a page restored from the back/forward cache: is the person still signed
+// in? A failed check is `unknown`, never "signed out", so being offline doesn't
+// send anyone to sign in.
 export async function sessionState(): Promise<SessionState> {
   try {
     const response = await fetch(AUTH_ME_PATH, {
@@ -89,13 +104,16 @@ export async function sessionState(): Promise<SessionState> {
     if (!response.ok) {
       return 'unknown';
     }
-    return parseAuthMe((await response.json()) as unknown) === null ? 'signedOut' : 'signedIn';
+    return parseAuthMe((await response.json()) as unknown) === null
+      ? 'signedOut'
+      : 'signedIn';
   } catch {
     return 'unknown';
   }
 }
 
-// Signed out: forget everything remembered for the last person and go to sign in, back to this page.
+// Signed out: forget everything remembered for the last person and go to sign
+// in, back to this page.
 export function leaveSignedOutPage(): void {
   clearRolesCache(browserStorage());
   window.location.assign(hereSignInHref());
@@ -110,11 +128,12 @@ export function hereSignInHref(): string {
 }
 
 const REDIRECT_KEY = 'nasha-logbook-sign-in-redirect';
-// One automatic trip to sign-in per this long; after that the page shows a Sign in link instead.
+// One automatic trip to sign-in per this long; after that the page shows a Sign
+// in link instead.
 export const SIGN_IN_REDIRECT_WINDOW_MS = 5 * 60 * 1000;
 
-// Redirect only when signed out for certain, and not again soon after the last time: if the API keeps
-// refusing a fresh sign-in, a redirect would loop.
+// Redirect only when signed out for certain, and not again soon after the last
+// time: if the API keeps refusing a fresh sign-in, a redirect would loop.
 export function mayRedirectToSignIn(
   signedOut: boolean,
   lastRedirect: string | null,
@@ -124,7 +143,9 @@ export function mayRedirectToSignIn(
     return false;
   }
   const last = lastRedirect === null ? Number.NaN : Number(lastRedirect);
-  return Number.isNaN(last) || now - last > SIGN_IN_REDIRECT_WINDOW_MS || last > now;
+  return (
+    Number.isNaN(last) || now - last > SIGN_IN_REDIRECT_WINDOW_MS || last > now
+  );
 }
 
 async function signedOut(): Promise<boolean> {
@@ -132,12 +153,19 @@ async function signedOut(): Promise<boolean> {
   return parseAuthMe(await fetchJson(fetchFn, AUTH_ME_PATH)) === null;
 }
 
-// A page or list that couldn't load. On a 401 it may send the person to sign in, once.
+// A page or list that couldn't load. On a 401 it may send the person to sign
+// in, once.
 export async function readFailure(failure: ApiFailure): Promise<FailureView> {
   const view = describeFailure(failure, { operation: 'read' });
   if (failure.kind === 'unauthorized') {
     const now = Date.now();
-    if (mayRedirectToSignIn(await signedOut(), sessionStorage.getItem(REDIRECT_KEY), now)) {
+    if (
+      mayRedirectToSignIn(
+        await signedOut(),
+        sessionStorage.getItem(REDIRECT_KEY),
+        now,
+      )
+    ) {
       sessionStorage.setItem(REDIRECT_KEY, String(now));
       window.location.assign(hereSignInHref());
     }
@@ -150,7 +178,8 @@ export function signInWorked(): void {
   sessionStorage.removeItem(REDIRECT_KEY);
 }
 
-// A save or delete that was refused. Never navigates: on a 401 the draft is kept for after sign-in.
+// A save or delete that was refused. Never navigates: on a 401 the draft is
+// kept for after sign-in.
 export function writeFailure(
   failure: ApiFailure,
   fields: readonly FieldSpec[] = [],
@@ -168,7 +197,8 @@ export function saveDraft(key: string, value: unknown): void {
   sessionStorage.setItem(DRAFT_PREFIX + key, JSON.stringify(value));
 }
 
-// The draft kept by a refused save, if any; it stays until the save works or is cancelled.
+// The draft kept by a refused save, if any; it stays until the save works or is
+// cancelled.
 export function loadDraft(key: string): unknown {
   const raw = sessionStorage.getItem(DRAFT_PREFIX + key);
   if (raw === null) {
@@ -186,11 +216,13 @@ export function clearDraft(key: string): void {
   sessionStorage.removeItem(DRAFT_PREFIX + key);
 }
 
-// How long to wait for the header's check of the roles before fetching the settings instead.
+// How long to wait for the header's check of the roles before fetching the
+// settings instead.
 const SETTINGS_CONFIRM_MS = 3000;
 
-// The remembered roles are only a guess until the header has checked them against /.auth/me this page
-// load, so a copy that could edit or show money is used (and new copies are made) only after that.
+// The remembered roles are only a guess until the header has checked them
+// against /.auth/me this page load, so a copy that could edit or show money is
+// used (and new copies are made) only after that.
 function rolesVerified(): boolean {
   return document.documentElement.hasAttribute(ROLES_CHECKED_ATTRIBUTE);
 }
@@ -225,15 +257,17 @@ function whenRolesVerified(timeoutMs: number): Promise<boolean> {
   });
 }
 
-// Settings from this tab's last visit, to stand in for a request. They match the remembered roles, which
-// are only a guess until the header has checked them; confirmSettings() waits for that before they are drawn.
+// Settings from this tab's last visit, to stand in for a request. They match
+// the remembered roles, which are only a guess until the header has checked
+// them; confirmSettings() waits for that before they are drawn.
 export function cachedSettings(): Settings | null {
   return readSettingsCache(browserStorage(), Date.now());
 }
 
-// Whether remembered settings are still right: when they could edit or show money, once the header has
-// checked the roles (it normally has by the time the list arrives), they must still match them.
-// Otherwise (a role taken away since), the settings are fetched, and nothing wider than the role is drawn.
+// Whether remembered settings are still right: when they could edit or show
+// money, once the header has checked the roles (it normally has by the time the
+// list arrives), they must still match them. Otherwise (a role taken away
+// since), the settings are fetched, and nothing wider than the role is drawn.
 export async function confirmSettings(
   api: LogbookApi,
   used: Settings,
@@ -252,10 +286,13 @@ export async function withConfirmedSettings(
   overview: Overview,
 ): Promise<ApiResult<Overview>> {
   const settings = await confirmSettings(api, used);
-  return settings.ok ? { ok: true, data: { ...overview, settings: settings.data } } : settings;
+  return settings.ok
+    ? { ok: true, data: { ...overview, settings: settings.data } }
+    : settings;
 }
 
-// Keeps a good answer for the next visit: the settings, and the list when `view` is given.
+// Keeps a good answer for the next visit: the settings, and the list when
+// `view` is given.
 export function rememberAnswer(
   view: ProjectView | null,
   overview: Overview,

@@ -9,8 +9,9 @@
  *
  * Abstract
  *
- *      What keeps the logbook pages in the browser's back/forward cache: no unload handlers or other blockers, and a
- *      pageshow handler on both pages that re-checks the session and revalidates.
+ *      What keeps the logbook pages in the browser's back/forward cache: no
+ *      unload handlers or other blockers, and a pageshow handler on both pages
+ *      that re-checks the session and revalidates.
  *
  * Author
  *
@@ -42,7 +43,9 @@ function sourceFiles(dir: string): string[] {
     if (entry.isDirectory()) {
       return sourceFiles(path);
     }
-    return /\.(tsx?|astro)$/.test(entry.name) && !entry.name.includes('.test.') ? [path] : [];
+    return /\.(tsx?|astro)$/.test(entry.name) && !entry.name.includes('.test.')
+      ? [path]
+      : [];
   });
 }
 
@@ -62,7 +65,9 @@ describe('back/forward cache', () => {
   it('has nothing in the site that blocks it', () => {
     const blockers =
       /['"`](?:unload|beforeunload)['"`]|new WebSocket|indexedDB|new EventSource|setInterval/;
-    const offenders = sourceFiles(SRC).filter((file) => blockers.test(readFileSync(file, 'utf8')));
+    const offenders = sourceFiles(SRC).filter((file) =>
+      blockers.test(readFileSync(file, 'utf8')),
+    );
 
     expect(offenders).toEqual([]);
   });

@@ -9,7 +9,8 @@
  *
  * Abstract
  *
- *      Tests: the post page draws the cover above the text only when the same photo is not already in the text.
+ *      Tests: the post page draws the cover above the text only when the same
+ *      photo is not already in the text.
  *
  * Author
  *
@@ -19,7 +20,10 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { PostArticle } from '@site/components/journal/PostArticle';
-import type { PostMediaResponse, PostResponse } from '@site/components/journal/post-model';
+import type {
+  PostMediaResponse,
+  PostResponse,
+} from '@site/components/journal/post-model';
 
 const photo = (mediaId: string): PostMediaResponse => ({
   mediaId,
@@ -40,7 +44,11 @@ function post(coverMediaId: string): PostResponse {
     body: JSON.stringify({
       type: 'doc',
       content: [
-        { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'Title' }] },
+        {
+          type: 'heading',
+          attrs: { level: 1 },
+          content: [{ type: 'text', text: 'Title' }],
+        },
         { type: 'paragraph', content: [{ type: 'text', text: 'Text.' }] },
         { type: 'image', attrs: { mediaId: 'A' } },
       ],
@@ -58,14 +66,18 @@ const imagesOf = (html: string): number => html.match(/<img/g)?.length ?? 0;
 
 describe('PostArticle cover', () => {
   it('draws a photo once when the cover is also in the text', () => {
-    expect(imagesOf(renderToStaticMarkup(<PostArticle post={post('A')} canEdit={false} />))).toBe(
-      1,
-    );
+    expect(
+      imagesOf(
+        renderToStaticMarkup(<PostArticle post={post('A')} canEdit={false} />),
+      ),
+    ).toBe(1);
   });
 
   it('draws a cover that is not in the text above it', () => {
-    expect(imagesOf(renderToStaticMarkup(<PostArticle post={post('B')} canEdit={false} />))).toBe(
-      2,
-    );
+    expect(
+      imagesOf(
+        renderToStaticMarkup(<PostArticle post={post('B')} canEdit={false} />),
+      ),
+    ).toBe(2);
   });
 });

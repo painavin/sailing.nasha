@@ -9,9 +9,10 @@
  *
  * Abstract
  *
- *      Tests: uploadPostPhoto and uploadPostPhotos over fakes of the API, the storage write and the codec:
- *      the order of the calls, one photo at a time, an expired link asked for again once, a rejected file,
- *      a photo that cannot be decoded, and that the strip mode is never switched off.
+ *      Tests: uploadPostPhoto and uploadPostPhotos over fakes of the API, the
+ *      storage write and the codec: the order of the calls, one photo at a
+ *      time, an expired link asked for again once, a rejected file, a photo
+ *      that cannot be decoded, and that the strip mode is never switched off.
  *
  * Author
  *
@@ -20,10 +21,16 @@
  */
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import type { ApiFailure, ApiResult } from '@site/components/logbook/data/logbook-api';
+import type {
+  ApiFailure,
+  ApiResult,
+} from '@site/components/logbook/data/logbook-api';
 import type { PhotoCodec } from '@site/components/logbook/attach/photo';
 import type { Schemas } from '@site/api/client';
-import { TransferError, type Transfer } from '@site/components/logbook/attach/media-upload';
+import {
+  TransferError,
+  type Transfer,
+} from '@site/components/logbook/attach/media-upload';
 import {
   postFailureText,
   uploadPostPhoto,
@@ -34,7 +41,8 @@ import {
 
 const codec: PhotoCodec = {
   decode: () => Promise.resolve({ width: 800, height: 600 }),
-  encode: () => Promise.resolve(new Blob([new Uint8Array(5000)], { type: 'image/jpeg' })),
+  encode: () =>
+    Promise.resolve(new Blob([new Uint8Array(5000)], { type: 'image/jpeg' })),
 };
 
 const unreadable: PhotoCodec = {
@@ -85,10 +93,13 @@ interface Fakes {
 
 function fakes(
   options: {
-    request?: (
-      call: number,
-    ) => ApiResult<{ media: Schemas['PostMediaResponse']; upload: typeof grant }>;
-    complete?: (mediaId: string) => ApiResult<{ media: Schemas['PostMediaResponse'] }>;
+    request?: (call: number) => ApiResult<{
+      media: Schemas['PostMediaResponse'];
+      upload: typeof grant;
+    }>;
+    complete?: (
+      mediaId: string,
+    ) => ApiResult<{ media: Schemas['PostMediaResponse'] }>;
     put?: (call: number) => Promise<void>;
     codec?: PhotoCodec;
   } = {},
@@ -99,7 +110,9 @@ function fakes(
   const api: PostMediaApi = {
     requestUpload: (postId, body) => {
       requests += 1;
-      calls.push(`request ${postId} ${body.contentType} ${String(body.sizeBytes)}`);
+      calls.push(
+        `request ${postId} ${body.contentType} ${String(body.sizeBytes)}`,
+      );
       return Promise.resolve(
         options.request?.(requests) ?? {
           ok: true,
@@ -110,7 +123,10 @@ function fakes(
     completeUpload: (postId, mediaId) => {
       calls.push(`complete ${postId} ${mediaId}`);
       return Promise.resolve(
-        options.complete?.(mediaId) ?? { ok: true, data: { media: item(mediaId, 'Ready') } },
+        options.complete?.(mediaId) ?? {
+          ok: true,
+          data: { media: item(mediaId, 'Ready') },
+        },
       );
     },
   };
@@ -120,7 +136,8 @@ function fakes(
       calls.push(`put ${String(puts)}`);
       await (options.put?.(puts) ?? Promise.resolve());
     },
-    blocks: () => Promise.reject(new Error('a photo is never staged in blocks')),
+    blocks: () =>
+      Promise.reject(new Error('a photo is never staged in blocks')),
     sleep: () => Promise.resolve(),
     now: () => Date.parse('2026-12-16T12:00:00Z'),
   };
@@ -131,7 +148,11 @@ describe('uploadPostPhoto', () => {
   it('prepares, asks, writes and completes, in that order, and returns the id and the read link', async () => {
     const { calls, deps } = fakes();
     const outcome = await uploadPostPhoto(file('a.jpg'), 'post1', deps);
-    expect(calls).toEqual(['request post1 image/jpeg 5000', 'put 1', 'complete post1 m1']);
+    expect(calls).toEqual([
+      'request post1 image/jpeg 5000',
+      'put 1',
+      'complete post1 m1',
+    ]);
     expect(outcome).toEqual({
       ok: true,
       mediaId: 'm1',
@@ -151,7 +172,9 @@ describe('uploadPostPhoto', () => {
   it('asks again once, for a new photo, when the link is refused as expired', async () => {
     const { calls, deps } = fakes({
       put: (call) =>
-        call === 1 ? Promise.reject(new TransferError('expired', 403)) : Promise.resolve(),
+        call === 1
+          ? Promise.reject(new TransferError('expired', 403))
+          : Promise.resolve(),
     });
     const outcome = await uploadPostPhoto(file('a.jpg'), 'post1', deps);
     expect(calls).toEqual([
@@ -165,7 +188,9 @@ describe('uploadPostPhoto', () => {
   });
 
   it('gives up after the second refused link and never completes', async () => {
-    const { calls, deps } = fakes({ put: () => Promise.reject(new TransferError('expired', 403)) });
+    const { calls, deps } = fakes({
+      put: () => Promise.reject(new TransferError('expired', 403)),
+    });
     const outcome = await uploadPostPhoto(file('a.jpg'), 'post1', deps);
     expect(outcome.ok).toBe(false);
     expect(calls.filter((call) => call.startsWith('complete'))).toEqual([]);
@@ -173,7 +198,9 @@ describe('uploadPostPhoto', () => {
   });
 
   it('says so in words when the connection drops during the write, and asks no second time', async () => {
-    const { calls, deps } = fakes({ put: () => Promise.reject(new TransferError('lost', null)) });
+    const { calls, deps } = fakes({
+      put: () => Promise.reject(new TransferError('lost', null)),
+    });
     const outcome = await uploadPostPhoto(file('a.jpg'), 'post1', deps);
     expect(!outcome.ok && outcome.message).toContain('interrupted');
     expect(calls.filter((call) => call.startsWith('request'))).toHaveLength(1);
@@ -181,7 +208,12 @@ describe('uploadPostPhoto', () => {
 
   it('returns the server’s reason when it rejects the file on complete', async () => {
     const { deps } = fakes({
-      complete: () => failure('validation', 400, 'The file isn’t a genuine JPEG or WebP photo.'),
+      complete: () =>
+        failure(
+          'validation',
+          400,
+          'The file isn’t a genuine JPEG or WebP photo.',
+        ),
     });
     const outcome = await uploadPostPhoto(file('a.jpg'), 'post1', deps);
     expect(!outcome.ok && outcome.message).toContain('genuine JPEG');
@@ -189,7 +221,8 @@ describe('uploadPostPhoto', () => {
 
   it('answers a refused request with the server’s words and writes nothing', async () => {
     const { calls, deps } = fakes({
-      request: () => failure('validation', 400, 'A post can hold at most 100 photos.'),
+      request: () =>
+        failure('validation', 400, 'A post can hold at most 100 photos.'),
     });
     const outcome = await uploadPostPhoto(file('a.jpg'), 'post1', deps);
     expect(!outcome.ok && outcome.message).toContain('at most 100');
@@ -198,7 +231,9 @@ describe('uploadPostPhoto', () => {
 
   it('tells a busy post from other errors', () => {
     expect(postFailureText(failure('failed', 409))).toContain('being saved');
-    expect(postFailureText(failure('failed', 0))).toContain('couldn’t be reached');
+    expect(postFailureText(failure('failed', 0))).toContain(
+      'couldn’t be reached',
+    );
     expect(postFailureText(failure('forbidden', 403))).toContain('Editors');
   });
 });
@@ -250,7 +285,10 @@ describe('uploadPostPhotos', () => {
 describe('what the helper may never do', () => {
   it('never switches the strip mode off or touches the note-photo switch', () => {
     const source = readFileSync(
-      new URL('../../../../Webs/NashaSite/src/lib/post-media.ts', import.meta.url),
+      new URL(
+        '../../../../Webs/NashaSite/src/lib/post-media.ts',
+        import.meta.url,
+      ),
       'utf8',
     );
     expect(source).not.toMatch(/NOTE_PHOTO_METADATA|metadata:\s*'keep'/);

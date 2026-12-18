@@ -5,8 +5,9 @@
  *
  * Abstract
  *
- *      Does a storage client's slow first use (managed-identity token, Cosmos account and partition metadata,
- *      connections) at host start, so the first page load doesn't pay it. A no-op for Local.
+ *      Does a storage client's slow first use (managed-identity token, Cosmos
+ *      account and partition metadata, connections) at host start, so the first
+ *      page load doesn't pay it. A no-op for Local.
  *
  * Author
  *
@@ -25,5 +26,6 @@ public interface IStorageWarmUp
 
 internal sealed class NoStorageWarmUp : IStorageWarmUp
 {
-    public Task RunAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task RunAsync(CancellationToken cancellationToken) =>
+        Task.CompletedTask;
 }

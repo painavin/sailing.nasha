@@ -3,8 +3,10 @@
  *
  *      BoundedJson.cs
  *
- *      Reads a JSON request body of at most a stated size, whatever the Content-Length says (a chunked body has none), and
- *      never parses more than that. The caller runs its role check first, so a stranger's body is never read at all.
+ *      Reads a JSON request body of at most a stated size, whatever the
+ *      Content-Length says (a chunked body has none), and never parses more
+ *      than that. The caller runs its role check first, so a stranger's body is
+ *      never read at all.
  *
  * Author
  *
@@ -16,9 +18,7 @@ using System.IO;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-
 using Microsoft.AspNetCore.Http;
-
 
 namespace NashaApi.Helpers;
 
@@ -37,7 +37,12 @@ public static class BoundedJson
 {
     private const int ChunkBytes = 8 * 1024;
 
-    public static async Task<BoundedBody<T>> ReadAsync<T>(HttpRequest request, int maxBytes, JsonSerializerOptions options, CancellationToken cancellationToken)
+    public static async Task<BoundedBody<T>> ReadAsync<T>(
+        HttpRequest request,
+        int maxBytes,
+        JsonSerializerOptions options,
+        CancellationToken cancellationToken
+    )
         where T : class
     {
         ArgumentNullException.ThrowIfNull(request);
@@ -56,7 +61,9 @@ public static class BoundedJson
         using MemoryStream buffer = new();
         byte[] chunk = new byte[ChunkBytes];
         int read;
-        while ((read = await request.Body.ReadAsync(chunk, cancellationToken)) > 0)
+        while (
+            (read = await request.Body.ReadAsync(chunk, cancellationToken)) > 0
+        )
         {
             if (buffer.Length + read > maxBytes)
             {
@@ -69,7 +76,9 @@ public static class BoundedJson
         try
         {
             T? body = JsonSerializer.Deserialize<T>(buffer.ToArray(), options);
-            return body is null ? new BoundedBody<T>(null, BoundedBodyProblem.Invalid) : new BoundedBody<T>(body, BoundedBodyProblem.None);
+            return body is null
+                ? new BoundedBody<T>(null, BoundedBodyProblem.Invalid)
+                : new BoundedBody<T>(body, BoundedBodyProblem.None);
         }
         catch (JsonException)
         {

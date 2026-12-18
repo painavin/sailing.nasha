@@ -5,8 +5,9 @@
  *
  * Abstract
  *
- *      Fills the stats bar in the browser (StatsBar.astro). The markup is built with dashes; this swaps in the
- *      numbers, or says in plain words that they could not be loaded and leaves the dashes.
+ *      Fills the stats bar in the browser (StatsBar.astro). The markup is built
+ *      with dashes; this swaps in the numbers, or says in plain words that they
+ *      could not be loaded and leaves the dashes.
  *
  * Author
  *
@@ -18,13 +19,18 @@ import { fetchLifetimeStats, LIFETIME_FAILED } from './lifetime-stats';
 import { statItems } from './stat-items';
 import type { LifetimeStats } from './lifetime-stats';
 
-/** The bit of an element this file writes to, so a test can pass a plain object. */
+/**
+ * The bit of an element this file writes to, so a test can pass a plain object.
+ */
 export interface TextTarget {
   textContent: string | null;
 }
 
 export interface StatsRoot {
-  /** One per counter, in statItems order: the value, then the unit's short and (optional) spoken parts. */
+  /**
+   * One per counter, in statItems order: the value, then the unit's short and
+   * (optional) spoken parts.
+   */
   readonly counters: readonly {
     readonly value: TextTarget;
     readonly unitShort?: TextTarget;
@@ -84,7 +90,10 @@ function rootOf(element: Element): StatsRoot {
   };
 }
 
-/** Loads the numbers into every stats bar on the page. A failure is shown in words, never swallowed. */
+/**
+ * Loads the numbers into every stats bar on the page. A failure is shown in
+ * words, never swallowed.
+ */
 export async function loadLifetimeStats(document: Document): Promise<void> {
   const elements = [...document.querySelectorAll('[data-lifetime-stats]')];
   if (elements.length === 0) {

@@ -60,9 +60,16 @@ export interface UseCodeBlockConfig {
 /**
  * Checks if code block can be toggled in the current editor state
  */
-export function canToggle(editor: Editor | null, turnInto: boolean = true): boolean {
+export function canToggle(
+  editor: Editor | null,
+  turnInto: boolean = true,
+): boolean {
   if (!editor || !editor.isEditable) return false;
-  if (!isNodeInSchema('codeBlock', editor) || isNodeTypeSelected(editor, ['image'])) return false;
+  if (
+    !isNodeInSchema('codeBlock', editor) ||
+    isNodeTypeSelected(editor, ['image'])
+  )
+    return false;
 
   if (!turnInto) {
     return editor.can().toggleNode('codeBlock', 'paragraph');
@@ -84,7 +91,10 @@ export function canToggle(editor: Editor | null, turnInto: boolean = true): bool
 
   // Either we can toggle code block directly on the selection,
   // or we can clear formatting/nodes to arrive at a code block.
-  return editor.can().toggleNode('codeBlock', 'paragraph') || editor.can().clearNodes();
+  return (
+    editor.can().toggleNode('codeBlock', 'paragraph') ||
+    editor.can().clearNodes()
+  );
 }
 
 /**
@@ -140,14 +150,20 @@ export function toggleCodeBlock(editor: Editor | null): boolean {
       const firstChild = selection.node.firstChild?.firstChild;
       const lastChild = selection.node.lastChild?.lastChild;
 
-      const from = firstChild ? selection.from + firstChild.nodeSize : selection.from + 1;
+      const from = firstChild
+        ? selection.from + firstChild.nodeSize
+        : selection.from + 1;
 
-      const to = lastChild ? selection.to - lastChild.nodeSize : selection.to - 1;
+      const to = lastChild
+        ? selection.to - lastChild.nodeSize
+        : selection.to - 1;
 
       const resolvedFrom = state.doc.resolve(from);
       const resolvedTo = state.doc.resolve(to);
 
-      chain = chain.setTextSelection(TextSelection.between(resolvedFrom, resolvedTo)).clearNodes();
+      chain = chain
+        .setTextSelection(TextSelection.between(resolvedFrom, resolvedTo))
+        .clearNodes();
     }
 
     const toggle = editor.isActive('codeBlock')
@@ -234,7 +250,11 @@ export function shouldShowButton(props: {
  * ```
  */
 export function useCodeBlock(config?: UseCodeBlockConfig) {
-  const { editor: providedEditor, hideWhenUnavailable = false, onToggled } = config || {};
+  const {
+    editor: providedEditor,
+    hideWhenUnavailable = false,
+    onToggled,
+  } = config || {};
 
   const { editor } = useTiptapEditor(providedEditor);
   const [isVisible, setIsVisible] = useState<boolean>(true);

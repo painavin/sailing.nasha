@@ -6,8 +6,8 @@
  *
  * Abstract
  *
- *      Where Pushover sends a person back after they subscribe or leave (Crew, Lookout, Editor and Owner only); it
- *      holds nothing about anyone.
+ *      Where Pushover sends a person back after they subscribe or leave (Crew,
+ *      Lookout, Editor and Owner only); it holds nothing about anyone.
  *
  * Author
  *
@@ -17,13 +17,24 @@
 import BaseLayout from '../../../layouts/BaseLayout.astro';
 import SubscribedReturn from '../../../components/alerts/SubscribedReturn';
 
-// Where Pushover sends a person back after they subscribe or leave. Crew, Lookout, Editor and Owner only (the /alerts/* route rule), and
-// not in the main navigation. It holds nothing about anyone: the island reads the address, takes it out of the address bar and tells the API.
+// Where Pushover sends a person back after they subscribe or leave. Crew,
+// Lookout, Editor and Owner only (the /alerts/* route rule), and not in the
+// main navigation. It holds nothing about anyone: the island reads the address,
+// takes it out of the address bar and tells the API.
 ---
 
-<BaseLayout title="Pushover alarms · SV Nasha" description="Your Pushover alarm subscription.">
-  <section aria-labelledby="subscribed-heading" class="mx-auto w-full max-w-2xl px-5 py-12">
-    <h1 id="subscribed-heading" class="font-display text-3xl font-semibold tracking-tight">
+<BaseLayout
+  title="Pushover alarms · SV Nasha"
+  description="Your Pushover alarm subscription."
+>
+  <section
+    aria-labelledby="subscribed-heading"
+    class="mx-auto w-full max-w-2xl px-5 py-12"
+  >
+    <h1
+      id="subscribed-heading"
+      class="font-display text-3xl font-semibold tracking-tight"
+    >
       Pushover alarms
     </h1>
     <div class="mt-6">

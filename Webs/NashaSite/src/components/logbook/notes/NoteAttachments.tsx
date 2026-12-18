@@ -11,17 +11,19 @@
  *
  * Abstract
  *
- *      A note's photos, PDFs and links as shown in the notes log: photos in a grid below the text, then PDFs, then
- *      links; the first dozen, the rest behind "Show all".
+ *      A note's photos, PDFs and links as shown in the notes log: photos in a
+ *      grid below the text, then PDFs, then links; the first dozen, the rest
+ *      behind "Show all".
  *
  * Author
  *
  *      Navin Pai
  *
  */
-// Files are private: each thumbnail and PDF row asks the API for a short-lived read link when it
-// comes into view. Capture data arrives only for Owner and Editors, so it is shown whenever it is
-// there and never hinted at when it isn't.
+// Files are private: each thumbnail and PDF row asks the API for a short-lived
+// read link when it comes into view. Capture data arrives only for Owner and
+// Editors, so it is shown whenever it is there and never hinted at when it
+// isn't.
 import { useState } from 'react';
 import { Modal } from '../project/Dialogs';
 import { Icon } from '../project/Icons';
@@ -31,10 +33,16 @@ import { isLinkAttachment } from './links';
 import type { Attachment, LogbookApi, Note } from '../data/logbook-api';
 import { toNumber } from '../data/logbook-api';
 import { plural } from '../data/model';
-import { loadLink, useReadLink, useSeen, type ReadTarget } from '../attach/read-link';
+import {
+  loadLink,
+  useReadLink,
+  useSeen,
+  type ReadTarget,
+} from '../attach/read-link';
 import { formatStamp } from '../data/time';
 
-// How many attachments a note shows before "Show all"; the photos come first, so a long haul-out is mostly photos.
+// How many attachments a note shows before "Show all"; the photos come first,
+// so a long haul-out is mostly photos.
 export const SHOWN_FIRST = 12;
 
 interface Ordered {
@@ -63,7 +71,13 @@ interface Props {
   timeZone: string;
 }
 
-export function NoteAttachments({ api, projectId, projectTitle, note, timeZone }: Props) {
+export function NoteAttachments({
+  api,
+  projectId,
+  projectTitle,
+  note,
+  timeZone,
+}: Props) {
   const [expanded, setExpanded] = useState(false);
   const [viewing, setViewing] = useState<number | null>(null);
   const ordered = orderAttachments(note.attachments);
@@ -77,8 +91,11 @@ export function NoteAttachments({ api, projectId, projectTitle, note, timeZone }
     ...ordered.documents,
     ...ordered.links,
   ];
-  const shown = new Set((expanded ? flat : flat.slice(0, SHOWN_FIRST)).map((item) => item.id));
-  const pick = (items: Attachment[]) => items.filter((item) => shown.has(item.id));
+  const shown = new Set(
+    (expanded ? flat : flat.slice(0, SHOWN_FIRST)).map((item) => item.id),
+  );
+  const pick = (items: Attachment[]) =>
+    items.filter((item) => shown.has(item.id));
   const targetOf = (item: Attachment): ReadTarget => ({
     projectId,
     noteId: note.id,
@@ -93,7 +110,10 @@ export function NoteAttachments({ api, projectId, projectTitle, note, timeZone }
   return (
     <div className="lb-atts" id={listId}>
       {photos.length > 0 && (
-        <ul className="lb-grid" aria-label={`Photos, ${plural(ordered.photos.length, 'photo')}`}>
+        <ul
+          className="lb-grid"
+          aria-label={`Photos, ${plural(ordered.photos.length, 'photo')}`}
+        >
           {photos.map((photo) => (
             <li key={photo.id}>
               <PhotoTile
@@ -126,7 +146,12 @@ export function NoteAttachments({ api, projectId, projectTitle, note, timeZone }
             </li>
           ))}
           {documents.map((item) => (
-            <PdfRow key={item.id} api={api} target={targetOf(item)} item={item} />
+            <PdfRow
+              key={item.id}
+              api={api}
+              target={targetOf(item)}
+              item={item}
+            />
           ))}
         </ul>
       )}
@@ -199,7 +224,13 @@ function PhotoTile({ api, target, photo, position, count, onOpen }: TileProps) {
   const [broken, setBroken] = useState(false);
   const name = photoName(photo);
   return (
-    <button ref={ref} type="button" className="lb-thumb" aria-haspopup="dialog" onClick={onOpen}>
+    <button
+      ref={ref}
+      type="button"
+      className="lb-thumb"
+      aria-haspopup="dialog"
+      onClick={onOpen}
+    >
       <span className="lb-frame">
         {url !== null && !broken ? (
           <img
@@ -225,7 +256,15 @@ function PhotoTile({ api, target, photo, position, count, onOpen }: TileProps) {
   );
 }
 
-function PdfRow({ api, target, item }: { api: LogbookApi; target: ReadTarget; item: Attachment }) {
+function PdfRow({
+  api,
+  target,
+  item,
+}: {
+  api: LogbookApi;
+  target: ReadTarget;
+  item: Attachment;
+}) {
   const processing = item.status !== 'Ready';
   const { seen, ref } = useSeen();
   const { url } = useReadLink(api, target, seen && !processing);
@@ -245,10 +284,16 @@ function PdfRow({ api, target, item }: { api: LogbookApi; target: ReadTarget; it
       </span>
       {processing ? (
         <button type="button" className="lb-btn lb-small" aria-disabled="true">
-          Open PDF<span className="sr-only"> {item.fileName}, still processing</span>
+          Open PDF
+          <span className="sr-only"> {item.fileName}, still processing</span>
         </button>
       ) : url !== null ? (
-        <a className="lb-btn lb-small" href={url} target="_blank" rel="noopener">
+        <a
+          className="lb-btn lb-small"
+          href={url}
+          target="_blank"
+          rel="noopener"
+        >
           Open PDF
           <Icon name="external" className="lb-ext" />
           <span className="sr-only"> {item.fileName} (opens in a new tab)</span>
@@ -292,10 +337,20 @@ interface ViewerProps {
   onClose: () => void;
 }
 
-// The larger view: always dark, arrow keys move between photos and wrap round, Esc closes (Modal returns the focus).
+// The larger view: always dark, arrow keys move between photos and wrap round,
+// Esc closes (Modal returns the focus).
 function PhotoViewer(props: ViewerProps) {
-  const { api, projectId, noteId, photos, startIndex, projectTitle, author, timeZone, onClose } =
-    props;
+  const {
+    api,
+    projectId,
+    noteId,
+    photos,
+    startIndex,
+    projectTitle,
+    author,
+    timeZone,
+    onClose,
+  } = props;
   const [index, setIndex] = useState(startIndex);
   const photo = photos[index];
   const many = photos.length > 1;
@@ -368,10 +423,14 @@ function PhotoViewer(props: ViewerProps) {
               <span className="lb-lb-capture">
                 <Icon name="pin" />
                 {photo.capture.capturedAt !== null && (
-                  <span>Taken {formatStamp(photo.capture.capturedAt, timeZone)}. </span>
+                  <span>
+                    Taken {formatStamp(photo.capture.capturedAt, timeZone)}
+                    .{' '}
+                  </span>
                 )}
                 <span>
-                  {photo.capture.latitude === null || photo.capture.longitude === null
+                  {photo.capture.latitude === null ||
+                  photo.capture.longitude === null
                     ? 'No location in this photo.'
                     : 'Photo location is saved.'}
                 </span>
@@ -380,22 +439,38 @@ function PhotoViewer(props: ViewerProps) {
           </figcaption>
         </figure>
         {many && (
-          <p className="lb-lb-hint">Left and right arrow keys move between photos. Esc closes.</p>
+          <p className="lb-lb-hint">
+            Left and right arrow keys move between photos. Esc closes.
+          </p>
         )}
       </div>
     </Modal>
   );
 }
 
-function ViewerImage({ api, target, alt }: { api: LogbookApi; target: ReadTarget; alt: string }) {
+function ViewerImage({
+  api,
+  target,
+  alt,
+}: {
+  api: LogbookApi;
+  target: ReadTarget;
+  alt: string;
+}) {
   const { url, failed } = useReadLink(api, target, true);
   if (failed) {
     return (
-      <p className="lb-lb-meta">This photo can’t be loaded right now. Close and open it again.</p>
+      <p className="lb-lb-meta">
+        This photo can’t be loaded right now. Close and open it again.
+      </p>
     );
   }
   return url === null ? (
-    <span className="lb-ph lb-ph-large" role="img" aria-label={`${alt} (loading)`}>
+    <span
+      className="lb-ph lb-ph-large"
+      role="img"
+      aria-label={`${alt} (loading)`}
+    >
       <Icon name="camera" className="lb-ph-ic" />
     </span>
   ) : (

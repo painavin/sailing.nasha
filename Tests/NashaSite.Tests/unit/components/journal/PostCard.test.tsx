@@ -9,8 +9,9 @@
  *
  * Abstract
  *
- *      Tests: a card shows one small decorative thumbnail (the cover, else the first Ready photo of the text) and
- *      never the full-size photos of the text.
+ *      Tests: a card shows one small decorative thumbnail (the cover, else the
+ *      first Ready photo of the text) and never the full-size photos of the
+ *      text.
  *
  * Author
  *
@@ -20,9 +21,15 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { PostCard, thumbnailOf } from '@site/components/journal/PostCard';
-import type { PostMediaResponse, PostResponse } from '@site/components/journal/post-model';
+import type {
+  PostMediaResponse,
+  PostResponse,
+} from '@site/components/journal/post-model';
 
-const photo = (mediaId: string, over: Partial<PostMediaResponse> = {}): PostMediaResponse => ({
+const photo = (
+  mediaId: string,
+  over: Partial<PostMediaResponse> = {},
+): PostMediaResponse => ({
   mediaId,
   status: 'Ready',
   fileName: `${mediaId}.jpg`,
@@ -35,12 +42,19 @@ const photo = (mediaId: string, over: Partial<PostMediaResponse> = {}): PostMedi
 });
 
 const image = (mediaId: string) => ({ type: 'image', attrs: { mediaId } });
-const text = (value: string) => ({ type: 'paragraph', content: [{ type: 'text', text: value }] });
+const text = (value: string) => ({
+  type: 'paragraph',
+  content: [{ type: 'text', text: value }],
+});
 const body = (...blocks: object[]) =>
   JSON.stringify({
     type: 'doc',
     content: [
-      { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'Title' }] },
+      {
+        type: 'heading',
+        attrs: { level: 1 },
+        content: [{ type: 'text', text: 'Title' }],
+      },
       ...blocks,
     ],
   });
@@ -62,12 +76,21 @@ function post(over: Partial<PostResponse>): PostResponse {
 
 describe('PostCard thumbnail', () => {
   it('prefers the cover, else the first photo of the text, and skips photos not Ready', () => {
-    const media = [photo('A'), photo('B'), photo('C', { status: 'Pending', url: null })];
-    expect(thumbnailOf(post({ media, coverMediaId: 'B', body: body(image('A')) }))?.mediaId).toBe(
-      'B',
-    );
-    expect(thumbnailOf(post({ media, body: body(image('B'), image('A')) }))?.mediaId).toBe('B');
-    expect(thumbnailOf(post({ media, body: body(image('C'), image('A')) }))).toBeUndefined();
+    const media = [
+      photo('A'),
+      photo('B'),
+      photo('C', { status: 'Pending', url: null }),
+    ];
+    expect(
+      thumbnailOf(post({ media, coverMediaId: 'B', body: body(image('A')) }))
+        ?.mediaId,
+    ).toBe('B');
+    expect(
+      thumbnailOf(post({ media, body: body(image('B'), image('A')) }))?.mediaId,
+    ).toBe('B');
+    expect(
+      thumbnailOf(post({ media, body: body(image('C'), image('A')) })),
+    ).toBeUndefined();
     expect(thumbnailOf(post({ media }))).toBeUndefined();
   });
 

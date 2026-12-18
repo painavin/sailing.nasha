@@ -11,8 +11,9 @@
  *
  * Abstract
  *
- *      The photo pipeline: read where and when it was taken, then decode, shrink and re-encode it. The file is
- *      stripped of EXIF and GPS unless the caller asks to keep it (note photos only).
+ *      The photo pipeline: read where and when it was taken, then decode,
+ *      shrink and re-encode it. The file is stripped of EXIF and GPS unless the
+ *      caller asks to keep it (note photos only).
  *
  * Author
  *
@@ -24,9 +25,14 @@ import { gps, parse } from 'exifr';
 import { errorNameOf, reportClientEvent } from '../../../lib/client-log';
 import { buildExifSegment, spliceExif } from './photo-exif';
 import { DEFAULT_MEDIA_LIMITS, type MediaLimits } from './limits';
-import { EXIF_KEPT_FAILED, TOO_LARGE_PHOTO, UNREADABLE_PHOTO } from './photo-messages';
+import {
+  EXIF_KEPT_FAILED,
+  TOO_LARGE_PHOTO,
+  UNREADABLE_PHOTO,
+} from './photo-messages';
 
-// Which step lost the photo and how large it was; never its name, pixels or metadata.
+// Which step lost the photo and how large it was; never its name, pixels or
+// metadata.
 function reportPhoto(
   step: 'exif' | 'decode' | 'encode' | 'too-large',
   error: unknown,
@@ -40,23 +46,27 @@ function reportPhoto(
   });
 }
 
-// The rungs the shrink ladder steps down through and the JPEG qualities. The byte ceiling and the top rung are the
-// settings Nasha:Media:MaxPhotoBytes and PhotoLongEdgePx (attach/limits.ts).
+// The rungs the shrink ladder steps down through and the JPEG qualities. The
+// byte ceiling and the top rung are the settings Nasha:Media:MaxPhotoBytes and
+// PhotoLongEdgePx (attach/limits.ts).
 export const PHOTO = {
   lowerEdges: [2048, 1792, 1536, 1280, 1024],
   qualities: [0.85, 0.75, 0.65, 0.55, 0.5],
 } as const;
 
-// The served long edge first, then every lower rung: strictly descending, never a rung at or above the top.
+// The served long edge first, then every lower rung: strictly descending, never
+// a rung at or above the top.
 export function photoLadder(topEdge: number): number[] {
   return [topEdge, ...PHOTO.lowerEdges.filter((edge) => edge < topEdge)];
 }
 
 export type PhotoMetadata = 'strip' | 'keep';
 
-// photos-and-attachments section 5, the one switch: what a photo attached to a logbook note keeps of its EXIF. Navin chose 'keep' (2026-12-10)
-// for now; set 'strip' to go back. Named for note photos on purpose: any other photo path must leave `metadata` unset, which
-// strips, so a Public or Crew photo can't pick this up by accident.
+// photos-and-attachments section 5, the one switch: what a photo attached to a
+// logbook note keeps of its EXIF. Navin chose 'keep' (2026-12-10) for now; set
+// 'strip' to go back. Named for note photos on purpose: any other photo path
+// must leave `metadata` unset, which strips, so a Public or Crew photo can't
+// pick this up by accident.
 export const NOTE_PHOTO_METADATA: PhotoMetadata = 'keep';
 
 export interface PreparePhotoOptions {
@@ -82,7 +92,12 @@ export interface DecodedPhoto {
 export interface PhotoCodec {
   // Throws when the browser can't decode the file (for example HEIC in Chrome).
   decode: (file: Blob) => Promise<DecodedPhoto>;
-  encode: (photo: DecodedPhoto, width: number, height: number, quality: number) => Promise<Blob>;
+  encode: (
+    photo: DecodedPhoto,
+    width: number,
+    height: number,
+    quality: number,
+  ) => Promise<Blob>;
   release?: (photo: DecodedPhoto) => void;
 }
 
@@ -94,7 +109,8 @@ export interface PreparedPhoto {
   capture: PhotoCapture | null;
   // Whether the original EXIF was written into the blob.
   metadataKept: boolean;
-  // A calm line for the row when the EXIF was wanted but couldn't be kept; the photo is still sent.
+  // A calm line for the row when the EXIF was wanted but couldn't be kept; the
+  // photo is still sent.
   note: string | null;
 }
 
@@ -110,8 +126,9 @@ export class PhotoError extends Error {
 const EXIF_STAMP = /^(\d{4}):(\d{2}):(\d{2})[ T](\d{2}):(\d{2}):(\d{2})/;
 const EXIF_OFFSET = /^([+-])(\d{2}):(\d{2})$/;
 
-// EXIF times have no zone. With OffsetTimeOriginal the instant is exact; without it the stamp is read as the browser's
-// local time (the offset is unknown, and the API takes a UTC instant either way).
+// EXIF times have no zone. With OffsetTimeOriginal the instant is exact;
+// without it the stamp is read as the browser's local time (the offset is
+// unknown, and the API takes a UTC instant either way).
 export function captureTime(stamp: unknown, offset: unknown): string | null {
   if (typeof stamp !== 'string') {
     return null;
@@ -120,32 +137,41 @@ export function captureTime(stamp: unknown, offset: unknown): string | null {
   if (match === null) {
     return null;
   }
-  const [year, month, day, hour, minute, second] = match.slice(1).map(Number) as [
-    number,
-    number,
-    number,
-    number,
-    number,
-    number,
-  ];
-  const zone = typeof offset === 'string' ? EXIF_OFFSET.exec(offset.trim()) : null;
+  const [year, month, day, hour, minute, second] = match
+    .slice(1)
+    .map(Number) as [number, number, number, number, number, number];
+  const zone =
+    typeof offset === 'string' ? EXIF_OFFSET.exec(offset.trim()) : null;
   let instant: Date;
   if (zone === null) {
     instant = new Date(year, month - 1, day, hour, minute, second);
   } else {
-    const minutes = (Number(zone[2]) * 60 + Number(zone[3])) * (zone[1] === '-' ? -1 : 1);
-    instant = new Date(Date.UTC(year, month - 1, day, hour, minute, second) - minutes * 60_000);
+    const minutes =
+      (Number(zone[2]) * 60 + Number(zone[3])) * (zone[1] === '-' ? -1 : 1);
+    instant = new Date(
+      Date.UTC(year, month - 1, day, hour, minute, second) - minutes * 60_000,
+    );
   }
-  // new Date rolls 45 December over into January; a stamp that isn't a real date is no date.
+  // new Date rolls 45 December over into January; a stamp that isn't a real
+  // date is no date.
   const real = new Date(Date.UTC(year, month - 1, day, hour, minute, second));
   const valid =
-    real.getUTCMonth() === month - 1 && real.getUTCDate() === day && hour < 24 && minute < 60;
-  return valid && !Number.isNaN(instant.getTime()) ? instant.toISOString() : null;
+    real.getUTCMonth() === month - 1 &&
+    real.getUTCDate() === day &&
+    hour < 24 &&
+    minute < 60;
+  return valid && !Number.isNaN(instant.getTime())
+    ? instant.toISOString()
+    : null;
 }
 
-// Read before the photo is re-encoded; null when the file carries nothing. Reading never blocks the upload.
-export async function readCapture(bytes: ArrayBuffer): Promise<PhotoCapture | null> {
-  // exifr answers undefined for a file with no such block; its types don't say so.
+// Read before the photo is re-encoded; null when the file carries nothing.
+// Reading never blocks the upload.
+export async function readCapture(
+  bytes: ArrayBuffer,
+): Promise<PhotoCapture | null> {
+  // exifr answers undefined for a file with no such block; its types don't say
+  // so.
   let position: Partial<{ latitude: number; longitude: number }>;
   let times: Record<string, unknown> | undefined;
   try {
@@ -156,7 +182,9 @@ export async function readCapture(bytes: ArrayBuffer): Promise<PhotoCapture | nu
       reviveValues: false,
     });
     times =
-      typeof found === 'object' && found !== null ? (found as Record<string, unknown>) : undefined;
+      typeof found === 'object' && found !== null
+        ? (found as Record<string, unknown>)
+        : undefined;
   } catch (error) {
     reportPhoto('exif', error, bytes.byteLength);
     return null;
@@ -168,7 +196,10 @@ export async function readCapture(bytes: ArrayBuffer): Promise<PhotoCapture | nu
     typeof longitude === 'number' &&
     Number.isFinite(latitude) &&
     Number.isFinite(longitude);
-  const capturedAt = captureTime(times?.DateTimeOriginal, times?.OffsetTimeOriginal);
+  const capturedAt = captureTime(
+    times?.DateTimeOriginal,
+    times?.OffsetTimeOriginal,
+  );
   if (!hasPosition && capturedAt === null) {
     return null;
   }
@@ -185,7 +216,8 @@ export function jpegName(fileName: string): string {
   return `${stem === '' ? 'photo' : stem}.jpg`;
 }
 
-// Always re-encodes, never falls back to the original bytes: a photo that can't be decoded is refused.
+// Always re-encodes, never falls back to the original bytes: a photo that can't
+// be decoded is refused.
 export async function preparePhoto(
   file: File,
   codec: PhotoCodec,
@@ -218,7 +250,8 @@ export async function preparePhoto(
         continue;
       }
       lastSize = `${String(width)}x${String(height)}`;
-      // Only a JPEG original has an EXIF block to copy; anything else uploads stripped, as before.
+      // Only a JPEG original has an EXIF block to copy; anything else uploads
+      // stripped, as before.
       let exif: Uint8Array | null = null;
       if (keep && !keepFailed) {
         try {
@@ -229,14 +262,23 @@ export async function preparePhoto(
         }
       }
       for (const quality of PHOTO.qualities) {
-        const encoded = await encodeOrRefuse(codec, photo, width, height, quality);
+        const encoded = await encodeOrRefuse(
+          codec,
+          photo,
+          width,
+          height,
+          quality,
+        );
         if (encoded.size + (exif?.length ?? 0) >= limits.maxPhotoBytes) {
           continue;
         }
         let blob = encoded;
         if (exif !== null) {
           try {
-            blob = spliceExif(new Uint8Array(await encoded.arrayBuffer()), exif);
+            blob = spliceExif(
+              new Uint8Array(await encoded.arrayBuffer()),
+              exif,
+            );
           } catch (error) {
             keepFailed = true;
             reportPhoto('exif', error, encoded.size);

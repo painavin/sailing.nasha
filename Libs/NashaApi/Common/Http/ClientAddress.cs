@@ -19,9 +19,7 @@
  */
 using System;
 using System.Net;
-
 using Microsoft.AspNetCore.Http;
-
 
 namespace NashaApi.Helpers;
 
@@ -73,15 +71,22 @@ public static class ClientAddress
             address = address.MapToIPv4();
         }
 
-        if (IPAddress.IsLoopback(address) || address.IsIPv6LinkLocal
-            || address.IsIPv6SiteLocal || address.IsIPv6UniqueLocal
+        if (
+            IPAddress.IsLoopback(address)
+            || address.IsIPv6LinkLocal
+            || address.IsIPv6SiteLocal
+            || address.IsIPv6UniqueLocal
             || address.Equals(IPAddress.Any)
-            || address.Equals(IPAddress.IPv6Any))
+            || address.Equals(IPAddress.IPv6Any)
+        )
         {
             return true;
         }
 
-        if (address.AddressFamily != System.Net.Sockets.AddressFamily.InterNetwork)
+        if (
+            address.AddressFamily
+            != System.Net.Sockets.AddressFamily.InterNetwork
+        )
         {
             return false;
         }
@@ -94,7 +99,8 @@ public static class ClientAddress
             || (octets[0] == 100 && octets[1] is >= 64 and <= 127);
     }
 
-    // Accepts "addr" or "addr:port" (IPv6 as "[addr]:port"); anything that isn't an address is ignored, not trusted as a key.
+    // Accepts "addr" or "addr:port" (IPv6 as "[addr]:port"); anything that
+    // isn't an address is ignored, not trusted as a key.
     public static string? Normalise(string value)
     {
         if (IPAddress.TryParse(value, out IPAddress? address))
@@ -102,6 +108,8 @@ public static class ClientAddress
             return address.ToString();
         }
 
-        return IPEndPoint.TryParse(value, out IPEndPoint? endpoint) ? endpoint.Address.ToString() : null;
+        return IPEndPoint.TryParse(value, out IPEndPoint? endpoint)
+            ? endpoint.Address.ToString()
+            : null;
     }
 }

@@ -10,8 +10,9 @@
  *
  * Abstract
  *
- *      The pure rules of the post editor: the form and the request made from it, the limits and the publish checks
- *      done before sending (a heading at the top, text, a description for every photo), when a post is autosaved.
+ *      The pure rules of the post editor: the form and the request made from
+ *      it, the limits and the publish checks done before sending (a heading at
+ *      the top, text, a description for every photo), when a post is autosaved.
  *
  * Author
  *
@@ -28,10 +29,12 @@ import type {
   PostWriteRequest,
 } from '../post-model';
 
-// Copied from the limits table of posts.md, which owns them; the server checks them again.
+// Copied from the limits table of posts.md, which owns them; the server checks
+// them again.
 export const LIMITS = { body: 200_000, photos: 100 } as const;
 
-// The largest photo file the browser accepts before it shrinks it for upload (the upload is held to the note-photo limit).
+// The largest photo file the browser accepts before it shrinks it for upload
+// (the upload is held to the note-photo limit).
 export const RAW_PHOTO_MAX_BYTES = 40 * 1024 * 1024;
 
 // How long after the last change a Draft or Unpublished post is saved.
@@ -68,8 +71,13 @@ export function kindFromSearch(value: string | null): PostKind | null {
   return KINDS.find((entry) => entry.id === value)?.id ?? null;
 }
 
-// The whole post as the Editor holds it; the media list is never sent. `create` is true only on the first save.
-export function toRequest(form: PostForm, state: PostState, create: boolean): PostWriteRequest {
+// The whole post as the Editor holds it; the media list is never sent. `create`
+// is true only on the first save.
+export function toRequest(
+  form: PostForm,
+  state: PostState,
+  create: boolean,
+): PostWriteRequest {
   return {
     kind: form.kind,
     body: form.body,
@@ -80,12 +88,14 @@ export function toRequest(form: PostForm, state: PostState, create: boolean): Po
   };
 }
 
-// A post is not created until it has something in it, so an empty page leaves nothing behind.
+// A post is not created until it has something in it, so an empty page leaves
+// nothing behind.
 export function hasContent(form: PostForm): boolean {
   return form.body.trim() !== '';
 }
 
-// Only Draft and Unpublished posts (and a post not yet made) are autosaved; a Published one changes on Publish.
+// Only Draft and Unpublished posts (and a post not yet made) are autosaved; a
+// Published one changes on Publish.
 export function autosaves(state: PostState | null): boolean {
   return state === null || state === 'Draft' || state === 'Unpublished';
 }
@@ -108,8 +118,12 @@ interface DocNode {
   content?: DocNode[];
 }
 
-// Field name to the message under the page; empty when the form can be saved (a draft) or published.
-export function checkForm(form: PostForm, forPublish: boolean): Record<string, string> {
+// Field name to the message under the page; empty when the form can be saved (a
+// draft) or published.
+export function checkForm(
+  form: PostForm,
+  forPublish: boolean,
+): Record<string, string> {
   const errors: Record<string, string> = {};
   if (form.body.length > LIMITS.body) {
     errors.body = `The text can be ${String(LIMITS.body)} characters at most.`;
@@ -125,8 +139,11 @@ export function checkForm(form: PostForm, forPublish: boolean): Record<string, s
   return errors;
 }
 
-// The photos of the post that are ready, in upload order, for the cover choice and the Add menu.
-export function readyMedia(media: readonly PostMediaResponse[]): PostMediaResponse[] {
+// The photos of the post that are ready, in upload order, for the cover choice
+// and the Add menu.
+export function readyMedia(
+  media: readonly PostMediaResponse[],
+): PostMediaResponse[] {
   return media.filter((item) => item.status === 'Ready');
 }
 
@@ -141,7 +158,11 @@ function withoutLinks(node: unknown): unknown {
     return node;
   }
   const copy = { ...(node as Record<string, unknown>) };
-  if (copy.type === 'image' && typeof copy.attrs === 'object' && copy.attrs !== null) {
+  if (
+    copy.type === 'image' &&
+    typeof copy.attrs === 'object' &&
+    copy.attrs !== null
+  ) {
     const attrs = { ...(copy.attrs as Record<string, unknown>) };
     delete attrs.src;
     copy.attrs = attrs;
@@ -153,7 +174,11 @@ function withoutLinks(node: unknown): unknown {
 }
 
 function withoutTrailingBlanks(doc: unknown): unknown {
-  if (typeof doc !== 'object' || doc === null || !Array.isArray((doc as DocNode).content)) {
+  if (
+    typeof doc !== 'object' ||
+    doc === null ||
+    !Array.isArray((doc as DocNode).content)
+  ) {
     return doc;
   }
   const content = [...((doc as DocNode).content ?? [])];
@@ -167,10 +192,13 @@ function withoutTrailingBlanks(doc: unknown): unknown {
   return { ...(doc as DocNode), content };
 }
 
-// The text saved for a document: its JSON without the photo read links (they expire; the reader uses the media list)
-// and without the empty paragraphs left at the end.
+// The text saved for a document: its JSON without the photo read links (they
+// expire; the reader uses the media list) and without the empty paragraphs left
+// at the end.
 export function bodyOf(json: unknown, isEmpty: boolean): string {
-  return isEmpty ? '' : JSON.stringify(withoutTrailingBlanks(withoutLinks(json)));
+  return isEmpty
+    ? ''
+    : JSON.stringify(withoutTrailingBlanks(withoutLinks(json)));
 }
 
 const WHO_CAN_READ: Record<PostAudience, string> = {
@@ -180,7 +208,8 @@ const WHO_CAN_READ: Record<PostAudience, string> = {
   Owner: 'Only the Owner can read it now.',
 };
 
-// The words shown next to the buttons when a Publish, Publish changes or Unpublish has succeeded.
+// The words shown next to the buttons when a Publish, Publish changes or
+// Unpublish has succeeded.
 export function doneText(
   done: 'published' | 'changesPublished' | 'unpublished',
   audience: PostAudience,

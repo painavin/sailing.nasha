@@ -38,11 +38,13 @@ import { EXIF_KEPT_FAILED } from '@site/components/logbook/attach/photo-messages
 const MAKER_NOTE = [0xde, 0xad, 0xbe, 0xef, 0xca, 0xfe, 0xba, 0xbe];
 const THUMBNAIL = [0xff, 0xd8, 0x54, 0x48, 0x55, 0x4d, 0x42, 0xff, 0xd9];
 
-// A camera-style TIFF block built by hand: IFD0 (Make, Orientation 6), Exif (date, size, MakerNote), GPS, and IFD1 with a
-// thumbnail. Fixed layout, so the offsets in the comments below are literal.
+// A camera-style TIFF block built by hand: IFD0 (Make, Orientation 6), Exif
+// (date, size, MakerNote), GPS, and IFD1 with a thumbnail. Fixed layout, so the
+// offsets in the comments below are literal.
 function cameraTiff(little: boolean, makerNoteBytes = 40): Uint8Array {
   const out: number[] = [];
-  const u16 = (value: number) => (little ? [value & 255, value >> 8] : [value >> 8, value & 255]);
+  const u16 = (value: number) =>
+    little ? [value & 255, value >> 8] : [value >> 8, value & 255];
   const u32 = (value: number) =>
     little
       ? [value & 255, (value >> 8) & 255, (value >> 16) & 255, value >>> 24]
@@ -57,8 +59,12 @@ function cameraTiff(little: boolean, makerNoteBytes = 40): Uint8Array {
     ...Array.from({ length: text.length }, (_, at) => text.charCodeAt(at)),
     0,
   ];
-  const rational = (parts: number[]) => parts.flatMap((part) => [...u32(part), ...u32(1)]);
-  const maker = [...MAKER_NOTE, ...new Array<number>(makerNoteBytes - MAKER_NOTE.length).fill(7)];
+  const rational = (parts: number[]) =>
+    parts.flatMap((part) => [...u32(part), ...u32(1)]);
+  const maker = [
+    ...MAKER_NOTE,
+    ...new Array<number>(makerNoteBytes - MAKER_NOTE.length).fill(7),
+  ];
 
   // Data starts at 212: Make, date, latitude, longitude, MakerNote, thumbnail.
   const make = ascii('Apple');
@@ -132,7 +138,11 @@ async function plainJpeg(width: number, height: number): Promise<Uint8Array> {
   );
 }
 
-async function jpegWithTiff(tiff: Uint8Array, width = 64, height = 48): Promise<Uint8Array> {
+async function jpegWithTiff(
+  tiff: Uint8Array,
+  width = 64,
+  height = 48,
+): Promise<Uint8Array> {
   const base = await plainJpeg(width, height);
   return new Uint8Array(await spliceExif(base, app1(tiff)).arrayBuffer());
 }
@@ -160,7 +170,10 @@ describe('buildExifSegment', () => {
       const segment = buildExifSegment(original, { width: 400, height: 300 });
       expect(segment).not.toBeNull();
       const output = new Uint8Array(
-        await spliceExif(await plainJpeg(400, 300), segment ?? new Uint8Array()).arrayBuffer(),
+        await spliceExif(
+          await plainJpeg(400, 300),
+          segment ?? new Uint8Array(),
+        ).arrayBuffer(),
       );
 
       const found = await readBack(output);
@@ -188,29 +201,40 @@ describe('buildExifSegment', () => {
   });
 
   it('gives null for a JPEG with no EXIF', async () => {
-    expect(buildExifSegment(await plainJpeg(32, 32), { width: 32, height: 32 })).toBeNull();
+    expect(
+      buildExifSegment(await plainJpeg(32, 32), { width: 32, height: 32 }),
+    ).toBeNull();
   });
 
   it('refuses a block it can’t read rather than guessing', async () => {
     const broken = cameraTiff(true);
     broken[0] = 0x58;
     const original = await jpegWithTiff(broken);
-    expect(() => buildExifSegment(original, { width: 1, height: 1 })).toThrow(ExifError);
+    expect(() => buildExifSegment(original, { width: 1, height: 1 })).toThrow(
+      ExifError,
+    );
   });
 });
 
 describe('spliceExif', () => {
   it('goes after the JFIF header and replaces an EXIF the encoder already wrote', async () => {
     const segment = app1(cameraTiff(true));
-    const once = new Uint8Array(await spliceExif(await plainJpeg(16, 16), segment).arrayBuffer());
+    const once = new Uint8Array(
+      await spliceExif(await plainJpeg(16, 16), segment).arrayBuffer(),
+    );
     const twice = new Uint8Array(await spliceExif(once, segment).arrayBuffer());
     expect(twice.length).toBe(once.length);
     expect(Array.from(twice.slice(0, 2))).toEqual([0xff, 0xd8]);
   });
 });
 
-// A stand-in for the browser's canvas: decode and encode with sharp, writing no metadata.
-const codecFor = (width: number, height: number, noise = false): PhotoCodec => ({
+// A stand-in for the browser's canvas: decode and encode with sharp, writing no
+// metadata.
+const codecFor = (
+  width: number,
+  height: number,
+  noise = false,
+): PhotoCodec => ({
   decode: () => Promise.resolve<DecodedPhoto>({ width, height }),
   encode: async (_photo, outWidth, outHeight, quality) => {
     const raw = Buffer.alloc(outWidth * outHeight * 3, 120);
@@ -219,7 +243,9 @@ const codecFor = (width: number, height: number, noise = false): PhotoCodec => (
         raw[byteIdx] = Math.floor(Math.random() * 256);
       }
     }
-    const jpeg = await sharp(raw, { raw: { width: outWidth, height: outHeight, channels: 3 } })
+    const jpeg = await sharp(raw, {
+      raw: { width: outWidth, height: outHeight, channels: 3 },
+    })
       .jpeg({ quality: Math.round(quality * 100) })
       .toBuffer();
     return new Blob([new Uint8Array(jpeg)], { type: 'image/jpeg' });
@@ -233,9 +259,13 @@ async function fileWithExif(little = true): Promise<File> {
 
 describe('preparePhoto metadata', () => {
   it('keeps the EXIF, GPS included, when asked to, and stays under the size limit', async () => {
-    const prepared = await preparePhoto(await fileWithExif(), codecFor(4032, 3024, true), {
-      metadata: 'keep',
-    });
+    const prepared = await preparePhoto(
+      await fileWithExif(),
+      codecFor(4032, 3024, true),
+      {
+        metadata: 'keep',
+      },
+    );
     const bytes = new Uint8Array(await prepared.blob.arrayBuffer());
     expect(prepared.metadataKept).toBe(true);
     expect(prepared.note).toBeNull();
@@ -250,7 +280,10 @@ describe('preparePhoto metadata', () => {
   }, 60_000);
 
   it('strips everything by default, whatever the original carried', async () => {
-    const prepared = await preparePhoto(await fileWithExif(), codecFor(400, 300));
+    const prepared = await preparePhoto(
+      await fileWithExif(),
+      codecFor(400, 300),
+    );
     const bytes = new Uint8Array(await prepared.blob.arrayBuffer());
     expect(prepared.metadataKept).toBe(false);
     expect(prepared.note).toBeNull();
@@ -259,16 +292,24 @@ describe('preparePhoto metadata', () => {
   });
 
   it('strips when told to, even if the switch is set to keep', async () => {
-    const prepared = await preparePhoto(await fileWithExif(), codecFor(400, 300), {
-      metadata: 'strip',
-    });
+    const prepared = await preparePhoto(
+      await fileWithExif(),
+      codecFor(400, 300),
+      {
+        metadata: 'strip',
+      },
+    );
     expect(prepared.metadataKept).toBe(false);
-    expect(await gps(new Uint8Array(await prepared.blob.arrayBuffer()))).toBeUndefined();
+    expect(
+      await gps(new Uint8Array(await prepared.blob.arrayBuffer())),
+    ).toBeUndefined();
   });
 
   it('uploads a photo with no EXIF as it did before, with no note', async () => {
     const file = new File([new Uint8Array(await plainJpeg(40, 30))], 'a.jpg');
-    const prepared = await preparePhoto(file, codecFor(400, 300), { metadata: 'keep' });
+    const prepared = await preparePhoto(file, codecFor(400, 300), {
+      metadata: 'keep',
+    });
     expect(prepared.metadataKept).toBe(false);
     expect(prepared.note).toBeNull();
   });
@@ -276,8 +317,13 @@ describe('preparePhoto metadata', () => {
   it('falls back to the stripped photo with a calm note when the EXIF can’t be written', async () => {
     const broken = cameraTiff(true);
     broken[0] = 0x58;
-    const file = new File([new Uint8Array(await jpegWithTiff(broken))], 'a.jpg');
-    const prepared = await preparePhoto(file, codecFor(400, 300), { metadata: 'keep' });
+    const file = new File(
+      [new Uint8Array(await jpegWithTiff(broken))],
+      'a.jpg',
+    );
+    const prepared = await preparePhoto(file, codecFor(400, 300), {
+      metadata: 'keep',
+    });
     const bytes = new Uint8Array(await prepared.blob.arrayBuffer());
     expect(prepared.metadataKept).toBe(false);
     expect(prepared.note).toBe(EXIF_KEPT_FAILED);
@@ -286,9 +332,22 @@ describe('preparePhoto metadata', () => {
   });
 });
 
-// photos-and-attachments section 5 guard: photos-and-attachments section 5 still strips every Public or Crew photo, so only the logbook note path may ask to keep.
+// photos-and-attachments section 5 guard: photos-and-attachments section 5
+// still strips every Public or Crew photo, so only the logbook note path may
+// ask to keep.
 describe('the keep-EXIF switch is for note photos only', () => {
-  const root = join(__dirname, '..', '..', '..', '..', '..', '..', 'Webs', 'NashaSite', 'src');
+  const root = join(
+    __dirname,
+    '..',
+    '..',
+    '..',
+    '..',
+    '..',
+    '..',
+    'Webs',
+    'NashaSite',
+    'src',
+  );
   const sources = (dir: string): string[] =>
     readdirSync(dir).flatMap((name) => {
       const path = join(dir, name);
@@ -306,7 +365,11 @@ describe('the keep-EXIF switch is for note photos only', () => {
   it('is used by the note attach panel and nothing else', () => {
     const users = sources(root)
       .filter((path) => !/\.test\.tsx?$/.test(path))
-      .filter((path) => /NOTE_PHOTO_METADATA|metadata:\s*'keep'/.test(readFileSync(path, 'utf8')))
+      .filter((path) =>
+        /NOTE_PHOTO_METADATA|metadata:\s*'keep'/.test(
+          readFileSync(path, 'utf8'),
+        ),
+      )
       .map((path) => path.slice(root.length + 1))
       .sort();
     expect(users).toEqual([

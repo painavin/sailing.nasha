@@ -1,5 +1,7 @@
-// Mirrors the C# models in Apps/NashaWeb/Local (LocalSplitterModels.cs, SegmentDiff.cs) and the trace events in
-// Libs/NashaLib/Tracking/Domain/SplitTrace.cs; hand-written, see docs/guides/splitter-analyzer.md. Times are ISO strings.
+// Mirrors the C# models in Apps/NashaWeb/Local (LocalSplitterModels.cs,
+// SegmentDiff.cs) and the trace events in
+// Libs/NashaLib/Tracking/Domain/SplitTrace.cs; hand-written, see
+// docs/guides/splitter-analyzer.md. Times are ISO strings.
 export type SegmentKind = 'Leg' | 'Stay';
 
 export interface Thresholds {
@@ -236,7 +238,8 @@ export interface OverrideFields {
   minLegGpsFixes: string;
 }
 
-// What the API says when it refuses: standard problem JSON, with the fields under errors.
+// What the API says when it refuses: standard problem JSON, with the fields
+// under errors.
 export interface ApiProblem {
   status: number;
   title: string;

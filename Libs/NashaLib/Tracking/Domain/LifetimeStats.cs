@@ -13,8 +13,9 @@
  *
  * Abstract
  *
- *      The derived "Nasha by the numbers" record: six public counters plus what produced each. No position
- *      and no per-GPS-fix time is ever in it. Definitions: gps-fix-processing section 7. Pure data.
+ *      The derived "Nasha by the numbers" record: six public counters plus what
+ *      produced each. No position and no per-GPS-fix time is ever in it.
+ *      Definitions: gps-fix-processing section 7. Pure data.
  *
  * Author
  *
@@ -27,7 +28,8 @@ using System.Linq;
 
 namespace NashaLib.Tracking;
 
-// The names of the counters; the same names are the JSON fields of the public response.
+// The names of the counters; the same names are the JSON fields of the public
+// response.
 public static class LifetimeCounters
 {
     public const string MilesSailed = "milesSailed";
@@ -56,18 +58,22 @@ public sealed record LifetimeStats(
     int NightsInMarina,
     int CountriesVisited,
     DateTimeOffset Since,
-    DateTimeOffset ComputedAt)
+    DateTimeOffset ComputedAt
+)
 {
     // The `type` of the stored document in the logbook container.
     public const string DocumentType = "lifetime-stats";
 
-    // Local midnights inside every stored Leg; a record stored before the counter existed reads 0 until the next recount.
+    // Local midnights inside every stored Leg; a record stored before the
+    // counter existed reads 0 until the next recount.
     public int NightsOnPassage { get; init; }
 
-    // Distinct local dates on which any stored Leg was underway; a record stored before the counter existed reads 0 until the next recount.
+    // Distinct local dates on which any stored Leg was underway; a record
+    // stored before the counter existed reads 0 until the next recount.
     public int DaysSailed { get; init; }
 
-    // Same numbers, whatever the times: ComputedAt moves with the clock, so it is not a change in the result.
+    // Same numbers, whatever the times: ComputedAt moves with the clock, so it
+    // is not a change in the result.
     public bool SameResultAs(LifetimeStats? other) =>
         other is not null
         && MilesSailedNm == other.MilesSailedNm

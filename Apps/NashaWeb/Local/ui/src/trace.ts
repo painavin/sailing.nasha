@@ -1,5 +1,6 @@
-// What the trace says about each GPS fix: events placed on the accepted GPS fixes, the labels painted up to the playhead
-// (with the Unknown range and the backdate that relabels it), and the breakpoints. Pure; no browser.
+// What the trace says about each GPS fix: events placed on the accepted
+// GPS fixes, the labels painted up to the playhead (with the Unknown range and
+// the backdate that relabels it), and the breakpoints. Pure; no browser.
 import { computeDecisions } from './decide';
 import type {
   BackdateEvent,
@@ -30,12 +31,14 @@ export interface Trace {
   attempts: StayAttemptEvent[];
   // GPS fix indexes where the label differs from the one before.
   flips: Set<number>;
-  // When each closed segment was decided (`kind:firstIdx` to a GPS fix index; Infinity for the one still open) and each Stay candidate's verdict known.
+  // When each closed segment was decided (`kind:firstIdx` to a GPS fix index;
+  // Infinity for the one still open) and each Stay candidate's verdict known.
   decided: Map<string, number>;
   attemptDecided: Map<StayAttemptEvent, number>;
 }
 
-// A rejected GPS fix has no accepted index: it sits on the last kept GPS fix before it.
+// A rejected GPS fix has no accepted index: it sits on the last kept GPS fix
+// before it.
 export function indexEvents(events: readonly TraceEvent[]): IndexedEvent[] {
   let lastKept = 0;
   return events.map((event, order) => {
@@ -105,7 +108,8 @@ export function buildTrace(events: readonly TraceEvent[], gpsFixCount: number): 
         break;
     }
   }
-  // What the splitter built appears when it could decide it, not at the last GPS fix of the segment (decide.ts).
+  // What the splitter built appears when it could decide it, not at the last
+  // GPS fix of the segment (decide.ts).
   const decisions = computeDecisions({
     events,
     labelAt: trace.labelAt,
@@ -122,9 +126,11 @@ export function buildTrace(events: readonly TraceEvent[], gpsFixCount: number): 
 }
 
 export interface Paint {
-  // moving[i] for every GPS fix from 0 to the playhead, after the backdates that have arrived.
+  // moving[i] for every GPS fix from 0 to the playhead, after the backdates
+  // that have arrived.
   moving: boolean[];
-  // The GPS fixes still Unknown: stopped, with movement seen but not yet lasting MovingMinutes. A stop in the middle of a Leg is not Unknown.
+  // The GPS fixes still Unknown: stopped, with movement seen but not yet
+  // lasting MovingMinutes. A stop in the middle of a Leg is not Unknown.
   unknown: { first: number; last: number } | null;
   // The range the latest backdate relabelled, while it is recent.
   highlight: { first: number; last: number; moving: boolean } | null;
@@ -136,7 +142,8 @@ export function paintAt(trace: Trace, playhead: number): Paint {
   for (let gpsFixIdx = 0; gpsFixIdx <= last; gpsFixIdx++) {
     const step = trace.labelAt[gpsFixIdx];
     moving.push(step?.moving ?? false);
-    // The gap's verdict (its average speed against the threshold) is for the GPS fix before it; this one has its own label.
+    // The gap's verdict (its average speed against the threshold) is for the
+    // GPS fix before it; this one has its own label.
     if (step?.isGap && gpsFixIdx > 0) {
       moving[gpsFixIdx - 1] = (step.gapSpeedMps ?? 0) > step.thresholdMps;
     }
@@ -188,7 +195,8 @@ export function stateAt(trace: Trace, playhead: number): FixState {
   };
 }
 
-// The candidate that covers the GPS fix (the latest anchor if several), else the last one that ended before it.
+// The candidate that covers the GPS fix (the latest anchor if several), else
+// the last one that ended before it.
 export function attemptAt(trace: Trace, playhead: number): StayAttemptEvent | undefined {
   let covering: StayAttemptEvent | undefined;
   let before: StayAttemptEvent | undefined;
@@ -286,7 +294,8 @@ export function nextEventIdx(
   return best;
 }
 
-// "Any event" skips the two that happen at every GPS fix: a label step and a kept GPS fix.
+// "Any event" skips the two that happen at every GPS fix: a label step and a
+// kept GPS fix.
 export function isNotable(event: TraceEvent): boolean {
   return event.type === 'label' ? false : event.type !== 'clean' || event.verdict !== 'Kept';
 }
@@ -314,7 +323,8 @@ export function filterEvents(
   );
 }
 
-// Unknown at this GPS fix: movement has been seen but has not yet lasted MovingMinutes, so the live run has not decided Leg.
+// Unknown at this GPS fix: movement has been seen but has not yet lasted
+// MovingMinutes, so the live run has not decided Leg.
 export function unknownAt(
   trace: Trace,
   playhead: number,
@@ -325,7 +335,8 @@ export function unknownAt(
     : null;
 }
 
-// Newest first: by GPS fix index, as a number (57 comes before 6 only if it is greater), then by the order the splitter emitted them.
+// Newest first: by GPS fix index, as a number (57 comes before 6 only if it is
+// greater), then by the order the splitter emitted them.
 export function newestFirst(events: readonly IndexedEvent[]): IndexedEvent[] {
   return [...events].sort((left, right) => right.idx - left.idx || right.order - left.order);
 }

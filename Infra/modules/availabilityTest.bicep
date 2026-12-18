@@ -1,5 +1,6 @@
-// Outside monitoring: a standard availability test on the site's /api/health, which fails whenever svnasha-fn
-// can't start (missing settings stop it, StorageOptions), and a metric alert on failed locations to svnasha-alerts.
+// Outside monitoring: a standard availability test on the site's /api/health,
+// which fails whenever svnasha-fn can't start (missing settings stop it,
+// StorageOptions), and a metric alert on failed locations to svnasha-alerts.
 param name string
 param location string
 param tags object
@@ -25,7 +26,8 @@ resource appInsights 'Microsoft.Insights/components@2020-02-02' existing = {
 resource webTest 'Microsoft.Insights/webtests@2022-06-15' = {
   name: name
   location: location
-  // The portal shows a test under its Application Insights resource only with this tag.
+  // The portal shows a test under its Application Insights resource only with
+  // this tag.
   tags: union(tags, { 'hidden-link:${appInsights.id}': 'Resource' })
   kind: 'standard'
   properties: {

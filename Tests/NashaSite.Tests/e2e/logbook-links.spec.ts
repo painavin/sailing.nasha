@@ -10,8 +10,8 @@
  *
  * Abstract
  *
- *      Links on a note: added through the Attach menu, shown, removed, and the click-to-play YouTube player, against
- *      a stateful stub of the notes API.
+ *      Links on a note: added through the Attach menu, shown, removed, and the
+ *      click-to-play YouTube player, against a stateful stub of the notes API.
  *
  * Author
  *
@@ -26,7 +26,12 @@ import {
   sampleListItems,
   sampleSettings,
 } from '../unit/components/logbook/data/fixtures';
-import { expect, expectNoBlockingAxeViolations, stubSignIn, test } from './support';
+import {
+  expect,
+  expectNoBlockingAxeViolations,
+  stubSignIn,
+  test,
+} from './support';
 
 const API = '/api/vessels/nasha';
 const VIDEO = 'dQw4w9WgXcQ';
@@ -41,12 +46,14 @@ type Note = ReturnType<typeof sampleAllNotes>[number];
 function json(route: Route, status: number, body: unknown) {
   return route.fulfill({
     status,
-    contentType: status >= 400 ? 'application/problem+json' : 'application/json',
+    contentType:
+      status >= 400 ? 'application/problem+json' : 'application/json',
     body: JSON.stringify(body),
   });
 }
 
-// What the server does with a link: https only here, the kind from the host, the id from the address.
+// What the server does with a link: https only here, the kind from the host,
+// the id from the address.
 function attachmentsOf(links: NonNullable<Sent['links']>) {
   return links.map((link, linkIdx) => {
     const url = new URL(link.url);
@@ -151,7 +158,10 @@ async function mockNotes(page: Page, withLinks = false) {
           ? ({
               ...note,
               text: sent.text,
-              attachments: sent.links === undefined ? note.attachments : attachmentsOf(sent.links),
+              attachments:
+                sent.links === undefined
+                  ? note.attachments
+                  : attachmentsOf(sent.links),
             } as Note)
           : note,
       );
@@ -168,14 +178,20 @@ async function mockNotes(page: Page, withLinks = false) {
         notesTotal: notes.length,
       });
     }
-    return json(route, 404, { status: 404, title: 'Not Found', detail: 'No such record.' });
+    return json(route, 404, {
+      status: 404,
+      title: 'Not Found',
+      detail: 'No such record.',
+    });
   });
   await stubSignIn(page, 'owner');
   return { bodies, youtubeRequests };
 }
 
 test.describe('links on a note', () => {
-  test('adds two links to a new note, and shows them as safe anchors', async ({ page }) => {
+  test('adds two links to a new note, and shows them as safe anchors', async ({
+    page,
+  }) => {
     const { bodies } = await mockNotes(page);
     await page.goto('/logbook/project/?id=watermaker');
     await page.getByRole('button', { name: 'Add note' }).click();
@@ -187,13 +203,15 @@ test.describe('links on a note', () => {
 
     const entry = page.locator('#note-n-new');
     const video = entry.getByRole('link', { name: /Install video/ });
-    await expect(video).toHaveAttribute('href', `https://youtu.be/${VIDEO}?t=5`);
+    await expect(video).toHaveAttribute(
+      'href',
+      `https://youtu.be/${VIDEO}?t=5`,
+    );
     await expect(video).toHaveAttribute('target', '_blank');
     await expect(video).toHaveAttribute('rel', 'noopener noreferrer nofollow');
-    await expect(entry.getByRole('link', { name: /example\.com/ })).toHaveAttribute(
-      'rel',
-      'noopener noreferrer nofollow',
-    );
+    await expect(
+      entry.getByRole('link', { name: /example\.com/ }),
+    ).toHaveAttribute('rel', 'noopener noreferrer nofollow');
     expect(bodies[0]).toMatchObject({
       links: [
         { url: `https://youtu.be/${VIDEO}?t=5`, title: 'Install video' },
@@ -202,33 +220,42 @@ test.describe('links on a note', () => {
     });
   });
 
-  test('refuses a bad address next to its field and sends nothing', async ({ page }) => {
+  test('refuses a bad address next to its field and sends nothing', async ({
+    page,
+  }) => {
     const { bodies } = await mockNotes(page);
     await page.goto('/logbook/project/?id=watermaker');
     await page.getByRole('button', { name: 'Add note' }).click();
     await page.getByLabel('New note').fill('Bad link.');
     await addLink(page, 'https://example.com');
 
-    for (const bad of ['http://example.com', 'javascript:alert(1)', 'https://u:p@example.com']) {
+    for (const bad of [
+      'http://example.com',
+      'javascript:alert(1)',
+      'https://u:p@example.com',
+    ]) {
       await page.getByLabel('Link address (https only)').fill(bad);
       await page.getByRole('button', { name: 'Save note' }).click();
       await expect(page.getByLabel('Link address (https only)')).toBeFocused();
-      await expect(page.getByLabel('Link address (https only)')).toHaveAttribute(
-        'aria-invalid',
-        'true',
-      );
+      await expect(
+        page.getByLabel('Link address (https only)'),
+      ).toHaveAttribute('aria-invalid', 'true');
     }
     expect(bodies).toHaveLength(0);
   });
 
-  test('removes a link from an existing note, and keeps the others', async ({ page }) => {
+  test('removes a link from an existing note, and keeps the others', async ({
+    page,
+  }) => {
     const { bodies } = await mockNotes(page, true);
     await page.goto('/logbook/project/?id=watermaker');
     const entry = page.locator('.lb-entry').first();
     await expect(entry.getByRole('link')).toHaveCount(2);
 
     await entry.getByRole('button', { name: /^Edit note from/ }).click();
-    await page.getByRole('button', { name: 'Remove https://example.com/manual' }).click();
+    await page
+      .getByRole('button', { name: 'Remove https://example.com/manual' })
+      .click();
     await page.getByRole('button', { name: 'Save note' }).click();
 
     await expect(page.locator('.lb-links a')).toHaveCount(1);
@@ -242,7 +269,9 @@ test.describe('links on a note', () => {
   }) => {
     const { youtubeRequests } = await mockNotes(page, true);
     await page.goto('/logbook/project/?id=watermaker');
-    await expect(page.getByRole('link', { name: /Install video/ })).toBeVisible();
+    await expect(
+      page.getByRole('link', { name: /Install video/ }),
+    ).toBeVisible();
 
     await expect(page.locator('iframe')).toHaveCount(0);
     expect(youtubeRequests).toHaveLength(0);
@@ -257,10 +286,9 @@ test.describe('links on a note', () => {
       'src',
       new RegExp(`^https://www\\.youtube-nocookie\\.com/embed/${VIDEO}`),
     );
-    await expect(page.getByRole('button', { name: /^Close video/ })).toHaveAttribute(
-      'aria-expanded',
-      'true',
-    );
+    await expect(
+      page.getByRole('button', { name: /^Close video/ }),
+    ).toHaveAttribute('aria-expanded', 'true');
     await expect.poll(() => youtubeRequests.length).toBeGreaterThan(0);
 
     await page.getByRole('button', { name: /^Close video/ }).click();
@@ -270,7 +298,9 @@ test.describe('links on a note', () => {
   test('a plain link has no Play control', async ({ page }) => {
     await mockNotes(page, true);
     await page.goto('/logbook/project/?id=watermaker');
-    await expect(page.getByRole('button', { name: /^Play video/ })).toHaveCount(1);
+    await expect(page.getByRole('button', { name: /^Play video/ })).toHaveCount(
+      1,
+    );
   });
 
   for (const colorScheme of ['light', 'dark'] as const) {
@@ -286,11 +316,15 @@ test.describe('links on a note', () => {
       await page.getByRole('button', { name: 'Add note' }).click();
       await addLink(page, 'nope');
       await page.getByRole('button', { name: 'Save note' }).click();
-      await expect(page.getByText('A link must start with https://.')).toBeVisible();
+      await expect(
+        page.getByText('A link must start with https://.'),
+      ).toBeVisible();
 
       await expectNoBlockingAxeViolations(page);
       const overflow = await page.evaluate(
-        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+        () =>
+          document.documentElement.scrollWidth -
+          document.documentElement.clientWidth,
       );
       expect(overflow).toBeLessThanOrEqual(0);
     });

@@ -42,7 +42,11 @@ import {
   PopoverTrigger,
 } from '@site/components/tiptap/ui-primitive/popover';
 import { Separator } from '@site/components/tiptap/ui-primitive/separator';
-import { Card, CardBody, CardItemGroup } from '@site/components/tiptap/ui-primitive/card';
+import {
+  Card,
+  CardBody,
+  CardItemGroup,
+} from '@site/components/tiptap/ui-primitive/card';
 import { Input } from '@site/components/tiptap/ui-primitive/input';
 import { ButtonGroup } from '@site/components/tiptap/ui-primitive/button-group';
 
@@ -75,7 +79,8 @@ export interface LinkMainProps {
   isActive: boolean;
 }
 
-export interface LinkPopoverProps extends Omit<ButtonProps, 'type'>, UseLinkPopoverConfig {
+export interface LinkPopoverProps
+  extends Omit<ButtonProps, 'type'>, UseLinkPopoverConfig {
   /**
    * Callback for when the popover opens or closes.
    */
@@ -237,14 +242,25 @@ export const LinkPopover = forwardRef<HTMLButtonElement, LinkPopoverProps>(
     const { editor } = useTiptapEditor(providedEditor);
     const [isOpen, setIsOpen] = useState(false);
 
-    const { isVisible, canSet, isActive, url, setUrl, setLink, removeLink, openLink, label, Icon } =
-      useLinkPopover({
-        editor,
-        hideWhenUnavailable,
-        onSetLink,
-      });
+    const {
+      isVisible,
+      canSet,
+      isActive,
+      url,
+      setUrl,
+      setLink,
+      removeLink,
+      openLink,
+      label,
+      Icon,
+    } = useLinkPopover({
+      editor,
+      hideWhenUnavailable,
+      onSetLink,
+    });
 
-    const shouldAutoOpen = autoOpenOnLinkActive && !!editor?.isFocused && isActive;
+    const shouldAutoOpen =
+      autoOpenOnLinkActive && !!editor?.isFocused && isActive;
 
     const handleOnOpenChange = useCallback(
       (nextIsOpen: boolean) => {

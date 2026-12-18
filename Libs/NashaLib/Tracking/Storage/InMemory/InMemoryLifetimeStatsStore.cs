@@ -9,7 +9,8 @@
  *
  * Abstract
  *
- *      Local (the default) and tests. Keeps a copy, so a caller can't change what is stored.
+ *      Local (the default) and tests. Keeps a copy, so a caller can't change
+ *      what is stored.
  *
  * Author
  *
@@ -21,9 +22,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-
 using NashaLib.Common;
-
 
 namespace NashaLib.Tracking;
 
@@ -31,9 +30,14 @@ internal sealed class InMemoryLifetimeStatsStore : ILifetimeStatsStore
 {
     private readonly object _gate = new();
 
-    private readonly Dictionary<string, LifetimeStats> _stats = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, LifetimeStats> _stats = new(
+        StringComparer.Ordinal
+    );
 
-    public Task<Result<LifetimeStats?>> GetAsync(string vesselId, CancellationToken cancellationToken)
+    public Task<Result<LifetimeStats?>> GetAsync(
+        string vesselId,
+        CancellationToken cancellationToken
+    )
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (LifetimeStatsChecks.CheckVessel(vesselId) is { } error)
@@ -43,11 +47,21 @@ internal sealed class InMemoryLifetimeStatsStore : ILifetimeStatsStore
 
         lock (_gate)
         {
-            return Task.FromResult(Result.Success<LifetimeStats?>(_stats.TryGetValue(vesselId, out LifetimeStats? stored) ? stored : null));
+            return Task.FromResult(
+                Result.Success<LifetimeStats?>(
+                    _stats.TryGetValue(vesselId, out LifetimeStats? stored)
+                        ? stored
+                        : null
+                )
+            );
         }
     }
 
-    public Task<Result> UpsertAsync(string vesselId, LifetimeStats stats, CancellationToken cancellationToken)
+    public Task<Result> UpsertAsync(
+        string vesselId,
+        LifetimeStats stats,
+        CancellationToken cancellationToken
+    )
     {
         cancellationToken.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(stats);
@@ -58,7 +72,8 @@ internal sealed class InMemoryLifetimeStatsStore : ILifetimeStatsStore
 
         lock (_gate)
         {
-            // Millisecond precision, as the persistent stores keep, so every store answers alike.
+            // Millisecond precision, as the persistent stores keep, so every
+            // store answers alike.
             _stats[vesselId] = LifetimeStatsChecks.ToStoredPrecision(stats);
         }
 
@@ -69,14 +84,20 @@ internal sealed class InMemoryLifetimeStatsStore : ILifetimeStatsStore
 internal static class LifetimeStatsChecks
 {
     public static Error? CheckVessel(string vesselId) =>
-        Vessels.IsKnown(vesselId) ? null : Error.NotFound("There is no such vessel.");
+        Vessels.IsKnown(vesselId)
+            ? null
+            : Error.NotFound("There is no such vessel.");
 
     // Stored dates are epoch milliseconds.
-    public static LifetimeStats ToStoredPrecision(LifetimeStats stats) => stats with
-    {
-        Since = Trim(stats.Since),
-        ComputedAt = Trim(stats.ComputedAt),
-    };
+    public static LifetimeStats ToStoredPrecision(LifetimeStats stats) =>
+        stats with
+        {
+            Since = Trim(stats.Since),
+            ComputedAt = Trim(stats.ComputedAt),
+        };
 
-    private static DateTimeOffset Trim(DateTimeOffset value) => StoredInstant.FromEpochMilliseconds(StoredInstant.ToEpochMilliseconds(value));
+    private static DateTimeOffset Trim(DateTimeOffset value) =>
+        StoredInstant.FromEpochMilliseconds(
+            StoredInstant.ToEpochMilliseconds(value)
+        );
 }

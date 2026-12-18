@@ -11,8 +11,9 @@
  *
  * Abstract
  *
- *      ContentApi PUT facts: every row of the state table, create versus save, the shape checks, the audience ceiling and the
- *      brake (part of ContentApiFacts).
+ *      ContentApi PUT facts: every row of the state table, create versus save,
+ *      the shape checks, the audience ceiling and the brake (part of
+ *      ContentApiFacts).
  *
  * Author
  *
@@ -21,12 +22,9 @@
  */
 using System.Linq;
 using System.Threading.Tasks;
-
 using NashaApi.Apis;
-
 using NashaLib.Common;
 using NashaLib.Content;
-
 using Xunit;
 
 namespace NashaLib.Tests;
@@ -40,12 +38,19 @@ public sealed class ContentApiSavingFacts
     {
         ContentApiFixture fixture = new();
 
-        Result<PostWriteResult> result = await fixture.SaveAsync(ContentApiFixture.Editor, _id, ContentApiFixture.Write(create: true));
+        Result<PostWriteResult> result = await fixture.SaveAsync(
+            ContentApiFixture.Editor,
+            _id,
+            ContentApiFixture.Write(create: true)
+        );
 
         Assert.True(result.Value.Created);
         Post stored = fixture.Store.Find(_id)!;
         Assert.Equal(PostState.Draft, stored.State);
-        Assert.Equal(ContentApiFixture.EditorId.ToString("D"), stored.CreatedBy);
+        Assert.Equal(
+            ContentApiFixture.EditorId.ToString("D"),
+            stored.CreatedBy
+        );
         Assert.Empty(fixture.Audit.Entries);
     }
 
@@ -55,7 +60,11 @@ public sealed class ContentApiSavingFacts
         ContentApiFixture fixture = new();
         fixture.Seed(1, PostState.Draft);
 
-        Result<PostWriteResult> result = await fixture.SaveAsync(ContentApiFixture.Editor, _id, ContentApiFixture.Write(create: true, body: "Overwritten"));
+        Result<PostWriteResult> result = await fixture.SaveAsync(
+            ContentApiFixture.Editor,
+            _id,
+            ContentApiFixture.Write(create: true, body: "Overwritten")
+        );
 
         Assert.Equal(ErrorKind.Busy, result.Error?.Kind);
         Assert.Equal("Text 1", fixture.Store.Find(_id)!.Body);
@@ -66,7 +75,11 @@ public sealed class ContentApiSavingFacts
     {
         ContentApiFixture fixture = new();
 
-        Result<PostWriteResult> result = await fixture.SaveAsync(ContentApiFixture.Editor, _id, ContentApiFixture.Write());
+        Result<PostWriteResult> result = await fixture.SaveAsync(
+            ContentApiFixture.Editor,
+            _id,
+            ContentApiFixture.Write()
+        );
 
         Assert.Equal(ErrorKind.NotFound, result.Error?.Kind);
         Assert.Empty(fixture.Store.All);
@@ -77,7 +90,11 @@ public sealed class ContentApiSavingFacts
     {
         ContentApiFixture fixture = new();
 
-        Result<PostWriteResult> result = await fixture.SaveAsync(ContentApiFixture.Editor, _id, ContentApiFixture.Write(PostState.Unpublished, create: true));
+        Result<PostWriteResult> result = await fixture.SaveAsync(
+            ContentApiFixture.Editor,
+            _id,
+            ContentApiFixture.Write(PostState.Unpublished, create: true)
+        );
 
         Assert.Contains("state", result.Error!.FieldErrors!.Keys);
     }
@@ -87,7 +104,11 @@ public sealed class ContentApiSavingFacts
     {
         ContentApiFixture fixture = new();
 
-        Result<PostWriteResult> result = await fixture.SaveAsync(ContentApiFixture.Editor, _id, ContentApiFixture.Write(PostState.Published, create: true));
+        Result<PostWriteResult> result = await fixture.SaveAsync(
+            ContentApiFixture.Editor,
+            _id,
+            ContentApiFixture.Write(PostState.Published, create: true)
+        );
 
         Assert.True(result.Value.Created);
         Post stored = fixture.Store.Find(_id)!;
@@ -105,12 +126,20 @@ public sealed class ContentApiSavingFacts
     [InlineData(PostState.Unpublished, PostState.Unpublished, true)]
     [InlineData(PostState.Unpublished, PostState.Draft, true)]
     [InlineData(PostState.Unpublished, PostState.Published, true)]
-    public async Task TheStateTableAllowsOnlyItsRows(PostState from, PostState to, bool allowed)
+    public async Task TheStateTableAllowsOnlyItsRows(
+        PostState from,
+        PostState to,
+        bool allowed
+    )
     {
         ContentApiFixture fixture = new();
         fixture.Seed(1, from);
 
-        Result<PostWriteResult> result = await fixture.SaveAsync(ContentApiFixture.Editor, _id, ContentApiFixture.Write(to));
+        Result<PostWriteResult> result = await fixture.SaveAsync(
+            ContentApiFixture.Editor,
+            _id,
+            ContentApiFixture.Write(to)
+        );
 
         Assert.Equal(allowed, result.IsSuccess);
         Assert.Equal(allowed ? to : from, fixture.Store.Find(_id)!.State);
@@ -123,8 +152,16 @@ public sealed class ContentApiSavingFacts
         fixture.Seed(1, PostState.Published);
         fixture.Seed(2, PostState.Draft);
 
-        Result<PostWriteResult> backToDraft = await fixture.SaveAsync(ContentApiFixture.Editor, _id, ContentApiFixture.Write());
-        Result<PostWriteResult> neverPublished = await fixture.SaveAsync(ContentApiFixture.Editor, ContentApiFixture.PostId(2), ContentApiFixture.Write(PostState.Unpublished));
+        Result<PostWriteResult> backToDraft = await fixture.SaveAsync(
+            ContentApiFixture.Editor,
+            _id,
+            ContentApiFixture.Write()
+        );
+        Result<PostWriteResult> neverPublished = await fixture.SaveAsync(
+            ContentApiFixture.Editor,
+            ContentApiFixture.PostId(2),
+            ContentApiFixture.Write(PostState.Unpublished)
+        );
 
         Assert.Equal(ErrorKind.Busy, backToDraft.Error?.Kind);
         Assert.Contains("state", neverPublished.Error!.FieldErrors!.Keys);
@@ -136,13 +173,23 @@ public sealed class ContentApiSavingFacts
         ContentApiFixture fixture = new();
         fixture.Seed(1, PostState.Draft, media: [ContentApiFixture.Photo()]);
 
-        await fixture.SaveAsync(ContentApiFixture.Editor, _id, ContentApiFixture.Write(body: "No photo in the text any more."));
+        await fixture.SaveAsync(
+            ContentApiFixture.Editor,
+            _id,
+            ContentApiFixture.Write(body: "No photo in the text any more.")
+        );
 
         Post stored = fixture.Store.Find(_id)!;
         Assert.Equal("No photo in the text any more.", stored.Body);
-        Assert.Equal([ContentApiFixture.PhotoId], stored.Media.Select(item => item.MediaId));
+        Assert.Equal(
+            [ContentApiFixture.PhotoId],
+            stored.Media.Select(item => item.MediaId)
+        );
         Assert.Equal(ContentApiFixture.Now, stored.UpdatedAt);
-        Assert.Equal(ContentApiFixture.EditorId.ToString("D"), stored.UpdatedBy);
+        Assert.Equal(
+            ContentApiFixture.EditorId.ToString("D"),
+            stored.UpdatedBy
+        );
         Assert.Equal(ContentApiFixture.OwnerId.ToString("D"), stored.CreatedBy);
     }
 
@@ -150,13 +197,27 @@ public sealed class ContentApiSavingFacts
     public async Task EveryBadShapeFieldIsReportedTogether()
     {
         ContentApiFixture fixture = new();
-        PostWriteRequest request = new("poem", new string('b', 200_001), (PostAudience)9, (PostState)9) { Create = true, CoverMediaId = "bad id!" };
+        PostWriteRequest request = new(
+            "poem",
+            new string('b', 200_001),
+            (PostAudience)9,
+            (PostState)9
+        )
+        {
+            Create = true,
+            CoverMediaId = "bad id!",
+        };
 
-        Result<PostWriteResult> result = await fixture.SaveAsync(ContentApiFixture.Editor, _id, request);
+        Result<PostWriteResult> result = await fixture.SaveAsync(
+            ContentApiFixture.Editor,
+            _id,
+            request
+        );
 
         Assert.Equal(
             ["audience", "body", "coverMediaId", "kind", "state"],
-            result.Error!.FieldErrors!.Keys.Order(System.StringComparer.Ordinal));
+            result.Error!.FieldErrors!.Keys.Order(System.StringComparer.Ordinal)
+        );
         Assert.Empty(fixture.Store.All);
     }
 
@@ -164,9 +225,21 @@ public sealed class ContentApiSavingFacts
     public async Task TheLimitsAreAcceptedExactlyOnTheThreshold()
     {
         ContentApiFixture fixture = new();
-        PostWriteRequest request = new(PostKinds.Blog, new string('b', 200_000), PostAudience.Public, PostState.Draft) { Create = true };
+        PostWriteRequest request = new(
+            PostKinds.Blog,
+            new string('b', 200_000),
+            PostAudience.Public,
+            PostState.Draft
+        )
+        {
+            Create = true,
+        };
 
-        Assert.True((await fixture.SaveAsync(ContentApiFixture.Editor, _id, request)).IsSuccess);
+        Assert.True(
+            (
+                await fixture.SaveAsync(ContentApiFixture.Editor, _id, request)
+            ).IsSuccess
+        );
     }
 
     [Theory]
@@ -178,7 +251,11 @@ public sealed class ContentApiSavingFacts
     {
         ContentApiFixture fixture = new();
 
-        Result<PostWriteResult> result = await fixture.SaveAsync(ContentApiFixture.Editor, postId, ContentApiFixture.Write(create: true));
+        Result<PostWriteResult> result = await fixture.SaveAsync(
+            ContentApiFixture.Editor,
+            postId,
+            ContentApiFixture.Write(create: true)
+        );
 
         Assert.Contains("postId", result.Error!.FieldErrors!.Keys);
     }
@@ -188,7 +265,11 @@ public sealed class ContentApiSavingFacts
     {
         ContentApiFixture fixture = new();
 
-        Result<PostWriteResult> result = await fixture.SaveAsync(ContentApiFixture.Editor, _id, null);
+        Result<PostWriteResult> result = await fixture.SaveAsync(
+            ContentApiFixture.Editor,
+            _id,
+            null
+        );
 
         Assert.Equal(ErrorKind.Validation, result.Error?.Kind);
     }
@@ -199,11 +280,30 @@ public sealed class ContentApiSavingFacts
         ContentApiFixture fixture = new();
         fixture.Seed(1, PostState.Published, PostAudience.Owner);
 
-        Result<PostWriteResult> change = await fixture.SaveAsync(ContentApiFixture.Editor, _id, ContentApiFixture.Write(PostState.Published));
-        Result<PostWriteResult> unpublish = await fixture.SaveAsync(ContentApiFixture.Editor, _id, ContentApiFixture.Write(PostState.Unpublished));
-        Result<PostWriteResult> byOwner = await fixture.SaveAsync(ContentApiFixture.Owner, _id, ContentApiFixture.Write(PostState.Unpublished));
-        PostWriteRequest ownerDraft = ContentApiFixture.Write(create: true) with { Audience = PostAudience.Owner };
-        Result<PostWriteResult> draft = await fixture.SaveAsync(ContentApiFixture.Editor, ContentApiFixture.PostId(2), ownerDraft);
+        Result<PostWriteResult> change = await fixture.SaveAsync(
+            ContentApiFixture.Editor,
+            _id,
+            ContentApiFixture.Write(PostState.Published)
+        );
+        Result<PostWriteResult> unpublish = await fixture.SaveAsync(
+            ContentApiFixture.Editor,
+            _id,
+            ContentApiFixture.Write(PostState.Unpublished)
+        );
+        Result<PostWriteResult> byOwner = await fixture.SaveAsync(
+            ContentApiFixture.Owner,
+            _id,
+            ContentApiFixture.Write(PostState.Unpublished)
+        );
+        PostWriteRequest ownerDraft = ContentApiFixture.Write(create: true) with
+        {
+            Audience = PostAudience.Owner,
+        };
+        Result<PostWriteResult> draft = await fixture.SaveAsync(
+            ContentApiFixture.Editor,
+            ContentApiFixture.PostId(2),
+            ownerDraft
+        );
 
         Assert.Equal(ErrorKind.NotFound, change.Error?.Kind);
         Assert.Equal(ErrorKind.NotFound, unpublish.Error?.Kind);
@@ -217,7 +317,14 @@ public sealed class ContentApiSavingFacts
         ContentApiFixture fixture = new();
         fixture.Seed(1, PostState.Draft);
 
-        Result<PostWriteResult> result = await fixture.SaveAsync(ContentApiFixture.Editor, _id, ContentApiFixture.Write(PostState.Published) with { Audience = PostAudience.Owner });
+        Result<PostWriteResult> result = await fixture.SaveAsync(
+            ContentApiFixture.Editor,
+            _id,
+            ContentApiFixture.Write(PostState.Published) with
+            {
+                Audience = PostAudience.Owner,
+            }
+        );
 
         Assert.Contains("audience", result.Error!.FieldErrors!.Keys);
         Assert.Equal(PostState.Draft, fixture.Store.Find(_id)!.State);
@@ -228,7 +335,12 @@ public sealed class ContentApiSavingFacts
     {
         ContentApiFixture fixture = new();
 
-        Result<PostWriteResult> result = await fixture.SaveAsync(ContentApiFixture.Editor, _id, ContentApiFixture.Write(create: true), "atlantis");
+        Result<PostWriteResult> result = await fixture.SaveAsync(
+            ContentApiFixture.Editor,
+            _id,
+            ContentApiFixture.Write(create: true),
+            "atlantis"
+        );
 
         Assert.Equal(ErrorKind.NotFound, result.Error?.Kind);
         Assert.Empty(fixture.Store.All);
@@ -242,12 +354,32 @@ public sealed class ContentApiSavingFacts
 
         for (int call = 0; call < ContentApi.WritesPerMinute; call++)
         {
-            Assert.True((await fixture.SaveAsync(ContentApiFixture.Editor, _id, ContentApiFixture.Write())).IsSuccess);
+            Assert.True(
+                (
+                    await fixture.SaveAsync(
+                        ContentApiFixture.Editor,
+                        _id,
+                        ContentApiFixture.Write()
+                    )
+                ).IsSuccess
+            );
         }
 
-        Result<PostWriteResult> refused = await fixture.SaveAsync(ContentApiFixture.Editor, _id, ContentApiFixture.Write());
+        Result<PostWriteResult> refused = await fixture.SaveAsync(
+            ContentApiFixture.Editor,
+            _id,
+            ContentApiFixture.Write()
+        );
 
         Assert.Equal(ErrorKind.RateLimited, refused.Error?.Kind);
-        Assert.True((await fixture.SaveAsync(ContentApiFixture.Owner, _id, ContentApiFixture.Write())).IsSuccess);
+        Assert.True(
+            (
+                await fixture.SaveAsync(
+                    ContentApiFixture.Owner,
+                    _id,
+                    ContentApiFixture.Write()
+                )
+            ).IsSuccess
+        );
     }
 }

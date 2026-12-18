@@ -5,7 +5,8 @@
  *
  * Abstract
  *
- *      A Leg is titled from the places of the Stays around it (open item #122); made-up names only.
+ *      A Leg is titled from the places of the Stays around it (open item #122);
+ *      made-up names only.
  *
  * Author
  *
@@ -88,10 +89,16 @@ function titles(segments: Segment[]): string[] {
 
 describe('composeLegTitle', () => {
   it('names both ends, one end, the same place at both ends, or nothing', () => {
-    expect(composeLegTitle('Made-up Cove', 'Pretend Bay')).toBe('Made-up Cove to Pretend Bay');
-    expect(composeLegTitle('Made-up Cove', undefined)).toBe('From Made-up Cove');
+    expect(composeLegTitle('Made-up Cove', 'Pretend Bay')).toBe(
+      'Made-up Cove to Pretend Bay',
+    );
+    expect(composeLegTitle('Made-up Cove', undefined)).toBe(
+      'From Made-up Cove',
+    );
     expect(composeLegTitle(undefined, 'Pretend Bay')).toBe('To Pretend Bay');
-    expect(composeLegTitle('Made-up Cove', 'made-up cove')).toBe('Round trip from Made-up Cove');
+    expect(composeLegTitle('Made-up Cove', 'made-up cove')).toBe(
+      'Round trip from Made-up Cove',
+    );
     expect(composeLegTitle(undefined, undefined)).toBeUndefined();
   });
 
@@ -114,43 +121,56 @@ describe('titleOf', () => {
 describe('the crew titles of the Legs, from every Stay around them', () => {
   it('uses the Stay before and the Stay after', () => {
     expect(
-      titles([stay('a', 1, 'Made-up Cove'), leg('l', 2), stay('b', 3, 'Pretend Bay')]),
+      titles([
+        stay('a', 1, 'Made-up Cove'),
+        leg('l', 2),
+        stay('b', 3, 'Pretend Bay'),
+      ]),
     ).toEqual(['Made-up Cove to Pretend Bay']);
   });
 
   it('says From for an open Leg with no Stay after it, and never guesses a destination', () => {
-    expect(titles([stay('a', 1, 'Made-up Cove'), leg('l', 2)])).toEqual(['From Made-up Cove']);
+    expect(titles([stay('a', 1, 'Made-up Cove'), leg('l', 2)])).toEqual([
+      'From Made-up Cove',
+    ]);
   });
 
   it('says To when the Stay before is unnamed, and From when the Stay after is', () => {
-    expect(titles([stay('a', 1), leg('l', 2), stay('b', 3, 'Pretend Bay')])).toEqual([
-      'To Pretend Bay',
-    ]);
-    expect(titles([stay('a', 1, 'Made-up Cove'), leg('l', 2), stay('b', 3, '  ')])).toEqual([
-      'From Made-up Cove',
-    ]);
+    expect(
+      titles([stay('a', 1), leg('l', 2), stay('b', 3, 'Pretend Bay')]),
+    ).toEqual(['To Pretend Bay']);
+    expect(
+      titles([stay('a', 1, 'Made-up Cove'), leg('l', 2), stay('b', 3, '  ')]),
+    ).toEqual(['From Made-up Cove']);
   });
 
   it('says Round trip from the place when both ends are the same', () => {
     expect(
-      titles([stay('a', 1, 'Made-up Cove'), leg('l', 2), stay('b', 3, 'Made-up Cove')]),
+      titles([
+        stay('a', 1, 'Made-up Cove'),
+        leg('l', 2),
+        stay('b', 3, 'Made-up Cove'),
+      ]),
     ).toEqual(['Round trip from Made-up Cove']);
   });
 
   it('falls back to the number when neither end is usable', () => {
-    expect(titles([stay('a', 1), leg('l', 2), stay('b', 3)])).toEqual(['Leg 1']);
+    expect(titles([stay('a', 1), leg('l', 2), stay('b', 3)])).toEqual([
+      'Leg 1',
+    ]);
     expect(titles([leg('l', 2)])).toEqual(['Leg 1']);
   });
 
   it('names a first Leg that has no Stay before it by where it ends', () => {
-    expect(titles([leg('l', 1), stay('b', 2, 'Pretend Bay')])).toEqual(['To Pretend Bay']);
+    expect(titles([leg('l', 1), stay('b', 2, 'Pretend Bay')])).toEqual([
+      'To Pretend Bay',
+    ]);
   });
 
   it('does not reach past another Leg to a Stay further away', () => {
-    expect(titles([stay('a', 1, 'Made-up Cove'), leg('l1', 2), leg('l2', 3)])).toEqual([
-      'From Made-up Cove',
-      'Leg 2',
-    ]);
+    expect(
+      titles([stay('a', 1, 'Made-up Cove'), leg('l1', 2), leg('l2', 3)]),
+    ).toEqual(['From Made-up Cove', 'Leg 2']);
   });
 });
 
@@ -196,7 +216,9 @@ describe('the public title', () => {
   }
 
   it('is the title the server sent, trimmed, and the number when it sent none', async () => {
-    const named = await fetchPublicPassages(answer({ title: ' From Made-up Cove ' }));
+    const named = await fetchPublicPassages(
+      answer({ title: ' From Made-up Cove ' }),
+    );
     const unnamed = await fetchPublicPassages(answer({ title: null }));
     const blank = await fetchPublicPassages(answer({ title: '  ' }));
 
@@ -206,8 +228,12 @@ describe('the public title', () => {
   });
 
   it('is read by the screen-reader summary', async () => {
-    const named = await fetchPublicPassages(answer({ title: 'From Made-up Cove' }));
+    const named = await fetchPublicPassages(
+      answer({ title: 'From Made-up Cove' }),
+    );
 
-    expect(named.ok && firstSummary(named)).toContain('From Made-up Cove, from');
+    expect(named.ok && firstSummary(named)).toContain(
+      'From Made-up Cove, from',
+    );
   });
 });

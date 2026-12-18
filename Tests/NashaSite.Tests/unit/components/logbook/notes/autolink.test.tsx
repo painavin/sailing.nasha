@@ -15,15 +15,24 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import { LinkedText } from '@site/components/logbook/notes/LinkedText';
-import { shortAddress, splitLinks, trimAddress } from '@site/components/logbook/notes/autolink';
+import {
+  shortAddress,
+  splitLinks,
+  trimAddress,
+} from '@site/components/logbook/notes/autolink';
 
-const linksOf = (text: string) => splitLinks(text).filter((part) => part.kind === 'link');
+const linksOf = (text: string) =>
+  splitLinks(text).filter((part) => part.kind === 'link');
 
 describe('splitLinks', () => {
   it('links an https address and leaves the text around it', () => {
     expect(splitLinks('See https://example.com/manual for it.')).toEqual([
       { kind: 'text', text: 'See ' },
-      { kind: 'link', url: 'https://example.com/manual', label: 'example.com/manual' },
+      {
+        kind: 'link',
+        url: 'https://example.com/manual',
+        label: 'example.com/manual',
+      },
       { kind: 'text', text: ' for it.' },
     ]);
   });
@@ -61,7 +70,9 @@ describe('splitLinks', () => {
 
   it('keeps a bracket that belongs to the address', () => {
     expect(linksOf('https://en.wikipedia.org/wiki/Rope_(sailing)')).toEqual([
-      expect.objectContaining({ url: 'https://en.wikipedia.org/wiki/Rope_(sailing)' }),
+      expect.objectContaining({
+        url: 'https://en.wikipedia.org/wiki/Rope_(sailing)',
+      }),
     ]);
     expect(trimAddress('https://example.com/a)')).toEqual({
       address: 'https://example.com/a',
@@ -85,7 +96,9 @@ describe('splitLinks', () => {
 
   it('finds several addresses in one text, in order', () => {
     expect(
-      linksOf('a https://one.example/x and https://two.example/y.\nb https://three.example'),
+      linksOf(
+        'a https://one.example/x and https://two.example/y.\nb https://three.example',
+      ),
     ).toEqual([
       expect.objectContaining({ url: 'https://one.example/x' }),
       expect.objectContaining({ url: 'https://two.example/y' }),
@@ -104,7 +117,9 @@ describe('splitLinks', () => {
 
 describe('LinkedText', () => {
   it('draws anchors with the safe attributes', () => {
-    const html = renderToStaticMarkup(<LinkedText text="Read https://example.com/manual." />);
+    const html = renderToStaticMarkup(
+      <LinkedText text="Read https://example.com/manual." />,
+    );
     expect(html).toContain('href="https://example.com/manual"');
     expect(html).toContain('target="_blank"');
     expect(html).toContain('rel="noopener noreferrer nofollow"');
@@ -115,7 +130,9 @@ describe('LinkedText', () => {
   it('never turns text into markup', () => {
     const html = renderToStaticMarkup(
       <LinkedText
-        text={'<img src=x onerror=alert(1)> https://example.com/a?b=1&c="><script>x</script>'}
+        text={
+          '<img src=x onerror=alert(1)> https://example.com/a?b=1&c="><script>x</script>'
+        }
       />,
     );
     expect(html).not.toContain('<img');

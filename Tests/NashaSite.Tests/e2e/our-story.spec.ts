@@ -18,7 +18,12 @@
  *
  */
 import type { Page } from '@playwright/test';
-import { expect, expectNoBlockingAxeViolations, stubSignIn, test } from './support';
+import {
+  expect,
+  expectNoBlockingAxeViolations,
+  stubSignIn,
+  test,
+} from './support';
 
 // A 1x1 PNG, so the photos load without any storage behind them.
 const PIXEL = Buffer.from(
@@ -26,12 +31,18 @@ const PIXEL = Buffer.from(
   'base64',
 );
 
-async function stubFiles(page: Page, files: string[] | 'fail'): Promise<string[]> {
+async function stubFiles(
+  page: Page,
+  files: string[] | 'fail',
+): Promise<string[]> {
   const asked: string[] = [];
   await page.route('**/api/public-files/token**', (route) => {
     asked.push(route.request().url());
     if (files === 'fail') {
-      return route.fulfill({ status: 500, json: { title: 'down', status: 500 } });
+      return route.fulfill({
+        status: 500,
+        json: { title: 'down', status: 500 },
+      });
     }
     return route.fulfill({
       json: {
@@ -83,8 +94,12 @@ test.describe('Our story: the photo carousel', () => {
     await page.goto('/our-story/');
 
     await expect(carousel(page)).toBeVisible();
-    expect(new URL(asked[0] ?? '', 'http://x').searchParams.get('folder')).toBe('our-story');
-    expect(new URL(asked[0] ?? '', 'http://x').searchParams.get('container')).toBe('site');
+    expect(new URL(asked[0] ?? '', 'http://x').searchParams.get('folder')).toBe(
+      'our-story',
+    );
+    expect(
+      new URL(asked[0] ?? '', 'http://x').searchParams.get('container'),
+    ).toBe('site');
     // Sorted by name; the .txt is not a photo.
     await expect(slides(page)).toHaveCount(3);
     expect(
@@ -92,7 +107,9 @@ test.describe('Our story: the photo carousel', () => {
         .locator('img')
         .evaluateAll((all) => all.map((img) => img.getAttribute('alt'))),
     ).toEqual(['at the helm', 'IMG 0042', 'zz last']);
-    await expect(carousel(page).locator('.swiper-pagination-bullet')).toHaveCount(3);
+    await expect(
+      carousel(page).locator('.swiper-pagination-bullet'),
+    ).toHaveCount(3);
     await expect(activeAlt(page)).toHaveAttribute('alt', 'at the helm');
   });
 
@@ -114,23 +131,35 @@ test.describe('Our story: the photo carousel', () => {
     const pause = page.getByRole('button', { name: 'Pause photos' });
     await pause.focus();
     await page.keyboard.press('Enter');
-    await expect(page.getByRole('button', { name: 'Play photos' })).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'Play photos' }),
+    ).toBeVisible();
     // Take focus off the button too, so only the Pause is holding it.
-    await page.getByRole('button', { name: 'Play photos' }).evaluate((button) => {
-      button.blur();
-    });
+    await page
+      .getByRole('button', { name: 'Play photos' })
+      .evaluate((button) => {
+        button.blur();
+      });
     const before = await activeAlt(page).getAttribute('alt');
     await page.waitForTimeout(7_000);
     await expect(activeAlt(page)).toHaveAttribute('alt', before ?? '');
 
     await page.getByRole('button', { name: 'Play photos' }).click();
-    await page.getByRole('button', { name: 'Pause photos' }).evaluate((button) => {
-      button.blur();
-    });
-    await expect(activeAlt(page)).not.toHaveAttribute('alt', before ?? '', TURNS);
+    await page
+      .getByRole('button', { name: 'Pause photos' })
+      .evaluate((button) => {
+        button.blur();
+      });
+    await expect(activeAlt(page)).not.toHaveAttribute(
+      'alt',
+      before ?? '',
+      TURNS,
+    );
   });
 
-  test('keyboard focus inside the carousel also stops the turning', async ({ page }) => {
+  test('keyboard focus inside the carousel also stops the turning', async ({
+    page,
+  }) => {
     await stubFiles(page, ['01-one.png', '02-two.png', '03-three.png']);
     await page.goto('/our-story/');
     await expect(carousel(page)).toBeVisible();
@@ -155,18 +184,26 @@ test.describe('Our story: the photo carousel', () => {
     await stubFiles(page, ['01-one.png', '02-two.png']);
     await page.goto('/our-story/');
     await expect(slides(page)).toHaveCount(2);
-    await expect(carousel(page).locator('.swiper-slide-duplicate')).toHaveCount(0);
-    await expect(page.getByRole('button', { name: 'Pause photos' })).toBeVisible();
+    await expect(carousel(page).locator('.swiper-slide-duplicate')).toHaveCount(
+      0,
+    );
+    await expect(
+      page.getByRole('button', { name: 'Pause photos' }),
+    ).toBeVisible();
     await expect(activeAlt(page)).toHaveAttribute('alt', 'two', TURNS);
   });
 
-  test('one photo is shown plain with no dots and no Pause', async ({ page }) => {
+  test('one photo is shown plain with no dots and no Pause', async ({
+    page,
+  }) => {
     await stubFiles(page, ['only-one.jpg']);
     await page.goto('/our-story/');
 
     await expect(slides(page)).toHaveCount(1);
     await expect(activeAlt(page)).toHaveAttribute('alt', 'only one');
-    await expect(carousel(page).locator('.swiper-pagination-bullet')).toHaveCount(0);
+    await expect(
+      carousel(page).locator('.swiper-pagination-bullet'),
+    ).toHaveCount(0);
     await expect(page.getByRole('button', { name: /photos$/ })).toHaveCount(0);
   });
 
@@ -186,7 +223,9 @@ test.describe('Our story: the photo carousel', () => {
     await expect(activeAlt(page)).toHaveAttribute('alt', 'two');
   });
 
-  test('keeps the built-in photo when the folder is empty', async ({ page }) => {
+  test('keeps the built-in photo when the folder is empty', async ({
+    page,
+  }) => {
     await stubFiles(page, []);
     await page.goto('/our-story/');
     await page.waitForLoadState('networkidle');
@@ -195,7 +234,9 @@ test.describe('Our story: the photo carousel', () => {
     await expect(carousel(page)).toHaveCount(0);
   });
 
-  test('keeps the built-in photo, and the whole page, when the route fails', async ({ page }) => {
+  test('keeps the built-in photo, and the whole page, when the route fails', async ({
+    page,
+  }) => {
     await stubFiles(page, 'fail');
     await page.goto('/our-story/');
     await page.waitForLoadState('networkidle');

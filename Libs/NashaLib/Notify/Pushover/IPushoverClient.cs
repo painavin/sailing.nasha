@@ -9,8 +9,10 @@
  *
  * Abstract
  *
- *      The Pushover calls the alarms need: send, read a receipt, cancel, validate a key. Every failure is a loud
- *      Result with Pushover's own text, never swallowed. Pushover's acknowledged_by is an account key and is not carried.
+ *      The Pushover calls the alarms need: send, read a receipt, cancel,
+ *      validate a key. Every failure is a loud Result with Pushover's own text,
+ *      never swallowed. Pushover's acknowledged_by is an account key and is not
+ *      carried.
  *
  * Author
  *
@@ -21,7 +23,6 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-
 using NashaLib.Common;
 
 namespace NashaLib.Notify;
@@ -45,7 +46,8 @@ public sealed class PushoverMessage(string userKey, string body)
 
     public PushoverPriority Priority { get; init; } = PushoverPriority.Normal;
 
-    // Emergency only: Pushover needs a repeat of at least 30 seconds and a stop of at most 3 hours.
+    // Emergency only: Pushover needs a repeat of at least 30 seconds and a stop
+    // of at most 3 hours.
     public TimeSpan? Retry { get; init; }
 
     public TimeSpan? Expire { get; init; }
@@ -57,25 +59,52 @@ public sealed class PushoverMessage(string userKey, string body)
 // Receipt is set for emergency priority only.
 public sealed record PushoverSent(string RequestId, string? Receipt);
 
-public sealed record PushoverReceipt(bool Acknowledged, DateTimeOffset? AcknowledgedAt, bool Expired, DateTimeOffset? ExpiresAt, DateTimeOffset? LastDeliveredAt);
+public sealed record PushoverReceipt(
+    bool Acknowledged,
+    DateTimeOffset? AcknowledgedAt,
+    bool Expired,
+    DateTimeOffset? ExpiresAt,
+    DateTimeOffset? LastDeliveredAt
+);
 
-public sealed record PushoverUserCheck(bool Valid, IReadOnlyList<string> Devices);
+public sealed record PushoverUserCheck(
+    bool Valid,
+    IReadOnlyList<string> Devices
+);
 
-// What Pushover says about an application's monthly messages; only its being answered at all is used to check a token.
+// What Pushover says about an application's monthly messages; only its being
+// answered at all is used to check a token.
 public sealed record PushoverAppLimits(int Limit, int Remaining);
 
 public interface IPushoverClient
 {
-    // Asks Pushover whether this application token is real, with the application-limits call, which needs no user key and sends nothing.
-    Task<Result<PushoverAppLimits>> CheckTokenAsync(string token, CancellationToken cancellationToken);
+    // Asks Pushover whether this application token is real, with the
+    // application-limits call, which needs no user key and sends nothing.
+    Task<Result<PushoverAppLimits>> CheckTokenAsync(
+        string token,
+        CancellationToken cancellationToken
+    );
 
-    Task<Result<PushoverSent>> SendAsync(PushoverMessage message, CancellationToken cancellationToken);
+    Task<Result<PushoverSent>> SendAsync(
+        PushoverMessage message,
+        CancellationToken cancellationToken
+    );
 
     // Pushover allows a poll no faster than every 5 seconds.
-    Task<Result<PushoverReceipt>> GetReceiptAsync(string receipt, CancellationToken cancellationToken);
+    Task<Result<PushoverReceipt>> GetReceiptAsync(
+        string receipt,
+        CancellationToken cancellationToken
+    );
 
-    Task<Result> CancelAsync(string receipt, CancellationToken cancellationToken);
+    Task<Result> CancelAsync(
+        string receipt,
+        CancellationToken cancellationToken
+    );
 
-    // Sends nothing: says whether a stored key still works and lists the devices behind it.
-    Task<Result<PushoverUserCheck>> ValidateAsync(string userKey, CancellationToken cancellationToken);
+    // Sends nothing: says whether a stored key still works and lists the
+    // devices behind it.
+    Task<Result<PushoverUserCheck>> ValidateAsync(
+        string userKey,
+        CancellationToken cancellationToken
+    );
 }

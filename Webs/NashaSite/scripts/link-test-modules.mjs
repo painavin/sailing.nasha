@@ -5,8 +5,9 @@
  *
  * Abstract
  *
- *      Links Tests/NashaSite.Tests/node_modules to this folder's node_modules, so the site's tests (which live
- *      outside the package) resolve vitest, Playwright and React from the one install. Runs after `pnpm install`.
+ *      Links Tests/NashaSite.Tests/node_modules to this folder's node_modules,
+ *      so the site's tests (which live outside the package) resolve vitest,
+ *      Playwright and React from the one install. Runs after `pnpm install`.
  *
  * Author
  *

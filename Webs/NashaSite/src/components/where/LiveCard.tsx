@@ -5,16 +5,17 @@
  *
  * Abstract
  *
- *      The Live card, laid over the map's top-left corner. There is no live feed yet, so it says "Last known GPS fix"
- *      with the time and age, and the speed, course and heading worked out from the last two points.
+ *      The Live card, laid over the map's top-left corner. There is no live
+ *      feed yet, so it says "Last known GPS fix" with the time and age, and the
+ *      speed, course and heading worked out from the last two points.
  *
  * Author
  *
  *      Navin Pai
  *
  */
-// Always an opaque navy panel, so its text does not depend on the basemap behind it. Collapses to a
-// one-line strip.
+// Always an opaque navy panel, so its text does not depend on the basemap
+// behind it. Collapses to a one-line strip.
 import {
   boatTime,
   formatAge,
@@ -27,7 +28,8 @@ import type { LatestGpsFix } from './latest-api';
 
 interface Props {
   gpsFix: LatestGpsFix | null;
-  // From the last two points of the newest leg, when that leg ends at the GPS fix; otherwise null.
+  // From the last two points of the newest leg, when that leg ends at the
+  // GPS fix; otherwise null.
   motion: Motion | null;
   nowMs: number;
   open: boolean;
@@ -37,17 +39,31 @@ interface Props {
   timeZone: string;
   // Why there is no GPS fix to show: still loading, or the boat has sent none.
   emptyText: string;
-  // The season timelapse shows the GPS fix at the played point, not the last known one: no age, and the labels say so.
+  // The season timelapse shows the GPS fix at the played point, not the last
+  // known one: no age, and the labels say so.
   replay?: boolean;
-  // A toggle (aria-pressed) when given: the season timelapse's Follow keeps the map on the played point. Absent: a plain button.
+  // A toggle (aria-pressed) when given: the season timelapse's Follow keeps the
+  // map on the played point. Absent: a plain button.
   following?: boolean;
 }
 
-function Readout({ label, value, wide = false }: { label: string; value: string; wide?: boolean }) {
+function Readout({
+  label,
+  value,
+  wide = false,
+}: {
+  label: string;
+  value: string;
+  wide?: boolean;
+}) {
   return (
     <div className={wide ? 'col-span-3' : undefined}>
-      <div className="text-xs font-semibold tracking-wide text-nasha-fog uppercase">{label}</div>
-      <div className={`font-semibold text-white tabular-nums ${wide ? 'text-base' : 'text-xl'}`}>
+      <div className="text-xs font-semibold tracking-wide text-nasha-fog uppercase">
+        {label}
+      </div>
+      <div
+        className={`font-semibold text-white tabular-nums ${wide ? 'text-base' : 'text-xl'}`}
+      >
         {value}
       </div>
     </div>
@@ -97,7 +113,10 @@ export function LiveCard({
       </svg>
     </button>
   );
-  const age = gpsFix === null || replay ? null : formatAge(nowMs - Date.parse(gpsFix.time));
+  const age =
+    gpsFix === null || replay
+      ? null
+      : formatAge(nowMs - Date.parse(gpsFix.time));
   if (!open) {
     return (
       <section
@@ -114,7 +133,10 @@ export function LiveCard({
     );
   }
   return (
-    <section aria-label={label} className={`${base} p-3.5 ${narrow ? 'right-14' : 'w-[21rem]'}`}>
+    <section
+      aria-label={label}
+      className={`${base} p-3.5 ${narrow ? 'right-14' : 'w-[21rem]'}`}
+    >
       <div className="flex items-center justify-between gap-2">
         <div>
           <p className="eyebrow text-nasha-teal-light">
@@ -133,7 +155,9 @@ export function LiveCard({
             <button
               type="button"
               onClick={onFollow}
-              {...(following === undefined ? {} : { 'aria-pressed': following })}
+              {...(following === undefined
+                ? {}
+                : { 'aria-pressed': following })}
               className={`rounded-full px-3 py-1 text-sm font-semibold focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-white ${following === true ? 'border border-white bg-transparent text-white' : 'bg-white text-nasha-navy'}`}
             >
               Follow
@@ -144,10 +168,20 @@ export function LiveCard({
       </div>
       {gpsFix !== null && (
         <div className="mt-3 grid grid-cols-3 gap-x-4 gap-y-2.5">
-          <Readout label="Position" value={formatPosition(gpsFix.lat, gpsFix.lon)} wide />
+          <Readout
+            label="Position"
+            value={formatPosition(gpsFix.lat, gpsFix.lon)}
+            wide
+          />
           <Readout label="Speed" value={formatKnots(motion?.speedKn ?? null)} />
-          <Readout label="Course" value={formatDegrees(motion?.courseDeg ?? null)} />
-          <Readout label="Heading" value={formatDegrees(motion?.courseDeg ?? null)} />
+          <Readout
+            label="Course"
+            value={formatDegrees(motion?.courseDeg ?? null)}
+          />
+          <Readout
+            label="Heading"
+            value={formatDegrees(motion?.courseDeg ?? null)}
+          />
         </div>
       )}
     </section>

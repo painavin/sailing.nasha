@@ -1,6 +1,8 @@
-// When the splitter could actually decide what it built. The final run closes a segment at its last GPS fix, but it only knew the
-// segment had ended later: a Stay ends at its last stopped GPS fix, and the movement that proves it is confirmed some minutes after.
-// Everything about a closed segment appears at its "decided at" GPS fix index, worked out from the trace's own events. Pure.
+// When the splitter could actually decide what it built. The final run closes a
+// segment at its last GPS fix, but it only knew the segment had ended later: a
+// Stay ends at its last stopped GPS fix, and the movement that proves it is
+// confirmed some minutes after. Everything about a closed segment appears at
+// its "decided at" GPS fix index, worked out from the trace's own events. Pure.
 import type {
   BackdateEvent,
   LabelEvent,
@@ -21,9 +23,11 @@ export interface Piece {
 }
 
 export interface Decisions {
-  // The decided-at index of each closed segment, by `kind:firstIdx`; NEVER for the last one, which stays open.
+  // The decided-at index of each closed segment, by `kind:firstIdx`; NEVER for
+  // the last one, which stays open.
   segments: Map<string, number>;
-  // For each event that is about a segment or a stopped run (by its position in the trace): the index at which it is known.
+  // For each event that is about a segment or a stopped run (by its position in
+  // the trace): the index at which it is known.
   eventIdx: Map<number, number>;
   attempts: Map<StayAttemptEvent, number>;
 }
@@ -83,7 +87,8 @@ export function computeDecisions({ events, labelAt, backdates, attempts }: Input
   const stoppingConfirm = (idx: number): number | undefined =>
     backdates.find((item) => !item.moving && item.firstIdx <= idx && idx <= item.confirmedAtIdx)
       ?.confirmedAtIdx;
-  // A gap whose average speed says "underway": the GPS fix before it is moving, so the stopped run ended just before that, known when the gap is seen.
+  // A gap whose average speed says "underway": the GPS fix before it is moving,
+  // so the stopped run ended just before that, known when the gap is seen.
   const movingGapSeenAt = (idx: number): number | undefined =>
     labelAt.find(
       (step) =>
@@ -98,14 +103,17 @@ export function computeDecisions({ events, labelAt, backdates, attempts }: Input
         attempt.verdict === 'Stay' && attempt.lastIdx === lastIdx && attempt.brokenByIdx !== null,
     )?.brokenByIdx ?? undefined;
 
-  // When the stopped run that ends at lastIdx is known to have ended: the movement after it is confirmed, the gap is seen, or the diameter breaks.
+  // When the stopped run that ends at lastIdx is known to have ended: the
+  // movement after it is confirmed, the gap is seen, or the diameter breaks.
   const runEndKnown = (lastIdx: number): number =>
     movingConfirm(lastIdx + 1) ??
     movingGapSeenAt(lastIdx + 1) ??
     diameterBreak(lastIdx) ??
     lastIdx + 1;
 
-  // When a stopped run starting at firstIdx is known to be a Stay: the stop is confirmed, it has lasted the Stay minimum and it has spanned a local midnight.
+  // When a stopped run starting at firstIdx is known to be a Stay: the stop is
+  // confirmed, it has lasted the Stay minimum and it has spanned a local
+  // midnight.
   const stayKnown = (stay: Piece): number => {
     const attempt = attempts.find(
       (item) => item.verdict === 'Stay' && item.anchorIdx === stay.firstIdx,

@@ -9,7 +9,8 @@
  *
  * Abstract
  *
- *      DI registration for NashaApp's verbs, the console and the production guard.
+ *      DI registration for NashaApp's verbs, the console and the production
+ *      guard.
  *
  * Author
  *
@@ -17,32 +18,32 @@
  *
  */
 using System;
-
-
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
-
 using NashaLib.Logbook;
 using NashaLib.People;
 using NashaLib.People.Sources.Entra;
 using NashaLib.Settings;
 using NashaLib.Tracking;
 
-
 namespace NashaLib.Common;
 
 public static class NashaCommandServices
 {
-    public static IServiceCollection AddNashaCommands(this IServiceCollection services)
+    public static IServiceCollection AddNashaCommands(
+        this IServiceCollection services
+    )
     {
         ArgumentNullException.ThrowIfNull(services);
 
         services.TryAddSingleton<INashaConsole, SystemConsole>();
         services.AddOptions<ProductionGuardOptions>();
-        // The host registers the TokenCredential (NashaApp: AzureCliCredential), the one the guard and the stores share.
+        // The host registers the TokenCredential (NashaApp:
+        // AzureCliCredential), the one the guard and the stores share.
         services.AddSingleton<ProductionGuard>();
 
-        // Each verb's action resolves its verb class by type (NashaCli.SetVerbAction).
+        // Each verb's action resolves its verb class by type
+        // (NashaCli.SetVerbAction).
         services.AddTransient<VersionCommand>();
         services.AddTransient<ImportProjectsCommand>();
         services.AddTransient<CarryOverCostsCommand>();
@@ -83,7 +84,6 @@ public static class NashaCommandServices
         services.AddTransient<UsersSetRoleCommand>();
         services.AddTransient<UsersRemoveCommand>();
         services.AddTransient<UsersCreateCommand>();
-
 
         return services;
     }

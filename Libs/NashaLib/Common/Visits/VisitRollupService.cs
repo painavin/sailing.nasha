@@ -24,9 +24,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-
 using Microsoft.Extensions.Logging;
-
 
 namespace NashaLib.Common.Visits;
 
@@ -36,10 +34,12 @@ public sealed class VisitRollupService(
     IVisitLogs logs,
     VisitTotalsStore store,
     TimeProvider timeProvider,
-    ILogger<VisitRollupService> logger)
+    ILogger<VisitRollupService> logger
+)
 {
     public async Task<Result<VisitRollupOutcome>> RunAsync(
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         if (!logs.IsAvailable)
         {
@@ -53,16 +53,23 @@ public sealed class VisitRollupService(
             return read.Error;
         }
 
-        IReadOnlyList<DateTimeOffset> days =
-            VisitRollupRule.DaysToRoll(read.Value, timeProvider.GetUtcNow());
+        IReadOnlyList<DateTimeOffset> days = VisitRollupRule.DaysToRoll(
+            read.Value,
+            timeProvider.GetUtcNow()
+        );
         int added = 0;
         int skipped = 0;
         foreach (DateTimeOffset day in days)
         {
-            IReadOnlyList<VisitTotalRow> rows =
-                await ReadDayAsync(day, cancellationToken);
-            Result<bool> stored =
-                await store.AddDayAsync(day, rows, cancellationToken);
+            IReadOnlyList<VisitTotalRow> rows = await ReadDayAsync(
+                day,
+                cancellationToken
+            );
+            Result<bool> stored = await store.AddDayAsync(
+                day,
+                rows,
+                cancellationToken
+            );
             if (stored.IsFailure)
             {
                 return stored.Error;
@@ -81,24 +88,30 @@ public sealed class VisitRollupService(
         logger.LogInformation(
             "Visit roll-up added {Added} day(s), skipped {Skipped}.",
             added,
-            skipped);
+            skipped
+        );
         return new VisitRollupOutcome(added, skipped);
     }
 
     private async Task<IReadOnlyList<VisitTotalRow>> ReadDayAsync(
-        DateTimeOffset day, CancellationToken cancellationToken)
+        DateTimeOffset day,
+        CancellationToken cancellationToken
+    )
     {
         IReadOnlyList<IReadOnlyDictionary<string, object?>> found =
             await logs.QueryAsync(VisitQueries.Day(day), cancellationToken);
         List<VisitTotalRow> rows = [];
         foreach (IReadOnlyDictionary<string, object?> row in found)
         {
-            rows.Add(new VisitTotalRow(
-                VisitRow.Text(row, "country"),
-                VisitRow.Text(row, "region"),
-                VisitRow.Text(row, "path") ?? "/",
-                VisitRow.Long(row, "visits"),
-                VisitRow.Long(row, "totalMs")));
+            rows.Add(
+                new VisitTotalRow(
+                    VisitRow.Text(row, "country"),
+                    VisitRow.Text(row, "region"),
+                    VisitRow.Text(row, "path") ?? "/",
+                    VisitRow.Long(row, "visits"),
+                    VisitRow.Long(row, "totalMs")
+                )
+            );
         }
 
         return rows;

@@ -49,7 +49,11 @@ import {
   ColorHighlightPopoverContent,
   ColorHighlightPopoverButton,
 } from '@site/components/tiptap/ui/color-highlight-popover';
-import { LinkPopover, LinkContent, LinkButton } from '@site/components/tiptap/ui/link-popover';
+import {
+  LinkPopover,
+  LinkContent,
+  LinkButton,
+} from '@site/components/tiptap/ui/link-popover';
 import { MarkButton } from '@site/components/tiptap/ui/mark-button';
 import { TextAlignButton } from '@site/components/tiptap/ui/text-align-button';
 import { UndoRedoButton } from '@site/components/tiptap/ui/undo-redo-button';
@@ -113,8 +117,15 @@ const MainToolbarContent = ({
       <ToolbarSeparator />
 
       <ToolbarGroup>
-        <HeadingDropdownMenu modal={false} levels={[1, 2, 3, 4]} disabled={inTitle} />
-        <ListDropdownMenu modal={false} types={['bulletList', 'orderedList', 'taskList']} />
+        <HeadingDropdownMenu
+          modal={false}
+          levels={[1, 2, 3, 4]}
+          disabled={inTitle}
+        />
+        <ListDropdownMenu
+          modal={false}
+          types={['bulletList', 'orderedList', 'taskList']}
+        />
         <BlockquoteButton />
         <CodeBlockButton />
       </ToolbarGroup>
@@ -192,7 +203,11 @@ const MobileToolbarContent = ({
 
     <ToolbarSeparator />
 
-    {type === 'highlighter' ? <ColorHighlightPopoverContent /> : <LinkContent />}
+    {type === 'highlighter' ? (
+      <ColorHighlightPopoverContent />
+    ) : (
+      <LinkContent />
+    )}
   </>
 );
 
@@ -206,7 +221,9 @@ export interface SimpleEditorProps {
 export function SimpleEditor({ editor, addMenu }: SimpleEditorProps) {
   const isMobile = useIsBreakpoint();
   const { height } = useWindowSize();
-  const [mobileView, setMobileView] = useState<'main' | 'highlighter' | 'link'>('main');
+  const [mobileView, setMobileView] = useState<'main' | 'highlighter' | 'link'>(
+    'main',
+  );
   const [isSearchAndReplaceOpen, setIsSearchAndReplaceOpen] = useState(false);
   const toolbarRef = useRef<HTMLDivElement>(null);
   const searchAndReplaceButtonRef = useRef<HTMLButtonElement>(null);
@@ -215,7 +232,8 @@ export function SimpleEditor({ editor, addMenu }: SimpleEditorProps) {
   const inTitle =
     useEditorState({
       editor,
-      selector: ({ editor: current }) => current?.state.selection.$from.index(0) === 0,
+      selector: ({ editor: current }) =>
+        current?.state.selection.$from.index(0) === 0,
     }) ?? false;
 
   const rect = useCursorVisibility({
@@ -288,7 +306,11 @@ export function SimpleEditor({ editor, addMenu }: SimpleEditorProps) {
           scrollIntoViewOptions={SEARCH_AND_REPLACE_SCROLL_OPTIONS}
         />
 
-        <EditorContent editor={editor} role="presentation" className="simple-editor-content" />
+        <EditorContent
+          editor={editor}
+          role="presentation"
+          className="simple-editor-content"
+        />
       </EditorContext.Provider>
     </div>
   );

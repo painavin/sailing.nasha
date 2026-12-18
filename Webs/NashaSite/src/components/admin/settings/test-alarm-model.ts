@@ -5,8 +5,8 @@
  *
  * Abstract
  *
- *      What the Test alarm row says, from the server's answers: plain words, times in the boat's zone, the server's
- *      own text for an error.
+ *      What the Test alarm row says, from the server's answers: plain words,
+ *      times in the boat's zone, the server's own text for an error.
  *
  * Author
  *
@@ -19,7 +19,8 @@ import type { TestAlarmPersonView, TestAlarmView } from './test-alarm-api';
 export const CONFIRM_QUESTION =
   'This will ring the phones of everyone on the alert list, loudly, until each of them acknowledges it. Send the test alarm now?';
 
-// How often the row asks again while a test runs; each ask also lets the server read Pushover's receipts.
+// How often the row asks again while a test runs; each ask also lets the server
+// read Pushover's receipts.
 export const POLL_MS = 6000;
 
 export interface Notice {
@@ -27,10 +28,14 @@ export interface Notice {
   text: string;
 }
 
-// A time in the boat's zone; a zone this browser does not know falls back to UTC and says so.
+// A time in the boat's zone; a zone this browser does not know falls back to
+// UTC and says so.
 export function formatBoatTime(iso: string, timeZone: string): string {
   const at = new Date(iso);
-  const options: Intl.DateTimeFormatOptions = { dateStyle: 'medium', timeStyle: 'short' };
+  const options: Intl.DateTimeFormatOptions = {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  };
   try {
     return at.toLocaleString(undefined, { ...options, timeZone });
   } catch {
@@ -55,7 +60,10 @@ export interface PersonLine {
   tone: PersonTone;
 }
 
-export function personLine(person: TestAlarmPersonView, timeZone: string): PersonLine {
+export function personLine(
+  person: TestAlarmPersonView,
+  timeZone: string,
+): PersonLine {
   switch (person.state) {
     case 'acknowledged':
       return {
@@ -67,9 +75,17 @@ export function personLine(person: TestAlarmPersonView, timeZone: string): Perso
         tone: 'good',
       };
     case 'sent':
-      return { label: person.label, text: 'rung, not acknowledged yet', tone: 'waiting' };
+      return {
+        label: person.label,
+        text: 'rung, not acknowledged yet',
+        tone: 'waiting',
+      };
     case 'pending':
-      return { label: person.label, text: 'waiting to be sent', tone: 'waiting' };
+      return {
+        label: person.label,
+        text: 'waiting to be sent',
+        tone: 'waiting',
+      };
     case 'expired':
       return { label: person.label, text: 'did not acknowledge', tone: 'bad' };
     default:
@@ -90,15 +106,22 @@ export function outcomeTone(view: TestAlarmView): Notice['tone'] {
 
 // The server's own words when it refuses, else a plain line for the status.
 export function failureNotice(failure: ApiFailure): Notice {
-  const detail = failure.problem?.detail ?? failure.problem?.errors.confirm?.[0] ?? null;
+  const detail =
+    failure.problem?.detail ?? failure.problem?.errors.confirm?.[0] ?? null;
   switch (failure.status) {
     case 401:
-      return { tone: 'bad', text: 'You are signed out. Sign in again, then try again.' };
+      return {
+        tone: 'bad',
+        text: 'You are signed out. Sign in again, then try again.',
+      };
     case 403:
       return { tone: 'bad', text: 'Only the owner can send a test alarm.' };
     case 409:
     case 429:
-      return { tone: 'neutral', text: detail ?? 'A test alarm cannot be sent right now.' };
+      return {
+        tone: 'neutral',
+        text: detail ?? 'A test alarm cannot be sent right now.',
+      };
     case 0:
       return {
         tone: 'bad',
@@ -107,12 +130,15 @@ export function failureNotice(failure: ApiFailure): Notice {
     default:
       return {
         tone: 'bad',
-        text: detail ?? 'The test alarm could not be sent. Nothing was confirmed as delivered.',
+        text:
+          detail ??
+          'The test alarm could not be sent. Nothing was confirmed as delivered.',
       };
   }
 }
 
-// What the card shows about people whose Pushover subscription Pushover said no longer works.
+// What the card shows about people whose Pushover subscription Pushover said no
+// longer works.
 export function emailOnlyLine(names: readonly string[]): string | null {
   return names.length === 0
     ? null

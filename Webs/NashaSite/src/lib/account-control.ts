@@ -11,8 +11,9 @@
  *
  * Abstract
  *
- *      The header's account control: who is signed in, and the disclosure menu's rules. Kept out of the React island
- *      so Vitest can test it without a browser.
+ *      The header's account control: who is signed in, and the disclosure
+ *      menu's rules. Kept out of the React island so Vitest can test it without
+ *      a browser.
  *
  * Author
  *
@@ -72,13 +73,17 @@ function headerName(principal: ClientPrincipal): string {
   return name === '' || name === principal.userDetails ? 'Account' : name;
 }
 
-// A whole user-perceived character, so an accented or emoji first letter isn't cut in half.
+// A whole user-perceived character, so an accented or emoji first letter isn't
+// cut in half.
 function firstCharacter(text: string): string {
-  const [first] = new Intl.Segmenter('en', { granularity: 'grapheme' }).segment(text);
+  const [first] = new Intl.Segmenter('en', { granularity: 'grapheme' }).segment(
+    text,
+  );
   return first?.segment ?? '?';
 }
 
-// /api/me is what the server checks, so its roles win; /.auth/me's are the fallback if it's down.
+// /api/me is what the server checks, so its roles win; /.auth/me's are the
+// fallback if it's down.
 export function accountFrom(authMe: unknown, apiMe: unknown): AccountState {
   const principal = parseAuthMe(authMe);
   if (principal === null) {
@@ -96,12 +101,17 @@ export function accountFrom(authMe: unknown, apiMe: unknown): AccountState {
   };
 }
 
-// The one place this limit is stated (site-design §7.3): a hung call reads as failed, so the header
-// falls back to the /.auth/me roles (or signed out) instead of waiting forever.
+// The one place this limit is stated (site-design §7.3): a hung call reads as
+// failed, so the header falls back to the /.auth/me roles (or signed out)
+// instead of waiting forever.
 export const ACCOUNT_FETCH_TIMEOUT_MS = 10_000;
 
-// Races the call against a timer as well as aborting it, so a fetch that ignores its signal still ends.
-async function timedFetchJson(fetchFn: FetchLike, path: string): Promise<unknown> {
+// Races the call against a timer as well as aborting it, so a fetch that
+// ignores its signal still ends.
+async function timedFetchJson(
+  fetchFn: FetchLike,
+  path: string,
+): Promise<unknown> {
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
   const timeout = new Promise<null>((resolve) => {
@@ -111,7 +121,10 @@ async function timedFetchJson(fetchFn: FetchLike, path: string): Promise<unknown
     }, ACCOUNT_FETCH_TIMEOUT_MS);
   });
   try {
-    return await Promise.race([fetchJson(fetchFn, path, controller.signal), timeout]);
+    return await Promise.race([
+      fetchJson(fetchFn, path, controller.signal),
+      timeout,
+    ]);
   } finally {
     clearTimeout(timer);
   }
@@ -120,9 +133,14 @@ async function timedFetchJson(fetchFn: FetchLike, path: string): Promise<unknown
 // The menu's polite note for a Guest; text only.
 export const GUEST_MENU_NOTE = 'Guest: private areas need a role from Navin.';
 
-// What the header chip draws, kept so the next page can draw it before the checks answer.
-function whoOf(state: AccountState): { name: string; initial: string } | undefined {
-  return state.kind === 'signedIn' ? { name: state.name, initial: state.initial } : undefined;
+// What the header chip draws, kept so the next page can draw it before the
+// checks answer.
+function whoOf(
+  state: AccountState,
+): { name: string; initial: string } | undefined {
+  return state.kind === 'signedIn'
+    ? { name: state.name, initial: state.initial }
+    : undefined;
 }
 
 export function rolesOf(state: AccountState): readonly string[] {
@@ -133,12 +151,15 @@ export interface AccountCheck {
   readonly fetchFn: FetchLike;
   readonly storage: RolesCacheStorage | null;
   readonly now: () => number;
-  // Draws the role-gated tabs for these roles (cosmetic only; the server enforces access, security section 1).
+  // Draws the role-gated tabs for these roles (cosmetic only; the server
+  // enforces access, security section 1).
   readonly showTabs: (roles: readonly string[]) => void;
-  // The menu: called as soon as /.auth/me answers, and again when /api/me answers with different roles.
+  // The menu: called as soon as /.auth/me answers, and again when /api/me
+  // answers with different roles.
   readonly showAccount: (account: AccountState) => void;
   readonly cancelled: () => boolean;
-  // Set when this page load is the return from sign-in; a Guest is then sent home.
+  // Set when this page load is the return from sign-in; a Guest is then sent
+  // home.
   readonly arrival?: {
     readonly fromSignIn: boolean;
     readonly pathname: string;
@@ -146,10 +167,12 @@ export interface AccountCheck {
   };
 }
 
-// Tabs come from /.auth/me as soon as it answers (Static Web Apps serves it, no cold Function);
-// /api/me then wins if it disagrees, because it is what the server checks. Signed out clears the cache.
+// Tabs come from /.auth/me as soon as it answers (Static Web Apps serves it, no
+// cold Function); /api/me then wins if it disagrees, because it is what the
+// server checks. Signed out clears the cache.
 export async function checkAccount(check: AccountCheck): Promise<void> {
-  // A fresh cache means someone was signed in a moment ago, so start both calls together.
+  // A fresh cache means someone was signed in a moment ago, so start both calls
+  // together.
   const apiEarly =
     readRolesCache(check.storage, check.now()) === null
       ? null
@@ -168,7 +191,8 @@ export async function checkAccount(check: AccountCheck): Promise<void> {
   const provisional = rolesOf(fromAuth);
   check.showTabs(provisional);
   writeRolesCache(check.storage, provisional, check.now(), whoOf(fromAuth));
-  // Signed in is known now, so say so; /api/me (possibly a cold start) only refines the roles.
+  // Signed in is known now, so say so; /api/me (possibly a cold start) only
+  // refines the roles.
   check.showAccount(fromAuth);
 
   const apiMe = await (apiEarly ?? timedFetchJson(check.fetchFn, API_ME_PATH));
@@ -217,12 +241,15 @@ export const MENU_CLOSED: MenuState = { open: false, focus: null };
 export function menuReducer(state: MenuState, event: MenuEvent): MenuState {
   switch (event.type) {
     case 'toggle':
-      return state.open ? { open: false, focus: 'button' } : { open: true, focus: 'first-item' };
+      return state.open
+        ? { open: false, focus: 'button' }
+        : { open: true, focus: 'first-item' };
     case 'escape':
       return state.open ? { open: false, focus: 'button' } : state;
     case 'focus-left':
     case 'click-outside':
-      // Focus has already gone somewhere the person chose, so don't pull it back.
+      // Focus has already gone somewhere the person chose, so don't pull it
+      // back.
       return state.open ? MENU_CLOSED : state;
   }
 }

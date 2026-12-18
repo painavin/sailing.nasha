@@ -10,8 +10,10 @@
  *
  * Abstract
  *
- *      Decodes the Point features of one layer of a Mapbox Vector Tile (protobuf) into latitude and longitude with the properties the
- *      country lookup needs. Our own: the NTS decoder would bring NetTopologySuite and protobuf-net 2.4.0 for one layer.
+ *      Decodes the Point features of one layer of a Mapbox Vector Tile
+ *      (protobuf) into latitude and longitude with the properties the country
+ *      lookup needs. Our own: the NTS decoder would bring NetTopologySuite and
+ *      protobuf-net 2.4.0 for one layer.
  *
  * Author
  *
@@ -26,7 +28,12 @@ using System.Text;
 
 namespace NashaLib.Mapping.GeoNames;
 
-public sealed record GeoNamesPoint(long Id, double Latitude, double Longitude, string? Country)
+public sealed record GeoNamesPoint(
+    long Id,
+    double Latitude,
+    double Longitude,
+    string? Country
+)
 {
     public string? Name { get; init; }
 
@@ -36,7 +43,8 @@ public sealed record GeoNamesPoint(long Id, double Latitude, double Longitude, s
 
     public long Population { get; init; }
 
-    // The first-level administrative area name (admin1), or null when the place has none.
+    // The first-level administrative area name (admin1), or null when the place
+    // has none.
     public string? Region { get; init; }
 }
 
@@ -44,7 +52,13 @@ public static class MvtPointReader
 {
     private const int DefaultExtent = 4096;
 
-    public static List<GeoNamesPoint> Read(byte[] tile, string layerName, int zoom, int tileX, int tileY)
+    public static List<GeoNamesPoint> Read(
+        byte[] tile,
+        string layerName,
+        int zoom,
+        int tileX,
+        int tileY
+    )
     {
         ArgumentNullException.ThrowIfNull(tile);
 
@@ -67,7 +81,14 @@ public static class MvtPointReader
         return points;
     }
 
-    private static void ReadLayer(Cursor layer, string wanted, int zoom, int tileX, int tileY, List<GeoNamesPoint> points)
+    private static void ReadLayer(
+        Cursor layer,
+        string wanted,
+        int zoom,
+        int tileX,
+        int tileY,
+        List<GeoNamesPoint> points
+    )
     {
         string? name = null;
         int extent = DefaultExtent;
@@ -107,7 +128,16 @@ public static class MvtPointReader
 
         foreach (Cursor feature in features)
         {
-            ReadFeature(feature, keys, values, extent, zoom, tileX, tileY, points);
+            ReadFeature(
+                feature,
+                keys,
+                values,
+                extent,
+                zoom,
+                tileX,
+                tileY,
+                points
+            );
         }
     }
 
@@ -123,7 +153,8 @@ public static class MvtPointReader
                     result = value.Text();
                     break;
                 case (2, 5):
-                    result = (double)BitConverter.UInt32BitsToSingle(value.Fixed32());
+                    result = (double)
+                        BitConverter.UInt32BitsToSingle(value.Fixed32());
                     break;
                 case (3, 1):
                     result = BitConverter.UInt64BitsToDouble(value.Fixed64());
@@ -149,7 +180,16 @@ public static class MvtPointReader
         return result;
     }
 
-    private static void ReadFeature(Cursor feature, List<string> keys, List<object> values, int extent, int zoom, int tileX, int tileY, List<GeoNamesPoint> points)
+    private static void ReadFeature(
+        Cursor feature,
+        List<string> keys,
+        List<object> values,
+        int extent,
+        int zoom,
+        int tileX,
+        int tileY,
+        List<GeoNamesPoint> points
+    )
     {
         long? featureId = null;
         int type = 0;
@@ -196,7 +236,9 @@ public static class MvtPointReader
             ulong value = tags.Varint();
             if (key >= (ulong)keys.Count || value >= (ulong)values.Count)
             {
-                throw new InvalidDataException("A vector tile property points past its key or value table.");
+                throw new InvalidDataException(
+                    "A vector tile property points past its key or value table."
+                );
             }
 
             switch (keys[(int)key])
@@ -225,7 +267,10 @@ public static class MvtPointReader
             }
         }
 
-        long pointId = id ?? throw new InvalidDataException("A place in the vector tile has no id.");
+        long pointId = id
+            ?? throw new InvalidDataException(
+                "A place in the vector tile has no id."
+            );
         long x = 0;
         long y = 0;
         while (!geometry.AtEnd)
@@ -239,37 +284,69 @@ public static class MvtPointReader
                 y += Zigzag(geometry.Varint());
                 if (kind == 1)
                 {
-                    points.Add(ToPoint(pointId, country, x, y, extent, zoom, tileX, tileY) with
-                    {
-                        Name = placeName,
-                        FeatureClass = featureClass,
-                        FeatureCode = featureCode,
-                        Population = population,
-                        Region = string.IsNullOrEmpty(region) ? null : region,
-                    });
+                    points.Add(
+                        ToPoint(
+                            pointId,
+                            country,
+                            x,
+                            y,
+                            extent,
+                            zoom,
+                            tileX,
+                            tileY
+                        ) with
+                        {
+                            Name = placeName,
+                            FeatureClass = featureClass,
+                            FeatureCode = featureCode,
+                            Population = population,
+                            Region = string.IsNullOrEmpty(region)
+                                ? null
+                                : region,
+                        }
+                    );
                 }
             }
         }
     }
 
-    private static long? AsNumber(object value) => value switch
-    {
-        long number => number,
-        double number => (long)number,
-        string text when long.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out long parsed) => parsed,
-        _ => null,
-    };
+    private static long? AsNumber(object value) =>
+        value switch
+        {
+            long number => number,
+            double number => (long)number,
+            string text
+                when long.TryParse(
+                    text,
+                    NumberStyles.Integer,
+                    CultureInfo.InvariantCulture,
+                    out long parsed
+                ) => parsed,
+            _ => null,
+        };
 
-    private static GeoNamesPoint ToPoint(long id, string? country, long x, long y, int extent, int zoom, int tileX, int tileY)
+    private static GeoNamesPoint ToPoint(
+        long id,
+        string? country,
+        long x,
+        long y,
+        int extent,
+        int zoom,
+        int tileX,
+        int tileY
+    )
     {
         double world = 1L << zoom;
-        double longitude = (((tileX + ((double)x / extent)) / world) * 360.0) - 180.0;
-        double mercator = Math.PI * (1 - (2 * (tileY + ((double)y / extent)) / world));
+        double longitude =
+            (((tileX + ((double)x / extent)) / world) * 360.0) - 180.0;
+        double mercator =
+            Math.PI * (1 - (2 * (tileY + ((double)y / extent)) / world));
         double latitude = Math.Atan(Math.Sinh(mercator)) * 180.0 / Math.PI;
         return new GeoNamesPoint(id, latitude, longitude, country);
     }
 
-    private static long Zigzag(ulong value) => (long)(value >> 1) ^ -(long)(value & 1);
+    private static long Zigzag(ulong value) =>
+        (long)(value >> 1) ^ -(long)(value & 1);
 
     private struct Cursor
     {
@@ -301,7 +378,9 @@ public static class MvtPointReader
             {
                 if (_position >= _end)
                 {
-                    throw new InvalidDataException("A vector tile ends inside a number.");
+                    throw new InvalidDataException(
+                        "A vector tile ends inside a number."
+                    );
                 }
 
                 byte part = _bytes[_position++];
@@ -312,7 +391,9 @@ public static class MvtPointReader
                 }
             }
 
-            throw new InvalidDataException("A vector tile holds a number that is too long.");
+            throw new InvalidDataException(
+                "A vector tile holds a number that is too long."
+            );
         }
 
         public Cursor Message()
@@ -320,7 +401,9 @@ public static class MvtPointReader
             int length = checked((int)Varint());
             if (length < 0 || length > _end - _position)
             {
-                throw new InvalidDataException("A vector tile message runs past its parent.");
+                throw new InvalidDataException(
+                    "A vector tile message runs past its parent."
+                );
             }
 
             Cursor inner = new(_bytes, _position, _position + length);
@@ -331,7 +414,11 @@ public static class MvtPointReader
         public string Text()
         {
             Cursor inner = Message();
-            return Encoding.UTF8.GetString(_bytes, inner._position, inner._end - inner._position);
+            return Encoding.UTF8.GetString(
+                _bytes,
+                inner._position,
+                inner._end - inner._position
+            );
         }
 
         public uint Fixed32()
@@ -358,7 +445,9 @@ public static class MvtPointReader
                     Take(4);
                     break;
                 default:
-                    throw new InvalidDataException($"A vector tile uses the unsupported wire type {wire}.");
+                    throw new InvalidDataException(
+                        $"A vector tile uses the unsupported wire type {wire}."
+                    );
             }
         }
 
@@ -366,7 +455,9 @@ public static class MvtPointReader
         {
             if (count > _end - _position)
             {
-                throw new InvalidDataException("A vector tile ends inside a value.");
+                throw new InvalidDataException(
+                    "A vector tile ends inside a value."
+                );
             }
 
             int start = _position;

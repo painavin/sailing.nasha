@@ -40,7 +40,12 @@ describe('a new zone and an edited one', () => {
 
   it('prefills from the zone and gives the same zone back', () => {
     const draft = draftOf(SAMPLE);
-    expect(draft).toEqual({ name: 'Test zone', lat: '10', lon: '20', radius: '25' });
+    expect(draft).toEqual({
+      name: 'Test zone',
+      lat: '10',
+      lon: '20',
+      radius: '25',
+    });
     expect(zoneOf(draft)).toEqual(SAMPLE);
     expect(shapeOf(draft)).toEqual({ lon: 20, lat: 10, radiusNm: 25 });
   });
@@ -48,8 +53,17 @@ describe('a new zone and an edited one', () => {
 
 describe('a click on the map', () => {
   it('fills latitude and longitude, rounded to 4 decimals, and keeps name and radius', () => {
-    const picked = pickedDraft({ ...EMPTY_DRAFT, name: 'Test zone' }, 20.123456, 10.987654);
-    expect(picked).toEqual({ name: 'Test zone', lat: '10.9877', lon: '20.1235', radius: '25' });
+    const picked = pickedDraft(
+      { ...EMPTY_DRAFT, name: 'Test zone' },
+      20.123456,
+      10.987654,
+    );
+    expect(picked).toEqual({
+      name: 'Test zone',
+      lat: '10.9877',
+      lon: '20.1235',
+      radius: '25',
+    });
   });
 
   it('moves the marker by clicking again', () => {
@@ -68,7 +82,10 @@ describe('a click on the map', () => {
 
 describe('typing in the fields', () => {
   it('moves the marker only when both are usable numbers in range', () => {
-    expect(centreOf({ ...EMPTY_DRAFT, lat: '10', lon: '20' })).toEqual({ lon: 20, lat: 10 });
+    expect(centreOf({ ...EMPTY_DRAFT, lat: '10', lon: '20' })).toEqual({
+      lon: 20,
+      lat: 10,
+    });
     expect(centreOf({ ...EMPTY_DRAFT, lat: '10', lon: '' })).toBeNull();
     expect(centreOf({ ...EMPTY_DRAFT, lat: '-', lon: '20' })).toBeNull();
     expect(centreOf({ ...EMPTY_DRAFT, lat: '91', lon: '20' })).toBeNull();
@@ -77,11 +94,14 @@ describe('typing in the fields', () => {
 
   it('accepts the values right on the limits', () => {
     expect(centreOf({ ...EMPTY_DRAFT, lat: '90', lon: '180' })).not.toBeNull();
-    expect(centreOf({ ...EMPTY_DRAFT, lat: '-90', lon: '-180' })).not.toBeNull();
+    expect(
+      centreOf({ ...EMPTY_DRAFT, lat: '-90', lon: '-180' }),
+    ).not.toBeNull();
   });
 
   it('draws a circle only for a radius in range', () => {
-    const at = (radius: string) => shapeOf({ ...EMPTY_DRAFT, lat: '10', lon: '20', radius });
+    const at = (radius: string) =>
+      shapeOf({ ...EMPTY_DRAFT, lat: '10', lon: '20', radius });
     expect(at('0.1')).not.toBeNull();
     expect(at('500')).not.toBeNull();
     expect(at('0.09')).toBeNull();
@@ -104,7 +124,9 @@ describe('the radius slider', () => {
 
   it('changes the radius on every step in either direction, so an arrow key is never swallowed', () => {
     for (let position = 1; position <= SLIDER_MAX; position++) {
-      expect(sliderToRadius(position)).toBeGreaterThan(sliderToRadius(position - 1));
+      expect(sliderToRadius(position)).toBeGreaterThan(
+        sliderToRadius(position - 1),
+      );
     }
   });
 
@@ -145,7 +167,9 @@ describe('validation', () => {
   });
 
   it('names the range of latitude, longitude and radius', () => {
-    expect(problemOf({ ...full, lat: '' }, [])).toBe('Latitude must be a number from -90 to 90.');
+    expect(problemOf({ ...full, lat: '' }, [])).toBe(
+      'Latitude must be a number from -90 to 90.',
+    );
     expect(problemOf({ ...full, lon: '180.5' }, [])).toBe(
       'Longitude must be a number from -180 to 180.',
     );

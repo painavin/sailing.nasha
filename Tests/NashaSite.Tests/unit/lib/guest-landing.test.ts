@@ -59,15 +59,20 @@ describe('guestLandingTarget', () => {
   });
 
   it('stays when the Guest opened the page themselves', () => {
-    expect(guestLandingTarget({ ...base, arrivedFromSignIn: false })).toBeNull();
+    expect(
+      guestLandingTarget({ ...base, arrivedFromSignIn: false }),
+    ).toBeNull();
   });
 
-  it.each([[['owner']], [['editor']], [['crew']], [['lookout']], [['owner', 'crew']]])(
-    'leaves %j alone',
-    (roles) => {
-      expect(guestLandingTarget({ ...base, roles })).toBeNull();
-    },
-  );
+  it.each([
+    [['owner']],
+    [['editor']],
+    [['crew']],
+    [['lookout']],
+    [['owner', 'crew']],
+  ])('leaves %j alone', (roles) => {
+    expect(guestLandingTarget({ ...base, roles })).toBeNull();
+  });
 
   it('never moves anyone on an unconfirmed answer', () => {
     expect(guestLandingTarget({ ...base, serverAnswered: false })).toBeNull();
@@ -92,7 +97,9 @@ describe('the sign-in marker', () => {
     const storage = memory();
     markSignIn(storage, NOW);
 
-    expect(takeSignInMarker(storage, NOW + SIGN_IN_MARKER_TTL_MS + 1)).toBe(false);
+    expect(takeSignInMarker(storage, NOW + SIGN_IN_MARKER_TTL_MS + 1)).toBe(
+      false,
+    );
     expect(storage.map.size).toBe(0);
   });
 
@@ -115,7 +122,11 @@ describe('the sign-in marker', () => {
     const denied = () => {
       throw new Error('denied');
     };
-    const broken: RolesCacheStorage = { getItem: denied, setItem: denied, removeItem: denied };
+    const broken: RolesCacheStorage = {
+      getItem: denied,
+      setItem: denied,
+      removeItem: denied,
+    };
 
     expect(takeSignInMarker(null, NOW)).toBe(false);
     expect(takeSignInMarker(broken, NOW)).toBe(false);
@@ -135,7 +146,12 @@ describe('the arrival URL', () => {
   });
 
   it('is what the account page sign-in link returns to', () => {
-    const encoded = encodeURIComponent(SIGN_IN_ARRIVAL_PATH).replace(/%2F/g, '/');
-    expect(SIGN_IN_PATH).toBe(`/.auth/login/entra?post_login_redirect_uri=${encoded}`);
+    const encoded = encodeURIComponent(SIGN_IN_ARRIVAL_PATH).replace(
+      /%2F/g,
+      '/',
+    );
+    expect(SIGN_IN_PATH).toBe(
+      `/.auth/login/entra?post_login_redirect_uri=${encoded}`,
+    );
   });
 });

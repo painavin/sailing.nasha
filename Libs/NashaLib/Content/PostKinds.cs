@@ -9,8 +9,8 @@
  *
  * Abstract
  *
- *      The kinds of post: a plain list of names with one rule each. No kind has fields of its own;
- *      adding a kind is one entry here.
+ *      The kinds of post: a plain list of names with one rule each. No kind has
+ *      fields of its own; adding a kind is one entry here.
  *
  * Author
  *
@@ -34,5 +34,6 @@ public static class PostKinds
 
     public static IReadOnlyCollection<string> All => _all;
 
-    public static bool IsKnown(string? kind) => kind is not null && Array.IndexOf(_all, kind) >= 0;
+    public static bool IsKnown(string? kind) =>
+        kind is not null && Array.IndexOf(_all, kind) >= 0;
 }

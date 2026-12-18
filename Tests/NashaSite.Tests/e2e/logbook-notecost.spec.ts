@@ -9,7 +9,8 @@
  *
  * Abstract
  *
- *      A note's cost and the project's "Spent so far", against a small stateful stub of the notes API.
+ *      A note's cost and the project's "Spent so far", against a small stateful
+ *      stub of the notes API.
  *
  * Author
  *
@@ -24,7 +25,12 @@ import {
   sampleListItems,
   sampleSettings,
 } from '../unit/components/logbook/data/fixtures';
-import { expect, expectNoBlockingAxeViolations, stubSignIn, test } from './support';
+import {
+  expect,
+  expectNoBlockingAxeViolations,
+  stubSignIn,
+  test,
+} from './support';
 
 type Role = 'owner' | 'crew';
 
@@ -33,7 +39,8 @@ const API = '/api/vessels/nasha';
 function json(route: Route, status: number, body: unknown) {
   return route.fulfill({
     status,
-    contentType: status >= 400 ? 'application/problem+json' : 'application/json',
+    contentType:
+      status >= 400 ? 'application/problem+json' : 'application/json',
     body: JSON.stringify(body),
   });
 }
@@ -44,7 +51,8 @@ interface Recorded {
   body: unknown;
 }
 
-// Notes live in the stub, so the project's spent total is recomputed from them on every read, as the server does.
+// Notes live in the stub, so the project's spent total is recomputed from them
+// on every read, as the server does.
 async function mockNotes(page: Page, role: Role) {
   await page.clock.setFixedTime(SAMPLE_NOW);
   const base = sampleDetails(role)[0];
@@ -60,7 +68,8 @@ async function mockNotes(page: Page, role: Role) {
       ...base,
       project: {
         ...base.project,
-        money: role === 'owner' ? { budget: 6800, spent, currency: 'USD' } : null,
+        money:
+          role === 'owner' ? { budget: 6800, spent, currency: 'USD' } : null,
       },
       latestNotes: notes.slice(0, 5),
       notesTotal: notes.length,
@@ -100,9 +109,14 @@ async function mockNotes(page: Page, role: Role) {
       return json(route, 200, created);
     }
     if (noteId !== undefined && method === 'PUT') {
-      const sent = request.postDataJSON() as { text: string; cost?: number | null };
+      const sent = request.postDataJSON() as {
+        text: string;
+        cost?: number | null;
+      };
       notes = notes.map((note) =>
-        note.id === noteId ? { ...note, text: sent.text, cost: sent.cost ?? null } : note,
+        note.id === noteId
+          ? { ...note, text: sent.text, cost: sent.cost ?? null }
+          : note,
       );
       return json(
         route,
@@ -117,16 +131,23 @@ async function mockNotes(page: Page, role: Role) {
     if (path.endsWith('/projects/watermaker')) {
       return json(route, 200, detail());
     }
-    return json(route, 404, { status: 404, title: 'Not Found', detail: 'No such record.' });
+    return json(route, 404, {
+      status: 404,
+      title: 'Not Found',
+      detail: 'No such record.',
+    });
   });
   await stubSignIn(page, role);
   return calls;
 }
 
-const spent = (page: Page) => page.locator('.lb-moneybox .lb-row', { hasText: 'Spent so far' });
+const spent = (page: Page) =>
+  page.locator('.lb-moneybox .lb-row', { hasText: 'Spent so far' });
 
 test.describe('an Owner and a note’s cost', () => {
-  test('adds a note with a cost, and Spent so far follows after a reload', async ({ page }) => {
+  test('adds a note with a cost, and Spent so far follows after a reload', async ({
+    page,
+  }) => {
     const calls = await mockNotes(page, 'owner');
     await page.goto('/logbook/project/?id=watermaker');
     await expect(spent(page)).toContainText('$5,420');
@@ -147,21 +168,31 @@ test.describe('an Owner and a note’s cost', () => {
     await expect(spent(page)).toContainText('$5,501');
   });
 
-  test('edits a note’s cost and its text, then deletes the note', async ({ page }) => {
+  test('edits a note’s cost and its text, then deletes the note', async ({
+    page,
+  }) => {
     const calls = await mockNotes(page, 'owner');
     await page.goto('/logbook/project/?id=watermaker');
 
-    await page.getByRole('button', { name: /^Edit note from 7 Dec 2026/ }).click();
+    await page
+      .getByRole('button', { name: /^Edit note from 7 Dec 2026/ })
+      .click();
     const cost = page.getByLabel('Cost (USD), optional');
     await expect(cost).toHaveValue('4800');
     await cost.fill('4000');
     await page.getByRole('button', { name: 'Save note' }).click();
-    expect(calls.find((call) => call.method === 'PUT')?.body).toMatchObject({ cost: 4000 });
+    expect(calls.find((call) => call.method === 'PUT')?.body).toMatchObject({
+      cost: 4000,
+    });
     await page.reload();
     await expect(spent(page)).toContainText('$4,620');
 
-    await page.getByRole('button', { name: /^Delete note from 7 Dec 2026/ }).click();
-    await page.getByRole('button', { name: 'Delete note', exact: true }).click();
+    await page
+      .getByRole('button', { name: /^Delete note from 7 Dec 2026/ })
+      .click();
+    await page
+      .getByRole('button', { name: 'Delete note', exact: true })
+      .click();
     await page.reload();
     await expect(spent(page)).toContainText('$620');
   });
@@ -170,11 +201,15 @@ test.describe('an Owner and a note’s cost', () => {
     const calls = await mockNotes(page, 'owner');
     await page.goto('/logbook/project/?id=watermaker');
 
-    await page.getByRole('button', { name: /^Edit note from 7 Dec 2026/ }).click();
+    await page
+      .getByRole('button', { name: /^Edit note from 7 Dec 2026/ })
+      .click();
     await page.getByLabel('Cost (USD), optional').fill('');
     await page.getByRole('button', { name: 'Save note' }).click();
 
-    await expect.poll(() => calls.some((call) => call.method === 'PUT')).toBe(true);
+    await expect
+      .poll(() => calls.some((call) => call.method === 'PUT'))
+      .toBe(true);
     expect(calls.find((call) => call.method === 'PUT')?.body).toEqual({
       text: 'Feed line run to the sea chest. The tee goes in tomorrow.',
       cost: null,
@@ -192,7 +227,9 @@ test.describe('an Owner and a note’s cost', () => {
 
     await page.getByLabel('Cost (USD), optional').fill('-5');
     await page.getByRole('button', { name: 'Save note' }).click();
-    await expect(page.getByText('Enter an amount, such as 450, or leave it empty.')).toBeVisible();
+    await expect(
+      page.getByText('Enter an amount, such as 450, or leave it empty.'),
+    ).toBeVisible();
     await expect(page.getByLabel('Cost (USD), optional')).toBeFocused();
     expect(calls.some((call) => call.method === 'POST')).toBe(false);
   });
@@ -234,11 +271,15 @@ test.describe('an Owner and a note’s cost', () => {
 });
 
 test.describe('Crew and notes', () => {
-  test('see the notes but no cost, budget or total anywhere', async ({ page }) => {
+  test('see the notes but no cost, budget or total anywhere', async ({
+    page,
+  }) => {
     const calls = await mockNotes(page, 'crew');
     await page.goto('/logbook/project/?id=watermaker');
 
-    await expect(page.getByText('Feed line run to the sea chest')).toBeVisible();
+    await expect(
+      page.getByText('Feed line run to the sea chest'),
+    ).toBeVisible();
     await expect(page.getByText('Spent so far')).toHaveCount(0);
     await expect(page.getByText(/Budget/)).toHaveCount(0);
     await expect(page.getByText(/Cost:/)).toHaveCount(0);

@@ -9,8 +9,10 @@
  *
  * Abstract
  *
- *      The title and the summary of a post, worked out of its text: the title is the text of the first block (a
- *      heading), the summary the first top-level paragraph that has text, cut to its limit. The server stores neither.
+ *      The title and the summary of a post, worked out of its text: the title
+ *      is the text of the first block (a heading), the summary the first
+ *      top-level paragraph that has text, cut to its limit. The server stores
+ *      neither.
  *
  * Author
  *
@@ -43,8 +45,12 @@ function textOf(node: JSONContent): string {
   return text.replace(/\s+/g, ' ').trim();
 }
 
-// Cut at the last word that fits, ending with an ellipsis; 400 characters at most in all.
-export function cutSummary(text: string, max: number = SUMMARY_MAX_CHARS): string {
+// Cut at the last word that fits, ending with an ellipsis; 400 characters at
+// most in all.
+export function cutSummary(
+  text: string,
+  max: number = SUMMARY_MAX_CHARS,
+): string {
   if (text.length <= max) {
     return text;
   }
@@ -84,10 +90,14 @@ export function deriveFields(body: string): PostFields {
   return fields;
 }
 
-// The first level 1 heading is the title of the page; a reader draws the title in the page header instead.
+// The first level 1 heading is the title of the page; a reader draws the title
+// in the page header instead.
 export function startsWithTitle(body: string): boolean {
   const first = parseBody(body)?.content?.[0];
-  return first?.type === 'heading' && (first.attrs as { level?: number } | undefined)?.level === 1;
+  return (
+    first?.type === 'heading' &&
+    (first.attrs as { level?: number } | undefined)?.level === 1
+  );
 }
 
 // The media ids of the photos in the text, in order.
@@ -95,8 +105,13 @@ export function photoIds(body: string): string[] {
   const found: string[] = [];
   const walk = (nodes: JSONContent[] | undefined): void => {
     for (const node of nodes ?? []) {
-      const mediaId = (node.attrs as { mediaId?: unknown } | undefined)?.mediaId;
-      if (node.type === 'image' && typeof mediaId === 'string' && mediaId !== '') {
+      const mediaId = (node.attrs as { mediaId?: unknown } | undefined)
+        ?.mediaId;
+      if (
+        node.type === 'image' &&
+        typeof mediaId === 'string' &&
+        mediaId !== ''
+      ) {
         found.push(mediaId);
       }
       walk(node.content);

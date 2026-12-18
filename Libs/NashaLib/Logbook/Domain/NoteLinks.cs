@@ -9,8 +9,9 @@
  *
  * Abstract
  *
- *      Pure rules for the links on a project note: https only, never fetched, and a
- *      YouTube link gets its video id so the site can play it after a click.
+ *      Pure rules for the links on a project note: https only, never fetched,
+ *      and a YouTube link gets its video id so the site can play it after a
+ *      click.
  *
  * Author
  *
@@ -20,7 +21,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-
 using NashaLib.Common;
 
 namespace NashaLib.Logbook;
@@ -34,18 +34,39 @@ public static class NoteLinks
 
     private const int YouTubeIdLength = 11;
 
-    private static readonly string[] _youTubeHosts = ["youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be"];
+    private static readonly string[] _youTubeHosts =
+    [
+        "youtube.com",
+        "www.youtube.com",
+        "m.youtube.com",
+        "youtu.be",
+    ];
 
-    private static readonly string[] _youTubePathPrefixes = ["/embed/", "/shorts/", "/live/"];
+    private static readonly string[] _youTubePathPrefixes =
+    [
+        "/embed/",
+        "/shorts/",
+        "/live/",
+    ];
 
-    // Wire names: links[n].url, links[n].title, and links for the count. otherAttachments are the note's files, counted toward the limit.
-    public static Result<IReadOnlyList<NoteAttachment>> Build(IReadOnlyList<NoteLinkInput?>? inputs, int otherAttachments)
+    // Wire names: links[n].url, links[n].title, and links for the count.
+    // otherAttachments are the note's files, counted toward the limit.
+    public static Result<IReadOnlyList<NoteAttachment>> Build(
+        IReadOnlyList<NoteLinkInput?>? inputs,
+        int otherAttachments
+    )
     {
         IReadOnlyList<NoteLinkInput?> links = inputs ?? [];
         Dictionary<string, string[]> errors = new(StringComparer.Ordinal);
-        if (links.Count + otherAttachments > LogbookLimits.MaxAttachmentsPerNote)
+        if (
+            links.Count + otherAttachments
+            > LogbookLimits.MaxAttachmentsPerNote
+        )
         {
-            errors["links"] = [$"A note can have at most {LogbookLimits.MaxAttachmentsPerNote} attachments, links included."];
+            errors["links"] =
+            [
+                $"A note can have at most {LogbookLimits.MaxAttachmentsPerNote} attachments, links included.",
+            ];
         }
 
         List<NoteAttachment> built = new(links.Count);
@@ -61,12 +82,25 @@ public static class NoteLinks
             string? title = link?.Title?.Trim();
             if (title is { Length: > LogbookLimits.MaxLinkTitleLength })
             {
-                errors[$"links[{linkIdx}].title"] = [$"A link title can be at most {LogbookLimits.MaxLinkTitleLength} characters."];
+                errors[$"links[{linkIdx}].title"] =
+                [
+                    $"A link title can be at most {LogbookLimits.MaxLinkTitleLength} characters.",
+                ];
             }
 
-            if (urlProblem is null && uri is not null && !errors.ContainsKey($"links[{linkIdx}].title"))
+            if (
+                urlProblem is null
+                && uri is not null
+                && !errors.ContainsKey($"links[{linkIdx}].title")
+            )
             {
-                built.Add(Make(LogbookIds.NewId(), uri, string.IsNullOrEmpty(title) ? null : title));
+                built.Add(
+                    Make(
+                        LogbookIds.NewId(),
+                        uri,
+                        string.IsNullOrEmpty(title) ? null : title
+                    )
+                );
             }
         }
 
@@ -78,12 +112,18 @@ public static class NoteLinks
         return built;
     }
 
-    // A stored link must still pass the rules; the problem names what's wrong, or null.
+    // A stored link must still pass the rules; the problem names what's wrong,
+    // or null.
     public static string? Problem(NoteAttachment link)
     {
         ArgumentNullException.ThrowIfNull(link);
 
-        if (link.IsMoney || link.SizeBytes != 0 || !string.IsNullOrEmpty(link.FileName) || !string.IsNullOrEmpty(link.ContentType))
+        if (
+            link.IsMoney
+            || link.SizeBytes != 0
+            || !string.IsNullOrEmpty(link.FileName)
+            || !string.IsNullOrEmpty(link.ContentType)
+        )
         {
             return "A link has no file, size or content type, and is never money.";
         }
@@ -105,9 +145,11 @@ public static class NoteLinks
             : "The link's kind or video id doesn't match its address.";
     }
 
-    public static bool IsLink(NoteAttachmentKind kind) => kind is NoteAttachmentKind.Link or NoteAttachmentKind.YouTube;
+    public static bool IsLink(NoteAttachmentKind kind) =>
+        kind is NoteAttachmentKind.Link or NoteAttachmentKind.YouTube;
 
-    // The video id of a YouTube address (youtube.com/watch?v=, /embed/, /shorts/, /live/, and youtu.be/), or null.
+    // The video id of a YouTube address (youtube.com/watch?v=, /embed/,
+    // /shorts/, /live/, and youtu.be/), or null.
     public static string? YouTubeId(Uri uri)
     {
         ArgumentNullException.ThrowIfNull(uri);
@@ -128,18 +170,34 @@ public static class NoteLinks
         }
         else
         {
-            string? prefix = _youTubePathPrefixes.FirstOrDefault(known => uri.AbsolutePath.StartsWith(known, StringComparison.Ordinal));
-            candidate = prefix is null ? null : FirstSegment(uri.AbsolutePath[prefix.Length..]);
+            string? prefix = _youTubePathPrefixes.FirstOrDefault(known =>
+                uri.AbsolutePath.StartsWith(known, StringComparison.Ordinal)
+            );
+            candidate = prefix is null
+                ? null
+                : FirstSegment(uri.AbsolutePath[prefix.Length..]);
         }
 
-        return candidate is { Length: YouTubeIdLength } && candidate.All(IsIdChar) ? candidate : null;
+        return
+            candidate is { Length: YouTubeIdLength } && candidate.All(IsIdChar)
+            ? candidate
+            : null;
     }
 
     private static NoteAttachment Make(string id, Uri uri, string? title)
     {
         string? videoId = YouTubeId(uri);
         return new NoteAttachment(
-            id, videoId is null ? NoteAttachmentKind.Link : NoteAttachmentKind.YouTube, string.Empty, string.Empty, 0, false, NoteAttachmentStatus.Ready)
+            id,
+            videoId is null
+                ? NoteAttachmentKind.Link
+                : NoteAttachmentKind.YouTube,
+            string.Empty,
+            string.Empty,
+            0,
+            false,
+            NoteAttachmentStatus.Ready
+        )
         {
             Url = uri.AbsoluteUri,
             Title = title,
@@ -147,7 +205,8 @@ public static class NoteLinks
         };
     }
 
-    // https only, no userinfo, no spaces or control characters, within the length limit; Uri does the parsing.
+    // https only, no userinfo, no spaces or control characters, within the
+    // length limit; Uri does the parsing.
     private static string? UrlProblem(string? url, out Uri? uri)
     {
         uri = null;
@@ -167,12 +226,22 @@ public static class NoteLinks
             return "A link must start with https://.";
         }
 
-        if (text.Any(character => char.IsControl(character) || char.IsWhiteSpace(character) || character == '\\'))
+        if (
+            text.Any(character =>
+                char.IsControl(character)
+                || char.IsWhiteSpace(character)
+                || character == '\\'
+            )
+        )
         {
             return "A web address can't contain spaces, control characters or backslashes.";
         }
 
-        if (!Uri.TryCreate(text, UriKind.Absolute, out Uri? parsed) || parsed.Scheme != Uri.UriSchemeHttps || string.IsNullOrEmpty(parsed.Host))
+        if (
+            !Uri.TryCreate(text, UriKind.Absolute, out Uri? parsed)
+            || parsed.Scheme != Uri.UriSchemeHttps
+            || string.IsNullOrEmpty(parsed.Host)
+        )
         {
             return "That isn't a valid web address.";
         }
@@ -191,7 +260,9 @@ public static class NoteLinks
         return null;
     }
 
-    private static string FirstSegment(string path) => path.Trim('/').Split('/')[0];
+    private static string FirstSegment(string path) =>
+        path.Trim('/').Split('/')[0];
 
-    private static bool IsIdChar(char character) => char.IsAsciiLetterOrDigit(character) || character is '-' or '_';
+    private static bool IsIdChar(char character) =>
+        char.IsAsciiLetterOrDigit(character) || character is '-' or '_';
 }

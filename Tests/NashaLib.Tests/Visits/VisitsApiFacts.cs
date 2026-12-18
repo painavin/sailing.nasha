@@ -27,18 +27,14 @@ using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-
 using Microsoft.ApplicationInsights;
 using Microsoft.ApplicationInsights.Channel;
 using Microsoft.ApplicationInsights.DataContracts;
 using Microsoft.ApplicationInsights.Extensibility;
 using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging.Testing;
-
 using NashaApi.Apis;
-
 using NashaLib.Common;
-
 using Xunit;
 
 namespace NashaLib.Tests;
@@ -50,8 +46,15 @@ public class VisitsApiFacts
     private const string Browser =
         "Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 Safari/605.1.15";
 
-    private static readonly DateTimeOffset _now =
-        new(2026, 12, 17, 12, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset _now = new(
+        2026,
+        12,
+        17,
+        12,
+        0,
+        0,
+        TimeSpan.Zero
+    );
 
     private sealed class RecordingSink : IVisitSink
     {
@@ -62,18 +65,27 @@ public class VisitsApiFacts
     }
 
     private sealed record Rig(
-        VisitsApi Api, RecordingSink Sink, FixedTimeProvider Clock);
+        VisitsApi Api,
+        RecordingSink Sink,
+        FixedTimeProvider Clock
+    );
 
     private static Rig CreateRig()
     {
         RecordingSink sink = new();
         FixedTimeProvider clock = new(_now);
         return new Rig(
-            new VisitsApi(sink, TestRateLimiter.New(), clock), sink, clock);
+            new VisitsApi(sink, TestRateLimiter.New(), clock),
+            sink,
+            clock
+        );
     }
 
     private static HttpRequest Post(
-        string body, string userAgent = Browser, string address = Address)
+        string body,
+        string userAgent = Browser,
+        string address = Address
+    )
     {
         DefaultHttpContext context = new();
         byte[] bytes = Encoding.UTF8.GetBytes(body);
@@ -109,9 +121,12 @@ public class VisitsApiFacts
     {
         Rig rig = CreateRig();
 
-        Result result = await rig.Api.RecordAsync(Post(
-            """{"kind":"leave","visitId":"abc12345-def","visibleMs":41230}"""),
-            default);
+        Result result = await rig.Api.RecordAsync(
+            Post(
+                """{"kind":"leave","visitId":"abc12345-def","visibleMs":41230}"""
+            ),
+            default
+        );
 
         Assert.True(result.IsSuccess);
         VisitEvent visit = Assert.Single(rig.Sink.Seen).Visit;
@@ -132,23 +147,34 @@ public class VisitsApiFacts
 
         Assert.Equal(
             [max, max, 0L],
-            rig.Sink.Seen.Select(seen => seen.Visit.VisibleMs!.Value));
+            rig.Sink.Seen.Select(seen => seen.Visit.VisibleMs!.Value)
+        );
     }
 
     [Theory]
     [InlineData("""{"kind":"leave","visitId":"abc12345-def","visibleMs":-1}""")]
     [InlineData("""{"kind":"leave","visitId":"abc12345-def"}""")]
-    [InlineData("""{"kind":"leave","visitId":"abc12345-def","visibleMs":5,"path":"/"}""")]
+    [InlineData(
+        """{"kind":"leave","visitId":"abc12345-def","visibleMs":5,"path":"/"}"""
+    )]
     [InlineData("""{"kind":"open","visitId":"abc12345-def"}""")]
-    [InlineData("""{"kind":"open","visitId":"abc12345-def","path":"/","visibleMs":5}""")]
-    [InlineData("""{"kind":"open","visitId":"abc12345-def","path":"no-slash"}""")]
+    [InlineData(
+        """{"kind":"open","visitId":"abc12345-def","path":"/","visibleMs":5}"""
+    )]
+    [InlineData(
+        """{"kind":"open","visitId":"abc12345-def","path":"no-slash"}"""
+    )]
     [InlineData("""{"kind":"click","visitId":"abc12345-def","path":"/"}""")]
     [InlineData("""{"visitId":"abc12345-def","path":"/"}""")]
     [InlineData("""{"kind":"open","path":"/"}""")]
     [InlineData("""{"kind":"open","visitId":"short","path":"/"}""")]
     [InlineData("""{"kind":"open","visitId":"abc12345 def","path":"/"}""")]
-    [InlineData("""{"kind":"open","visitId":"abc12345-def","path":"/","role":"owner"}""")]
-    [InlineData("""{"kind":"open","visitId":"abc12345-def","path":"/","referrer":"x"}""")]
+    [InlineData(
+        """{"kind":"open","visitId":"abc12345-def","path":"/","role":"owner"}"""
+    )]
+    [InlineData(
+        """{"kind":"open","visitId":"abc12345-def","path":"/","referrer":"x"}"""
+    )]
     [InlineData("not json")]
     [InlineData("[]")]
     [InlineData("null")]
@@ -168,18 +194,38 @@ public class VisitsApiFacts
     {
         Rig rig = CreateRig();
 
-        Assert.True((await rig.Api.RecordAsync(
-            Post(Open.Replace("abc12345-def", new string('a', 8))),
-            default)).IsSuccess);
-        Assert.True((await rig.Api.RecordAsync(
-            Post(Open.Replace("abc12345-def", new string('a', 40))),
-            default)).IsSuccess);
-        Assert.True((await rig.Api.RecordAsync(
-            Post(Open.Replace("abc12345-def", new string('a', 41))),
-            default)).IsFailure);
-        Assert.True((await rig.Api.RecordAsync(
-            Post(Open.Replace("abc12345-def", new string('a', 7))),
-            default)).IsFailure);
+        Assert.True(
+            (
+                await rig.Api.RecordAsync(
+                    Post(Open.Replace("abc12345-def", new string('a', 8))),
+                    default
+                )
+            ).IsSuccess
+        );
+        Assert.True(
+            (
+                await rig.Api.RecordAsync(
+                    Post(Open.Replace("abc12345-def", new string('a', 40))),
+                    default
+                )
+            ).IsSuccess
+        );
+        Assert.True(
+            (
+                await rig.Api.RecordAsync(
+                    Post(Open.Replace("abc12345-def", new string('a', 41))),
+                    default
+                )
+            ).IsFailure
+        );
+        Assert.True(
+            (
+                await rig.Api.RecordAsync(
+                    Post(Open.Replace("abc12345-def", new string('a', 7))),
+                    default
+                )
+            ).IsFailure
+        );
         Assert.Equal(2, rig.Sink.Seen.Count);
     }
 
@@ -209,7 +255,8 @@ public class VisitsApiFacts
         Assert.Equal("/ab", VisitsApi.CleanPath("/a\u0000\n\tb"));
         Assert.Equal(
             VisitsRoutes.MaxPathLength,
-            VisitsApi.CleanPath("/" + new string('x', 500))!.Length);
+            VisitsApi.CleanPath("/" + new string('x', 500))!.Length
+        );
         Assert.Null(VisitsApi.CleanPath("?only=query"));
         Assert.Null(VisitsApi.CleanPath("https://x.example/"));
     }
@@ -219,8 +266,10 @@ public class VisitsApiFacts
     {
         Rig rig = CreateRig();
 
-        await rig.Api.RecordAsync(Post(Open.Replace(
-            "/our-story/", "/our-story/?email=a@b.c#x")), default);
+        await rig.Api.RecordAsync(
+            Post(Open.Replace("/our-story/", "/our-story/?email=a@b.c#x")),
+            default
+        );
 
         Assert.Equal("/our-story/", rig.Sink.Seen.Single().Visit.Path);
     }
@@ -235,7 +284,9 @@ public class VisitsApiFacts
     [InlineData("", true)]
     [InlineData(Browser, false)]
     public async Task TheBotFlagComesFromTheBrowserString(
-        string userAgent, bool isBot)
+        string userAgent,
+        bool isBot
+    )
     {
         Rig rig = CreateRig();
 
@@ -255,14 +306,17 @@ public class VisitsApiFacts
         Assert.All(rig.Sink.Seen, seen => Assert.Equal(Address, seen.Address));
         Assert.All(rig.Sink.Seen, seen =>
         {
-            string fields = string.Join('|', new[]
-            {
-                seen.Visit.Name,
-                seen.Visit.VisitId,
-                seen.Visit.Path,
-                seen.Visit.IsBot.ToString(),
-                seen.Visit.VisibleMs?.ToString(),
-            });
+            string fields = string.Join(
+                '|',
+                new[]
+                {
+                    seen.Visit.Name,
+                    seen.Visit.VisitId,
+                    seen.Visit.Path,
+                    seen.Visit.IsBot.ToString(),
+                    seen.Visit.VisibleMs?.ToString(),
+                }
+            );
             Assert.DoesNotContain(Address, fields, StringComparison.Ordinal);
             Assert.DoesNotContain("Mozilla", fields, StringComparison.Ordinal);
         });
@@ -282,7 +336,8 @@ public class VisitsApiFacts
         VisitsApi api = new(
             new ApplicationInsightsVisitSink(client),
             TestRateLimiter.New(),
-            new FixedTimeProvider(_now));
+            new FixedTimeProvider(_now)
+        );
 
         await api.RecordAsync(Post(Open), default);
         await api.RecordAsync(Post(Leave(900)), default);
@@ -292,28 +347,42 @@ public class VisitsApiFacts
         {
             EventTelemetry telemetry = Assert.IsType<EventTelemetry>(item);
             Assert.Equal(Address, telemetry.Context.Location.Ip);
-            string everythingElse = string.Join('|', new[]
-            {
-                telemetry.Name,
-                telemetry.Context.User.Id,
-                telemetry.Context.User.AuthenticatedUserId,
-                telemetry.Context.Session.Id,
-                telemetry.Context.Operation.Name,
-                string.Join('|', telemetry.Properties.Select(
-                    pair => pair.Key + "=" + pair.Value)),
-                string.Join('|', telemetry.Metrics.Select(
-                    pair => pair.Key + "=" + pair.Value)),
-            });
+            string everythingElse = string.Join(
+                '|',
+                new[]
+                {
+                    telemetry.Name,
+                    telemetry.Context.User.Id,
+                    telemetry.Context.User.AuthenticatedUserId,
+                    telemetry.Context.Session.Id,
+                    telemetry.Context.Operation.Name,
+                    string.Join(
+                        '|',
+                        telemetry.Properties.Select(pair =>
+                            pair.Key + "=" + pair.Value
+                        )
+                    ),
+                    string.Join(
+                        '|',
+                        telemetry.Metrics.Select(pair =>
+                            pair.Key + "=" + pair.Value
+                        )
+                    ),
+                }
+            );
             Assert.DoesNotContain(
                 Address,
                 everythingElse,
-                StringComparison.Ordinal);
+                StringComparison.Ordinal
+            );
             Assert.DoesNotContain(
                 "Mozilla",
                 everythingElse,
-                StringComparison.Ordinal);
-            Assert.All(telemetry.Properties.Keys, key => Assert.Contains(
-                key, new[] { "path", "isBot", "visitId" }));
+                StringComparison.Ordinal
+            );
+            Assert.All(telemetry.Properties.Keys, key =>
+                Assert.Contains(key, new[] { "path", "isBot", "visitId" })
+            );
         }
     }
 
@@ -322,24 +391,29 @@ public class VisitsApiFacts
     {
         FakeLogger<LogVisitSink> log = new();
         VisitsApi api = new(
-            new LogVisitSink(log), TestRateLimiter.New(),
-            new FixedTimeProvider(_now));
+            new LogVisitSink(log),
+            TestRateLimiter.New(),
+            new FixedTimeProvider(_now)
+        );
 
         await api.RecordAsync(Post(Open), default);
         await api.RecordAsync(Post(Leave(5)), default);
 
-        Microsoft.Extensions.Logging.Testing.FakeLogRecord line =
-            Assert.Single(log.Collector.GetSnapshot());
+        Microsoft.Extensions.Logging.Testing.FakeLogRecord line = Assert.Single(
+            log.Collector.GetSnapshot()
+        );
         Assert.Contains("/our-story/", line.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(Address, line.Message, StringComparison.Ordinal);
         Assert.DoesNotContain(
             "abc12345",
             line.Message,
-            StringComparison.Ordinal);
+            StringComparison.Ordinal
+        );
         Assert.DoesNotContain(
             "Mozilla",
             line.Message,
-            StringComparison.Ordinal);
+            StringComparison.Ordinal
+        );
     }
 
     [Fact]
@@ -347,17 +421,22 @@ public class VisitsApiFacts
     {
         Rig rig = CreateRig();
 
-        for (int beaconIdx = 0;
+        for (
+            int beaconIdx = 0;
             beaconIdx < VisitsApi.PerAddressPerMinute;
-            beaconIdx++)
+            beaconIdx++
+        )
         {
             Assert.True(
-                (await rig.Api.RecordAsync(Post(Open), default)).IsSuccess);
+                (await rig.Api.RecordAsync(Post(Open), default)).IsSuccess
+            );
         }
 
         Result over = await rig.Api.RecordAsync(Post(Open), default);
         Result other = await rig.Api.RecordAsync(
-            Post(Open, address: "198.51.100.9"), default);
+            Post(Open, address: "198.51.100.9"),
+            default
+        );
         rig.Clock.Now = _now.AddMinutes(1);
         Result later = await rig.Api.RecordAsync(Post(Open), default);
 
@@ -367,13 +446,12 @@ public class VisitsApiFacts
         Assert.Equal(VisitsApi.PerAddressPerMinute + 2, rig.Sink.Seen.Count);
     }
 
-    private static string Leave(long visibleMs) =>
-        $$"""
+    private static string Leave(long visibleMs) => $$"""
         {"kind":"leave","visitId":"abc12345-def","visibleMs":{{visibleMs}}}
         """;
 
-    private sealed class CapturingChannel(
-        List<ITelemetry> sent) : ITelemetryChannel
+    private sealed class CapturingChannel(List<ITelemetry> sent)
+        : ITelemetryChannel
     {
         public bool? DeveloperMode { get; set; }
 
@@ -381,12 +459,8 @@ public class VisitsApiFacts
 
         public void Send(ITelemetry item) => sent.Add(item);
 
-        public void Flush()
-        {
-        }
+        public void Flush() { }
 
-        public void Dispose()
-        {
-        }
+        public void Dispose() { }
     }
 }

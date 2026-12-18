@@ -1,7 +1,8 @@
-// What svnasha-fn's system identity may do: run the Functions host and Durable on storage,
-// read Key Vault secrets, write one (a custom role that holds only the set-secret action, for the Pushover token), and publish
-// telemetry to Application Insights (whose local auth is off), and read the
-// logs behind it (the visit numbers).
+// What svnasha-fn's system identity may do: run the Functions host and Durable
+// on storage, read Key Vault secrets, write one (a custom role that holds only
+// the set-secret action, for the Pushover token), and publish telemetry to
+// Application Insights (whose local auth is off), and read the logs behind it
+// (the visit numbers).
 param principalId string
 param storageAccountName string
 param keyVaultName string
@@ -17,7 +18,8 @@ var roles = {
   monitoringMetricsPublisher: '3913510d-42f4-4e42-8a64-420c390055eb'
   logAnalyticsReader: '73c42c96-874c-492b-b04d-ab87d138a893'
 }
-// Delegator is named on its own so the basemap token's user-delegation key never rests on Data Owner's contents.
+// Delegator is named on its own so the basemap token's user-delegation key
+// never rests on Data Owner's contents.
 var storageRoles = [roles.storageBlobDataOwner, roles.storageBlobDelegator, roles.storageQueueDataContributor, roles.storageTableDataContributor]
 
 resource storage 'Microsoft.Storage/storageAccounts@2026-09-01' existing = {
@@ -58,8 +60,10 @@ resource vaultAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = 
   }
 }
 
-// Open item 40: the admin page saves the Pushover application token. Data actions only the set-secret action: no read, list, delete,
-// purge or recover is added by this role (Key Vault Secrets User above is what lets the app read it).
+// Open item 40: the admin page saves the Pushover application token. Data
+// actions only the set-secret action: no read, list, delete, purge or recover
+// is added by this role (Key Vault Secrets User above is what lets the app read
+// it).
 resource secretSetterRole 'Microsoft.Authorization/roleDefinitions@2022-04-01' = {
   name: guid(resourceGroup().id, 'svnasha-key-vault-secret-setter')
   properties: {
@@ -78,7 +82,8 @@ resource secretSetterRole 'Microsoft.Authorization/roleDefinitions@2022-04-01' =
   }
 }
 
-// Role assignments need the subscription-level form of a custom role's ID (as in email.bicep).
+// Role assignments need the subscription-level form of a custom role's ID (as
+// in email.bicep).
 var secretSetterRoleId = subscriptionResourceId('Microsoft.Authorization/roleDefinitions', secretSetterRole.name)
 
 resource vaultSetterAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = {

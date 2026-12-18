@@ -1,4 +1,5 @@
-/* One screen on a wide window: input, map and status across the top, the output as a band below, every card scrolling on its
+/* One screen on a wide window: input, map and status across the top, the output
+   as a band below, every card scrolling on its
    own. Under 1100 px they stack in that order and the page scrolls. */
 :root {
   color-scheme: light;
@@ -9,7 +10,10 @@
   --alert: #b00020;
 }
 
-/* System follows the device; the Light and Dark buttons put a class on <html> that wins. */
+/*
+ * System follows the device; the Light and Dark buttons put a class on <html>
+ * that wins.
+ */
 @media (prefers-color-scheme: dark) {
   :root:not(.light) {
     color-scheme: dark;
@@ -214,7 +218,10 @@ td {
   padding-left: 18px;
 }
 
-/* The live-run block keeps its height from step to step, so nothing below it jumps. */
+/*
+ * The live-run block keeps its height from step to step, so nothing below it
+ * jumps.
+ */
 .live {
   min-height: 11em;
   transition: opacity 0.1s;

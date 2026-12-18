@@ -56,7 +56,9 @@ describe('in-flight tracker', () => {
 
     const controller = new AbortController();
     const aborted = vi.fn();
-    void tracker.whenIdle({ signal: controller.signal, maxWaitMs: 60_000 }).then(aborted);
+    void tracker
+      .whenIdle({ signal: controller.signal, maxWaitMs: 60_000 })
+      .then(aborted);
     controller.abort();
     await vi.advanceTimersByTimeAsync(0);
     expect(aborted).toHaveBeenCalledOnce();
@@ -79,7 +81,9 @@ describe('in-flight tracker', () => {
     release?.();
     await pending;
     expect(tracker.count()).toBe(0);
-    await expect(countedFetch(() => Promise.reject(new Error('x')), tracker)()).rejects.toThrow();
+    await expect(
+      countedFetch(() => Promise.reject(new Error('x')), tracker)(),
+    ).rejects.toThrow();
     expect(tracker.count()).toBe(0);
   });
 });

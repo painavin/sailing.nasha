@@ -36,18 +36,21 @@ export function formatTime(iso: string | null): string {
         .replace(/(\+00:00|Z)$/, ' UTC');
 }
 
-// A time that already carries its own offset (the Stay candidate's local times) is shown as written.
+// A time that already carries its own offset (the Stay candidate's local times)
+// is shown as written.
 export function formatLocal(iso: string | null): string {
   return iso === null ? 'not tested' : iso.replace('T', ' ').replace(/\.\d+/, '');
 }
 
-// GPS fix numbers on this page are the 0-based indexes of the accepted GPS fixes in the loaded window, as in the API: "idx 6".
+// GPS fix numbers on this page are the 0-based indexes of the accepted
+// GPS fixes in the loaded window, as in the API: "idx 6".
 export const gpsFixIdx = (idx: number): string => `GPS fix idx ${String(idx)}`;
 
 export const gpsFixRange = (first: number, last: number): string =>
   `GPS fixes idx ${String(first)} to ${String(last)}`;
 
-// "idx 0 to 540" for a window of 541: a count (541) is never shown where an index could be read.
+// "idx 0 to 540" for a window of 541: a count (541) is never shown where an
+// index could be read.
 export const idxSpan = (count: number): string => `idx 0 to ${String(Math.max(0, count - 1))}`;
 
 export function parseTimes(isoTimes: readonly string[]): number[] {

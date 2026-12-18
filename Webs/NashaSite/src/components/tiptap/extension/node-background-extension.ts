@@ -63,7 +63,9 @@ export function getNodeBackgroundAttributeName(editor: Editor | null): string {
     (extension) => extension.name === 'nodeBackground',
   )?.options.attributeName;
 
-  return typeof attributeName === 'string' ? attributeName : DEFAULT_ATTRIBUTE_NAME;
+  return typeof attributeName === 'string'
+    ? attributeName
+    : DEFAULT_ATTRIBUTE_NAME;
 }
 
 /**
@@ -149,17 +151,28 @@ export const NodeBackground = Extension.create<NodeBackgroundOptions>({
      * Generic command executor for background color operations
      */
     const executeBackgroundCommand = (
-      getTargetColor: (targets: NodeWithPos[], inputColor?: string) => string | null,
+      getTargetColor: (
+        targets: NodeWithPos[],
+        inputColor?: string,
+      ) => string | null,
     ) => {
       return (inputColor?: string) =>
         ({ state, tr }: { state: EditorState; tr: Transaction }) => {
-          const targets = getSelectedNodesOfType(state.selection, this.options.types);
+          const targets = getSelectedNodesOfType(
+            state.selection,
+            this.options.types,
+          );
 
           if (targets.length === 0) return false;
 
           const targetColor = getTargetColor(targets, inputColor);
 
-          return updateNodesAttr(tr, targets, this.options.attributeName, targetColor);
+          return updateNodesAttr(
+            tr,
+            targets,
+            this.options.attributeName,
+            targetColor,
+          );
         };
     };
 
@@ -167,7 +180,9 @@ export const NodeBackground = Extension.create<NodeBackgroundOptions>({
       /**
        * Set background color to specific value
        */
-      setNodeBackgroundColor: executeBackgroundCommand((_, inputColor) => inputColor || null),
+      setNodeBackgroundColor: executeBackgroundCommand(
+        (_, inputColor) => inputColor || null,
+      ),
 
       /**
        * Remove background color
@@ -177,8 +192,9 @@ export const NodeBackground = Extension.create<NodeBackgroundOptions>({
       /**
        * Toggle background color (set if different/missing, unset if all have it)
        */
-      toggleNodeBackgroundColor: executeBackgroundCommand((targets, inputColor) =>
-        getToggleColor(targets, this.options.attributeName, inputColor || ''),
+      toggleNodeBackgroundColor: executeBackgroundCommand(
+        (targets, inputColor) =>
+          getToggleColor(targets, this.options.attributeName, inputColor || ''),
       ),
     };
   },

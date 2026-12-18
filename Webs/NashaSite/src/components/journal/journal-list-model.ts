@@ -9,8 +9,9 @@
  *
  * Abstract
  *
- *      The pure rules of the post list: the kind filter, merging a page into the posts already shown without
- *      repeating one, and the words of the live line.
+ *      The pure rules of the post list: the kind filter, merging a page into
+ *      the posts already shown without repeating one, and the words of the live
+ *      line.
  *
  * Author
  *
@@ -36,7 +37,8 @@ export function filterLabel(filter: KindFilterId): string {
   return KIND_FILTERS.find((entry) => entry.id === filter)?.label ?? 'All';
 }
 
-// Appends a page, leaving out any post already shown (a new post can shift a page's edge).
+// Appends a page, leaving out any post already shown (a new post can shift a
+// page's edge).
 export function mergePosts(
   shown: readonly PostResponse[],
   incoming: readonly PostResponse[],
@@ -46,9 +48,13 @@ export function mergePosts(
 }
 
 export function loadedText(added: number): string {
-  return added === 1 ? '1 more post loaded.' : `${String(added)} more posts loaded.`;
+  return added === 1
+    ? '1 more post loaded.'
+    : `${String(added)} more posts loaded.`;
 }
 
 export function emptyText(filter: KindFilterId): string {
-  return filter === 'all' ? 'No posts yet.' : `No ${filterLabel(filter)} posts yet.`;
+  return filter === 'all'
+    ? 'No posts yet.'
+    : `No ${filterLabel(filter)} posts yet.`;
 }

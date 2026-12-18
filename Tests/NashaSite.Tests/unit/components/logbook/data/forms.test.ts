@@ -37,7 +37,8 @@ import {
 import { BOAT_TIME_ZONE_FALLBACK as TZ } from '@site/components/logbook/data/time';
 
 const owner = sampleSettings('owner');
-// Crew aren't assignable, so currentAssignee is null and a new form starts on nobody.
+// Crew aren't assignable, so currentAssignee is null and a new form starts on
+// nobody.
 const nobodyCurrent = sampleSettings('crew');
 const NEW_MONEY = { timeZone: TZ, canSeeMoney: true, original: null };
 const NEW_CREW = { timeZone: TZ, canSeeMoney: false, original: null };
@@ -49,34 +50,54 @@ const form = (changes: Partial<ProjectForm> = {}): ProjectForm => ({
 
 describe('project form', () => {
   it('needs a title, and a reason while Blocked', () => {
-    expect(validateProject(form({ title: '  ' }), true)).toHaveProperty('title');
-    expect(validateProject(form({ status: 'Blocked' }), true)).toHaveProperty('blockedReason');
+    expect(validateProject(form({ title: '  ' }), true)).toHaveProperty(
+      'title',
+    );
+    expect(validateProject(form({ status: 'Blocked' }), true)).toHaveProperty(
+      'blockedReason',
+    );
     expect(
-      validateProject(form({ status: 'Blocked', blockedReason: 'Bulb on order' }), true),
+      validateProject(
+        form({ status: 'Blocked', blockedReason: 'Bulb on order' }),
+        true,
+      ),
     ).toEqual({});
   });
 
   it('keeps finish and due dates on or after the start', () => {
     const errors = validateProject(
-      form({ startDate: '2026-12-10', completedDate: '2026-12-09', dueDate: '2026-12-01' }),
+      form({
+        startDate: '2026-12-10',
+        completedDate: '2026-12-09',
+        dueDate: '2026-12-01',
+      }),
       true,
     );
     expect(Object.keys(errors).sort()).toEqual(['completedDate', 'dueDate']);
-    expect(validateProject(form({ startDate: '2026-12-10', dueDate: '2026-12-10' }), true)).toEqual(
-      {},
-    );
+    expect(
+      validateProject(
+        form({ startDate: '2026-12-10', dueDate: '2026-12-10' }),
+        true,
+      ),
+    ).toEqual({});
   });
 
   it('checks lengths against the limits', () => {
-    expect(validateProject(form({ title: 'x'.repeat(LIMITS.title + 1) }), true)).toHaveProperty(
-      'title',
-    );
-    expect(validateProject(form({ title: 'x'.repeat(LIMITS.title) }), true)).toEqual({});
+    expect(
+      validateProject(form({ title: 'x'.repeat(LIMITS.title + 1) }), true),
+    ).toHaveProperty('title');
+    expect(
+      validateProject(form({ title: 'x'.repeat(LIMITS.title) }), true),
+    ).toEqual({});
   });
 
   it('checks money only for those who see it', () => {
-    expect(validateProject(form({ budget: 'lots' }), true)).toHaveProperty('budget');
-    expect(validateProject(form({ budget: '-5' }), true)).toHaveProperty('budget');
+    expect(validateProject(form({ budget: 'lots' }), true)).toHaveProperty(
+      'budget',
+    );
+    expect(validateProject(form({ budget: '-5' }), true)).toHaveProperty(
+      'budget',
+    );
     expect(validateProject(form({ budget: 'lots' }), false)).toEqual({});
   });
 
@@ -87,23 +108,35 @@ describe('project form', () => {
       currency: 'USD',
     });
     // What was spent is the notes' total, so a request never carries it.
-    expect(projectRequestFrom(filled, NEW_MONEY).money).not.toHaveProperty('actualCost');
-    expect(projectRequestFrom(filled, NEW_MONEY).money).not.toHaveProperty('spent');
+    expect(projectRequestFrom(filled, NEW_MONEY).money).not.toHaveProperty(
+      'actualCost',
+    );
+    expect(projectRequestFrom(filled, NEW_MONEY).money).not.toHaveProperty(
+      'spent',
+    );
     expect(projectRequestFrom(filled, NEW_CREW).money).toBeNull();
   });
 
   it('drops a stale blocked reason once the project isn’t Blocked', () => {
     expect(
-      projectRequestFrom(form({ status: 'Active', blockedReason: 'Old' }), NEW_MONEY).blockedReason,
+      projectRequestFrom(
+        form({ status: 'Active', blockedReason: 'Old' }),
+        NEW_MONEY,
+      ).blockedReason,
     ).toBeNull();
     expect(
-      projectRequestFrom(form({ status: 'Blocked', blockedReason: ' Rigger ' }), NEW_MONEY)
-        .blockedReason,
+      projectRequestFrom(
+        form({ status: 'Blocked', blockedReason: ' Rigger ' }),
+        NEW_MONEY,
+      ).blockedReason,
     ).toBe('Rigger');
   });
 
   it('turns picked dates into UTC instants at noon boat time', () => {
-    const request = projectRequestFrom(form({ dueDate: '2026-12-20' }), NEW_MONEY);
+    const request = projectRequestFrom(
+      form({ dueDate: '2026-12-20' }),
+      NEW_MONEY,
+    );
     expect(request.dueDate).toBe('2026-12-20T17:00:00.000Z');
     expect(request.startDate).toBeNull();
   });
@@ -134,9 +167,9 @@ describe('project form', () => {
     const task = sampleDetails('owner')[0]?.tasks[1];
     if (task !== undefined) {
       const loaded = { ...task, dueDate: '2026-12-10T05:00:00Z' };
-      expect(taskRequestFrom(taskFormFrom(loaded, TZ), TZ, loaded).dueDate).toBe(
-        '2026-12-10T05:00:00Z',
-      );
+      expect(
+        taskRequestFrom(taskFormFrom(loaded, TZ), TZ, loaded).dueDate,
+      ).toBe('2026-12-10T05:00:00Z');
     }
   });
 
@@ -165,8 +198,12 @@ describe('project owner', () => {
 
   it('shows an existing project as stored, never as the signed-in person', () => {
     const details = sampleDetails('owner');
-    const unassigned = details.find((detail) => detail.project.assignedTo === null);
-    const assigned = details.find((detail) => detail.project.assignedTo !== null);
+    const unassigned = details.find(
+      (detail) => detail.project.assignedTo === null,
+    );
+    const assigned = details.find(
+      (detail) => detail.project.assignedTo !== null,
+    );
     if (unassigned === undefined || assigned === undefined) {
       throw new Error('the samples need an assigned and an unassigned project');
     }
@@ -175,30 +212,52 @@ describe('project owner', () => {
   });
 
   it('accepts a listed person or nobody, refuses anyone else, and lets an unchanged one stay', () => {
-    const check = (unchanged: string | null) => ({ settings: owner, unchanged });
-    expect(validateProject(form({ assignedTo: 'u-81c2' }), true, check(null))).toEqual({});
-    expect(validateProject(form({ assignedTo: '' }), true, check(null))).toEqual({});
-    expect(validateProject(form({ assignedTo: 'bob' }), true, check(null))).toHaveProperty(
-      'assignedTo',
-    );
-    expect(validateProject(form({ assignedTo: 'gone' }), true, check('gone'))).toEqual({});
+    const check = (unchanged: string | null) => ({
+      settings: owner,
+      unchanged,
+    });
+    expect(
+      validateProject(form({ assignedTo: 'u-81c2' }), true, check(null)),
+    ).toEqual({});
+    expect(
+      validateProject(form({ assignedTo: '' }), true, check(null)),
+    ).toEqual({});
+    expect(
+      validateProject(form({ assignedTo: 'bob' }), true, check(null)),
+    ).toHaveProperty('assignedTo');
+    expect(
+      validateProject(form({ assignedTo: 'gone' }), true, check('gone')),
+    ).toEqual({});
   });
 
   it('sends the key, or null for nobody', () => {
-    expect(projectRequestFrom(form({ assignedTo: 'u-81c2' }), NEW_MONEY).assignedTo).toBe('u-81c2');
-    expect(projectRequestFrom(form({ assignedTo: '' }), NEW_MONEY).assignedTo).toBeNull();
+    expect(
+      projectRequestFrom(form({ assignedTo: 'u-81c2' }), NEW_MONEY).assignedTo,
+    ).toBe('u-81c2');
+    expect(
+      projectRequestFrom(form({ assignedTo: '' }), NEW_MONEY).assignedTo,
+    ).toBeNull();
   });
 });
 
 describe('task form', () => {
   it('needs a name and a known assignee', () => {
-    expect(validateTask(emptyTaskForm(nobodyCurrent), owner)).toHaveProperty('name');
+    expect(validateTask(emptyTaskForm(nobodyCurrent), owner)).toHaveProperty(
+      'name',
+    );
     expect(
-      validateTask({ ...emptyTaskForm(nobodyCurrent), name: 'Fit tee', assignedTo: 'bob' }, owner),
+      validateTask(
+        { ...emptyTaskForm(nobodyCurrent), name: 'Fit tee', assignedTo: 'bob' },
+        owner,
+      ),
     ).toHaveProperty('assignedTo');
     expect(
       validateTask(
-        { ...emptyTaskForm(nobodyCurrent), name: 'Fit tee', assignedTo: 'u-81c2' },
+        {
+          ...emptyTaskForm(nobodyCurrent),
+          name: 'Fit tee',
+          assignedTo: 'u-81c2',
+        },
         owner,
       ),
     ).toEqual({});
@@ -206,7 +265,11 @@ describe('task form', () => {
 
   it('sends nobody as null and keeps the assignee key, never a name', () => {
     expect(
-      taskRequestFrom({ ...emptyTaskForm(nobodyCurrent), name: ' Fit tee ' }, TZ, null),
+      taskRequestFrom(
+        { ...emptyTaskForm(nobodyCurrent), name: ' Fit tee ' },
+        TZ,
+        null,
+      ),
     ).toEqual({
       name: 'Fit tee',
       status: 'ToDo',
@@ -227,7 +290,9 @@ describe('task form', () => {
 describe('notes', () => {
   it('needs text, within the limit', () => {
     expect(validateNote('   ')).toHaveProperty('text');
-    expect(validateNote('x'.repeat(LIMITS.noteText + 1))).toHaveProperty('text');
+    expect(validateNote('x'.repeat(LIMITS.noteText + 1))).toHaveProperty(
+      'text',
+    );
     expect(validateNote('Tee fitted.')).toEqual({});
   });
 
@@ -235,7 +300,9 @@ describe('notes', () => {
     expect(validateNote('', '', 1)).toEqual({});
     expect(validateNote('  \n ', '', 2)).toEqual({});
     expect(validateNote('', '', 0).text).toMatch(/photo, PDF or link/);
-    expect(validateNote('x'.repeat(LIMITS.noteText + 1), '', 1)).toHaveProperty('text');
+    expect(validateNote('x'.repeat(LIMITS.noteText + 1), '', 1)).toHaveProperty(
+      'text',
+    );
     expect(validateNote('', 'lots', 1)).toHaveProperty('cost');
   });
 

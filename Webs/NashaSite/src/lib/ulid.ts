@@ -9,8 +9,9 @@
  *
  * Abstract
  *
- *      A ULID for the id of a post the browser has just made: 48 bits of time then random characters, Crockford
- *      base32. Written here because 20 lines are not worth a dependency (Navin, 2026-12-16).
+ *      A ULID for the id of a post the browser has just made: 48 bits of time
+ *      then random characters, Crockford base32. Written here because 20 lines
+ *      are not worth a dependency (Navin, 2026-12-16).
  *
  * Author
  *

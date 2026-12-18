@@ -19,4 +19,8 @@
 
 namespace NashaLib.Tracking;
 
-public sealed record SourceDescriptor(string VesselId, string Source, GpsFixSourceKind Kind);
+public sealed record SourceDescriptor(
+    string VesselId,
+    string Source,
+    GpsFixSourceKind Kind
+);

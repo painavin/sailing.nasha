@@ -9,9 +9,12 @@
  *
  * Abstract
  *
- *      The test alarm service with fakes: every key checked before anything is sent, a dead key cleared and reported, everyone
- *      rung at once at emergency priority, the email as information only, receipts read no faster than every 5 seconds, the rest
- *      cancelled at the end, one test at a time with a cool-down, and no key, email or acknowledged_by in the record, the audit or the answer.
+ *      The test alarm service with fakes: every key checked before anything is
+ *      sent, a dead key cleared and reported, everyone rung at once at
+ *      emergency priority, the email as information only, receipts read no
+ *      faster than every 5 seconds, the rest cancelled at the end, one test at
+ *      a time with a cool-down, and no key, email or acknowledged_by in the
+ *      record, the audit or the answer.
  *
  * Author
  *
@@ -24,15 +27,12 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-
 using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Time.Testing;
-
 using NashaApi.Apis;
 using NashaApi.Helpers;
 using NashaLib.Common;
 using NashaLib.Notify;
-
 using Xunit;
 
 namespace NashaLib.Tests;
@@ -41,9 +41,12 @@ public sealed class TestAlarmServiceFacts
 {
     private const string Owner = "owner-object-id";
 
-    private readonly FixedTimeProvider _time = new(new DateTimeOffset(2026, 12, 11, 12, 0, 0, TimeSpan.Zero));
+    private readonly FixedTimeProvider _time = new(
+        new DateTimeOffset(2026, 12, 11, 12, 0, 0, TimeSpan.Zero)
+    );
 
-    private readonly FakeAlertRecipients _recipients = FakeAlertRecipients.Two();
+    private readonly FakeAlertRecipients _recipients =
+        FakeAlertRecipients.Two();
 
     private readonly FakePushover _pushover = new();
 
@@ -62,11 +65,25 @@ public sealed class TestAlarmServiceFacts
         _pushover.Clock = _time;
     }
 
-    private TestAlarmService Service() => new(_recipients, _pushover, _mailer, _settings, _store, _audit, _time, _log);
+    private TestAlarmService Service() =>
+        new(
+            _recipients,
+            _pushover,
+            _mailer,
+            _settings,
+            _store,
+            _audit,
+            _time,
+            _log
+        );
 
-    private async Task<TestAlarmRun> StartedAsync(TestAlarmService? service = null)
+    private async Task<TestAlarmRun> StartedAsync(
+        TestAlarmService? service = null
+    )
     {
-        Result<TestAlarmRecord> started = await (service ?? Service()).StartAsync(Owner, CancellationToken.None);
+        Result<TestAlarmRecord> started = await (
+            service ?? Service()
+        ).StartAsync(Owner, CancellationToken.None);
         Assert.True(started.IsSuccess, started.Error?.Message);
         return started.Value.Current!;
     }
@@ -76,7 +93,15 @@ public sealed class TestAlarmServiceFacts
     {
         TestAlarmRun run = await StartedAsync();
 
-        Assert.Equal(["validate:" + FakeKeys.Navin, "validate:" + FakeKeys.Shannon, "send:" + FakeKeys.Navin, "send:" + FakeKeys.Shannon], _pushover.Calls);
+        Assert.Equal(
+            [
+                "validate:" + FakeKeys.Navin,
+                "validate:" + FakeKeys.Shannon,
+                "send:" + FakeKeys.Navin,
+                "send:" + FakeKeys.Shannon,
+            ],
+            _pushover.Calls
+        );
         Assert.All(_pushover.Sent, message =>
         {
             Assert.Equal(PushoverPriority.Emergency, message.Priority);
@@ -84,7 +109,12 @@ public sealed class TestAlarmServiceFacts
             Assert.Equal(TimeSpan.FromMinutes(10), message.Expire);
             Assert.True(message.Body.Length <= PushoverLimits.MaxBodyLength);
         });
-        Assert.Equal(2, run.State.People.Count(person => person.State == AlarmPersonState.Sent));
+        Assert.Equal(
+            2,
+            run.State.People.Count(person =>
+                person.State == AlarmPersonState.Sent
+            )
+        );
         Assert.Equal(TestAlarmOutcome.Running, run.State.Outcome);
     }
 
@@ -98,7 +128,11 @@ public sealed class TestAlarmServiceFacts
         Assert.All(_pushover.Sent, message =>
         {
             Assert.Equal(TimeSpan.FromHours(1), message.Expire);
-            Assert.True(message.Expire!.Value.TotalSeconds / message.Retry!.Value.TotalSeconds <= PushoverLimits.MaxRepeats);
+            Assert.True(
+                message.Expire!.Value.TotalSeconds
+                    / message.Retry!.Value.TotalSeconds
+                    <= PushoverLimits.MaxRepeats
+            );
         });
     }
 
@@ -111,38 +145,86 @@ public sealed class TestAlarmServiceFacts
 
         Assert.Equal(["shannon"], _recipients.Cleared);
         Assert.Equal(["Shannon"], run.ClearedNames);
-        Assert.Equal(["Navin", "Shannon"], run.State.People.Select(person => person.Label));
-        AlarmPerson shannon = run.State.People.Single(person => person.Label == "Shannon");
+        Assert.Equal(
+            ["Navin", "Shannon"],
+            run.State.People.Select(person => person.Label)
+        );
+        AlarmPerson shannon = run.State.People.Single(person =>
+            person.Label == "Shannon"
+        );
         Assert.Equal(AlarmPersonState.Failed, shannon.State);
         Assert.Contains("removed", shannon.Failure, StringComparison.Ordinal);
-        Assert.DoesNotContain(_pushover.Calls, call => call == "send:" + FakeKeys.Shannon);
+        Assert.DoesNotContain(_pushover.Calls, call =>
+            call == "send:" + FakeKeys.Shannon
+        );
     }
 
     [Fact]
     public async Task AListedPersonWhoWasNotRungIsNamedAndTheOutcomeCanNeverBeAllAcknowledged()
     {
-        _recipients.Skipped.Add(new SkippedRecipient("lars", "Lars", AlertRecipients.NoLongerOnTheTeam));
-        _recipients.Skipped.Add(new SkippedRecipient("ola", "Ola", AlertRecipients.NoChannel));
+        _recipients.Skipped.Add(
+            new SkippedRecipient(
+                "lars",
+                "Lars",
+                AlertRecipients.NoLongerOnTheTeam
+            )
+        );
+        _recipients.Skipped.Add(
+            new SkippedRecipient("ola", "Ola", AlertRecipients.NoChannel)
+        );
         TestAlarmService service = Service();
 
         TestAlarmRun run = await StartedAsync(service);
-        _pushover.Acknowledged[_pushover.ReceiptOf(FakeKeys.Navin)] = _time.GetUtcNow();
-        _pushover.Acknowledged[_pushover.ReceiptOf(FakeKeys.Shannon)] = _time.GetUtcNow();
+        _pushover.Acknowledged[_pushover.ReceiptOf(FakeKeys.Navin)] =
+            _time.GetUtcNow();
+        _pushover.Acknowledged[_pushover.ReceiptOf(FakeKeys.Shannon)] =
+            _time.GetUtcNow();
         _time.Advance(TimeSpan.FromSeconds(6));
-        TestAlarmRecord after = (await service.GetAsync(CancellationToken.None)).Value;
+        TestAlarmRecord after = (
+            await service.GetAsync(CancellationToken.None)
+        ).Value;
 
-        Assert.Equal(["Navin", "Shannon", "Lars", "Ola"], run.State.People.Select(person => person.Label));
-        Assert.Equal(TestAlarmOutcome.SomeAcknowledged, after.Current!.State.Outcome);
-        Assert.Equal([AlertRecipients.NoLongerOnTheTeam, AlertRecipients.NoChannel], after.Current.State.People.Skip(2).Select(person => person.Failure));
-        Assert.All(after.Current.State.People.Skip(2), person => Assert.Equal(AlarmPersonState.Failed, person.State));
-        Assert.Contains("Not rung: Lars, Ola.", TestAlarmApi.Words(after.Current.State), StringComparison.Ordinal);
-        Assert.DoesNotContain(_pushover.Calls, call => call.Contains("lars", StringComparison.Ordinal));
+        Assert.Equal(
+            ["Navin", "Shannon", "Lars", "Ola"],
+            run.State.People.Select(person => person.Label)
+        );
+        Assert.Equal(
+            TestAlarmOutcome.SomeAcknowledged,
+            after.Current!.State.Outcome
+        );
+        Assert.Equal(
+            [AlertRecipients.NoLongerOnTheTeam, AlertRecipients.NoChannel],
+            after.Current.State.People.Skip(2).Select(person => person.Failure)
+        );
+        Assert.All(after.Current.State.People.Skip(2), person =>
+            Assert.Equal(AlarmPersonState.Failed, person.State)
+        );
+        Assert.Contains(
+            "Not rung: Lars, Ola.",
+            TestAlarmApi.Words(after.Current.State),
+            StringComparison.Ordinal
+        );
+        Assert.DoesNotContain(_pushover.Calls, call =>
+            call.Contains("lars", StringComparison.Ordinal)
+        );
     }
 
     private (TestAlarmService Service, FlakyTestAlarmStore Flaky) FlakyService()
     {
         FlakyTestAlarmStore flaky = new(_store);
-        return (new TestAlarmService(_recipients, _pushover, _mailer, _settings, flaky, _audit, _time, _log), flaky);
+        return (
+            new TestAlarmService(
+                _recipients,
+                _pushover,
+                _mailer,
+                _settings,
+                flaky,
+                _audit,
+                _time,
+                _log
+            ),
+            flaky
+        );
     }
 
     [Fact]
@@ -151,10 +233,16 @@ public sealed class TestAlarmServiceFacts
         (TestAlarmService service, FlakyTestAlarmStore flaky) = FlakyService();
         flaky.FailWrites.Add(2);
 
-        Result<TestAlarmRecord> started = await service.StartAsync(Owner, CancellationToken.None);
+        Result<TestAlarmRecord> started = await service.StartAsync(
+            Owner,
+            CancellationToken.None
+        );
 
         Assert.True(started.IsSuccess, started.Error?.Message);
-        Assert.Equal([AlarmPersonState.Sent, AlarmPersonState.Sent], started.Value.Current!.State.People.Select(person => person.State));
+        Assert.Equal(
+            [AlarmPersonState.Sent, AlarmPersonState.Sent],
+            started.Value.Current!.State.People.Select(person => person.State)
+        );
         Assert.Empty(_pushover.Cancelled);
     }
 
@@ -165,39 +253,84 @@ public sealed class TestAlarmServiceFacts
         flaky.FailWrites.Add(2);
         flaky.FailWrites.Add(3);
 
-        Result<TestAlarmRecord> started = await service.StartAsync(Owner, CancellationToken.None);
+        Result<TestAlarmRecord> started = await service.StartAsync(
+            Owner,
+            CancellationToken.None
+        );
 
         Assert.True(started.IsFailure);
-        Assert.Contains("stopped because its record could not be saved", started.Error.Message, StringComparison.Ordinal);
-        Assert.Equal([_pushover.ReceiptOf(FakeKeys.Navin)], _pushover.Cancelled);
+        Assert.Contains(
+            "stopped because its record could not be saved",
+            started.Error.Message,
+            StringComparison.Ordinal
+        );
+        Assert.Equal(
+            [_pushover.ReceiptOf(FakeKeys.Navin)],
+            _pushover.Cancelled
+        );
         Assert.Single(_pushover.Sent);
-        AuditEntry aborted = Assert.Single(_audit.Entries, entry => entry.Action == TestAlarmAudit.Result);
-        Assert.Contains(aborted.ChangedFields, field => field.StartsWith("outcome: Aborted", StringComparison.Ordinal));
-        TestAlarmRecord stored = (await _store.GetAsync(Vessels.Nasha, CancellationToken.None)).Value!.Record;
+        AuditEntry aborted = Assert.Single(_audit.Entries, entry =>
+            entry.Action == TestAlarmAudit.Result
+        );
+        Assert.Contains(aborted.ChangedFields, field =>
+            field.StartsWith("outcome: Aborted", StringComparison.Ordinal)
+        );
+        TestAlarmRecord stored = (
+            await _store.GetAsync(Vessels.Nasha, CancellationToken.None)
+        )
+            .Value!
+            .Record;
         Assert.True(stored.Current!.State.IsFinished);
         Assert.True(stored.Current.ResultAudited);
-        Assert.DoesNotContain(FakeKeys.Navin, JsonSerializer.Serialize(_audit.Entries), StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            FakeKeys.Navin,
+            JsonSerializer.Serialize(_audit.Entries),
+            StringComparison.Ordinal
+        );
     }
 
     [Fact]
     public async Task ABusyWriteBecauseTheTimerWroteInBetweenIsMergedNeverOverwritten()
     {
         (TestAlarmService service, FlakyTestAlarmStore flaky) = FlakyService();
-        // Before the save that records Shannon's send, the timer stores Navin's acknowledgement.
+        // Before the save that records Shannon's send, the timer stores Navin's
+        // acknowledgement.
         flaky.Before[3] = async () =>
         {
-            StoredTestAlarm stored = (await _store.GetAsync(Vessels.Nasha, CancellationToken.None)).Value!;
+            StoredTestAlarm stored = (
+                await _store.GetAsync(Vessels.Nasha, CancellationToken.None)
+            ).Value!;
             TestAlarmRun live = stored.Record.Current!;
-            TestAlarmState polled = TestAlarmMachine.Apply(live.State, new AlarmPolled("navin", true, _time.GetUtcNow(), false), _time.GetUtcNow()).State;
-            await _store.TryWriteAsync(Vessels.Nasha, stored.Record with { Current = live with { State = polled } }, stored.ETag, CancellationToken.None);
+            TestAlarmState polled = TestAlarmMachine
+                .Apply(
+                    live.State,
+                    new AlarmPolled("navin", true, _time.GetUtcNow(), false),
+                    _time.GetUtcNow()
+                )
+                .State;
+            await _store.TryWriteAsync(
+                Vessels.Nasha,
+                stored.Record with
+                {
+                    Current = live with { State = polled },
+                },
+                stored.ETag,
+                CancellationToken.None
+            );
         };
 
-        Result<TestAlarmRecord> started = await service.StartAsync(Owner, CancellationToken.None);
+        Result<TestAlarmRecord> started = await service.StartAsync(
+            Owner,
+            CancellationToken.None
+        );
 
         Assert.True(started.IsSuccess, started.Error?.Message);
         Assert.Equal(
             [AlarmPersonState.Acknowledged, AlarmPersonState.Sent],
-            (await _store.GetAsync(Vessels.Nasha, CancellationToken.None)).Value!.Record.Current!.State.People.Select(person => person.State));
+            (
+                await _store.GetAsync(Vessels.Nasha, CancellationToken.None)
+            ).Value!.Record.Current!.State.People.Select(person => person.State)
+        );
         Assert.Empty(_pushover.Cancelled);
     }
 
@@ -207,51 +340,96 @@ public sealed class TestAlarmServiceFacts
         _pushover.SendThrowsFor.Add(FakeKeys.Shannon);
         (TestAlarmService service, _) = FlakyService();
 
-        Result<TestAlarmRecord> started = await service.StartAsync(Owner, CancellationToken.None);
+        Result<TestAlarmRecord> started = await service.StartAsync(
+            Owner,
+            CancellationToken.None
+        );
 
         Assert.True(started.IsFailure);
-        Assert.Contains("failed unexpectedly (CredentialUnavailableException)", started.Error.Message, StringComparison.Ordinal);
-        Assert.Equal([_pushover.ReceiptOf(FakeKeys.Navin)], _pushover.Cancelled);
-        Assert.Contains(_audit.Entries, entry => entry.Action == TestAlarmAudit.Result && entry.ChangedFields.Any(field => field.StartsWith("outcome: Aborted", StringComparison.Ordinal)));
-        Assert.True((await _store.GetAsync(Vessels.Nasha, CancellationToken.None)).Value!.Record.Current!.State.IsFinished);
+        Assert.Contains(
+            "failed unexpectedly (CredentialUnavailableException)",
+            started.Error.Message,
+            StringComparison.Ordinal
+        );
+        Assert.Equal(
+            [_pushover.ReceiptOf(FakeKeys.Navin)],
+            _pushover.Cancelled
+        );
+        Assert.Contains(_audit.Entries, entry =>
+            entry.Action == TestAlarmAudit.Result
+            && entry.ChangedFields.Any(field =>
+                field.StartsWith("outcome: Aborted", StringComparison.Ordinal)
+            )
+        );
+        Assert.True(
+            (await _store.GetAsync(Vessels.Nasha, CancellationToken.None))
+                .Value!
+                .Record
+                .Current!
+                .State
+                .IsFinished
+        );
     }
 
     [Fact]
     public async Task AnUnusableTokenOnTheSecondPersonIsTheSameLoudStopAndCancel()
     {
-        _pushover.SendFailsFor[FakeKeys.Shannon] = PushoverErrors.Create(PushoverFailureKind.TokenMissing, "The Pushover application token could not be read from the secret store: Key Vault is down.");
+        _pushover.SendFailsFor[FakeKeys.Shannon] = PushoverErrors.Create(
+            PushoverFailureKind.TokenMissing,
+            "The Pushover application token could not be read from the secret store: Key Vault is down."
+        );
         (TestAlarmService service, _) = FlakyService();
 
-        Result<TestAlarmRecord> started = await service.StartAsync(Owner, CancellationToken.None);
+        Result<TestAlarmRecord> started = await service.StartAsync(
+            Owner,
+            CancellationToken.None
+        );
 
         Assert.True(started.IsFailure);
-        Assert.Contains("the Pushover token could not be used", started.Error.Message, StringComparison.Ordinal);
-        Assert.Equal([_pushover.ReceiptOf(FakeKeys.Navin)], _pushover.Cancelled);
+        Assert.Contains(
+            "the Pushover token could not be used",
+            started.Error.Message,
+            StringComparison.Ordinal
+        );
+        Assert.Equal(
+            [_pushover.ReceiptOf(FakeKeys.Navin)],
+            _pushover.Cancelled
+        );
     }
 
     [Fact]
     public async Task OnlyEmailOnlyPeopleListedRingsNobodySendsNothingAndRefusesLoudly()
     {
         _recipients.People.Clear();
-        _recipients.People.Add(new AlertRecipient("lars", "Lars", null, "lars@example.invalid"));
+        _recipients.People.Add(
+            new AlertRecipient("lars", "Lars", null, "lars@example.invalid")
+        );
 
-        Result<TestAlarmRecord> started = await Service().StartAsync(Owner, CancellationToken.None);
+        Result<TestAlarmRecord> started = await Service()
+            .StartAsync(Owner, CancellationToken.None);
 
         Assert.Equal(ErrorKind.Validation, started.Error!.Kind);
         Assert.Empty(_pushover.Sent);
         Assert.Empty(_mailer.Sent);
-        Assert.Null((await _store.GetAsync(Vessels.Nasha, CancellationToken.None)).Value);
+        Assert.Null(
+            (await _store.GetAsync(Vessels.Nasha, CancellationToken.None)).Value
+        );
     }
 
     [Fact]
     public async Task APersonWithNeitherKeyNorEmailIsStillFailedNotEmailOnly()
     {
-        _recipients.Skipped.Add(new SkippedRecipient("ola", "Ola", AlertRecipients.NoChannel));
+        _recipients.Skipped.Add(
+            new SkippedRecipient("ola", "Ola", AlertRecipients.NoChannel)
+        );
 
         TestAlarmRun run = await StartedAsync();
 
         Assert.Empty(run.EmailOnlyNames);
-        Assert.Equal(AlarmPersonState.Failed, run.State.People.Single(person => person.Label == "Ola").State);
+        Assert.Equal(
+            AlarmPersonState.Failed,
+            run.State.People.Single(person => person.Label == "Ola").State
+        );
     }
 
     [Fact]
@@ -259,13 +437,20 @@ public sealed class TestAlarmServiceFacts
     {
         TestAlarmService service = Service();
         await StartedAsync(service);
-        _pushover.Acknowledged[_pushover.ReceiptOf(FakeKeys.Navin)] = _time.GetUtcNow();
-        _pushover.Acknowledged[_pushover.ReceiptOf(FakeKeys.Shannon)] = _time.GetUtcNow();
+        _pushover.Acknowledged[_pushover.ReceiptOf(FakeKeys.Navin)] =
+            _time.GetUtcNow();
+        _pushover.Acknowledged[_pushover.ReceiptOf(FakeKeys.Shannon)] =
+            _time.GetUtcNow();
         _time.Advance(TimeSpan.FromSeconds(6));
 
-        TestAlarmRecord after = (await service.GetAsync(CancellationToken.None)).Value;
+        TestAlarmRecord after = (
+            await service.GetAsync(CancellationToken.None)
+        ).Value;
 
-        Assert.Equal(TestAlarmOutcome.AllAcknowledged, after.Current!.State.Outcome);
+        Assert.Equal(
+            TestAlarmOutcome.AllAcknowledged,
+            after.Current!.State.Outcome
+        );
     }
 
     [Fact]
@@ -274,13 +459,20 @@ public sealed class TestAlarmServiceFacts
         _pushover.DeadKeys.Add(FakeKeys.Navin);
         _pushover.DeadKeys.Add(FakeKeys.Shannon);
 
-        Result<TestAlarmRecord> started = await Service().StartAsync(Owner, CancellationToken.None);
+        Result<TestAlarmRecord> started = await Service()
+            .StartAsync(Owner, CancellationToken.None);
 
         Assert.Equal(ErrorKind.Validation, started.Error!.Kind);
-        Assert.Contains("Navin, Shannon", started.Error.Message, StringComparison.Ordinal);
+        Assert.Contains(
+            "Navin, Shannon",
+            started.Error.Message,
+            StringComparison.Ordinal
+        );
         Assert.Empty(_pushover.Sent);
         Assert.Empty(_audit.Entries);
-        Assert.Null((await _store.GetAsync(Vessels.Nasha, CancellationToken.None)).Value);
+        Assert.Null(
+            (await _store.GetAsync(Vessels.Nasha, CancellationToken.None)).Value
+        );
     }
 
     [Fact]
@@ -288,7 +480,8 @@ public sealed class TestAlarmServiceFacts
     {
         _recipients.People.Clear();
 
-        Result<TestAlarmRecord> started = await Service().StartAsync(Owner, CancellationToken.None);
+        Result<TestAlarmRecord> started = await Service()
+            .StartAsync(Owner, CancellationToken.None);
 
         Assert.True(started.IsFailure);
         Assert.Empty(_pushover.Sent);
@@ -297,9 +490,13 @@ public sealed class TestAlarmServiceFacts
     [Fact]
     public async Task AnOutageOrABadTokenWhileCheckingKeysStopsTheTestBeforeAnythingIsSent()
     {
-        _pushover.ValidateFails = PushoverErrors.Create(PushoverFailureKind.Unavailable, "Pushover is not working (HTTP 503).");
+        _pushover.ValidateFails = PushoverErrors.Create(
+            PushoverFailureKind.Unavailable,
+            "Pushover is not working (HTTP 503)."
+        );
 
-        Result<TestAlarmRecord> started = await Service().StartAsync(Owner, CancellationToken.None);
+        Result<TestAlarmRecord> started = await Service()
+            .StartAsync(Owner, CancellationToken.None);
 
         Assert.True(started.IsFailure);
         Assert.Contains("503", started.Error.Message, StringComparison.Ordinal);
@@ -310,13 +507,21 @@ public sealed class TestAlarmServiceFacts
     [Fact]
     public async Task APushoverOutageAtSendTimeIsShownPerPersonAndTheTestIsDeliveryFailed()
     {
-        _pushover.SendFails = PushoverErrors.Create(PushoverFailureKind.Unavailable, "Pushover is not working (HTTP 503).");
+        _pushover.SendFails = PushoverErrors.Create(
+            PushoverFailureKind.Unavailable,
+            "Pushover is not working (HTTP 503)."
+        );
 
         TestAlarmRun run = await StartedAsync();
 
         Assert.Equal(TestAlarmOutcome.DeliveryFailed, run.State.Outcome);
-        Assert.All(run.State.People, person => Assert.Contains("503", person.Failure, StringComparison.Ordinal));
-        Assert.Contains(_audit.Entries, entry => entry.Action == TestAlarmAudit.Result && entry.ChangedFields.Contains("outcome: DeliveryFailed"));
+        Assert.All(run.State.People, person =>
+            Assert.Contains("503", person.Failure, StringComparison.Ordinal)
+        );
+        Assert.Contains(_audit.Entries, entry =>
+            entry.Action == TestAlarmAudit.Result
+            && entry.ChangedFields.Contains("outcome: DeliveryFailed")
+        );
     }
 
     [Fact]
@@ -324,29 +529,52 @@ public sealed class TestAlarmServiceFacts
     {
         _settings.RecipientsUnset = true;
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => Service().StartAsync(Owner, CancellationToken.None));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            Service().StartAsync(Owner, CancellationToken.None)
+        );
         Assert.Empty(_pushover.Calls);
     }
 
     [Fact]
     public async Task AnEmailOnlyPersonGetsTheInformationalEmailCanNeverAcknowledgeAndNeverDecidesTheResult()
     {
-        _recipients.People.Add(new AlertRecipient("lars", "Lars", null, "lars@example.invalid"));
+        _recipients.People.Add(
+            new AlertRecipient("lars", "Lars", null, "lars@example.invalid")
+        );
         TestAlarmService service = Service();
 
         TestAlarmRun run = await StartedAsync(service);
-        _pushover.Acknowledged[_pushover.ReceiptOf(FakeKeys.Navin)] = _time.GetUtcNow();
-        _pushover.Acknowledged[_pushover.ReceiptOf(FakeKeys.Shannon)] = _time.GetUtcNow();
+        _pushover.Acknowledged[_pushover.ReceiptOf(FakeKeys.Navin)] =
+            _time.GetUtcNow();
+        _pushover.Acknowledged[_pushover.ReceiptOf(FakeKeys.Shannon)] =
+            _time.GetUtcNow();
         _time.Advance(TimeSpan.FromSeconds(6));
-        TestAlarmRecord after = (await service.GetAsync(CancellationToken.None)).Value;
+        TestAlarmRecord after = (
+            await service.GetAsync(CancellationToken.None)
+        ).Value;
 
-        Assert.DoesNotContain(run.State.People, person => person.PersonId == "lars");
+        Assert.DoesNotContain(run.State.People, person =>
+            person.PersonId == "lars"
+        );
         Assert.Equal(["Lars"], run.EmailOnlyNames);
-        Assert.Contains("Email only, not rung: Lars.", TestAlarmApi.ToView(after.Current!).Message, StringComparison.Ordinal);
-        Assert.DoesNotContain("@", TestAlarmApi.ToView(after.Current!).Message, StringComparison.Ordinal);
-        Assert.Contains(_mailer.Sent, email => email.To == "lars@example.invalid");
+        Assert.Contains(
+            "Email only, not rung: Lars.",
+            TestAlarmApi.ToView(after.Current!).Message,
+            StringComparison.Ordinal
+        );
+        Assert.DoesNotContain(
+            "@",
+            TestAlarmApi.ToView(after.Current!).Message,
+            StringComparison.Ordinal
+        );
+        Assert.Contains(_mailer.Sent, email =>
+            email.To == "lars@example.invalid"
+        );
         Assert.Contains(_mailer.Sent, email => email.To == FakeKeys.NavinEmail);
-        Assert.Equal(TestAlarmOutcome.AllAcknowledged, after.Current!.State.Outcome);
+        Assert.Equal(
+            TestAlarmOutcome.AllAcknowledged,
+            after.Current!.State.Outcome
+        );
     }
 
     [Fact]
@@ -356,7 +584,11 @@ public sealed class TestAlarmServiceFacts
 
         TestAlarmRun run = await StartedAsync();
 
-        Assert.Contains(run.Emails, email => !email.Sent && email.Label == "Navin" && email.Failure!.Contains("not set up", StringComparison.Ordinal));
+        Assert.Contains(run.Emails, email =>
+            !email.Sent
+            && email.Label == "Navin"
+            && email.Failure!.Contains("not set up", StringComparison.Ordinal)
+        );
         Assert.Equal(TestAlarmOutcome.Running, run.State.Outcome);
     }
 
@@ -375,7 +607,14 @@ public sealed class TestAlarmServiceFacts
 
         Assert.Equal(2, readsInsideFive);
         Assert.Equal(4, _pushover.ReceiptReads.Count);
-        Assert.All(_pushover.ReceiptReads.Zip(_pushover.ReceiptReads.Skip(2)), pair => Assert.True(pair.Second - pair.First >= TimeSpan.FromSeconds(PushoverLimits.MinPollSeconds)));
+        Assert.All(
+            _pushover.ReceiptReads.Zip(_pushover.ReceiptReads.Skip(2)),
+            pair =>
+                Assert.True(
+                    pair.Second - pair.First
+                        >= TimeSpan.FromSeconds(PushoverLimits.MinPollSeconds)
+                )
+        );
     }
 
     [Fact]
@@ -390,12 +629,18 @@ public sealed class TestAlarmServiceFacts
         await service.GetAsync(CancellationToken.None);
 
         _time.Advance(TimeSpan.FromMinutes(10));
-        TestAlarmRecord ended = (await service.GetAsync(CancellationToken.None)).Value;
+        TestAlarmRecord ended = (
+            await service.GetAsync(CancellationToken.None)
+        ).Value;
 
         TestAlarmState state = ended.Current!.State;
         Assert.Equal(TestAlarmOutcome.SomeAcknowledged, state.Outcome);
         Assert.Equal([shannon], _pushover.Cancelled);
-        Assert.Contains(_audit.Entries, entry => entry.Action == TestAlarmAudit.Result && entry.ChangedFields.Contains("acknowledged: Navin") && entry.ChangedFields.Contains("not acknowledged: Shannon"));
+        Assert.Contains(_audit.Entries, entry =>
+            entry.Action == TestAlarmAudit.Result
+            && entry.ChangedFields.Contains("acknowledged: Navin")
+            && entry.ChangedFields.Contains("not acknowledged: Shannon")
+        );
     }
 
     [Fact]
@@ -405,15 +650,24 @@ public sealed class TestAlarmServiceFacts
         await StartedAsync(service);
 
         _time.Advance(TimeSpan.FromMinutes(10) - TimeSpan.FromSeconds(1));
-        TestAlarmRecord before = (await service.GetAsync(CancellationToken.None)).Value;
+        TestAlarmRecord before = (
+            await service.GetAsync(CancellationToken.None)
+        ).Value;
         _time.Advance(TimeSpan.FromSeconds(1));
-        TestAlarmRecord onTheDot = (await service.GetAsync(CancellationToken.None)).Value;
+        TestAlarmRecord onTheDot = (
+            await service.GetAsync(CancellationToken.None)
+        ).Value;
         await service.GetAsync(CancellationToken.None);
         await service.AdvanceAsync(CancellationToken.None);
 
         Assert.Equal(TestAlarmOutcome.Running, before.Current!.State.Outcome);
-        Assert.Equal(TestAlarmOutcome.NoneAcknowledged, onTheDot.Current!.State.Outcome);
-        Assert.Single(_audit.Entries, entry => entry.Action == TestAlarmAudit.Result);
+        Assert.Equal(
+            TestAlarmOutcome.NoneAcknowledged,
+            onTheDot.Current!.State.Outcome
+        );
+        Assert.Single(_audit.Entries, entry =>
+            entry.Action == TestAlarmAudit.Result
+        );
         Assert.Equal(2, _pushover.Cancelled.Count);
     }
 
@@ -422,14 +676,23 @@ public sealed class TestAlarmServiceFacts
     {
         TestAlarmService service = Service();
         await StartedAsync(service);
-        _pushover.ReceiptFails = PushoverErrors.Create(PushoverFailureKind.Unavailable, "Pushover is not working (HTTP 502).");
+        _pushover.ReceiptFails = PushoverErrors.Create(
+            PushoverFailureKind.Unavailable,
+            "Pushover is not working (HTTP 502)."
+        );
         _time.Advance(TimeSpan.FromSeconds(6));
 
-        TestAlarmRecord during = (await service.GetAsync(CancellationToken.None)).Value;
+        TestAlarmRecord during = (
+            await service.GetAsync(CancellationToken.None)
+        ).Value;
         _time.Advance(TimeSpan.FromMinutes(11));
-        TestAlarmRecord after = (await service.GetAsync(CancellationToken.None)).Value;
+        TestAlarmRecord after = (
+            await service.GetAsync(CancellationToken.None)
+        ).Value;
 
-        Assert.Contains(during.Current!.Problems, problem => problem.Contains("502", StringComparison.Ordinal));
+        Assert.Contains(during.Current!.Problems, problem =>
+            problem.Contains("502", StringComparison.Ordinal)
+        );
         Assert.True(after.Current!.State.IsFinished);
     }
 
@@ -439,17 +702,32 @@ public sealed class TestAlarmServiceFacts
         TestAlarmService service = Service();
         await StartedAsync(service);
 
-        Result<TestAlarmRecord> second = await service.StartAsync(Owner, CancellationToken.None);
-        _pushover.Acknowledged[_pushover.ReceiptOf(FakeKeys.Navin)] = _time.GetUtcNow();
-        _pushover.Acknowledged[_pushover.ReceiptOf(FakeKeys.Shannon)] = _time.GetUtcNow();
+        Result<TestAlarmRecord> second = await service.StartAsync(
+            Owner,
+            CancellationToken.None
+        );
+        _pushover.Acknowledged[_pushover.ReceiptOf(FakeKeys.Navin)] =
+            _time.GetUtcNow();
+        _pushover.Acknowledged[_pushover.ReceiptOf(FakeKeys.Shannon)] =
+            _time.GetUtcNow();
         _time.Advance(TimeSpan.FromSeconds(6));
         await service.GetAsync(CancellationToken.None);
-        Result<TestAlarmRecord> cooling = await service.StartAsync(Owner, CancellationToken.None);
+        Result<TestAlarmRecord> cooling = await service.StartAsync(
+            Owner,
+            CancellationToken.None
+        );
         _time.Advance(TimeSpan.FromSeconds(TestAlarmLimits.CooldownSeconds));
-        Result<TestAlarmRecord> allowed = await service.StartAsync(Owner, CancellationToken.None);
+        Result<TestAlarmRecord> allowed = await service.StartAsync(
+            Owner,
+            CancellationToken.None
+        );
 
         Assert.Equal(ErrorKind.Busy, second.Error!.Kind);
-        Assert.Contains("already running", second.Error.Message, StringComparison.Ordinal);
+        Assert.Contains(
+            "already running",
+            second.Error.Message,
+            StringComparison.Ordinal
+        );
         Assert.Equal(ErrorKind.RateLimited, cooling.Error!.Kind);
         Assert.True(allowed.IsSuccess, allowed.Error?.Message);
         Assert.Single(allowed.Value.History);
@@ -464,7 +742,10 @@ public sealed class TestAlarmServiceFacts
         await service.GetAsync(CancellationToken.None);
         _time.Advance(TimeSpan.FromHours(-2));
 
-        Result<TestAlarmRecord> again = await service.StartAsync(Owner, CancellationToken.None);
+        Result<TestAlarmRecord> again = await service.StartAsync(
+            Owner,
+            CancellationToken.None
+        );
 
         Assert.True(again.IsSuccess, again.Error?.Message);
     }
@@ -473,16 +754,24 @@ public sealed class TestAlarmServiceFacts
     public async Task OnlyTheLastFiveFinishedTestsAreKept()
     {
         TestAlarmService service = Service();
-        for (int testIdx = 0; testIdx < TestAlarmLimits.HistoryKept + 2; testIdx++)
+        for (
+            int testIdx = 0;
+            testIdx < TestAlarmLimits.HistoryKept + 2;
+            testIdx++
+        )
         {
             await StartedAsync(service);
             _time.Advance(TimeSpan.FromMinutes(11));
             await service.GetAsync(CancellationToken.None);
-            _time.Advance(TimeSpan.FromSeconds(TestAlarmLimits.CooldownSeconds));
+            _time.Advance(
+                TimeSpan.FromSeconds(TestAlarmLimits.CooldownSeconds)
+            );
         }
 
         await StartedAsync(service);
-        TestAlarmRecord record = (await service.GetAsync(CancellationToken.None)).Value;
+        TestAlarmRecord record = (
+            await service.GetAsync(CancellationToken.None)
+        ).Value;
 
         Assert.Equal(TestAlarmLimits.HistoryKept, record.History.Count);
     }
@@ -492,23 +781,58 @@ public sealed class TestAlarmServiceFacts
     {
         TestAlarmService service = Service();
         await StartedAsync(service);
-        _pushover.Acknowledged[_pushover.ReceiptOf(FakeKeys.Navin)] = _time.GetUtcNow();
+        _pushover.Acknowledged[_pushover.ReceiptOf(FakeKeys.Navin)] =
+            _time.GetUtcNow();
         _time.Advance(TimeSpan.FromMinutes(11));
         await service.GetAsync(CancellationToken.None);
 
-        AuditEntry sent = Assert.Single(_audit.Entries, entry => entry.Action == TestAlarmAudit.Sent);
+        AuditEntry sent = Assert.Single(_audit.Entries, entry =>
+            entry.Action == TestAlarmAudit.Sent
+        );
         Assert.Equal(Owner, sent.Actor);
         Assert.Contains("rang: Navin", sent.ChangedFields);
         Assert.Contains("emailed: Navin", sent.ChangedFields);
-        string everything = JsonSerializer.Serialize(_audit.Entries) + JsonSerializer.Serialize(await _store.GetAsync(Vessels.Nasha, CancellationToken.None))
-            + JsonSerializer.Serialize(TestAlarmApi.ToResponse((await service.GetAsync(CancellationToken.None)).Value))
-            + string.Join('\n', _log.Collector.GetSnapshot().Select(record => record.Message));
-        foreach (string secret in new[] { FakeKeys.Navin, FakeKeys.Shannon, FakeKeys.NavinEmail, "acknowledged_by", "acknowledgedBy", "rAAAA" + "1" })
+        string everything =
+            JsonSerializer.Serialize(_audit.Entries)
+            + JsonSerializer.Serialize(
+                await _store.GetAsync(Vessels.Nasha, CancellationToken.None)
+            )
+            + JsonSerializer.Serialize(
+                TestAlarmApi.ToResponse(
+                    (await service.GetAsync(CancellationToken.None)).Value
+                )
+            )
+            + string.Join(
+                '\n',
+                _log.Collector.GetSnapshot().Select(record => record.Message)
+            );
+        foreach (
+            string secret in new[]
+            {
+                FakeKeys.Navin,
+                FakeKeys.Shannon,
+                FakeKeys.NavinEmail,
+                "acknowledged_by",
+                "acknowledgedBy",
+                "rAAAA" + "1",
+            }
+        )
         {
             if (secret == "rAAAA1")
             {
-                // Receipts are stored (only the application token can use them) but are never in an answer.
-                Assert.DoesNotContain(secret, JsonSerializer.Serialize(TestAlarmApi.ToResponse((await service.GetAsync(CancellationToken.None)).Value)), StringComparison.Ordinal);
+                // Receipts are stored (only the application token can use them)
+                // but are never in an answer.
+                Assert.DoesNotContain(
+                    secret,
+                    JsonSerializer.Serialize(
+                        TestAlarmApi.ToResponse(
+                            (
+                                await service.GetAsync(CancellationToken.None)
+                            ).Value
+                        )
+                    ),
+                    StringComparison.Ordinal
+                );
                 continue;
             }
 
@@ -519,25 +843,56 @@ public sealed class TestAlarmServiceFacts
     [Fact]
     public async Task AnAuditFailureAtTheStartStopsTheTestBeforeAnythingIsSentAndTheRecordIsClosed()
     {
-        TestAlarmService service = new(_recipients, _pushover, _mailer, _settings, _store, new ThrowingAudit(), _time, _log);
+        TestAlarmService service = new(
+            _recipients,
+            _pushover,
+            _mailer,
+            _settings,
+            _store,
+            new ThrowingAudit(),
+            _time,
+            _log
+        );
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.StartAsync(Owner, CancellationToken.None));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.StartAsync(Owner, CancellationToken.None)
+        );
 
         Assert.Empty(_pushover.Sent);
-        TestAlarmRecord stored = (await _store.GetAsync(Vessels.Nasha, CancellationToken.None)).Value!.Record;
+        TestAlarmRecord stored = (
+            await _store.GetAsync(Vessels.Nasha, CancellationToken.None)
+        )
+            .Value!
+            .Record;
         Assert.True(stored.Current!.State.IsFinished);
     }
 
-    private async Task<TestAlarmRun> StoredRunAsync() => (await _store.GetAsync(Vessels.Nasha, CancellationToken.None)).Value!.Record.Current!;
+    private async Task<TestAlarmRun> StoredRunAsync() =>
+        (await _store.GetAsync(Vessels.Nasha, CancellationToken.None))
+            .Value!
+            .Record
+            .Current!;
 
-    private AuditEntry AbortAudit() => Assert.Single(_audit.Entries, entry => entry.Action == TestAlarmAudit.Result && entry.ChangedFields.Any(field => field.StartsWith("outcome: Aborted", StringComparison.Ordinal)));
+    private AuditEntry AbortAudit() =>
+        Assert.Single(_audit.Entries, entry =>
+            entry.Action == TestAlarmAudit.Result
+            && entry.ChangedFields.Any(field =>
+                field.StartsWith("outcome: Aborted", StringComparison.Ordinal)
+            )
+        );
 
-    private async Task AssertAbortedAsync(Result<TestAlarmRecord> started, string text)
+    private async Task AssertAbortedAsync(
+        Result<TestAlarmRecord> started,
+        string text
+    )
     {
         Assert.True(started.IsFailure);
         Assert.Equal(ErrorKind.Conflict, started.Error.Kind);
         Assert.Contains(text, started.Error.Message, StringComparison.Ordinal);
-        Assert.Equal([_pushover.ReceiptOf(FakeKeys.Navin)], _pushover.Cancelled);
+        Assert.Equal(
+            [_pushover.ReceiptOf(FakeKeys.Navin)],
+            _pushover.Cancelled
+        );
         Assert.Single(_pushover.Sent);
         AbortAudit();
         Assert.True((await StoredRunAsync()).State.IsFinished);
@@ -548,11 +903,26 @@ public sealed class TestAlarmServiceFacts
     {
         ThrowingTestAlarmStore throwing = new(_store);
         throwing.ThrowWrites.Add(2);
-        TestAlarmService service = new(_recipients, _pushover, _mailer, _settings, throwing, _audit, _time, _log);
+        TestAlarmService service = new(
+            _recipients,
+            _pushover,
+            _mailer,
+            _settings,
+            throwing,
+            _audit,
+            _time,
+            _log
+        );
 
-        Result<TestAlarmRecord> started = await service.StartAsync(Owner, CancellationToken.None);
+        Result<TestAlarmRecord> started = await service.StartAsync(
+            Owner,
+            CancellationToken.None
+        );
 
-        await AssertAbortedAsync(started, "a step failed unexpectedly (InvalidOperationException)");
+        await AssertAbortedAsync(
+            started,
+            "a step failed unexpectedly (InvalidOperationException)"
+        );
     }
 
     [Fact]
@@ -560,11 +930,26 @@ public sealed class TestAlarmServiceFacts
     {
         ThrowingTestAlarmStore throwing = new(_store);
         throwing.ThrowGets.Add(3);
-        TestAlarmService service = new(_recipients, _pushover, _mailer, _settings, throwing, _audit, _time, _log);
+        TestAlarmService service = new(
+            _recipients,
+            _pushover,
+            _mailer,
+            _settings,
+            throwing,
+            _audit,
+            _time,
+            _log
+        );
 
-        Result<TestAlarmRecord> started = await service.StartAsync(Owner, CancellationToken.None);
+        Result<TestAlarmRecord> started = await service.StartAsync(
+            Owner,
+            CancellationToken.None
+        );
 
-        await AssertAbortedAsync(started, "a step failed unexpectedly (InvalidOperationException)");
+        await AssertAbortedAsync(
+            started,
+            "a step failed unexpectedly (InvalidOperationException)"
+        );
     }
 
     [Fact]
@@ -574,23 +959,56 @@ public sealed class TestAlarmServiceFacts
         flaky.FailWrites.Add(2);
         ThrowingTestAlarmStore throwing = new(flaky);
         throwing.ThrowGets.Add(3);
-        TestAlarmService service = new(_recipients, _pushover, _mailer, _settings, throwing, _audit, _time, _log);
+        TestAlarmService service = new(
+            _recipients,
+            _pushover,
+            _mailer,
+            _settings,
+            throwing,
+            _audit,
+            _time,
+            _log
+        );
 
-        Result<TestAlarmRecord> started = await service.StartAsync(Owner, CancellationToken.None);
+        Result<TestAlarmRecord> started = await service.StartAsync(
+            Owner,
+            CancellationToken.None
+        );
 
-        await AssertAbortedAsync(started, "a step failed unexpectedly (InvalidOperationException)");
+        await AssertAbortedAsync(
+            started,
+            "a step failed unexpectedly (InvalidOperationException)"
+        );
     }
 
     [Fact]
     public async Task AKeyClearThatThrowsAfterAPhoneRangCancelsItAndFailsLoudly()
     {
-        _pushover.SendFailsFor[FakeKeys.Shannon] = PushoverErrors.Create(PushoverFailureKind.InvalidUserKey, "Pushover says the user key is invalid: user key is invalid");
+        _pushover.SendFailsFor[FakeKeys.Shannon] = PushoverErrors.Create(
+            PushoverFailureKind.InvalidUserKey,
+            "Pushover says the user key is invalid: user key is invalid"
+        );
         _recipients.ClearThrows = true;
-        TestAlarmService service = new(_recipients, _pushover, _mailer, _settings, _store, _audit, _time, _log);
+        TestAlarmService service = new(
+            _recipients,
+            _pushover,
+            _mailer,
+            _settings,
+            _store,
+            _audit,
+            _time,
+            _log
+        );
 
-        Result<TestAlarmRecord> started = await service.StartAsync(Owner, CancellationToken.None);
+        Result<TestAlarmRecord> started = await service.StartAsync(
+            Owner,
+            CancellationToken.None
+        );
 
-        await AssertAbortedAsync(started, "a step failed unexpectedly (InvalidOperationException)");
+        await AssertAbortedAsync(
+            started,
+            "a step failed unexpectedly (InvalidOperationException)"
+        );
     }
 
     [Fact]
@@ -603,11 +1021,25 @@ public sealed class TestAlarmServiceFacts
             client.Cancel();
             return Task.CompletedTask;
         };
-        TestAlarmService service = new(_recipients, _pushover, _mailer, _settings, flaky, _audit, _time, _log);
+        TestAlarmService service = new(
+            _recipients,
+            _pushover,
+            _mailer,
+            _settings,
+            flaky,
+            _audit,
+            _time,
+            _log
+        );
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => service.StartAsync(Owner, client.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            service.StartAsync(Owner, client.Token)
+        );
 
-        Assert.Equal([_pushover.ReceiptOf(FakeKeys.Navin)], _pushover.Cancelled);
+        Assert.Equal(
+            [_pushover.ReceiptOf(FakeKeys.Navin)],
+            _pushover.Cancelled
+        );
         Assert.Single(_pushover.Sent);
         AbortAudit();
         Assert.True((await StoredRunAsync()).State.IsFinished);
@@ -621,15 +1053,41 @@ public sealed class TestAlarmServiceFacts
         flaky.FailWrites.Add(3);
         ThrowingTestAlarmStore throwing = new(flaky);
         throwing.ThrowGetsFrom = 4;
-        TestAlarmService service = new(_recipients, _pushover, _mailer, _settings, throwing, _audit, _time, _log);
+        TestAlarmService service = new(
+            _recipients,
+            _pushover,
+            _mailer,
+            _settings,
+            throwing,
+            _audit,
+            _time,
+            _log
+        );
 
-        Result<TestAlarmRecord> started = await service.StartAsync(Owner, CancellationToken.None);
+        Result<TestAlarmRecord> started = await service.StartAsync(
+            Owner,
+            CancellationToken.None
+        );
 
         Assert.True(started.IsFailure);
-        Assert.Contains("stopped because its record could not be saved", started.Error.Message, StringComparison.Ordinal);
-        Assert.Contains("The record itself could not be updated", started.Error.Message, StringComparison.Ordinal);
-        Assert.Equal([_pushover.ReceiptOf(FakeKeys.Navin)], _pushover.Cancelled);
-        Assert.Contains("receipts not cancelled: 0", AbortAudit().ChangedFields);
+        Assert.Contains(
+            "stopped because its record could not be saved",
+            started.Error.Message,
+            StringComparison.Ordinal
+        );
+        Assert.Contains(
+            "The record itself could not be updated",
+            started.Error.Message,
+            StringComparison.Ordinal
+        );
+        Assert.Equal(
+            [_pushover.ReceiptOf(FakeKeys.Navin)],
+            _pushover.Cancelled
+        );
+        Assert.Contains(
+            "receipts not cancelled: 0",
+            AbortAudit().ChangedFields
+        );
     }
 
     [Fact]
@@ -637,14 +1095,33 @@ public sealed class TestAlarmServiceFacts
     {
         ThrowingTestAlarmStore throwing = new(_store);
         throwing.ThrowWritesFrom = 2;
-        TestAlarmService service = new(_recipients, _pushover, _mailer, _settings, throwing, _audit, _time, _log);
+        TestAlarmService service = new(
+            _recipients,
+            _pushover,
+            _mailer,
+            _settings,
+            throwing,
+            _audit,
+            _time,
+            _log
+        );
 
-        Result<TestAlarmRecord> started = await service.StartAsync(Owner, CancellationToken.None);
+        Result<TestAlarmRecord> started = await service.StartAsync(
+            Owner,
+            CancellationToken.None
+        );
 
         Assert.True(started.IsFailure);
         Assert.Equal(ErrorKind.Conflict, started.Error.Kind);
-        Assert.Contains("The record itself could not be updated", started.Error.Message, StringComparison.Ordinal);
-        Assert.Equal([_pushover.ReceiptOf(FakeKeys.Navin)], _pushover.Cancelled);
+        Assert.Contains(
+            "The record itself could not be updated",
+            started.Error.Message,
+            StringComparison.Ordinal
+        );
+        Assert.Equal(
+            [_pushover.ReceiptOf(FakeKeys.Navin)],
+            _pushover.Cancelled
+        );
         AbortAudit();
     }
 
@@ -654,33 +1131,71 @@ public sealed class TestAlarmServiceFacts
         FlakyTestAlarmStore flaky = new(_store);
         flaky.FailWrites.Add(2);
         flaky.FailWrites.Add(3);
-        TestAlarmService service = new(_recipients, _pushover, _mailer, _settings, flaky, new ThrowingAudit(okCalls: 1), _time, _log);
+        TestAlarmService service = new(
+            _recipients,
+            _pushover,
+            _mailer,
+            _settings,
+            flaky,
+            new ThrowingAudit(okCalls: 1),
+            _time,
+            _log
+        );
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => service.StartAsync(Owner, CancellationToken.None));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            service.StartAsync(Owner, CancellationToken.None)
+        );
 
-        Assert.Equal([_pushover.ReceiptOf(FakeKeys.Navin)], _pushover.Cancelled);
+        Assert.Equal(
+            [_pushover.ReceiptOf(FakeKeys.Navin)],
+            _pushover.Cancelled
+        );
     }
 
     [Fact]
     public async Task AnAbortThatCannotCancelOneOfTwoReceiptsSaysSoInTheAuditAndNamesWhoWasNeverRung()
     {
         _pushover.CancelFailsFor.Add("rAAAA1");
-        _recipients.Skipped.Add(new SkippedRecipient("lars", "Lars", AlertRecipients.NoChannel));
+        _recipients.Skipped.Add(
+            new SkippedRecipient("lars", "Lars", AlertRecipients.NoChannel)
+        );
         FlakyTestAlarmStore flaky = new(_store);
         flaky.FailWrites.Add(3);
         flaky.FailWrites.Add(4);
-        TestAlarmService service = new(_recipients, _pushover, _mailer, _settings, flaky, _audit, _time, _log);
+        TestAlarmService service = new(
+            _recipients,
+            _pushover,
+            _mailer,
+            _settings,
+            flaky,
+            _audit,
+            _time,
+            _log
+        );
 
-        Result<TestAlarmRecord> started = await service.StartAsync(Owner, CancellationToken.None);
+        Result<TestAlarmRecord> started = await service.StartAsync(
+            Owner,
+            CancellationToken.None
+        );
 
         Assert.True(started.IsFailure);
-        Assert.Contains("1 receipt(s) could not be cancelled", started.Error.Message, StringComparison.Ordinal);
-        Assert.Equal([_pushover.ReceiptOf(FakeKeys.Shannon)], _pushover.Cancelled);
+        Assert.Contains(
+            "1 receipt(s) could not be cancelled",
+            started.Error.Message,
+            StringComparison.Ordinal
+        );
+        Assert.Equal(
+            [_pushover.ReceiptOf(FakeKeys.Shannon)],
+            _pushover.Cancelled
+        );
         IReadOnlyList<string> fields = AbortAudit().ChangedFields;
         Assert.Contains("receipts not cancelled: 1", fields);
         Assert.Contains("stopped: Navin", fields);
         Assert.Contains("never rung: Lars", fields);
-        Assert.DoesNotContain(_audit.Entries.SelectMany(entry => entry.ChangedFields), field => field.Contains("rAAAA", StringComparison.Ordinal));
+        Assert.DoesNotContain(
+            _audit.Entries.SelectMany(entry => entry.ChangedFields),
+            field => field.Contains("rAAAA", StringComparison.Ordinal)
+        );
         TestAlarmRun stored = await StoredRunAsync();
         Assert.True(stored.State.IsFinished);
         Assert.Equal(["navin"], stored.CancelPendingPersonIds);
@@ -692,8 +1207,20 @@ public sealed class TestAlarmServiceFacts
         FlakyTestAlarmStore flaky = new(_store);
         flaky.FailWrites.Add(3);
         flaky.FailWrites.Add(4);
-        TestAlarmService service = new(_recipients, _pushover, _mailer, _settings, flaky, _audit, _time, _log);
-        Result<TestAlarmRecord> started = await service.StartAsync(Owner, CancellationToken.None);
+        TestAlarmService service = new(
+            _recipients,
+            _pushover,
+            _mailer,
+            _settings,
+            flaky,
+            _audit,
+            _time,
+            _log
+        );
+        Result<TestAlarmRecord> started = await service.StartAsync(
+            Owner,
+            CancellationToken.None
+        );
         Assert.True(started.IsFailure);
         return service;
     }
@@ -702,14 +1229,18 @@ public sealed class TestAlarmServiceFacts
     public async Task TheTimerRetriesAFailedCancelNoFasterThanTheLimitAndStopsCleanlyOnceItWorks()
     {
         TestAlarmService service = await AbortedWithOneCancelFailedAsync();
-        int cancelCalls() => _pushover.Calls.Count(call => call == "cancel:rAAAA1");
+        int cancelCalls() =>
+            _pushover.Calls.Count(call => call == "cancel:rAAAA1");
 
         await service.AdvanceAsync(CancellationToken.None);
         Assert.Equal(1, cancelCalls());
         _time.Advance(TimeSpan.FromSeconds(6));
         await service.AdvanceAsync(CancellationToken.None);
         Assert.Equal(2, cancelCalls());
-        Assert.Equal(["navin"], (await StoredRunAsync()).CancelPendingPersonIds);
+        Assert.Equal(
+            ["navin"],
+            (await StoredRunAsync()).CancelPendingPersonIds
+        );
 
         _pushover.CancelFailsFor.Clear();
         _time.Advance(TimeSpan.FromSeconds(6));
@@ -717,21 +1248,29 @@ public sealed class TestAlarmServiceFacts
 
         Assert.Contains("rAAAA1", _pushover.Cancelled);
         Assert.Empty((await StoredRunAsync()).CancelPendingPersonIds);
-        AuditEntry final = Assert.Single(_audit.Entries, entry => entry.ChangedFields.Contains("outcome: Cancel retry finished"));
+        AuditEntry final = Assert.Single(_audit.Entries, entry =>
+            entry.ChangedFields.Contains("outcome: Cancel retry finished")
+        );
         Assert.Contains("receipts cancelled on retry: 1", final.ChangedFields);
-        Assert.Contains("receipts not cancelled before they expired: 0", final.ChangedFields);
+        Assert.Contains(
+            "receipts not cancelled before they expired: 0",
+            final.ChangedFields
+        );
         int calls = _pushover.Calls.Count;
         _time.Advance(TimeSpan.FromMinutes(1));
         await service.AdvanceAsync(CancellationToken.None);
         Assert.Equal(calls, _pushover.Calls.Count);
-        Assert.Single(_audit.Entries, entry => entry.ChangedFields.Contains("outcome: Cancel retry finished"));
+        Assert.Single(_audit.Entries, entry =>
+            entry.ChangedFields.Contains("outcome: Cancel retry finished")
+        );
     }
 
     [Fact]
     public async Task AFailedCancelIsNeverRetriedPastTheReceiptsOwnExpiryAndTheEndIsAuditedOnce()
     {
         TestAlarmService service = await AbortedWithOneCancelFailedAsync();
-        int cancelCalls() => _pushover.Calls.Count(call => call == "cancel:rAAAA1");
+        int cancelCalls() =>
+            _pushover.Calls.Count(call => call == "cancel:rAAAA1");
 
         _time.Advance(TimeSpan.FromSeconds(6));
         await service.AdvanceAsync(CancellationToken.None);
@@ -744,20 +1283,34 @@ public sealed class TestAlarmServiceFacts
 
         Assert.Equal(2, cancelCalls());
         Assert.Empty((await StoredRunAsync()).CancelPendingPersonIds);
-        AuditEntry final = Assert.Single(_audit.Entries, entry => entry.ChangedFields.Contains("outcome: Cancel retry finished"));
-        Assert.Contains("receipts not cancelled before they expired: 1", final.ChangedFields);
+        AuditEntry final = Assert.Single(_audit.Entries, entry =>
+            entry.ChangedFields.Contains("outcome: Cancel retry finished")
+        );
+        Assert.Contains(
+            "receipts not cancelled before they expired: 1",
+            final.ChangedFields
+        );
     }
 
     [Fact]
     public async Task ANewTestWaitsWhileAPhoneMayStillBeRingingFromAnAbortedOne()
     {
         TestAlarmService service = await AbortedWithOneCancelFailedAsync();
-        _time.Advance(TimeSpan.FromSeconds(TestAlarmLimits.CooldownSeconds + 10));
+        _time.Advance(
+            TimeSpan.FromSeconds(TestAlarmLimits.CooldownSeconds + 10)
+        );
 
-        Result<TestAlarmRecord> again = await service.StartAsync(Owner, CancellationToken.None);
+        Result<TestAlarmRecord> again = await service.StartAsync(
+            Owner,
+            CancellationToken.None
+        );
 
         Assert.Equal(ErrorKind.Busy, again.Error?.Kind);
-        Assert.Contains("still be ringing", again.Error!.Message, StringComparison.Ordinal);
+        Assert.Contains(
+            "still be ringing",
+            again.Error!.Message,
+            StringComparison.Ordinal
+        );
     }
 
     [Fact]
@@ -767,15 +1320,43 @@ public sealed class TestAlarmServiceFacts
         flaky.FailWrites.Add(2);
         flaky.Before[2] = async () =>
         {
-            StoredTestAlarm stored = (await _store.GetAsync(Vessels.Nasha, CancellationToken.None)).Value!;
-            TestAlarmState ended = TestAlarmMachine.Apply(stored.Record.Current!.State, new AlarmCancel(), _time.GetUtcNow()).State;
-            await _store.TryWriteAsync(Vessels.Nasha, stored.Record with { Current = stored.Record.Current with { State = ended } }, stored.ETag, CancellationToken.None);
+            StoredTestAlarm stored = (
+                await _store.GetAsync(Vessels.Nasha, CancellationToken.None)
+            ).Value!;
+            TestAlarmState ended = TestAlarmMachine
+                .Apply(
+                    stored.Record.Current!.State,
+                    new AlarmCancel(),
+                    _time.GetUtcNow()
+                )
+                .State;
+            await _store.TryWriteAsync(
+                Vessels.Nasha,
+                stored.Record with
+                {
+                    Current = stored.Record.Current with { State = ended },
+                },
+                stored.ETag,
+                CancellationToken.None
+            );
         };
-        TestAlarmService service = new(_recipients, _pushover, _mailer, _settings, flaky, _audit, _time, _log);
+        TestAlarmService service = new(
+            _recipients,
+            _pushover,
+            _mailer,
+            _settings,
+            flaky,
+            _audit,
+            _time,
+            _log
+        );
 
         await service.StartAsync(Owner, CancellationToken.None);
 
-        Assert.Contains(_pushover.ReceiptOf(FakeKeys.Navin), _pushover.Cancelled);
+        Assert.Contains(
+            _pushover.ReceiptOf(FakeKeys.Navin),
+            _pushover.Cancelled
+        );
     }
 
     // Throws on every call after the first okCalls.
@@ -783,7 +1364,12 @@ public sealed class TestAlarmServiceFacts
     {
         private int _calls;
 
-        public Task AppendAsync(AuditEntry entry, CancellationToken cancellationToken) =>
-            ++_calls > okCalls ? throw new InvalidOperationException("audit store down") : Task.CompletedTask;
+        public Task AppendAsync(
+            AuditEntry entry,
+            CancellationToken cancellationToken
+        ) =>
+            ++_calls > okCalls
+                ? throw new InvalidOperationException("audit store down")
+                : Task.CompletedTask;
     }
 }

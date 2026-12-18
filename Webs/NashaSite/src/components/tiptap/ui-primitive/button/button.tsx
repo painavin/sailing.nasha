@@ -35,7 +35,13 @@ import '@site/components/tiptap/ui-primitive/button/button-colors.scss';
 import '@site/components/tiptap/ui-primitive/button/button.scss';
 
 export type ButtonStyle =
-  'default' | 'ghost' | 'outline' | 'primary' | 'secondary' | 'tertiary' | 'subtle';
+  | 'default'
+  | 'ghost'
+  | 'outline'
+  | 'primary'
+  | 'secondary'
+  | 'tertiary'
+  | 'subtle';
 export type ButtonVariant = ButtonStyle | 'check';
 export type ButtonSize = 'small' | 'compact' | 'default' | 'large';
 
@@ -74,7 +80,9 @@ export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElemen
   size?: ButtonSize | undefined;
 }
 
-export const ShortcutDisplay: React.FC<{ shortcuts: string[] }> = ({ shortcuts }) => {
+export const ShortcutDisplay: React.FC<{ shortcuts: string[] }> = ({
+  shortcuts,
+}) => {
   if (shortcuts.length === 0) return null;
 
   return (
@@ -106,11 +114,18 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(
     ref,
   ) => {
     const isCheckVariant = variant === 'check';
-    const buttonStyle: ButtonStyle | undefined = isCheckVariant ? 'ghost' : variant;
+    const buttonStyle: ButtonStyle | undefined = isCheckVariant
+      ? 'ghost'
+      : variant;
     const buttonSize = isCheckVariant ? (size ?? 'small') : size;
     const buttonRole = isCheckVariant ? (role ?? 'checkbox') : role;
-    const buttonAriaChecked = isCheckVariant ? (ariaChecked ?? false) : ariaChecked;
-    const shortcuts = useMemo<string[]>(() => parseShortcutKeys({ shortcutKeys }), [shortcutKeys]);
+    const buttonAriaChecked = isCheckVariant
+      ? (ariaChecked ?? false)
+      : ariaChecked;
+    const shortcuts = useMemo<string[]>(
+      () => parseShortcutKeys({ shortcutKeys }),
+      [shortcutKeys],
+    );
     const content = (
       <>
         {children}

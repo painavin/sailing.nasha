@@ -24,7 +24,10 @@ import {
 } from '@site/api/resilient-fetch';
 
 const get = (signal?: AbortSignal) =>
-  new Request('http://nasha.test/api/x', signal === undefined ? {} : { signal });
+  new Request(
+    'http://nasha.test/api/x',
+    signal === undefined ? {} : { signal },
+  );
 
 // Hangs until its request is aborted, like a stuck server.
 const hang = (request: Request): Promise<Response> =>
@@ -74,7 +77,9 @@ describe('resilient reads', () => {
       calls += 1;
       return hang(request);
     });
-    await expect(fetchIt(get())).rejects.toMatchObject({ name: 'TimeoutError' });
+    await expect(fetchIt(get())).rejects.toMatchObject({
+      name: 'TimeoutError',
+    });
     expect(calls).toBe(2);
   });
 
@@ -90,15 +95,20 @@ describe('resilient reads', () => {
     expect(calls).toBe(2);
   });
 
-  it.each([502, 503, 504])('retries once on %i, then returns the second answer', async (status) => {
-    let calls = 0;
-    const fetchIt = resilient(() => {
-      calls += 1;
-      return Promise.resolve(new Response(null, { status: calls === 1 ? status : 200 }));
-    });
-    expect((await fetchIt(get())).status).toBe(200);
-    expect(calls).toBe(2);
-  });
+  it.each([502, 503, 504])(
+    'retries once on %i, then returns the second answer',
+    async (status) => {
+      let calls = 0;
+      const fetchIt = resilient(() => {
+        calls += 1;
+        return Promise.resolve(
+          new Response(null, { status: calls === 1 ? status : 200 }),
+        );
+      });
+      expect((await fetchIt(get())).status).toBe(200);
+      expect(calls).toBe(2);
+    },
+  );
 
   it('returns a second 503 as it is', async () => {
     let calls = 0;
@@ -110,27 +120,35 @@ describe('resilient reads', () => {
     expect(calls).toBe(2);
   });
 
-  it.each([400, 401, 403, 404, 412, 500])('never retries a %i', async (status) => {
-    let calls = 0;
-    const fetchIt = resilient(() => {
-      calls += 1;
-      return Promise.resolve(new Response(null, { status }));
-    });
-    expect((await fetchIt(get())).status).toBe(status);
-    expect(calls).toBe(1);
-  });
+  it.each([400, 401, 403, 404, 412, 500])(
+    'never retries a %i',
+    async (status) => {
+      let calls = 0;
+      const fetchIt = resilient(() => {
+        calls += 1;
+        return Promise.resolve(new Response(null, { status }));
+      });
+      expect((await fetchIt(get())).status).toBe(status);
+      expect(calls).toBe(1);
+    },
+  );
 
-  it.each(['POST', 'PUT', 'PATCH', 'DELETE'])('never retries or times out a %s', async (method) => {
-    let calls = 0;
-    const fetchIt = resilient(async () => {
-      calls += 1;
-      await new Promise((resolve) => setTimeout(resolve, 80));
-      return new Response(null, { status: 503 });
-    });
-    const response = await fetchIt(new Request('http://nasha.test/api/x', { method, body: '{}' }));
-    expect(response.status).toBe(503);
-    expect(calls).toBe(1);
-  });
+  it.each(['POST', 'PUT', 'PATCH', 'DELETE'])(
+    'never retries or times out a %s',
+    async (method) => {
+      let calls = 0;
+      const fetchIt = resilient(async () => {
+        calls += 1;
+        await new Promise((resolve) => setTimeout(resolve, 80));
+        return new Response(null, { status: 503 });
+      });
+      const response = await fetchIt(
+        new Request('http://nasha.test/api/x', { method, body: '{}' }),
+      );
+      expect(response.status).toBe(503);
+      expect(calls).toBe(1);
+    },
+  );
 
   it('does not retry when the caller aborts', async () => {
     let calls = 0;
@@ -153,7 +171,9 @@ describe('resilient reads', () => {
     const fetchIt = resilient(
       (request) => {
         calls += 1;
-        return calls === 1 ? hang(request) : Promise.resolve(new Response('ok'));
+        return calls === 1
+          ? hang(request)
+          : Promise.resolve(new Response('ok'));
       },
       { scope, timeoutMs: 5_000 },
     );
@@ -218,7 +238,12 @@ describe('through the logbook API', () => {
     });
     const api = createLogbookApi(client, 'nasha');
     const read = await api.settings();
-    expect(read).toMatchObject({ ok: false, kind: 'failed', status: 0, timedOut: true });
+    expect(read).toMatchObject({
+      ok: false,
+      kind: 'failed',
+      status: 0,
+      timedOut: true,
+    });
     const write = await api.createProject({} as never);
     expect(write).toMatchObject({ ok: false, status: 503 });
     expect(posts).toBe(1);

@@ -3,8 +3,9 @@
  *
  *      PrivacyZones.cs
  *
- *      Privacy zones: parsing, validation and the diff that decides whether a change needs confirmation.
- *      Pure rules; the values are made-up in every test and never logged.
+ *      Privacy zones: parsing, validation and the diff that decides whether a
+ *      change needs confirmation. Pure rules; the values are made-up in every
+ *      test and never logged.
  *
  * Reference
  *
@@ -21,16 +22,25 @@ using System.Globalization;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
-
 using NashaLib.Common;
-
 
 namespace NashaLib.Settings;
 
-public sealed record PrivacyZone(string Name, double Lat, double Lon, decimal RadiusNm);
+public sealed record PrivacyZone(
+    string Name,
+    double Lat,
+    double Lon,
+    decimal RadiusNm
+);
 
-// Names only: a change set never carries a coordinate, so it is safe to audit and log.
-public sealed record ZoneChanges(IReadOnlyList<string> Added, IReadOnlyList<string> Removed, IReadOnlyList<string> Changed, IReadOnlyList<string> Shrunk)
+// Names only: a change set never carries a coordinate, so it is safe to audit
+// and log.
+public sealed record ZoneChanges(
+    IReadOnlyList<string> Added,
+    IReadOnlyList<string> Removed,
+    IReadOnlyList<string> Changed,
+    IReadOnlyList<string> Shrunk
+)
 {
     // Removing a zone or shrinking its radius can make positions public.
     public bool NeedsConfirmation => Removed.Count > 0 || Shrunk.Count > 0;
@@ -40,7 +50,11 @@ public sealed record ZoneChanges(IReadOnlyList<string> Added, IReadOnlyList<stri
 
 public static class PrivacyZones
 {
-    [FixedLimit(FixedLimitArea.Privacy, "Most privacy zones the settings list holds; must equal PublicTrackingOptions.MaxPrivacyZones", "zones")]
+    [FixedLimit(
+        FixedLimitArea.Privacy,
+        "Most privacy zones the settings list holds; must equal PublicTrackingOptions.MaxPrivacyZones",
+        "zones"
+    )]
     public const int MaxZones = 50;
 
     public const decimal DefaultRadiusNm = 25m;
@@ -60,7 +74,9 @@ public static class PrivacyZones
 
         if (array.Count > MaxZones)
         {
-            return Error.Validation($"There can be at most {MaxZones} privacy zones.");
+            return Error.Validation(
+                $"There can be at most {MaxZones} privacy zones."
+            );
         }
 
         List<PrivacyZone> zones = new(array.Count);
@@ -69,7 +85,9 @@ public static class PrivacyZones
         {
             if (array[zoneIdx] is not JsonObject item)
             {
-                return Error.Validation($"Zone {zoneIdx + 1} must be an object with a name, a latitude and a longitude.");
+                return Error.Validation(
+                    $"Zone {zoneIdx + 1} must be an object with a name, a latitude and a longitude."
+                );
             }
 
             Result<PrivacyZone> parsed = ParseOne(item, zoneIdx + 1);
@@ -80,7 +98,9 @@ public static class PrivacyZones
 
             if (!names.Add(parsed.Value.Name))
             {
-                return Error.Validation($"Zone {zoneIdx + 1} repeats the name of an earlier zone; names must be unique.");
+                return Error.Validation(
+                    $"Zone {zoneIdx + 1} repeats the name of an earlier zone; names must be unique."
+                );
             }
 
             zones.Add(parsed.Value);
@@ -89,19 +109,33 @@ public static class PrivacyZones
         return Result.Success<IReadOnlyList<PrivacyZone>>(zones);
     }
 
-    // The normalised list: trimmed names and a radius on every zone, so the stored form is always complete.
+    // The normalised list: trimmed names and a radius on every zone, so the
+    // stored form is always complete.
     public static JsonArray ToNode(IEnumerable<PrivacyZone> zones) =>
-        new(zones.Select(zone => (JsonNode?)new JsonObject
-        {
-            ["name"] = zone.Name,
-            ["lat"] = zone.Lat,
-            ["lon"] = zone.Lon,
-            ["radiusNm"] = zone.RadiusNm,
-        }).ToArray());
+        new(
+            zones
+                .Select(zone =>
+                    (JsonNode?)
+                        new JsonObject
+                        {
+                            ["name"] = zone.Name,
+                            ["lat"] = zone.Lat,
+                            ["lon"] = zone.Lon,
+                            ["radiusNm"] = zone.RadiusNm,
+                        }
+                )
+                .ToArray()
+        );
 
-    public static ZoneChanges Diff(IReadOnlyList<PrivacyZone> before, IReadOnlyList<PrivacyZone> after)
+    public static ZoneChanges Diff(
+        IReadOnlyList<PrivacyZone> before,
+        IReadOnlyList<PrivacyZone> after
+    )
     {
-        Dictionary<string, PrivacyZone> old = before.ToDictionary(zone => zone.Name, StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, PrivacyZone> old = before.ToDictionary(
+            zone => zone.Name,
+            StringComparer.OrdinalIgnoreCase
+        );
         List<string> added = new();
         List<string> changed = new();
         List<string> shrunk = new();
@@ -118,14 +152,24 @@ public static class PrivacyZones
                 changed.Add(zone.Name);
             }
 
-            // Moving a zone can uncover its old place, so a move counts the same as a smaller radius.
-            if (zone.RadiusNm < previous.RadiusNm || zone.Lat != previous.Lat || zone.Lon != previous.Lon)
+            // Moving a zone can uncover its old place, so a move counts the
+            // same as a smaller radius.
+            if (
+                zone.RadiusNm < previous.RadiusNm
+                || zone.Lat != previous.Lat
+                || zone.Lon != previous.Lon
+            )
             {
                 shrunk.Add(zone.Name);
             }
         }
 
-        return new ZoneChanges(added, old.Values.Select(zone => zone.Name).ToList(), changed, shrunk);
+        return new ZoneChanges(
+            added,
+            old.Values.Select(zone => zone.Name).ToList(),
+            changed,
+            shrunk
+        );
     }
 
     private static Result<PrivacyZone> ParseOne(JsonObject item, int position)
@@ -133,17 +177,23 @@ public static class PrivacyZones
         string? name = Text(item["name"])?.Trim();
         if (string.IsNullOrEmpty(name) || name.Length > MaxNameLength)
         {
-            return Error.Validation($"Zone {position} needs a name of 1 to {MaxNameLength} characters.");
+            return Error.Validation(
+                $"Zone {position} needs a name of 1 to {MaxNameLength} characters."
+            );
         }
 
         if (Number(item["lat"]) is not { } lat || lat is < -90 or > 90)
         {
-            return Error.Validation($"Zone {position}: latitude must be a number from -90 to 90.");
+            return Error.Validation(
+                $"Zone {position}: latitude must be a number from -90 to 90."
+            );
         }
 
         if (Number(item["lon"]) is not { } lon || lon is < -180 or > 180)
         {
-            return Error.Validation($"Zone {position}: longitude must be a number from -180 to 180.");
+            return Error.Validation(
+                $"Zone {position}: longitude must be a number from -180 to 180."
+            );
         }
 
         decimal radius = DefaultRadiusNm;
@@ -151,19 +201,25 @@ public static class PrivacyZones
         {
             if (Number(radiusNode) is not { } parsed)
             {
-                return Error.Validation($"Zone {position}: the radius must be a number of nautical miles.");
+                return Error.Validation(
+                    $"Zone {position}: the radius must be a number of nautical miles."
+                );
             }
 
             radius = (decimal)parsed;
         }
 
         return radius is < MinRadiusNm or > MaxRadiusNm
-            ? Error.Validation($"Zone {position}: the radius must be from {MinRadiusNm.ToString(CultureInfo.InvariantCulture)} to {MaxRadiusNm.ToString(CultureInfo.InvariantCulture)} nautical miles.")
+            ? Error.Validation(
+                $"Zone {position}: the radius must be from {MinRadiusNm.ToString(CultureInfo.InvariantCulture)} to {MaxRadiusNm.ToString(CultureInfo.InvariantCulture)} nautical miles."
+            )
             : new PrivacyZone(name, lat, lon, radius);
     }
 
     private static string? Text(JsonNode? node) =>
-        node is JsonValue value && value.TryGetValue<string>(out string? text) ? text : null;
+        node is JsonValue value && value.TryGetValue<string>(out string? text)
+            ? text
+            : null;
 
     private static double? Number(JsonNode? node)
     {
@@ -173,6 +229,11 @@ public static class PrivacyZones
         }
 
         JsonElement element = JsonSerializer.SerializeToElement(node);
-        return element.ValueKind == JsonValueKind.Number && element.TryGetDouble(out double number) && double.IsFinite(number) ? number : null;
+        return
+            element.ValueKind == JsonValueKind.Number
+            && element.TryGetDouble(out double number)
+            && double.IsFinite(number)
+            ? number
+            : null;
     }
 }

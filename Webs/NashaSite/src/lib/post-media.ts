@@ -10,22 +10,34 @@
  *
  * Abstract
  *
- *      Uploads one photo to a post over the logbook's browser pipeline: shrink and re-encode with the default strip
- *      mode (location and metadata dropped), ask route 4, write to the grant's link, tell route 5. Photos go one at a time.
- *      The API is passed in; the types below are the generated ones (routes 4 and 5).
+ *      Uploads one photo to a post over the logbook's browser pipeline: shrink
+ *      and re-encode with the default strip mode (location and metadata
+ *      dropped), ask route 4, write to the grant's link, tell route 5. Photos
+ *      go one at a time. The API is passed in; the types below are the
+ *      generated ones (routes 4 and 5).
  *
  * Author
  *
  *      Navin Pai
  *
  */
-import type { ApiFailure, ApiResult } from '../components/logbook/data/logbook-api';
+import type {
+  ApiFailure,
+  ApiResult,
+} from '../components/logbook/data/logbook-api';
 import { DEFAULT_MEDIA_LIMITS } from '../components/logbook/attach/limits';
 import type { MediaLimits } from '../components/logbook/attach/limits';
 import { browserCodec } from '../components/logbook/attach/photo-codec';
-import { PhotoError, preparePhoto, type PhotoCodec } from '../components/logbook/attach/photo';
+import {
+  PhotoError,
+  preparePhoto,
+  type PhotoCodec,
+} from '../components/logbook/attach/photo';
 import { browserTransfer } from '../components/logbook/attach/media-transfer';
-import { TransferError, type Transfer } from '../components/logbook/attach/media-upload';
+import {
+  TransferError,
+  type Transfer,
+} from '../components/logbook/attach/media-upload';
 import type { Schemas } from '../api/client';
 import { reportClientEvent } from './client-log';
 import { withReference } from './trace-reference';
@@ -41,7 +53,10 @@ export interface PostMediaApi {
     postId: string,
     body: PostMediaUploadRequest,
   ) => Promise<ApiResult<PostMediaUploadAnswer>>;
-  completeUpload: (postId: string, mediaId: string) => Promise<ApiResult<PostMediaCompleteAnswer>>;
+  completeUpload: (
+    postId: string,
+    mediaId: string,
+  ) => Promise<ApiResult<PostMediaCompleteAnswer>>;
 }
 
 export interface PostPhotoDeps {
@@ -49,16 +64,24 @@ export interface PostPhotoDeps {
   codec?: PhotoCodec | undefined;
   transfer?: Transfer | undefined;
   limits?: Pick<MediaLimits, 'maxPhotoBytes' | 'photoLongEdgePx'> | undefined;
-  // The share of the file sent so far (0 to 1), and a way to cancel the transfer.
+  // The share of the file sent so far (0 to 1), and a way to cancel the
+  // transfer.
   onProgress?: ((fraction: number) => void) | undefined;
   signal?: AbortSignal | undefined;
 }
 
 export type PostPhotoOutcome =
-  | { ok: true; mediaId: string; url: string | null; fileName: string; sizeBytes: number }
+  | {
+      ok: true;
+      mediaId: string;
+      url: string | null;
+      fileName: string;
+      sizeBytes: number;
+    }
   | { ok: false; message: string };
 
-const BUSY = 'The post is being saved at the moment. Press Try again in a moment.';
+const BUSY =
+  'The post is being saved at the moment. Press Try again in a moment.';
 const REJECTED = 'The server didn’t accept the photo. Choose it again.';
 
 // Why a call to the posts API failed, in words; 409 is the store being busy.
@@ -71,7 +94,10 @@ export function postFailureText(failure: ApiFailure): string {
     case 'notFound':
       return 'The post is no longer there, so the photo couldn’t be added.';
     case 'validation':
-      return withReference(failure.problem?.detail ?? REJECTED, failure.reference);
+      return withReference(
+        failure.problem?.detail ?? REJECTED,
+        failure.reference,
+      );
     case 'conflict':
     case 'failed':
       if (failure.status === 409) {
@@ -94,10 +120,13 @@ function transferText(error: unknown): string {
         ? 'The upload was interrupted. Check the connection, then press Try again.'
         : `The storage service answered with an error (HTTP ${String(error.status)}). Press Try again in a moment.`;
   }
-  return error instanceof Error ? error.message : 'The upload failed. Press Try again.';
+  return error instanceof Error
+    ? error.message
+    : 'The upload failed. Press Try again.';
 }
 
-// One photo, start to finish. Never throws for a refusal or a lost connection: the outcome says what to show.
+// One photo, start to finish. Never throws for a refusal or a lost connection:
+// the outcome says what to show.
 export async function uploadPostPhoto(
   file: File,
   postId: string,
@@ -106,14 +135,16 @@ export async function uploadPostPhoto(
   const transfer = deps.transfer ?? browserTransfer;
   let prepared;
   try {
-    // The default mode strips location and metadata: a post photo may become public later.
+    // The default mode strips location and metadata: a post photo may become
+    // public later.
     prepared = await preparePhoto(file, deps.codec ?? browserCodec, {
       limits: deps.limits ?? DEFAULT_MEDIA_LIMITS,
     });
   } catch (error) {
     return {
       ok: false,
-      message: error instanceof PhotoError ? error.message : transferText(error),
+      message:
+        error instanceof PhotoError ? error.message : transferText(error),
     };
   }
 
@@ -123,11 +154,16 @@ export async function uploadPostPhoto(
     sizeBytes: prepared.blob.size,
   };
 
-  // An expired link is not renewed: the same call asks again once, for a new photo id and a new link.
+  // An expired link is not renewed: the same call asks again once, for a new
+  // photo id and a new link.
   for (let attempt = 1; ; attempt += 1) {
     const requested = await deps.api.requestUpload(postId, request);
     if (!requested.ok) {
-      reportClientEvent({ event: 'upload.failed', step: 'request', status: requested.status });
+      reportClientEvent({
+        event: 'upload.failed',
+        step: 'request',
+        status: requested.status,
+      });
       return { ok: false, message: postFailureText(requested) };
     }
     const { media, upload } = requested.data;
@@ -136,7 +172,9 @@ export async function uploadPostPhoto(
         upload,
         prepared.blob,
         (sentBytes) => {
-          deps.onProgress?.(Math.min(1, sentBytes / Math.max(1, prepared.blob.size)));
+          deps.onProgress?.(
+            Math.min(1, sentBytes / Math.max(1, prepared.blob.size)),
+          );
         },
         deps.signal,
       );
@@ -148,7 +186,11 @@ export async function uploadPostPhoto(
           ? { status: error.status }
           : {}),
       });
-      if (error instanceof TransferError && error.status === 403 && attempt < 2) {
+      if (
+        error instanceof TransferError &&
+        error.status === 403 &&
+        attempt < 2
+      ) {
         continue;
       }
       return { ok: false, message: transferText(error) };
@@ -156,7 +198,11 @@ export async function uploadPostPhoto(
 
     const done = await deps.api.completeUpload(postId, media.mediaId);
     if (!done.ok) {
-      reportClientEvent({ event: 'upload.failed', step: 'complete', status: done.status });
+      reportClientEvent({
+        event: 'upload.failed',
+        step: 'complete',
+        status: done.status,
+      });
       return { ok: false, message: postFailureText(done) };
     }
     return {
@@ -169,7 +215,8 @@ export async function uploadPostPhoto(
   }
 }
 
-// Several photos chosen at once go ONE AT A TIME, each finished before the next starts; a failure stops the rest.
+// Several photos chosen at once go ONE AT A TIME, each finished before the next
+// starts; a failure stops the rest.
 export async function uploadPostPhotos(
   files: readonly File[],
   postId: string,

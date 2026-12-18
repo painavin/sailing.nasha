@@ -24,7 +24,6 @@
 using System;
 using System.Globalization;
 
-
 namespace NashaLib.Common.Visits;
 
 public static class VisitEventNames
@@ -52,8 +51,7 @@ public static class VisitQueries
 
     // One row per visit: t, path, isBot, city, region, country, ms (0 when
     // the page never reported a leave).
-    public static string Visits(DateTimeOffset from, DateTimeOffset to) =>
-        $"""
+    public static string Visits(DateTimeOffset from, DateTimeOffset to) => $"""
         let visitFrom = {Literal(from)};
         let visitTo = {Literal(to)};
         let leaves = AppEvents
@@ -81,8 +79,7 @@ public static class VisitQueries
 
     // One row: visits and botVisits, timed (people's visits that reported a
     // time) and totalMs.
-    public static string Summary(DateTimeOffset from, DateTimeOffset to) =>
-        $"""
+    public static string Summary(DateTimeOffset from, DateTimeOffset to) => $"""
         {Visits(from, to)}
         visits
         | summarize
@@ -92,8 +89,10 @@ public static class VisitQueries
             totalMs = sumif(ms, isBot == false)
         """;
 
-    public static string TopPages(DateTimeOffset from, DateTimeOffset to) =>
-        $"""
+    public static string TopPages(
+        DateTimeOffset from,
+        DateTimeOffset to
+    ) => $"""
         {Visits(from, to)}
         visits
         | where isBot == false
@@ -102,8 +101,10 @@ public static class VisitQueries
         | take {TopCount}
         """;
 
-    public static string TopPlaces(DateTimeOffset from, DateTimeOffset to) =>
-        $"""
+    public static string TopPlaces(
+        DateTimeOffset from,
+        DateTimeOffset to
+    ) => $"""
         {Visits(from, to)}
         visits
         | where isBot == false
@@ -115,8 +116,10 @@ public static class VisitQueries
     // Newest first, at most count lines; the caller asks for one more than
     // it shows, to know whether older visits remain.
     public static string Latest(
-        DateTimeOffset from, DateTimeOffset to, int count) =>
-        $"""
+        DateTimeOffset from,
+        DateTimeOffset to,
+        int count
+    ) => $"""
         {Visits(from, to)}
         visits
         | order by t desc
@@ -125,8 +128,7 @@ public static class VisitQueries
 
     // People only, grouped for the lifetime totals. The city is dropped
     // here, so it never reaches the stored record.
-    public static string Day(DateTimeOffset dayStart) =>
-        $"""
+    public static string Day(DateTimeOffset dayStart) => $"""
         {Visits(dayStart, dayStart.AddDays(1))}
         visits
         | where isBot == false
@@ -137,10 +139,14 @@ public static class VisitQueries
     private static string Literal(DateTimeOffset instant) =>
         string.Create(
             CultureInfo.InvariantCulture,
-            $"datetime({Stamp(instant)})");
+            $"datetime({Stamp(instant)})"
+        );
 
     private static string Stamp(DateTimeOffset instant) =>
-        instant.ToUniversalTime().ToString(
-            "yyyy-MM-ddTHH:mm:ss.fffffffZ",
-            CultureInfo.InvariantCulture);
+        instant
+            .ToUniversalTime()
+            .ToString(
+                "yyyy-MM-ddTHH:mm:ss.fffffffZ",
+                CultureInfo.InvariantCulture
+            );
 }

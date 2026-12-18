@@ -10,8 +10,8 @@
  *
  * Abstract
  *
- *      The area table of security section 1: who may read and edit each area, and the
- *      simulated vessel hidden below Editor.
+ *      The area table of security section 1: who may read and edit each area,
+ *      and the simulated vessel hidden below Editor.
  *
  * Author
  *
@@ -27,7 +27,8 @@ namespace NashaLib.Tests;
 
 public class AreaRulesFacts
 {
-    private static IReadOnlySet<Role> As(params Role[] roles) => roles.ToHashSet();
+    private static IReadOnlySet<Role> As(params Role[] roles) =>
+        roles.ToHashSet();
 
     [Theory]
     [InlineData(Area.Public, true, true, true, true, true, true)]
@@ -36,17 +37,29 @@ public class AreaRulesFacts
     [InlineData(Area.Documents, false, false, false, false, true, true)]
     [InlineData(Area.CrewDocuments, false, true, false, true, true, true)]
     [InlineData(Area.Admin, false, false, false, false, false, true)]
-    public void WhoMayRead(Area area, bool anonymous, bool crew, bool shoreContact, bool crewAndShore, bool editor, bool owner)
+    public void WhoMayRead(
+        Area area,
+        bool anonymous,
+        bool crew,
+        bool shoreContact,
+        bool crewAndShore,
+        bool editor,
+        bool owner
+    )
     {
         Assert.Equal(anonymous, AreaRules.CanRead(As(), area));
         Assert.Equal(crew, AreaRules.CanRead(As(Role.Crew), area));
         Assert.Equal(shoreContact, AreaRules.CanRead(As(Role.Lookout), area));
-        Assert.Equal(crewAndShore, AreaRules.CanRead(As(Role.Crew, Role.Lookout), area));
+        Assert.Equal(
+            crewAndShore,
+            AreaRules.CanRead(As(Role.Crew, Role.Lookout), area)
+        );
         Assert.Equal(editor, AreaRules.CanRead(As(Role.Editor), area));
         Assert.Equal(owner, AreaRules.CanRead(As(Role.Owner), area));
     }
 
-    // Guest is refused where the public is, in every area, for reading and for editing.
+    // Guest is refused where the public is, in every area, for reading and for
+    // editing.
     [Theory]
     [InlineData(Area.Public)]
     [InlineData(Area.Logbook)]
@@ -56,8 +69,14 @@ public class AreaRulesFacts
     [InlineData(Area.Admin)]
     public void GuestHasExactlyTheAnonymousRightsInEveryArea(Area area)
     {
-        Assert.Equal(AreaRules.CanRead(As(), area), AreaRules.CanRead(As(Role.Guest), area));
-        Assert.Equal(AreaRules.CanEdit(As(), area), AreaRules.CanEdit(As(Role.Guest), area));
+        Assert.Equal(
+            AreaRules.CanRead(As(), area),
+            AreaRules.CanRead(As(Role.Guest), area)
+        );
+        Assert.Equal(
+            AreaRules.CanEdit(As(), area),
+            AreaRules.CanEdit(As(Role.Guest), area)
+        );
         Assert.False(AreaRules.CanEdit(As(Role.Guest), area));
     }
 

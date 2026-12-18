@@ -39,7 +39,8 @@ import { Badge } from '@site/components/tiptap/ui-primitive/badge';
 type IconProps = React.SVGProps<SVGSVGElement>;
 type IconComponent = ({ className, ...props }: IconProps) => React.ReactElement;
 
-export interface ImageUploadButtonProps extends Omit<ButtonProps, 'type'>, UseImageUploadConfig {
+export interface ImageUploadButtonProps
+  extends Omit<ButtonProps, 'type'>, UseImageUploadConfig {
   /**
    * Optional text to display alongside the icon.
    */
@@ -52,7 +53,8 @@ export interface ImageUploadButtonProps extends Omit<ButtonProps, 'type'>, UseIm
   /**
    * Optional custom icon component to render instead of the default.
    */
-  icon?: React.MemoExoticComponent<IconComponent> | React.FC<IconProps> | undefined;
+  icon?:
+    React.MemoExoticComponent<IconComponent> | React.FC<IconProps> | undefined;
 }
 
 export function ImageShortcutBadge({
@@ -68,7 +70,10 @@ export function ImageShortcutBadge({
  *
  * For custom button implementations, use the `useImage` hook instead.
  */
-export const ImageUploadButton = forwardRef<HTMLButtonElement, ImageUploadButtonProps>(
+export const ImageUploadButton = forwardRef<
+  HTMLButtonElement,
+  ImageUploadButtonProps
+>(
   (
     {
       editor: providedEditor,
@@ -84,12 +89,19 @@ export const ImageUploadButton = forwardRef<HTMLButtonElement, ImageUploadButton
     ref,
   ) => {
     const { editor } = useTiptapEditor(providedEditor);
-    const { isVisible, canInsert, handleImage, label, isActive, shortcutKeys, Icon } =
-      useImageUpload({
-        editor,
-        hideWhenUnavailable,
-        onInserted,
-      });
+    const {
+      isVisible,
+      canInsert,
+      handleImage,
+      label,
+      isActive,
+      shortcutKeys,
+      Icon,
+    } = useImageUpload({
+      editor,
+      hideWhenUnavailable,
+      onInserted,
+    });
 
     const handleClick = useCallback(
       (event: React.MouseEvent<HTMLButtonElement>) => {

@@ -33,7 +33,11 @@ import {
   toSpeedGeoJson,
   TRACK_LAYERS,
 } from '@site/components/map/style';
-import { fitFeature, styleHasLayer, type FitTarget } from '@site/components/map/fit';
+import {
+  fitFeature,
+  styleHasLayer,
+  type FitTarget,
+} from '@site/components/map/fit';
 import { currentTheme } from '@site/components/map/theme-watch';
 import { providerFromConfig } from '@site/components/map/TrackMap';
 import { TrackLegList } from '@site/components/map/TrackLegList';
@@ -44,7 +48,11 @@ import type { TrackCollection, TrackFeature } from '@site/components/map/types';
 const SAMPLE_START = '2026-01-01T12:00:00Z';
 const SAMPLE_END = '2026-01-01T18:30:00Z';
 
-function sampleLeg(id: string, legIdx: number, distanceM?: number): TrackFeature {
+function sampleLeg(
+  id: string,
+  legIdx: number,
+  distanceM?: number,
+): TrackFeature {
   return {
     type: 'Feature',
     id,
@@ -102,9 +110,13 @@ describe('geo helpers', () => {
 
   it('shows a time in the named zone and says which zone it is', () => {
     expect(formatLegTime('2026-01-01T12:00:00Z', 'UTC')).toContain('12:00');
-    expect(formatLegTime('2026-01-01T12:00:00Z', 'America/New_York')).toContain('07:00');
+    expect(formatLegTime('2026-01-01T12:00:00Z', 'America/New_York')).toContain(
+      '07:00',
+    );
     // A bad zone falls back to UTC rather than throwing; a bad time is empty.
-    expect(formatLegTime('2026-01-01T12:00:00Z', 'Not/AZone')).toContain('12:00');
+    expect(formatLegTime('2026-01-01T12:00:00Z', 'Not/AZone')).toContain(
+      '12:00',
+    );
     expect(formatLegTime('nonsense', 'UTC')).toBe('');
   });
 
@@ -117,13 +129,19 @@ describe('geo helpers', () => {
 });
 
 describe('basemap style', () => {
-  const base = resolveBasemapUrl('/basemap', 'http://localhost:7180/where-we-are/');
+  const base = resolveBasemapUrl(
+    '/basemap',
+    'http://localhost:7180/where-we-are/',
+  );
 
   it('resolves a relative base against the page and drops a query, hash and trailing slash', () => {
     expect(base).toBe('http://localhost:7180/basemap');
-    expect(resolveBasemapUrl('https://maps.example/base/?x=1#y', 'http://localhost/')).toBe(
-      'https://maps.example/base',
-    );
+    expect(
+      resolveBasemapUrl(
+        'https://maps.example/base/?x=1#y',
+        'http://localhost/',
+      ),
+    ).toBe('https://maps.example/base');
   });
 
   it('points tiles, glyphs and sprites at the one contract, with the theme in the sprite name', () => {
@@ -134,7 +152,9 @@ describe('basemap style', () => {
       type: 'vector',
       url: 'pmtiles://http://localhost:7180/basemap/tiles.pmtiles',
     });
-    expect(light.glyphs).toBe('http://localhost:7180/basemap/fonts/{fontstack}/{range}.pbf');
+    expect(light.glyphs).toBe(
+      'http://localhost:7180/basemap/fonts/{fontstack}/{range}.pbf',
+    );
     expect(light.sprite).toBe('http://localhost:7180/basemap/sprites/light');
     expect(dark.sprite).toBe('http://localhost:7180/basemap/sprites/dark');
   });
@@ -183,7 +203,9 @@ describe('basemap style', () => {
 describe('theme', () => {
   it('prefers the class the toggle sets, then the device setting', () => {
     const root = (classes: string[]) =>
-      ({ classList: { contains: (name: string) => classes.includes(name) } }) as HTMLElement;
+      ({
+        classList: { contains: (name: string) => classes.includes(name) },
+      }) as HTMLElement;
     expect(currentTheme(root(['dark']), false)).toBe('dark');
     expect(currentTheme(root(['light']), true)).toBe('light');
     expect(currentTheme(root([]), true)).toBe('dark');
@@ -212,7 +234,9 @@ describe('failure messages', () => {
     expect(failureMessage(failure('forbidden'))).toContain('crew');
     expect(failureMessage(failure('validation'))).toContain('too large');
     expect(failureMessage(failure('failed'))).toContain('could not be loaded');
-    expect(failureMessage({ ...failure('failed'), timedOut: true })).toContain('too long');
+    expect(failureMessage({ ...failure('failed'), timedOut: true })).toContain(
+      'too long',
+    );
   });
 });
 
@@ -262,7 +286,11 @@ describe('speed and bearing helpers', () => {
       },
       properties: {
         ...sampleLeg('leg-x', 0).properties,
-        times: ['2026-01-01T00:00:00Z', '2026-01-01T12:00:00Z', '2026-01-01T12:00:00Z'],
+        times: [
+          '2026-01-01T00:00:00Z',
+          '2026-01-01T12:00:00Z',
+          '2026-01-01T12:00:00Z',
+        ],
       },
     };
 
@@ -273,9 +301,15 @@ describe('speed and bearing helpers', () => {
   });
 
   it('builds speed segments for the picked leg only, or every leg when none is picked', () => {
-    expect(toSpeedGeoJson(sampleTracks.features, 'leg-1').features).toHaveLength(2);
-    expect(toSpeedGeoJson(sampleTracks.features, null).features).toHaveLength(4);
-    expect(toSpeedGeoJson(sampleTracks.features, 'nope').features).toHaveLength(0);
+    expect(
+      toSpeedGeoJson(sampleTracks.features, 'leg-1').features,
+    ).toHaveLength(2);
+    expect(toSpeedGeoJson(sampleTracks.features, null).features).toHaveLength(
+      4,
+    );
+    expect(toSpeedGeoJson(sampleTracks.features, 'nope').features).toHaveLength(
+      0,
+    );
   });
 
   it('shows the speed layer, and hides the plain highlight, only when colouring by speed', () => {
@@ -294,7 +328,11 @@ describe('speed and bearing helpers', () => {
 describe('fitting to a picked leg', () => {
   function fakeMap() {
     const calls: Parameters<FitTarget['fitBounds']>[] = [];
-    return { calls, fitBounds: (...args: Parameters<FitTarget['fitBounds']>) => calls.push(args) };
+    return {
+      calls,
+      fitBounds: (...args: Parameters<FitTarget['fitBounds']>) =>
+        calls.push(args),
+    };
   }
   const overlay = { top: 190, right: 50, bottom: 50, left: 50 };
 
@@ -322,7 +360,12 @@ describe('fitting to a picked leg', () => {
     fitFeature(map, sampleLeg('leg-1', 1), undefined, true);
 
     expect(map.calls).toHaveLength(3);
-    expect(map.calls[0]?.[1].padding).toEqual({ top: 48, right: 48, bottom: 48, left: 48 });
+    expect(map.calls[0]?.[1].padding).toEqual({
+      top: 48,
+      right: 48,
+      bottom: 48,
+      left: 48,
+    });
   });
 
   it('still moves the map, without animation, for reduced motion', () => {

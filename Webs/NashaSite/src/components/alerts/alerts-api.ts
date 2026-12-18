@@ -9,8 +9,9 @@
  *
  * Abstract
  *
- *      The alarm channel calls, over the generated client. The server checks the role on every call; nothing here
- *      ever holds a Pushover key, the application token or an unmasked email: the server never sends them.
+ *      The alarm channel calls, over the generated client. The server checks
+ *      the role on every call; nothing here ever holds a Pushover key, the
+ *      application token or an unmasked email: the server never sends them.
  *
  * Author
  *
@@ -37,8 +38,11 @@ export function loadPushoverStatus(): Promise<ApiResult<PushoverStatus>> {
   return settle(() => api.GET('/api/alerts/pushover/me'));
 }
 
-// The answer holds the address to send the browser to: Pushover's own subscribe page.
-export function beginPushover(kind: PushoverKind): Promise<ApiResult<PushoverRedirect>> {
+// The answer holds the address to send the browser to: Pushover's own subscribe
+// page.
+export function beginPushover(
+  kind: PushoverKind,
+): Promise<ApiResult<PushoverRedirect>> {
   return settle(() =>
     kind === 'subscribe'
       ? api.POST('/api/alerts/pushover/subscribe')
@@ -56,7 +60,10 @@ export function listAlertPeople(): Promise<ApiResult<AlertPeople>> {
   return settle(() => api.GET('/api/alerts/people'));
 }
 
-export function setAlertEmail(personId: string, email: string): Promise<ApiResult<AlertPerson>> {
+export function setAlertEmail(
+  personId: string,
+  email: string,
+): Promise<ApiResult<AlertPerson>> {
   return settle(() =>
     api.PUT('/api/alerts/people/{personId}/email', {
       params: { path: { personId } },
@@ -65,15 +72,23 @@ export function setAlertEmail(personId: string, email: string): Promise<ApiResul
   );
 }
 
-export function clearAlertEmail(personId: string): Promise<ApiResult<AlertPerson>> {
+export function clearAlertEmail(
+  personId: string,
+): Promise<ApiResult<AlertPerson>> {
   return settle(() =>
-    api.DELETE('/api/alerts/people/{personId}/email', { params: { path: { personId } } }),
+    api.DELETE('/api/alerts/people/{personId}/email', {
+      params: { path: { personId } },
+    }),
   );
 }
 
-export function removeSubscriber(personId: string): Promise<ApiResult<AlertSubscriberRemoved>> {
+export function removeSubscriber(
+  personId: string,
+): Promise<ApiResult<AlertSubscriberRemoved>> {
   return settle(() =>
-    api.DELETE('/api/alerts/people/{personId}/pushover', { params: { path: { personId } } }),
+    api.DELETE('/api/alerts/people/{personId}/pushover', {
+      params: { path: { personId } },
+    }),
   );
 }
 
@@ -85,6 +100,10 @@ export function loadPushoverToken(): Promise<ApiResult<PushoverTokenStatus>> {
   return settle(() => api.GET('/api/alerts/pushover-token'));
 }
 
-export function savePushoverToken(token: string): Promise<ApiResult<PushoverTokenStatus>> {
-  return settle(() => api.PUT('/api/alerts/pushover-token', { body: { token } }));
+export function savePushoverToken(
+  token: string,
+): Promise<ApiResult<PushoverTokenStatus>> {
+  return settle(() =>
+    api.PUT('/api/alerts/pushover-token', { body: { token } }),
+  );
 }

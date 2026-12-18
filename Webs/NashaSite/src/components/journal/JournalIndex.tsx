@@ -10,8 +10,10 @@
  *
  * Abstract
  *
- *      The island of the Journal index: a kind filter, the posts newest first, and more posts as the reader nears the
- *      end of the list (an observer, with a visible Load more button as the keyboard path). One call draws a page.
+ *      The island of the Journal index: a kind filter, the posts newest first,
+ *      and more posts as the reader nears the end of the list (an observer,
+ *      with a visible Load more button as the keyboard path). One call draws a
+ *      page.
  *
  * Author
  *
@@ -69,9 +71,14 @@ function Posts({ list, filter }: { list: PostList; filter: KindFilterId }) {
   }
   if (list.phase === 'failed') {
     return (
-      <div className="mt-8 rounded-2xl border border-line bg-surface p-6" role="alert">
+      <div
+        className="mt-8 rounded-2xl border border-line bg-surface p-6"
+        role="alert"
+      >
         <p className="font-semibold">The posts could not be loaded.</p>
-        <p className="mt-1 text-ink-muted">Check your connection, then try again.</p>
+        <p className="mt-1 text-ink-muted">
+          Check your connection, then try again.
+        </p>
         <button
           type="button"
           className="mt-3 rounded-md border border-ink-muted/60 bg-surface px-3 py-1.5 text-sm font-semibold text-ink"
@@ -86,7 +93,9 @@ function Posts({ list, filter }: { list: PostList; filter: KindFilterId }) {
     return (
       <div className="mt-8 rounded-2xl border border-line bg-surface p-8">
         <p className="display text-2xl">
-          {filter === 'all' ? 'The first entries are on their way' : emptyText(filter)}
+          {filter === 'all'
+            ? 'The first entries are on their way'
+            : emptyText(filter)}
         </p>
         <p className="mt-2 text-ink-muted">
           {filter === 'all'
@@ -110,7 +119,8 @@ function Posts({ list, filter }: { list: PostList; filter: KindFilterId }) {
   );
 }
 
-// A visible button for keyboards and screen readers, plus an unseen marker that loads the next page when it nears the screen.
+// A visible button for keyboards and screen readers, plus an unseen marker that
+// loads the next page when it nears the screen.
 function MoreControl({ list }: { list: PostList }) {
   const marker = useRef<HTMLDivElement>(null);
   const { hasMore, loadingMore, moreFailure, loadMore, posts } = list;

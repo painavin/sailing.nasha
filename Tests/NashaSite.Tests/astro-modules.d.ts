@@ -5,8 +5,9 @@
  *
  * Abstract
  *
- *      Types the site's .astro components for the tests' own TypeScript project, which does not run the Astro
- *      language service (`astro check` covers the site itself).
+ *      Types the site's .astro components for the tests' own TypeScript
+ *      project, which does not run the Astro language service (`astro check`
+ *      covers the site itself).
  *
  * Author
  *

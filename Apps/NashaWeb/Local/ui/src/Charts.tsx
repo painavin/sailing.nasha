@@ -1,4 +1,5 @@
-// The two charts (uPlot): speed against time with the moving threshold, and distance from the Stay anchor with the diameter setting.
+// The two charts (uPlot): speed against time with the moving threshold, and
+// distance from the Stay anchor with the diameter setting.
 import { haversineM } from '@site/components/map/geo';
 import { useEffect, useRef } from 'react';
 import uPlot from 'uplot';
@@ -15,7 +16,8 @@ export interface ChartData {
 
 const seconds = (gpsFix: GpsFix, start: number): number => (Date.parse(gpsFix.time) - start) / 1000;
 
-// Seconds since the window's first GPS fix, speeds in knots, and the threshold as a flat line; only up to the playhead.
+// Seconds since the window's first GPS fix, speeds in knots, and the threshold
+// as a flat line; only up to the playhead.
 export function speedData(
   gpsFixes: readonly GpsFix[],
   labels: readonly (LabelEvent | undefined)[],
@@ -32,7 +34,8 @@ export function speedData(
   };
 }
 
-// The candidate being tested: its GPS fixes by distance from the anchor against the Stay diameter, up to the playhead.
+// The candidate being tested: its GPS fixes by distance from the anchor against
+// the Stay diameter, up to the playhead.
 export function anchorData(
   gpsFixes: readonly GpsFix[],
   testing: AttemptView | undefined,
@@ -65,7 +68,8 @@ export function anchorData(
   };
 }
 
-// Axis text, ticks and grid in colours that read on the page of the current theme.
+// Axis text, ticks and grid in colours that read on the page of the current
+// theme.
 function axisColours(dark: boolean) {
   const text = dark ? '#e6e6e6' : '#222222';
   const line = dark ? '#ffffff30' : '#00000020';
@@ -78,7 +82,8 @@ interface Props {
   data: ChartData;
   // Seconds since the window's first GPS fix at the playhead.
   playheadSeconds: number;
-  // Changes when the x axis does (a new window or candidate), so the chart is made again only then.
+  // Changes when the x axis does (a new window or candidate), so the chart is
+  // made again only then.
   xKey: string;
   dark: boolean;
 }

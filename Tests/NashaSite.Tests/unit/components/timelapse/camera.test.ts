@@ -36,7 +36,10 @@ describe('the timelapse camera', () => {
   it('Pause, or the end of the last Leg, stops following and asks for the whole year again', () => {
     const playing = onPlayingChange(INITIAL_CAMERA, false, true);
 
-    expect(onPlayingChange(playing, true, false)).toEqual({ following: false, fitRequest: 1 });
+    expect(onPlayingChange(playing, true, false)).toEqual({
+      following: false,
+      fitRequest: 1,
+    });
   });
 
   it('changes nothing when the player did not change', () => {
@@ -60,6 +63,9 @@ describe('the timelapse camera', () => {
   it('a new year ends Follow and fits the new year', () => {
     const following = onFollowToggle(INITIAL_CAMERA);
 
-    expect(onYearChange(following)).toEqual({ following: false, fitRequest: 1 });
+    expect(onYearChange(following)).toEqual({
+      following: false,
+      fitRequest: 1,
+    });
   });
 });

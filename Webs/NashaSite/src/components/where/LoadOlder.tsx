@@ -5,8 +5,9 @@
  *
  * Abstract
  *
- *      The end of the crew Passages list: the log comes a page at a time, newest first, so this asks for the next
- *      older page, or says plainly that the page has reached the most it loads.
+ *      The end of the crew Passages list: the log comes a page at a time,
+ *      newest first, so this asks for the next older page, or says plainly that
+ *      the page has reached the most it loads.
  *
  * Author
  *

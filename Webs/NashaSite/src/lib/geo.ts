@@ -26,7 +26,9 @@ export function haversineKm(from: GeoPoint, to: GeoPoint): number {
   const dLon = toRadians(to.lon - from.lon);
   const a =
     Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRadians(from.lat)) * Math.cos(toRadians(to.lat)) * Math.sin(dLon / 2) ** 2;
+    Math.cos(toRadians(from.lat)) *
+      Math.cos(toRadians(to.lat)) *
+      Math.sin(dLon / 2) ** 2;
   return 2 * EARTH_RADIUS_KM * Math.asin(Math.min(1, Math.sqrt(a)));
 }
 
@@ -37,7 +39,8 @@ export interface GeoBounds {
   readonly east: number;
 }
 
-// Doesn't handle tracks that cross the antimeridian; the server's simplified tracks will need that.
+// Doesn't handle tracks that cross the antimeridian; the server's simplified
+// tracks will need that.
 export function boundsOf(points: readonly GeoPoint[]): GeoBounds {
   if (points.length === 0) {
     throw new RangeError('boundsOf needs at least one point');

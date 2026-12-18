@@ -9,8 +9,9 @@
  *
  * Abstract
  *
- *      The plain text of a post body (TipTap's own generateText over the shared extension list), for the long-note
- *      excerpt and the editor's list. A body that is not a document gives an empty string.
+ *      The plain text of a post body (TipTap's own generateText over the shared
+ *      extension list), for the long-note excerpt and the editor's list. A body
+ *      that is not a document gives an empty string.
  *
  * Author
  *

@@ -5,8 +5,9 @@
  *
  * Abstract
  *
- *      The Owner's call that sets a Stay's kind, and the small state the Passages list runs on it. The server is the
- *      only authority: nothing changes until it says yes, and a failure puts the old kind back.
+ *      The Owner's call that sets a Stay's kind, and the small state the
+ *      Passages list runs on it. The server is the only authority: nothing
+ *      changes until it says yes, and a failure puts the old kind back.
  *
  * Author
  *
@@ -20,10 +21,13 @@ import { stayKindOf, stayKindSourceOf } from '../map/stay-kind';
 import type { StayKind, ValueSource } from '../map/types';
 
 export type StayKindOutcome =
-  { ok: true; kind: StayKind; source: ValueSource } | { ok: false; message: string };
+  | { ok: true; kind: StayKind; source: ValueSource }
+  | { ok: false; message: string };
 
-export const STAY_KIND_FAILED = 'The kind was not saved. Try again in a moment.';
-export const STAY_KIND_SIGNED_OUT = 'Sign in as the owner again to change this.';
+export const STAY_KIND_FAILED =
+  'The kind was not saved. Try again in a moment.';
+export const STAY_KIND_SIGNED_OUT =
+  'Sign in as the owner again to change this.';
 
 // Plain words only: no id, no status number.
 export function stayKindFailureText(failure: ApiFailure): string {
@@ -53,7 +57,8 @@ export async function requestStayKind(
 }
 
 export interface StayKindState {
-  // The Stay with a save in flight, and the kind its radio group shows meanwhile; the old one returns on a failure.
+  // The Stay with a save in flight, and the kind its radio group shows
+  // meanwhile; the old one returns on a failure.
   pending: { id: string; kind: StayKind } | null;
   // What the server confirmed, over what the page loaded with.
   confirmed: Readonly<Record<string, { kind: StayKind; source: ValueSource }>>;
@@ -65,14 +70,25 @@ export type StayKindAction =
   | { type: 'done'; id: string; kind: StayKind; source: ValueSource }
   | { type: 'failed'; id: string; message: string };
 
-export const INITIAL_STAY_KIND: StayKindState = { pending: null, confirmed: {}, failed: null };
+export const INITIAL_STAY_KIND: StayKindState = {
+  pending: null,
+  confirmed: {},
+  failed: null,
+};
 
-export function stayKindReducer(state: StayKindState, action: StayKindAction): StayKindState {
+export function stayKindReducer(
+  state: StayKindState,
+  action: StayKindAction,
+): StayKindState {
   switch (action.type) {
     case 'start':
       // One save at a time: a second click while one is in flight is ignored.
       return state.pending === null
-        ? { ...state, pending: { id: action.id, kind: action.kind }, failed: null }
+        ? {
+            ...state,
+            pending: { id: action.id, kind: action.kind },
+            failed: null,
+          }
         : state;
     case 'done':
       return {
@@ -84,6 +100,10 @@ export function stayKindReducer(state: StayKindState, action: StayKindAction): S
         failed: null,
       };
     case 'failed':
-      return { ...state, pending: null, failed: { id: action.id, message: action.message } };
+      return {
+        ...state,
+        pending: null,
+        failed: { id: action.id, message: action.message },
+      };
   }
 }

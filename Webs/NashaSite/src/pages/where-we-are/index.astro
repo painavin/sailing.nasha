@@ -13,8 +13,8 @@
  *
  * Abstract
  *
- *      The Where we are tab: the public sees a region only; the crew cards are an island that fetches the exact track
- *      from the API after sign-in.
+ *      The Where we are tab: the public sees a region only; the crew cards are
+ *      an island that fetches the exact track from the API after sign-in.
  *
  * Author
  *
@@ -35,18 +35,27 @@ import {
 } from '../../components/where/layout';
 import { site } from '../../content/site';
 import { rolesBootScript } from '../../lib/roles-cache';
-import { HIDE_FOR_ATTRIBUTE, LOCATION_ROLES, ROLES_ATTRIBUTE } from '../../lib/site-tabs';
+import {
+  HIDE_FOR_ATTRIBUTE,
+  LOCATION_ROLES,
+  ROLES_ATTRIBUTE,
+} from '../../lib/site-tabs';
 
-// boat-data section 1 to gps-fix-serving section 2: the public sees a region only. Crew's exact track is never built into this page: the crew cards are an
-// island that fetches it from the API after sign-in, and only wakes when it is shown. Both audiences fill the same
-// grid slots (components/where/layout.ts), so nothing moves when the audience is decided; the boot script settles it
+// boat-data section 1 to gps-fix-serving section 2: the public sees a region
+// only. Crew's exact track is never built into this page: the crew cards are an
+// island that fetches it from the API after sign-in, and only wakes when it is
+// shown. Both audiences fill the same grid slots (components/where/layout.ts),
+// so nothing moves when the audience is decided; the boot script settles it
 // before first paint from the roles the header remembers.
 const crewOnly = {
   [ROLES_ATTRIBUTE]: LOCATION_ROLES.join(' '),
   [CREW_CARDS_ATTRIBUTE]: '',
   hidden: true,
 };
-const publicOnly = { [HIDE_FOR_ATTRIBUTE]: LOCATION_ROLES.join(' '), [PUBLIC_CARDS_ATTRIBUTE]: '' };
+const publicOnly = {
+  [HIDE_FOR_ATTRIBUTE]: LOCATION_ROLES.join(' '),
+  [PUBLIC_CARDS_ATTRIBUTE]: '',
+};
 ---
 
 <BaseLayout title="Where we are · SV Nasha" description={site.description}>
@@ -81,7 +90,7 @@ const publicOnly = { [HIDE_FOR_ATTRIBUTE]: LOCATION_ROLES.join(' '), [PUBLIC_CAR
 <script>
   import { startEarlyBasemap } from '../../components/map/basemap-warm';
 
-  // Crew only: starts the token, the connection and the PMTiles header read once the crew cards are shown, without
-  // waiting for the map island.
+  // Crew only: starts the token, the connection and the PMTiles header read
+  // once the crew cards are shown, without waiting for the map island.
   startEarlyBasemap(document, window.location.href);
 </script>

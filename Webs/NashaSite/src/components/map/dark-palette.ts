@@ -9,8 +9,10 @@
  *
  * Abstract
  *
- *      The dark colours of every site map: one plain-data palette, the Protomaps flavour and the coast line made from
- *      it, and the dark colours of the Seamap chart and the GeoNames places. Pure data; the light theme is not here.
+ *      The dark colours of every site map: one plain-data palette, the
+ *      Protomaps flavour and the coast line made from it, and the dark colours
+ *      of the Seamap chart and the GeoNames places. Pure data; the light theme
+ *      is not here.
  *
  * Author
  *
@@ -27,7 +29,8 @@ export interface Hsl {
   l: number;
 }
 
-// The colours Navin chose, as hue, saturation and lightness; `sea` is the lightness of the chart's text and lines.
+// The colours Navin chose, as hue, saturation and lightness; `sea` is the
+// lightness of the chart's text and lines.
 export const DARK_HSL = {
   land: { h: 216, s: 25, l: 34 },
   water: { h: 211, s: 66, l: 19 },
@@ -61,7 +64,8 @@ function shifted(colour: Hsl, lightness: number): string {
 
 const hsl = DARK_HSL;
 
-// Colours with no value of their own follow another: land use, buildings and road casings the land, the minor labels the label.
+// Colours with no value of their own follow another: land use, buildings and
+// road casings the land, the minor labels the label.
 export const DARK_PALETTE = {
   land: hslToHex(hsl.land),
   water: hslToHex(hsl.water),
@@ -76,7 +80,8 @@ export const DARK_PALETTE = {
   labelMinor: shifted(hsl.label, -8),
   halo: hslToHex(hsl.halo),
   ocean: hslToHex(hsl.ocean),
-  // The Seamap chart is drawn for a light chart; these replace its dark text and lines.
+  // The Seamap chart is drawn for a light chart; these replace its dark text
+  // and lines.
   seaLine: hslToHex({ h: 210, s: 25, l: hsl.sea }),
   seaGrey: hslToHex({ h: 205, s: 15, l: hsl.sea - 12 }),
   seaDanger: '#ffb3b3',
@@ -172,9 +177,13 @@ export function darkFlavor(): Flavor {
   };
 }
 
-// The base map's layers for a theme. The dark map also gets a coast line along the edge of the land (the base map draws land
-// and sea with no outline), just above the water.
-export function basemapLayers(source: string, theme: MapTheme): LayerSpecification[] {
+// The base map's layers for a theme. The dark map also gets a coast line along
+// the edge of the land (the base map draws land and sea with no outline), just
+// above the water.
+export function basemapLayers(
+  source: string,
+  theme: MapTheme,
+): LayerSpecification[] {
   if (theme === 'light') {
     return layers(source, namedFlavor('light'), { lang: 'en' });
   }
@@ -187,7 +196,17 @@ export function basemapLayers(source: string, theme: MapTheme): LayerSpecificati
     layout: { 'line-join': 'round' },
     paint: {
       'line-color': p.coast,
-      'line-width': ['interpolate', ['linear'], ['zoom'], 4, 0.8, 10, 1.3, 15, 2],
+      'line-width': [
+        'interpolate',
+        ['linear'],
+        ['zoom'],
+        4,
+        0.8,
+        10,
+        1.3,
+        15,
+        2,
+      ],
     },
   };
   const waterIdx = base.findIndex((layer) => layer.id === 'water');
@@ -195,7 +214,8 @@ export function basemapLayers(source: string, theme: MapTheme): LayerSpecificati
   return base;
 }
 
-// The Seamap layers' light-chart colours, as @openwaters/seamap writes them, mapped to the dark ones.
+// The Seamap layers' light-chart colours, as @openwaters/seamap writes them,
+// mapped to the dark ones.
 const SEAMAP_DARK: Readonly<Record<string, string>> = {
   '#333': p.seaLine,
   '#3d3d3d': p.seaLine,
@@ -206,7 +226,8 @@ const SEAMAP_DARK: Readonly<Record<string, string>> = {
   gray: p.seaGrey,
   green: '#5ddc7a',
   '#ec008c': '#ff5cc0',
-  // The chart's 80% white halo becomes the dark halo at 85% (an 8-digit hex colour).
+  // The chart's 80% white halo becomes the dark halo at 85% (an 8-digit hex
+  // colour).
   'rgba(255,255,255,0.8)': `${p.halo}d9`,
 };
 
@@ -218,16 +239,22 @@ function recolour(value: unknown): unknown {
     return value.map((item: unknown) => recolour(item));
   }
   if (value !== null && typeof value === 'object') {
-    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, recolour(item)]));
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, recolour(item)]),
+    );
   }
   return value;
 }
 
 // The chart layers with only their paint recoloured for the dark map.
-export function darkSeamapLayers<T extends { id: string }>(chartLayers: readonly T[]): T[] {
+export function darkSeamapLayers<T extends { id: string }>(
+  chartLayers: readonly T[],
+): T[] {
   return chartLayers.map((layer) => {
     const paint = (layer as { paint?: unknown }).paint;
-    return paint === undefined ? layer : { ...layer, paint: recolour(paint) as never };
+    return paint === undefined
+      ? layer
+      : { ...layer, paint: recolour(paint) as never };
   });
 }
 

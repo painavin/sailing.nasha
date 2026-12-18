@@ -10,7 +10,8 @@
  *
  * Abstract
  *
- *      The footer: social links and email sign-up (both coming soon), plus the API status.
+ *      The footer: social links and email sign-up (both coming soon), plus the
+ *      API status.
  *
  * Author
  *
@@ -25,7 +26,8 @@ import { site, socialLinks } from '../../content/site';
 const year = new Date().getFullYear();
 ---
 
-{/* Social links and email sign-up (both coming soon), plus the API status Navin asked for.
+{/* Social links and email sign-up (both coming soon), plus the API status Navin
+    asked for.
      Navy in both themes, so the focus ring uses light teal (docs/architecture/site/accessibility-and-performance.md section 1). */}
 <footer class="bg-linear-to-br from-nasha-navy via-nasha-navy to-nasha-indigo text-nasha-mist [--emblem-gap:var(--color-nasha-navy)] [--emblem-ribbon:var(--color-nasha-mist)] [--color-accent:var(--color-nasha-teal)]">
   <div class="mx-auto grid max-w-6xl gap-12 px-5 py-14 sm:grid-cols-2 lg:grid-cols-[1.4fr_1fr_1fr]">
@@ -86,7 +88,10 @@ const year = new Date().getFullYear();
         </a>
         {', CC BY 4.0'}
       </p>
-      <a href="/privacy" class="underline underline-offset-4 hover:text-nasha-mist">
+      <a
+        href="/privacy"
+        class="underline underline-offset-4 hover:text-nasha-mist"
+      >
         Privacy
       </a>
     </div>

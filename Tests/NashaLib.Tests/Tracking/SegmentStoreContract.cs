@@ -1,4 +1,5 @@
-// The contract every ISegmentStore keeps (D0), run against memory, the Cosmos store over the document fake, and Sqlite; plus the stored shape.
+// The contract every ISegmentStore keeps (D0), run against memory, the Cosmos
+// store over the document fake, and Sqlite; plus the stored shape.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -6,13 +7,10 @@ using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
-
 using NashaLib.Common;
 using NashaLib.Logbook;
 using NashaLib.Tracking;
-
 using Xunit;
-
 
 namespace NashaLib.Tests;
 
@@ -26,7 +24,12 @@ public abstract class SegmentStoreContract
 
     internal abstract ISegmentStore CreateStore();
 
-    internal static Segment Make(int startHour, SegmentKind kind = SegmentKind.Leg, string vessel = Vessels.Nasha, int hours = 2) =>
+    internal static Segment Make(
+        int startHour,
+        SegmentKind kind = SegmentKind.Leg,
+        string vessel = Vessels.Nasha,
+        int hours = 2
+    ) =>
         new(
             vessel,
             kind,
@@ -44,18 +47,26 @@ public abstract class SegmentStoreContract
             kind == SegmentKind.Leg ? 10.0 : null,
             1,
             4000,
-            false)
+            false
+        )
         {
-            Centre = kind == SegmentKind.Stay ? new GeoPoint(1.05, -30.0) : null,
+            Centre =
+                kind == SegmentKind.Stay ? new GeoPoint(1.05, -30.0) : null,
             RadiusM = kind == SegmentKind.Stay ? 40.0 : null,
-            StayKind = kind == SegmentKind.Stay ? Tracking.StayKind.Marina : null,
-            StayKindSource = kind == SegmentKind.Stay ? Tracking.ValueSource.Default : null,
+            StayKind =
+                kind == SegmentKind.Stay ? Tracking.StayKind.Marina : null,
+            StayKindSource =
+                kind == SegmentKind.Stay ? Tracking.ValueSource.Default : null,
         };
 
     [Fact]
     public async Task NothingStoredListsAsEmpty()
     {
-        Result<IReadOnlyList<Segment>> listed = await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None);
+        Result<IReadOnlyList<Segment>> listed = await Store.ListAsync(
+            Vessels.Nasha,
+            new SegmentRange(),
+            None
+        );
 
         Assert.True(listed.IsSuccess);
         Assert.Empty(listed.Value);
@@ -67,18 +78,35 @@ public abstract class SegmentStoreContract
         Segment stay = Make(0, SegmentKind.Stay);
         Segment leg = Make(3);
 
-        Result<SegmentWriteCounts> written = await Store.UpsertAsync(Vessels.Nasha, [leg, stay], None);
+        Result<SegmentWriteCounts> written = await Store.UpsertAsync(
+            Vessels.Nasha,
+            [leg, stay],
+            None
+        );
 
         Assert.Equal(new SegmentWriteCounts(2, 0, 0), written.Value);
-        Assert.Equal([stay, leg], (await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value);
+        Assert.Equal(
+            [stay, leg],
+            (
+                await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None)
+            ).Value
+        );
     }
 
     [Fact]
     public async Task ARerunChangesNothing()
     {
-        await Store.UpsertAsync(Vessels.Nasha, [Make(0), Make(3, SegmentKind.Stay)], None);
+        await Store.UpsertAsync(
+            Vessels.Nasha,
+            [Make(0), Make(3, SegmentKind.Stay)],
+            None
+        );
 
-        Result<SegmentWriteCounts> again = await Store.UpsertAsync(Vessels.Nasha, [Make(0), Make(3, SegmentKind.Stay)], None);
+        Result<SegmentWriteCounts> again = await Store.UpsertAsync(
+            Vessels.Nasha,
+            [Make(0), Make(3, SegmentKind.Stay)],
+            None
+        );
 
         Assert.Equal(new SegmentWriteCounts(0, 0, 2), again.Value);
     }
@@ -88,22 +116,60 @@ public abstract class SegmentStoreContract
     {
         await Store.UpsertAsync(Vessels.Nasha, [Make(0)], None);
 
-        Segment changed = Make(0) with { End = SyntheticTrack.Origin.AddHours(5), Open = true };
-        Result<SegmentWriteCounts> written = await Store.UpsertAsync(Vessels.Nasha, [changed], None);
+        Segment changed = Make(0) with
+        {
+            End = SyntheticTrack.Origin.AddHours(5),
+            Open = true,
+        };
+        Result<SegmentWriteCounts> written = await Store.UpsertAsync(
+            Vessels.Nasha,
+            [changed],
+            None
+        );
 
         Assert.Equal(new SegmentWriteCounts(0, 1, 0), written.Value);
-        Assert.Equal([changed], (await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value);
+        Assert.Equal(
+            [changed],
+            (
+                await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None)
+            ).Value
+        );
     }
 
     [Fact]
     public async Task ARangeReturnsOnlyWhatOverlapsIt()
     {
-        await Store.UpsertAsync(Vessels.Nasha, [Make(0), Make(10), Make(20)], None);
+        await Store.UpsertAsync(
+            Vessels.Nasha,
+            [Make(0), Make(10), Make(20)],
+            None
+        );
 
-        // [10h, 12h] overlaps a query from 12h exactly (touching counts), but not one from 12h + 1 ms; Until is exclusive.
-        IReadOnlyList<Segment> from12 = (await Store.ListAsync(Vessels.Nasha, new SegmentRange(From: SyntheticTrack.Origin.AddHours(12)), None)).Value;
-        IReadOnlyList<Segment> after12 = (await Store.ListAsync(Vessels.Nasha, new SegmentRange(From: SyntheticTrack.Origin.AddHours(12).AddMilliseconds(1)), None)).Value;
-        IReadOnlyList<Segment> until10 = (await Store.ListAsync(Vessels.Nasha, new SegmentRange(Until: SyntheticTrack.Origin.AddHours(10)), None)).Value;
+        // [10h, 12h] overlaps a query from 12h exactly (touching counts), but
+        // not one from 12h + 1 ms; Until is exclusive.
+        IReadOnlyList<Segment> from12 = (
+            await Store.ListAsync(
+                Vessels.Nasha,
+                new SegmentRange(From: SyntheticTrack.Origin.AddHours(12)),
+                None
+            )
+        ).Value;
+        IReadOnlyList<Segment> after12 = (
+            await Store.ListAsync(
+                Vessels.Nasha,
+                new SegmentRange(
+                    From: SyntheticTrack.Origin.AddHours(12).AddMilliseconds(1)
+                ),
+                None
+            )
+        ).Value;
+        IReadOnlyList<Segment> until10 = (
+            await Store.ListAsync(
+                Vessels.Nasha,
+                new SegmentRange(Until: SyntheticTrack.Origin.AddHours(10)),
+                None
+            )
+        ).Value;
 
         Assert.Equal(2, from12.Count);
         Assert.Single(after12);
@@ -117,41 +183,95 @@ public abstract class SegmentStoreContract
         Segment first = Make(0);
         await Store.UpsertAsync(Vessels.Nasha, [first, Make(3)], None);
 
-        Result<int> removed = await Store.DeleteAsync(Vessels.Nasha, [first.Id, "segment:nasha:leg:1"], None);
+        Result<int> removed = await Store.DeleteAsync(
+            Vessels.Nasha,
+            [first.Id, "segment:nasha:leg:1"],
+            None
+        );
 
         Assert.Equal(1, removed.Value);
-        Assert.Single((await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value);
+        Assert.Single(
+            (
+                await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None)
+            ).Value
+        );
     }
 
     [Fact]
     public async Task VesselsAreKeptApart()
     {
         await Store.UpsertAsync(Vessels.Nasha, [Make(0)], None);
-        await Store.UpsertAsync(Vessels.Sim, [Make(0, vessel: Vessels.Sim)], None);
+        await Store.UpsertAsync(
+            Vessels.Sim,
+            [Make(0, vessel: Vessels.Sim)],
+            None
+        );
 
-        Assert.Single((await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value);
-        Assert.Equal(Vessels.Sim, (await Store.ListAsync(Vessels.Sim, new SegmentRange(), None)).Value[0].VesselId);
+        Assert.Single(
+            (
+                await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None)
+            ).Value
+        );
+        Assert.Equal(
+            Vessels.Sim,
+            (await Store.ListAsync(Vessels.Sim, new SegmentRange(), None))
+                .Value[0]
+                .VesselId
+        );
     }
 
     [Fact]
     public async Task AnUnknownVesselOrAForeignSegmentIsRefused()
     {
-        Assert.Equal(ErrorKind.NotFound, (await Store.ListAsync("nope", new SegmentRange(), None)).Error!.Kind);
-        Assert.Equal(ErrorKind.Validation, (await Store.UpsertAsync(Vessels.Nasha, [Make(0, vessel: Vessels.Sim)], None)).Error!.Kind);
+        Assert.Equal(
+            ErrorKind.NotFound,
+            (await Store.ListAsync("nope", new SegmentRange(), None))
+                .Error!
+                .Kind
+        );
+        Assert.Equal(
+            ErrorKind.Validation,
+            (
+                await Store.UpsertAsync(
+                    Vessels.Nasha,
+                    [Make(0, vessel: Vessels.Sim)],
+                    None
+                )
+            )
+                .Error!
+                .Kind
+        );
     }
 
     [Fact]
     public async Task DeleteAllRemovesEveryStoredSegmentOfOneVesselAndNoOther()
     {
-        await Store.UpsertAsync(Vessels.Nasha, [Make(0), Make(3, SegmentKind.Stay)], None);
-        await Store.UpsertAsync(Vessels.Sim, [Make(0, vessel: Vessels.Sim)], None);
+        await Store.UpsertAsync(
+            Vessels.Nasha,
+            [Make(0), Make(3, SegmentKind.Stay)],
+            None
+        );
+        await Store.UpsertAsync(
+            Vessels.Sim,
+            [Make(0, vessel: Vessels.Sim)],
+            None
+        );
 
         Result<int> removed = await Store.DeleteAllAsync(Vessels.Nasha, None);
 
         Assert.Equal(2, removed.Value);
-        Assert.Empty((await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value);
-        Assert.Single((await Store.ListAsync(Vessels.Sim, new SegmentRange(), None)).Value);
-        Assert.Equal(ErrorKind.NotFound, (await Store.DeleteAllAsync("nope", None)).Error!.Kind);
+        Assert.Empty(
+            (
+                await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None)
+            ).Value
+        );
+        Assert.Single(
+            (await Store.ListAsync(Vessels.Sim, new SegmentRange(), None)).Value
+        );
+        Assert.Equal(
+            ErrorKind.NotFound,
+            (await Store.DeleteAllAsync("nope", None)).Error!.Kind
+        );
     }
 
     [Fact]
@@ -159,8 +279,14 @@ public abstract class SegmentStoreContract
     {
         await Store.UpsertAsync(Vessels.Nasha, [Make(0), Make(3)], None);
 
-        await Store.UpsertAsync(Vessels.Nasha, [Make(0) with { DistanceM = 99 }], None);
-        IReadOnlyList<Segment> listed = (await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value;
+        await Store.UpsertAsync(
+            Vessels.Nasha,
+            [Make(0) with { DistanceM = 99 }],
+            None
+        );
+        IReadOnlyList<Segment> listed = (
+            await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None)
+        ).Value;
 
         Assert.Equal([99, 1234.5], listed.Select(segment => segment.DistanceM));
     }
@@ -172,14 +298,29 @@ public abstract class SegmentStoreContract
         Segment other = Make(5);
         await Store.UpsertAsync(Vessels.Nasha, [hiddenOne, other], None);
 
-        Result<bool> hidden = await Store.SetPublicVisibleAsync(Vessels.Nasha, hiddenOne.Id, false, None);
-        Result<bool> again = await Store.SetPublicVisibleAsync(Vessels.Nasha, hiddenOne.Id, false, None);
+        Result<bool> hidden = await Store.SetPublicVisibleAsync(
+            Vessels.Nasha,
+            hiddenOne.Id,
+            false,
+            None
+        );
+        Result<bool> again = await Store.SetPublicVisibleAsync(
+            Vessels.Nasha,
+            hiddenOne.Id,
+            false,
+            None
+        );
 
         Assert.True(other.PublicVisible);
         Assert.True(hidden.Value);
         Assert.False(again.Value);
-        IReadOnlyList<Segment> listed = (await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value;
-        Assert.Equal([false, true], listed.Select(segment => segment.PublicVisible));
+        IReadOnlyList<Segment> listed = (
+            await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None)
+        ).Value;
+        Assert.Equal(
+            [false, true],
+            listed.Select(segment => segment.PublicVisible)
+        );
         Assert.Equal(hiddenOne with { PublicVisible = false }, listed[0]);
     }
 
@@ -190,12 +331,24 @@ public abstract class SegmentStoreContract
         await Store.UpsertAsync(Vessels.Nasha, [leg], None);
         await Store.SetPublicVisibleAsync(Vessels.Nasha, leg.Id, false, None);
 
-        Result<SegmentWriteCounts> same = await Store.UpsertAsync(Vessels.Nasha, [leg], None);
-        Result<SegmentWriteCounts> grown = await Store.UpsertAsync(Vessels.Nasha, [leg with { End = leg.End.AddHours(1), GpsFixes = 20 }], None);
+        Result<SegmentWriteCounts> same = await Store.UpsertAsync(
+            Vessels.Nasha,
+            [leg],
+            None
+        );
+        Result<SegmentWriteCounts> grown = await Store.UpsertAsync(
+            Vessels.Nasha,
+            [leg with { End = leg.End.AddHours(1), GpsFixes = 20 }],
+            None
+        );
 
         Assert.Equal(new SegmentWriteCounts(0, 0, 1), same.Value);
         Assert.Equal(new SegmentWriteCounts(0, 1, 0), grown.Value);
-        Segment stored = Assert.Single((await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value);
+        Segment stored = Assert.Single(
+            (
+                await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None)
+            ).Value
+        );
         Assert.False(stored.PublicVisible);
         Assert.Equal(20, stored.GpsFixes);
     }
@@ -207,7 +360,19 @@ public abstract class SegmentStoreContract
 
         await Store.UpsertAsync(Vessels.Nasha, [leg], None);
 
-        Assert.False(Assert.Single((await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value).PublicVisible);
+        Assert.False(
+            Assert
+                .Single(
+                    (
+                        await Store.ListAsync(
+                            Vessels.Nasha,
+                            new SegmentRange(),
+                            None
+                        )
+                    ).Value
+                )
+                .PublicVisible
+        );
     }
 
     [Fact]
@@ -216,16 +381,48 @@ public abstract class SegmentStoreContract
         Segment stay = Make(0, SegmentKind.Stay);
         await Store.UpsertAsync(Vessels.Nasha, [stay], None);
 
-        Result<bool> unknown = await Store.SetPublicVisibleAsync(Vessels.Nasha, "segment:nasha:leg:1", false, None);
-        Result<bool> otherVessel = await Store.SetPublicVisibleAsync("nope", stay.Id, false, None);
-        Result<bool> forStay = await Store.SetPublicVisibleAsync(Vessels.Nasha, stay.Id, false, None);
-        Result<bool> again = await Store.SetPublicVisibleAsync(Vessels.Nasha, stay.Id, false, None);
+        Result<bool> unknown = await Store.SetPublicVisibleAsync(
+            Vessels.Nasha,
+            "segment:nasha:leg:1",
+            false,
+            None
+        );
+        Result<bool> otherVessel = await Store.SetPublicVisibleAsync(
+            "nope",
+            stay.Id,
+            false,
+            None
+        );
+        Result<bool> forStay = await Store.SetPublicVisibleAsync(
+            Vessels.Nasha,
+            stay.Id,
+            false,
+            None
+        );
+        Result<bool> again = await Store.SetPublicVisibleAsync(
+            Vessels.Nasha,
+            stay.Id,
+            false,
+            None
+        );
 
         Assert.Equal(ErrorKind.NotFound, unknown.Error!.Kind);
         Assert.Equal(ErrorKind.NotFound, otherVessel.Error!.Kind);
         Assert.True(forStay.Value);
         Assert.False(again.Value);
-        Assert.False(Assert.Single((await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value).PublicVisible);
+        Assert.False(
+            Assert
+                .Single(
+                    (
+                        await Store.ListAsync(
+                            Vessels.Nasha,
+                            new SegmentRange(),
+                            None
+                        )
+                    ).Value
+                )
+                .PublicVisible
+        );
     }
 
     [Fact]
@@ -235,18 +432,55 @@ public abstract class SegmentStoreContract
         Segment leg = Make(5);
         await Store.UpsertAsync(Vessels.Nasha, [stay, leg], None);
 
-        Result<bool> set = await Store.SetStayKindAsync(Vessels.Nasha, stay.Id, StayKind.Anchor, None);
-        Result<bool> again = await Store.SetStayKindAsync(Vessels.Nasha, stay.Id, StayKind.Anchor, None);
-        Result<bool> forLeg = await Store.SetStayKindAsync(Vessels.Nasha, leg.Id, StayKind.Anchor, None);
-        Result<bool> unknown = await Store.SetStayKindAsync(Vessels.Nasha, "segment:nasha:stay:1", StayKind.Anchor, None);
-        Result<bool> otherVessel = await Store.SetStayKindAsync("nope", stay.Id, StayKind.Anchor, None);
-        Result<bool> undefined = await Store.SetStayKindAsync(Vessels.Nasha, stay.Id, (StayKind)9, None);
+        Result<bool> set = await Store.SetStayKindAsync(
+            Vessels.Nasha,
+            stay.Id,
+            StayKind.Anchor,
+            None
+        );
+        Result<bool> again = await Store.SetStayKindAsync(
+            Vessels.Nasha,
+            stay.Id,
+            StayKind.Anchor,
+            None
+        );
+        Result<bool> forLeg = await Store.SetStayKindAsync(
+            Vessels.Nasha,
+            leg.Id,
+            StayKind.Anchor,
+            None
+        );
+        Result<bool> unknown = await Store.SetStayKindAsync(
+            Vessels.Nasha,
+            "segment:nasha:stay:1",
+            StayKind.Anchor,
+            None
+        );
+        Result<bool> otherVessel = await Store.SetStayKindAsync(
+            "nope",
+            stay.Id,
+            StayKind.Anchor,
+            None
+        );
+        Result<bool> undefined = await Store.SetStayKindAsync(
+            Vessels.Nasha,
+            stay.Id,
+            (StayKind)9,
+            None
+        );
 
-        Segment stored = (await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value.Single(segment => segment.Kind == SegmentKind.Stay);
+        Segment stored = (
+            await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None)
+        ).Value.Single(segment => segment.Kind == SegmentKind.Stay);
         Assert.True(set.Value);
         Assert.False(again.Value);
-        Assert.All(new[] { forLeg, unknown, otherVessel, undefined }, result => Assert.Equal(ErrorKind.NotFound, result.Error!.Kind));
-        Assert.Equal((StayKind.Anchor, ValueSource.Owner), (stored.StayKind!.Value, stored.StayKindSource!.Value));
+        Assert.All(new[] { forLeg, unknown, otherVessel, undefined }, result =>
+            Assert.Equal(ErrorKind.NotFound, result.Error!.Kind)
+        );
+        Assert.Equal(
+            (StayKind.Anchor, ValueSource.Owner),
+            (stored.StayKind!.Value, stored.StayKindSource!.Value)
+        );
     }
 
     [Fact]
@@ -254,37 +488,108 @@ public abstract class SegmentStoreContract
     {
         Segment stay = Make(0, SegmentKind.Stay);
         await Store.UpsertAsync(Vessels.Nasha, [stay], None);
-        await Store.SetStayKindAsync(Vessels.Nasha, stay.Id, StayKind.Mooring, None);
+        await Store.SetStayKindAsync(
+            Vessels.Nasha,
+            stay.Id,
+            StayKind.Mooring,
+            None
+        );
         await Store.SetPublicVisibleAsync(Vessels.Nasha, stay.Id, false, None);
 
-        Result<SegmentWriteCounts> same = await Store.UpsertAsync(Vessels.Nasha, [stay], None);
-        Result<SegmentWriteCounts> changed = await Store.UpsertAsync(Vessels.Nasha, [stay with { DistanceM = 1 }], None);
-        Segment kept = Assert.Single((await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value);
+        Result<SegmentWriteCounts> same = await Store.UpsertAsync(
+            Vessels.Nasha,
+            [stay],
+            None
+        );
+        Result<SegmentWriteCounts> changed = await Store.UpsertAsync(
+            Vessels.Nasha,
+            [stay with { DistanceM = 1 }],
+            None
+        );
+        Segment kept = Assert.Single(
+            (
+                await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None)
+            ).Value
+        );
 
         Assert.Equal(new SegmentWriteCounts(0, 0, 1), same.Value);
         Assert.Equal(new SegmentWriteCounts(0, 1, 0), changed.Value);
-        Assert.Equal((StayKind.Mooring, ValueSource.Owner, false, 1.0), (kept.StayKind!.Value, kept.StayKindSource!.Value, kept.PublicVisible, kept.DistanceM));
+        Assert.Equal(
+            (StayKind.Mooring, ValueSource.Owner, false, 1.0),
+            (
+                kept.StayKind!.Value,
+                kept.StayKindSource!.Value,
+                kept.PublicVisible,
+                kept.DistanceM
+            )
+        );
 
         Segment other = Make(10, SegmentKind.Stay);
         await Store.UpsertAsync(Vessels.Nasha, [other], None);
-        await Store.UpsertAsync(Vessels.Nasha, [other with { StayKind = StayKind.Anchor, StayKindSource = ValueSource.Detected }], None);
-        Segment guessed = (await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value.Single(segment => segment.Id == other.Id);
-        Assert.Equal((StayKind.Anchor, ValueSource.Detected), (guessed.StayKind!.Value, guessed.StayKindSource!.Value));
+        await Store.UpsertAsync(
+            Vessels.Nasha,
+            [
+                other with
+                {
+                    StayKind = StayKind.Anchor,
+                    StayKindSource = ValueSource.Detected,
+                },
+            ],
+            None
+        );
+        Segment guessed = (
+            await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None)
+        ).Value.Single(segment => segment.Id == other.Id);
+        Assert.Equal(
+            (StayKind.Anchor, ValueSource.Detected),
+            (guessed.StayKind!.Value, guessed.StayKindSource!.Value)
+        );
     }
 
     [Fact]
     public async Task AStayWithNoKindIsStoredAsMarinaDefaultAndABadCombinationIsRefused()
     {
-        Segment bare = Make(0, SegmentKind.Stay) with { StayKind = null, StayKindSource = null };
+        Segment bare = Make(0, SegmentKind.Stay) with
+        {
+            StayKind = null,
+            StayKindSource = null,
+        };
 
         await Store.UpsertAsync(Vessels.Nasha, [bare], None);
-        Result<SegmentWriteCounts> halfSet = await Store.UpsertAsync(Vessels.Nasha, [Make(5, SegmentKind.Stay) with { StayKindSource = null }], None);
-        Result<SegmentWriteCounts> legWithKind = await Store.UpsertAsync(Vessels.Nasha, [Make(9) with { StayKind = StayKind.Anchor, StayKindSource = ValueSource.Owner }], None);
-        Result<SegmentWriteCounts> undefined = await Store.UpsertAsync(Vessels.Nasha, [Make(12, SegmentKind.Stay) with { StayKind = (StayKind)7 }], None);
+        Result<SegmentWriteCounts> halfSet = await Store.UpsertAsync(
+            Vessels.Nasha,
+            [Make(5, SegmentKind.Stay) with { StayKindSource = null }],
+            None
+        );
+        Result<SegmentWriteCounts> legWithKind = await Store.UpsertAsync(
+            Vessels.Nasha,
+            [
+                Make(9) with
+                {
+                    StayKind = StayKind.Anchor,
+                    StayKindSource = ValueSource.Owner,
+                },
+            ],
+            None
+        );
+        Result<SegmentWriteCounts> undefined = await Store.UpsertAsync(
+            Vessels.Nasha,
+            [Make(12, SegmentKind.Stay) with { StayKind = (StayKind)7 }],
+            None
+        );
 
-        Segment stored = Assert.Single((await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value);
-        Assert.Equal((StayKind.Marina, ValueSource.Default), (stored.StayKind!.Value, stored.StayKindSource!.Value));
-        Assert.All(new[] { halfSet, legWithKind, undefined }, result => Assert.Equal(ErrorKind.Validation, result.Error!.Kind));
+        Segment stored = Assert.Single(
+            (
+                await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None)
+            ).Value
+        );
+        Assert.Equal(
+            (StayKind.Marina, ValueSource.Default),
+            (stored.StayKind!.Value, stored.StayKindSource!.Value)
+        );
+        Assert.All(new[] { halfSet, legWithKind, undefined }, result =>
+            Assert.Equal(ErrorKind.Validation, result.Error!.Kind)
+        );
     }
 
     [Fact]
@@ -293,12 +598,32 @@ public abstract class SegmentStoreContract
         Segment first = Make(0);
         Segment second = Make(5);
         await Store.UpsertAsync(Vessels.Nasha, [first, second], None);
-        await Store.SetPublicVisibleAsync(Vessels.Nasha, second.Id, false, None);
+        await Store.SetPublicVisibleAsync(
+            Vessels.Nasha,
+            second.Id,
+            false,
+            None
+        );
 
-        IReadOnlyList<StoredLegVisibility> listed = (await Store.ListVisibilityAsync(Vessels.Nasha, None)).Value;
+        IReadOnlyList<StoredLegVisibility> listed = (
+            await Store.ListVisibilityAsync(Vessels.Nasha, None)
+        ).Value;
 
-        Assert.Equal([(first.Id, true, first.Start, first.End), (second.Id, false, second.Start, second.End)], listed.OrderBy(item => item.Id, StringComparer.Ordinal).Select(item => (item.Id, item.PublicVisible, item.Start, item.End)));
-        Assert.Equal(ErrorKind.NotFound, (await Store.ListVisibilityAsync("nope", None)).Error!.Kind);
+        Assert.Equal(
+            [
+                (first.Id, true, first.Start, first.End),
+                (second.Id, false, second.Start, second.End),
+            ],
+            listed
+                .OrderBy(item => item.Id, StringComparer.Ordinal)
+                .Select(item =>
+                    (item.Id, item.PublicVisible, item.Start, item.End)
+                )
+        );
+        Assert.Equal(
+            ErrorKind.NotFound,
+            (await Store.ListVisibilityAsync("nope", None)).Error!.Kind
+        );
     }
 }
 
@@ -309,14 +634,20 @@ public sealed class InMemorySegmentStoreContractFacts : SegmentStoreContract
 
 public sealed class CosmosSegmentStoreContractFacts : SegmentStoreContract
 {
-    internal override ISegmentStore CreateStore() => new CosmosSegmentStore(new FakeLogbookDocuments());
+    internal override ISegmentStore CreateStore() =>
+        new CosmosSegmentStore(new FakeLogbookDocuments());
 }
 
-public sealed class SqliteSegmentStoreContractFacts : SegmentStoreContract, IDisposable
+public sealed class SqliteSegmentStoreContractFacts
+    : SegmentStoreContract,
+        IDisposable
 {
     private readonly TempSqliteFile _file = new();
 
-    internal override ISegmentStore CreateStore() => new CosmosSegmentStore(new SqliteLogbookDocuments(_file.NewDatabase(), TimeProvider.System));
+    internal override ISegmentStore CreateStore() =>
+        new CosmosSegmentStore(
+            new SqliteLogbookDocuments(_file.NewDatabase(), TimeProvider.System)
+        );
 
     public void Dispose() => _file.Dispose();
 }
@@ -325,38 +656,78 @@ public sealed class SegmentDocumentFacts
 {
     private static CancellationToken None => CancellationToken.None;
 
-    private static async Task<(FakeLogbookDocuments Documents, Segment Segment)> StoredOneAsync()
+    private static async Task<(
+        FakeLogbookDocuments Documents,
+        Segment Segment
+    )> StoredOneAsync()
     {
         FakeLogbookDocuments documents = new();
         Segment segment = SegmentStoreContract.Make(0, SegmentKind.Stay);
-        await new CosmosSegmentStore(documents).UpsertAsync(Vessels.Nasha, [segment], None);
+        await new CosmosSegmentStore(documents).UpsertAsync(
+            Vessels.Nasha,
+            [segment],
+            None
+        );
         return (documents, segment);
     }
 
     [Fact]
     public async Task DeleteAllRemovesADocumentInAnOldShapeThatCannotBeRead()
     {
-        (FakeLogbookDocuments documents, Segment segment) = await StoredOneAsync();
-        JsonObject body = (await documents.ReadAsync(Vessels.Nasha, segment.Id, None))!.Body;
+        (FakeLogbookDocuments documents, Segment segment) =
+            await StoredOneAsync();
+        JsonObject body = (
+            await documents.ReadAsync(Vessels.Nasha, segment.Id, None)
+        )!.Body;
         JsonObject old = (JsonObject)body.DeepClone();
         old.Remove("gpsFixes");
-        await documents.ReplaceAsync(Vessels.Nasha, old, (await documents.ReadAsync(Vessels.Nasha, segment.Id, None))!.ETag, None);
+        await documents.ReplaceAsync(
+            Vessels.Nasha,
+            old,
+            (await documents.ReadAsync(Vessels.Nasha, segment.Id, None))!.ETag,
+            None
+        );
         CosmosSegmentStore store = new(documents);
 
-        Assert.Throws<InvalidDataException>(() => store.ListAsync(Vessels.Nasha, new SegmentRange(), None).GetAwaiter().GetResult());
-        Assert.Equal(1, (await store.DeleteAllAsync(Vessels.Nasha, None)).Value);
-        Assert.Empty((await store.ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value);
+        Assert.Throws<InvalidDataException>(() =>
+            store
+                .ListAsync(Vessels.Nasha, new SegmentRange(), None)
+                .GetAwaiter()
+                .GetResult()
+        );
+        Assert.Equal(
+            1,
+            (await store.DeleteAllAsync(Vessels.Nasha, None)).Value
+        );
+        Assert.Empty(
+            (
+                await store.ListAsync(Vessels.Nasha, new SegmentRange(), None)
+            ).Value
+        );
     }
 
     [Fact]
     public async Task TheDocumentIsTypedSegmentInTheVesselPartitionWithEpochMillisecondDates()
     {
-        (FakeLogbookDocuments documents, Segment segment) = await StoredOneAsync();
+        (FakeLogbookDocuments documents, Segment segment) =
+            await StoredOneAsync();
 
-        JsonObject body = (await documents.ReadAsync(Vessels.Nasha, segment.Id, None))!.Body;
+        JsonObject body = (
+            await documents.ReadAsync(Vessels.Nasha, segment.Id, None)
+        )!.Body;
 
-        Assert.Equal(("segment", Vessels.Nasha, "Stay"), ((string?)body["type"], (string?)body["vesselId"], (string?)body["kind"]));
-        Assert.Equal(segment.Start.ToUnixTimeMilliseconds(), (long)body["start"]!);
+        Assert.Equal(
+            ("segment", Vessels.Nasha, "Stay"),
+            (
+                (string?)body["type"],
+                (string?)body["vesselId"],
+                (string?)body["kind"]
+            )
+        );
+        Assert.Equal(
+            segment.Start.ToUnixTimeMilliseconds(),
+            (long)body["start"]!
+        );
         Assert.Equal(segment.End.ToUnixTimeMilliseconds(), (long)body["end"]!);
         Assert.Equal(40.0, (double)body["radiusM"]!);
     }
@@ -366,13 +737,23 @@ public sealed class SegmentDocumentFacts
     [InlineData("end")]
     public async Task ADateStoredAsTextIsRefusedNamingTheDocument(string field)
     {
-        (FakeLogbookDocuments documents, Segment segment) = await StoredOneAsync();
-        StoredDocument stored = (await documents.ReadAsync(Vessels.Nasha, segment.Id, None))!;
+        (FakeLogbookDocuments documents, Segment segment) =
+            await StoredOneAsync();
+        StoredDocument stored = (
+            await documents.ReadAsync(Vessels.Nasha, segment.Id, None)
+        )!;
         JsonObject text = (JsonObject)stored.Body.DeepClone();
         text[field] = "2030-01-01T00:00:00Z";
         await documents.ReplaceAsync(Vessels.Nasha, text, stored.ETag, None);
 
-        InvalidDataException refused = await Assert.ThrowsAsync<InvalidDataException>(() => new CosmosSegmentStore(documents).ListAsync(Vessels.Nasha, new SegmentRange(), None));
+        InvalidDataException refused =
+            await Assert.ThrowsAsync<InvalidDataException>(() =>
+                new CosmosSegmentStore(documents).ListAsync(
+                    Vessels.Nasha,
+                    new SegmentRange(),
+                    None
+                )
+            );
 
         Assert.Contains(segment.Id, refused.Message, StringComparison.Ordinal);
     }
@@ -380,29 +761,54 @@ public sealed class SegmentDocumentFacts
     [Fact]
     public async Task AMissingFieldIsRefusedNamingTheDocumentAndField()
     {
-        (FakeLogbookDocuments documents, Segment segment) = await StoredOneAsync();
-        StoredDocument stored = (await documents.ReadAsync(Vessels.Nasha, segment.Id, None))!;
+        (FakeLogbookDocuments documents, Segment segment) =
+            await StoredOneAsync();
+        StoredDocument stored = (
+            await documents.ReadAsync(Vessels.Nasha, segment.Id, None)
+        )!;
         JsonObject missing = (JsonObject)stored.Body.DeepClone();
         missing.Remove("startPosition");
         await documents.ReplaceAsync(Vessels.Nasha, missing, stored.ETag, None);
 
-        InvalidDataException refused = await Assert.ThrowsAsync<InvalidDataException>(() => new CosmosSegmentStore(documents).ListAsync(Vessels.Nasha, new SegmentRange(), None));
+        InvalidDataException refused =
+            await Assert.ThrowsAsync<InvalidDataException>(() =>
+                new CosmosSegmentStore(documents).ListAsync(
+                    Vessels.Nasha,
+                    new SegmentRange(),
+                    None
+                )
+            );
 
-        Assert.Contains("startPosition", refused.Message, StringComparison.Ordinal);
+        Assert.Contains(
+            "startPosition",
+            refused.Message,
+            StringComparison.Ordinal
+        );
         Assert.Contains(segment.Id, refused.Message, StringComparison.Ordinal);
     }
 
     [Fact]
     public async Task ADocumentWithoutTheFlagReadsAsVisibleAndASegmentWritesTheFlagAsABoolean()
     {
-        (FakeLogbookDocuments documents, Segment segment) = await StoredOneAsync();
-        StoredDocument stored = (await documents.ReadAsync(Vessels.Nasha, segment.Id, None))!;
+        (FakeLogbookDocuments documents, Segment segment) =
+            await StoredOneAsync();
+        StoredDocument stored = (
+            await documents.ReadAsync(Vessels.Nasha, segment.Id, None)
+        )!;
         JsonObject old = (JsonObject)stored.Body.DeepClone();
         Assert.True((bool)old["publicVisible"]!);
         old.Remove("publicVisible");
         await documents.ReplaceAsync(Vessels.Nasha, old, stored.ETag, None);
 
-        Segment read = Assert.Single((await new CosmosSegmentStore(documents).ListAsync(Vessels.Nasha, new SegmentRange(), None)).Value);
+        Segment read = Assert.Single(
+            (
+                await new CosmosSegmentStore(documents).ListAsync(
+                    Vessels.Nasha,
+                    new SegmentRange(),
+                    None
+                )
+            ).Value
+        );
 
         Assert.True(read.PublicVisible);
     }
@@ -411,44 +817,85 @@ public sealed class SegmentDocumentFacts
     [InlineData("\"false\"")]
     [InlineData("null")]
     [InlineData("0")]
-    public async Task AFlagThatIsNotABooleanFailsClosedItIsListedAsHiddenAndTheSegmentReadRefusesIt(string raw)
+    public async Task AFlagThatIsNotABooleanFailsClosedItIsListedAsHiddenAndTheSegmentReadRefusesIt(
+        string raw
+    )
     {
-        (FakeLogbookDocuments documents, Segment segment) = await StoredOneAsync();
-        StoredDocument stored = (await documents.ReadAsync(Vessels.Nasha, segment.Id, None))!;
+        (FakeLogbookDocuments documents, Segment segment) =
+            await StoredOneAsync();
+        StoredDocument stored = (
+            await documents.ReadAsync(Vessels.Nasha, segment.Id, None)
+        )!;
         JsonObject bad = (JsonObject)stored.Body.DeepClone();
         bad["publicVisible"] = JsonNode.Parse(raw);
         await documents.ReplaceAsync(Vessels.Nasha, bad, stored.ETag, None);
         CosmosSegmentStore store = new(documents);
 
-        StoredLegVisibility listed = Assert.Single((await store.ListVisibilityAsync(Vessels.Nasha, None)).Value);
-        InvalidDataException refused = await Assert.ThrowsAsync<InvalidDataException>(() => store.ListAsync(Vessels.Nasha, new SegmentRange(), None));
+        StoredLegVisibility listed = Assert.Single(
+            (await store.ListVisibilityAsync(Vessels.Nasha, None)).Value
+        );
+        InvalidDataException refused =
+            await Assert.ThrowsAsync<InvalidDataException>(() =>
+                store.ListAsync(Vessels.Nasha, new SegmentRange(), None)
+            );
 
         Assert.False(listed.PublicVisible);
-        Assert.Contains("publicVisible", refused.Message, StringComparison.Ordinal);
+        Assert.Contains(
+            "publicVisible",
+            refused.Message,
+            StringComparison.Ordinal
+        );
     }
 
     [Fact]
     public async Task TheVisibilityListStillReadsADocumentInAnOldShapeThatTheSegmentReadRefuses()
     {
-        (FakeLogbookDocuments documents, Segment segment) = await StoredOneAsync();
-        StoredDocument stored = (await documents.ReadAsync(Vessels.Nasha, segment.Id, None))!;
+        (FakeLogbookDocuments documents, Segment segment) =
+            await StoredOneAsync();
+        StoredDocument stored = (
+            await documents.ReadAsync(Vessels.Nasha, segment.Id, None)
+        )!;
         JsonObject old = (JsonObject)stored.Body.DeepClone();
         old.Remove("gpsFixes");
         old["publicVisible"] = false;
         await documents.ReplaceAsync(Vessels.Nasha, old, stored.ETag, None);
 
-        Result<IReadOnlyList<StoredLegVisibility>> listed = await new CosmosSegmentStore(documents).ListVisibilityAsync(Vessels.Nasha, None);
+        Result<IReadOnlyList<StoredLegVisibility>> listed =
+            await new CosmosSegmentStore(documents).ListVisibilityAsync(
+                Vessels.Nasha,
+                None
+            );
 
-        Assert.Equal([(segment.Id, false, (DateTimeOffset?)segment.Start, (DateTimeOffset?)segment.End)], listed.Value.Select(item => (item.Id, item.PublicVisible, item.Start, item.End)));
+        Assert.Equal(
+            [
+                (
+                    segment.Id,
+                    false,
+                    (DateTimeOffset?)segment.Start,
+                    (DateTimeOffset?)segment.End
+                ),
+            ],
+            listed.Value.Select(item =>
+                (item.Id, item.PublicVisible, item.Start, item.End)
+            )
+        );
     }
 
     [Fact]
     public void TheVerifyCommandKnowsTheDocumentType()
     {
-        JsonObject document = new() { ["id"] = "segment:nasha:leg:1", ["type"] = Segment.DocumentType, ["vesselId"] = Vessels.Nasha };
+        JsonObject document = new()
+        {
+            ["id"] = "segment:nasha:leg:1",
+            ["type"] = Segment.DocumentType,
+            ["vesselId"] = Vessels.Nasha,
+        };
 
         VerifyReport report = VerifyRules.Verify(Vessels.Nasha, [document]);
 
-        Assert.Equal(0, report.Checks.Single(check => check.Number == 2).Problems);
+        Assert.Equal(
+            0,
+            report.Checks.Single(check => check.Number == 2).Problems
+        );
     }
 }

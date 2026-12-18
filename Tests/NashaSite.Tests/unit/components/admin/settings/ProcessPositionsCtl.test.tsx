@@ -51,7 +51,9 @@ describe('ProcessPositionsView', () => {
 
   it('shows the confirmation panel for a rebuild', () => {
     const html = render({ phase: 'confirm' });
-    expect(html).toContain('Rebuild all stored segments with the current settings?');
+    expect(html).toContain(
+      'Rebuild all stored segments with the current settings?',
+    );
     expect(html).toContain('>Rebuild</button>');
     expect(html).toContain('>Cancel</button>');
   });
@@ -85,8 +87,12 @@ describe('ProcessPositionsView', () => {
       },
       last: { ...sampleLastRun, requested: true },
     });
-    expect(html).toContain('Triggered: processing is queued and runs in the background.');
-    expect(html).toContain('A run is queued: it starts when the queue picks it up.');
+    expect(html).toContain(
+      'Triggered: processing is queued and runs in the background.',
+    );
+    expect(html).toContain(
+      'A run is queued: it starts when the queue picks it up.',
+    );
     expect(html).toContain('aria-busy="false"');
     expect(html).not.toContain('disabled=""');
     expect(html).not.toContain('Sending the request');
@@ -101,16 +107,22 @@ describe('ProcessPositionsView', () => {
       },
     });
     expect(html).toContain('role="alert"');
-    expect(html).toContain('The rebuild failed at step 1 (Passage log). It was not retried.');
+    expect(html).toContain(
+      'The rebuild failed at step 1 (Passage log). It was not retried.',
+    );
     expect(html).not.toContain('Nothing was left half done');
     expect(render()).not.toContain('process-failure');
   });
 
   it('says a queued rebuild is a rebuild, and that a running one is going', () => {
     expect(
-      render({ last: { ...sampleLastRun, requested: true, rebuildRequested: true } }),
+      render({
+        last: { ...sampleLastRun, requested: true, rebuildRequested: true },
+      }),
     ).toContain('A rebuild is queued');
-    const running = render({ last: { ...sampleLastRun, running: true, rebuildRequested: true } });
+    const running = render({
+      last: { ...sampleLastRun, running: true, rebuildRequested: true },
+    });
     expect(running).toContain('A rebuild is going now.');
     expect(running.match(/disabled=""/g)).toHaveLength(2);
   });
@@ -126,10 +138,14 @@ describe('ProcessPositionsView', () => {
       notice: { tone: 'good', text: 'Done: 1 leg and 2 stays; stats updated.' },
     });
     expect(html).toContain('Done: 1 leg and 2 stays; stats updated.');
-    expect(html).toContain('The next run starts about 5 minutes after new positions arrive.');
+    expect(html).toContain(
+      'The next run starts about 5 minutes after new positions arrive.',
+    );
   });
 
   it('says when the last run could not be loaded', () => {
-    expect(render({ last: null, loadFailed: true })).toContain('The last run could not be loaded.');
+    expect(render({ last: null, loadFailed: true })).toContain(
+      'The last run could not be loaded.',
+    );
   });
 });

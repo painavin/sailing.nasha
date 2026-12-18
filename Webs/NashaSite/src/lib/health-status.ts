@@ -5,7 +5,8 @@
  *
  * Abstract
  *
- *      Exports ApiStatus, HEALTH_TIMEOUT_MS, HEALTH_ATTEMPTS, HEALTH_RETRY_DELAY_MS.
+ *      Exports ApiStatus, HEALTH_TIMEOUT_MS, HEALTH_ATTEMPTS,
+ *      HEALTH_RETRY_DELAY_MS.
  *
  * Author
  *
@@ -16,12 +17,16 @@ import { HEALTH_PATH, type HealthResponse } from '../api/health';
 
 export type ApiStatus = 'checking' | 'ok' | 'offline';
 
-// A cold Flex Consumption start can take well over 5 s while the logbook's own calls queue behind it.
+// A cold Flex Consumption start can take well over 5 s while the logbook's own
+// calls queue behind it.
 export const HEALTH_TIMEOUT_MS = 15000;
 export const HEALTH_ATTEMPTS = 3;
 export const HEALTH_RETRY_DELAY_MS = 3000;
 
-export type FetchLike = (input: string, init?: RequestInit) => Promise<Response>;
+export type FetchLike = (
+  input: string,
+  init?: RequestInit,
+) => Promise<Response>;
 
 export interface HealthCheckOptions {
   // Aborting (the badge unmounting) stops the check and stops retrying.
@@ -33,7 +38,9 @@ export interface HealthCheckOptions {
 
 function isHealthy(body: unknown): body is HealthResponse {
   return (
-    typeof body === 'object' && body !== null && (body as { status?: unknown }).status === 'ok'
+    typeof body === 'object' &&
+    body !== null &&
+    (body as { status?: unknown }).status === 'ok'
   );
 }
 
@@ -57,7 +64,10 @@ async function checkOnce(
   }
 }
 
-function pause(delayMs: number, signal: AbortSignal | undefined): Promise<void> {
+function pause(
+  delayMs: number,
+  signal: AbortSignal | undefined,
+): Promise<void> {
   return new Promise((resolve) => {
     const timer = setTimeout(resolve, delayMs);
     signal?.addEventListener(
@@ -71,12 +81,17 @@ function pause(delayMs: number, signal: AbortSignal | undefined): Promise<void> 
   });
 }
 
-// Never throws. Offline only after every attempt fails: one slow cold start must not read as a down API.
+// Never throws. Offline only after every attempt fails: one slow cold start
+// must not read as a down API.
 export async function fetchApiStatus(
   fetchFn: FetchLike,
   options: HealthCheckOptions = {},
 ): Promise<ApiStatus> {
-  const { signal, timeoutMs = HEALTH_TIMEOUT_MS, attempts = HEALTH_ATTEMPTS } = options;
+  const {
+    signal,
+    timeoutMs = HEALTH_TIMEOUT_MS,
+    attempts = HEALTH_ATTEMPTS,
+  } = options;
   const retryDelayMs = options.retryDelayMs ?? HEALTH_RETRY_DELAY_MS;
   for (let attemptIdx = 0; attemptIdx < attempts; attemptIdx++) {
     if (signal?.aborted) {

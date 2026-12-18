@@ -9,16 +9,16 @@
  *
  * Abstract
  *
- *      The "Who is alerted" card: the people on the alert list in the order they are alerted, their channels, and the
- *      Pushover application token.
+ *      The "Who is alerted" card: the people on the alert list in the order
+ *      they are alerted, their channels, and the Pushover application token.
  *
  * Author
  *
  *      Navin Pai
  *
  */
-// A change to the list is saved as the setting, so it asks for the alarm confirmation and is
-// audited.
+// A change to the list is saved as the setting, so it asks for the alarm
+// confirmation and is audited.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   checkSubscribers,
@@ -55,7 +55,9 @@ import type { SettingsModel } from './use-settings';
 import { button, field } from './ui';
 
 type PeopleState =
-  { kind: 'loading' } | { kind: 'failed' } | { kind: 'ready'; people: AlertPerson[] };
+  | { kind: 'loading' }
+  | { kind: 'failed' }
+  | { kind: 'ready'; people: AlertPerson[] };
 
 const REMOVE_SUBSCRIBER_QUESTION =
   'Remove their Pushover subscription from this site? Alarms stop ringing their phone. This does not unsubscribe them at Pushover; they can do that themselves.';
@@ -77,7 +79,10 @@ function PersonCard(props: {
   const idBase = `alert-person-${person.personId}`;
 
   const run = async (
-    work: () => Promise<{ ok: boolean; problemDetail?: string | null | undefined }>,
+    work: () => Promise<{
+      ok: boolean;
+      problemDetail?: string | null | undefined;
+    }>,
   ) => {
     setBusy(true);
     setNotice(null);
@@ -86,7 +91,12 @@ function PersonCard(props: {
     if (done.ok) {
       props.onChanged();
     } else {
-      setNotice(problemText(done.problemDetail, 'That did not work. Try again in a moment.'));
+      setNotice(
+        problemText(
+          done.problemDetail,
+          'That did not work. Try again in a moment.',
+        ),
+      );
     }
   };
 
@@ -102,12 +112,18 @@ function PersonCard(props: {
       if (saved.ok) {
         setEmail('');
       }
-      return { ok: saved.ok, problemDetail: saved.ok ? null : saved.problem?.detail };
+      return {
+        ok: saved.ok,
+        problemDetail: saved.ok ? null : saved.problem?.detail,
+      };
     });
   };
 
   return (
-    <li className="rounded-md border border-line p-3" aria-labelledby={`${idBase}-name`}>
+    <li
+      className="rounded-md border border-line p-3"
+      aria-labelledby={`${idBase}-name`}
+    >
       <div className="flex flex-wrap items-center justify-between gap-2">
         <span id={`${idBase}-name`} className="font-semibold">
           {index + 1}. <span translate="no">{person.name}</span>
@@ -133,7 +149,11 @@ function PersonCard(props: {
           >
             Move down<span className="sr-only"> {person.name}</span>
           </button>
-          <button type="button" className={button} onClick={props.onRemoveFromList}>
+          <button
+            type="button"
+            className={button}
+            onClick={props.onRemoveFromList}
+          >
             Remove from list<span className="sr-only"> {person.name}</span>
           </button>
         </div>
@@ -145,7 +165,9 @@ function PersonCard(props: {
         </li>
       </ul>
       {reach === null ? null : (
-        <p className="mt-1 text-sm font-semibold text-red-800 dark:text-red-300">{reach}</p>
+        <p className="mt-1 text-sm font-semibold text-red-800 dark:text-red-300">
+          {reach}
+        </p>
       )}
       <div className="mt-2 flex flex-wrap items-end gap-2">
         {person.pushover.subscribed ? (
@@ -179,7 +201,10 @@ function PersonCard(props: {
           </button>
         )}
       </div>
-      <form className="mt-2 flex flex-wrap items-end gap-2" onSubmit={saveEmail}>
+      <form
+        className="mt-2 flex flex-wrap items-end gap-2"
+        onSubmit={saveEmail}
+      >
         <label className="text-sm" htmlFor={`${idBase}-email`}>
           {person.email === null ? 'Add an email' : 'Replace the email'}
           <span className="sr-only"> for {person.name}</span>
@@ -196,7 +221,11 @@ function PersonCard(props: {
           }}
           className={`${field} w-64`}
         />
-        <button type="submit" className={button} disabled={busy || email.trim() === ''}>
+        <button
+          type="submit"
+          className={button}
+          disabled={busy || email.trim() === ''}
+        >
           Save email<span className="sr-only"> for {person.name}</span>
         </button>
       </form>
@@ -208,7 +237,10 @@ function PersonCard(props: {
             setAsking(false);
             void run(async () => {
               const removed = await removeSubscriber(person.personId);
-              return { ok: removed.ok, problemDetail: removed.ok ? null : removed.problem?.detail };
+              return {
+                ok: removed.ok,
+                problemDetail: removed.ok ? null : removed.problem?.detail,
+              };
             });
           }}
           onCancel={() => {
@@ -232,7 +264,9 @@ function TokenForm() {
   const [failed, setFailed] = useState(false);
   const [token, setToken] = useState('');
   const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState<{ text: string; good: boolean } | null>(null);
+  const [notice, setNotice] = useState<{ text: string; good: boolean } | null>(
+    null,
+  );
 
   useEffect(() => {
     let alive = true;
@@ -250,7 +284,10 @@ function TokenForm() {
   const save = (event: { preventDefault: () => void }) => {
     event.preventDefault();
     if (!TOKEN_SHAPE.test(token)) {
-      setNotice({ text: 'A Pushover token is 30 letters and digits.', good: false });
+      setNotice({
+        text: 'A Pushover token is 30 letters and digits.',
+        good: false,
+      });
       return;
     }
     setBusy(true);
@@ -265,7 +302,10 @@ function TokenForm() {
         setNotice({ text: 'Saved.', good: true });
       } else {
         setNotice({
-          text: problemText(saved.problem?.detail, 'Not saved. Try again in a moment.'),
+          text: problemText(
+            saved.problem?.detail,
+            'Not saved. Try again in a moment.',
+          ),
           good: false,
         });
       }
@@ -278,8 +318,8 @@ function TokenForm() {
         Pushover application token
       </h4>
       <p className="text-sm text-ink-muted">
-        The token Pushover gave this site’s alarm app. It is only ever sent to the server and is
-        never shown again.
+        The token Pushover gave this site’s alarm app. It is only ever sent to
+        the server and is never shown again.
       </p>
       <p id="alert-token-status" className="mt-1 text-sm font-semibold">
         {failed
@@ -306,7 +346,11 @@ function TokenForm() {
           }}
           className={`${field} w-72`}
         />
-        <button type="submit" className={button} disabled={busy || token === ''}>
+        <button
+          type="submit"
+          className={button}
+          disabled={busy || token === ''}
+        >
           Save token
         </button>
       </form>
@@ -345,12 +389,17 @@ export function AlertPeopleCard({
     };
   }, []);
 
-  // Read again after a change here, and after the list itself changed (a save, a reload).
+  // Read again after a change here, and after the list itself changed (a save,
+  // a reload).
   useEffect(() => {
     let stale = false;
     void listAlertPeople().then((loaded) => {
       if (!stale) {
-        setState(loaded.ok ? { kind: 'ready', people: loaded.data.people } : { kind: 'failed' });
+        setState(
+          loaded.ok
+            ? { kind: 'ready', people: loaded.data.people }
+            : { kind: 'failed' },
+        );
       }
     });
     return () => {
@@ -377,7 +426,10 @@ export function AlertPeopleCard({
       } else {
         setChecks(null);
         setCheckFailed(
-          problemText(done.problem?.detail, 'Could not check. Try again in a moment.'),
+          problemText(
+            done.problem?.detail,
+            'Could not check. Try again in a moment.',
+          ),
         );
       }
     })();
@@ -396,13 +448,20 @@ export function AlertPeopleCard({
           On the alert list, in the order they are alerted
         </h4>
         {state.kind === 'failed' ? (
-          <p role="alert" className="text-sm font-semibold text-red-800 dark:text-red-300">
+          <p
+            role="alert"
+            className="text-sm font-semibold text-red-800 dark:text-red-300"
+          >
             Could not load the people. Reload the page to try again.
           </p>
         ) : null}
-        {state.kind === 'loading' ? <p className="text-sm text-ink-muted">Loading…</p> : null}
+        {state.kind === 'loading' ? (
+          <p className="text-sm text-ink-muted">Loading…</p>
+        ) : null}
         {state.kind === 'ready' && onList.length === 0 ? (
-          <p className="text-sm text-ink-muted">Nobody yet. Add someone who has subscribed.</p>
+          <p className="text-sm text-ink-muted">
+            Nobody yet. Add someone who has subscribed.
+          </p>
         ) : null}
         <ol className="mt-2 flex flex-col gap-3">
           {onList.map((person, index) => (
@@ -444,7 +503,9 @@ export function AlertPeopleCard({
             className={`${field} w-64`}
           >
             <option value="">
-              {canAdd.length === 0 ? 'Nobody else has subscribed' : 'Choose a person'}
+              {canAdd.length === 0
+                ? 'Nobody else has subscribed'
+                : 'Choose a person'}
             </option>
             {canAdd.map((person) => (
               <option key={person.personId} value={person.personId}>
@@ -452,11 +513,17 @@ export function AlertPeopleCard({
               </option>
             ))}
           </select>
-          <button type="submit" className={button} disabled={adding === '' || changing || full}>
+          <button
+            type="submit"
+            className={button}
+            disabled={adding === '' || changing || full}
+          >
             Add
           </button>
         </form>
-        {full ? <p className="mt-1 text-sm text-ink-muted">The list is full.</p> : null}
+        {full ? (
+          <p className="mt-1 text-sm text-ink-muted">The list is full.</p>
+        ) : null}
       </section>
 
       <section aria-labelledby="alert-own-heading">
@@ -471,15 +538,22 @@ export function AlertPeopleCard({
           Check subscribers
         </h4>
         <p className="text-sm text-ink-muted">
-          Asks Pushover whether each stored subscription still works, without sending anything. One
-          that no longer works is removed.
+          Asks Pushover whether each stored subscription still works, without
+          sending anything. One that no longer works is removed.
         </p>
-        <button type="button" className={`${button} mt-2`} disabled={checking} onClick={runCheck}>
+        <button
+          type="button"
+          className={`${button} mt-2`}
+          disabled={checking}
+          onClick={runCheck}
+        >
           {checking ? 'Checking…' : 'Check subscribers'}
         </button>
         <div role="status" aria-live="polite" className="mt-2 text-sm">
           {checkFailed === null ? null : (
-            <p className="font-semibold text-red-800 dark:text-red-300">{checkFailed}</p>
+            <p className="font-semibold text-red-800 dark:text-red-300">
+              {checkFailed}
+            </p>
           )}
           {checks === null ? null : checks.people.length === 0 ? (
             <p>Nobody has subscribed yet.</p>

@@ -11,9 +11,11 @@
  *
  * Abstract
  *
- *      "NashaApp logbook retire-person": marks a person as former (LeftAt) so they are no longer offered for
- *      new work, and with --erase removes their name and email. Assignments, authorship and the id are never touched, so
- *      history still reads correctly. A dry run unless --apply; safe to run twice.
+ *      "NashaApp logbook retire-person": marks a person as former (LeftAt) so
+ *      they are no longer offered for new work, and with --erase removes their
+ *      name and email. Assignments, authorship and the id are never touched, so
+ *      history still reads correctly. A dry run unless --apply; safe to run
+ *      twice.
  *
  * Author
  *
@@ -28,10 +30,8 @@ using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-
 using NashaLib.Common;
 using NashaLib.People;
-
 
 namespace NashaLib.Logbook;
 
@@ -55,7 +55,8 @@ internal sealed class RetirePersonCommand(
     IAuditLog auditLog,
     INashaConsole console,
     TimeProvider timeProvider,
-    ILogbookDocuments? documents = null)
+    ILogbookDocuments? documents = null
+)
 {
     public const string VerbName = "retire-person";
 
@@ -65,12 +66,34 @@ internal sealed class RetirePersonCommand(
     {
         ArgumentNullException.ThrowIfNull(cli);
 
-        Option<string> person = new("--person") { Description = "The person's email or object id.", Required = true };
-        Option<DateTimeOffset?> leftAt = new("--left-at") { Description = "When they left (default: now)." };
-        Option<bool> erase = new("--erase") { Description = "Also remove their name and email for good. Can't be undone." };
-        Option<bool> apply = new("--apply") { Description = "Write to the logbook. Without it nothing is written." };
-        Option<string> vessel = new("--vessel") { Description = "The vessel whose references are counted.", DefaultValueFactory = _ => Vessels.Nasha };
-        Command verb = new(VerbName, "Mark a person as former, keeping their name on their history (dry run unless --apply).")
+        Option<string> person = new("--person")
+        {
+            Description = "The person's email or object id.",
+            Required = true,
+        };
+        Option<DateTimeOffset?> leftAt = new("--left-at")
+        {
+            Description = "When they left (default: now).",
+        };
+        Option<bool> erase = new("--erase")
+        {
+            Description =
+                "Also remove their name and email for good. Can't be undone.",
+        };
+        Option<bool> apply = new("--apply")
+        {
+            Description =
+                "Write to the logbook. Without it nothing is written.",
+        };
+        Option<string> vessel = new("--vessel")
+        {
+            Description = "The vessel whose references are counted.",
+            DefaultValueFactory = _ => Vessels.Nasha,
+        };
+        Command verb = new(
+            VerbName,
+            "Mark a person as former, keeping their name on their history (dry run unless --apply)."
+        )
         {
             person,
             leftAt,
@@ -80,20 +103,29 @@ internal sealed class RetirePersonCommand(
         };
         cli.SetVerbAction<RetirePersonCommand>(
             verb,
-            (command, parseResult, cancellationToken) => command.RunAsync(
-                new RetirePersonOptions(parseResult.GetRequiredValue(person))
-                {
-                    LeftAt = parseResult.GetValue(leftAt),
-                    Erase = parseResult.GetValue(erase),
-                    Apply = parseResult.GetValue(apply),
-                    VesselId = parseResult.GetValue(vessel) ?? Vessels.Nasha,
-                },
-                cancellationToken),
-            writes: parseResult => parseResult.GetValue(apply));
+            (command, parseResult, cancellationToken) =>
+                command.RunAsync(
+                    new RetirePersonOptions(
+                        parseResult.GetRequiredValue(person)
+                    )
+                    {
+                        LeftAt = parseResult.GetValue(leftAt),
+                        Erase = parseResult.GetValue(erase),
+                        Apply = parseResult.GetValue(apply),
+                        VesselId = parseResult.GetValue(vessel)
+                            ?? Vessels.Nasha,
+                    },
+                    cancellationToken
+                ),
+            writes: parseResult => parseResult.GetValue(apply)
+        );
         return verb;
     }
 
-    public async Task<Result> RunAsync(RetirePersonOptions options, CancellationToken cancellationToken)
+    public async Task<Result> RunAsync(
+        RetirePersonOptions options,
+        CancellationToken cancellationToken
+    )
     {
         ArgumentNullException.ThrowIfNull(options);
 
@@ -104,7 +136,9 @@ internal sealed class RetirePersonCommand(
 
         if (documents is null)
         {
-            return Error.Validation("This needs stored documents: use --env local with Nasha:Storage:Provider Sqlite, or --env prod.");
+            return Error.Validation(
+                "This needs stored documents: use --env local with Nasha:Storage:Provider Sqlite, or --env prod."
+            );
         }
 
         DateTimeOffset now = timeProvider.GetUtcNow();
@@ -113,52 +147,73 @@ internal sealed class RetirePersonCommand(
             return Error.Validation("--left-at can't be in the future.");
         }
 
-        Result<(StoredDocument Stored, PersonRecord Record)> found = await FindAsync(options.Person, cancellationToken);
+        Result<(StoredDocument Stored, PersonRecord Record)> found =
+            await FindAsync(options.Person, cancellationToken);
         if (found.IsFailure)
         {
             return found.Error;
         }
 
         (StoredDocument? stored, PersonRecord? record) = found.Value;
-        bool erased = record.DisplayName == PersonNames.ErasedName && record.Email is null;
+        bool erased =
+            record.DisplayName == PersonNames.ErasedName
+            && record.Email is null;
         bool retire = record.LeftAt is null;
         bool erase = options.Erase && !erased;
-        IReadOnlyDictionary<string, PersonReferences> allReferences = await PersonReferences.CountAsync(documents, options.VesselId, cancellationToken);
-        PersonReferences references = allReferences.GetValueOrDefault(record.Id, PersonReferences.None);
+        IReadOnlyDictionary<string, PersonReferences> allReferences =
+            await PersonReferences.CountAsync(
+                documents,
+                options.VesselId,
+                cancellationToken
+            );
+        PersonReferences references = allReferences.GetValueOrDefault(
+            record.Id,
+            PersonReferences.None
+        );
         DateTimeOffset leftAt = (options.LeftAt ?? now).ToUniversalTime();
 
         TextWriter output = console.Out;
         await output.WriteLineAsync(
             $"{(options.Apply ? "Retiring" : "Would retire")}: {record.DisplayName}, {(record.Email is null ? "(no email)" : record.Email)}, id {LogbookPeopleCommand.ShortId(record.Id)}; "
-            + $"{references.Projects} projects, {references.Tasks} tasks and {references.Notes} notes in vessel {options.VesselId} point at them and stay as they are.");
+                + $"{references.Projects} projects, {references.Tasks} tasks and {references.Notes} notes in vessel {options.VesselId} point at them and stay as they are."
+        );
         if (!retire && !erase)
         {
-            await output.WriteLineAsync($"Nothing to do: already marked as former since {Day(record.LeftAt!.Value)}{(erased ? " and erased" : string.Empty)}.");
+            await output.WriteLineAsync(
+                $"Nothing to do: already marked as former since {Day(record.LeftAt!.Value)}{(erased ? " and erased" : string.Empty)}."
+            );
             return Result.Success();
         }
 
         if (retire)
         {
             await output.WriteLineAsync(
-                $"  Set as former from {Day(leftAt)}: no longer offered for new tasks or projects; names on existing work stay, shown with \"(former)\".");
+                $"  Set as former from {Day(leftAt)}: no longer offered for new tasks or projects; names on existing work stay, shown with \"(former)\"."
+            );
         }
 
         if (erase)
         {
             await output.WriteLineAsync(
                 $"  ERASE: the display name becomes \"{PersonNames.ErasedName}\" and the stored email is removed. This can't be undone. "
-                + "The id, assignments, authorship and the left date stay.");
+                    + "The id, assignments, authorship and the left date stay."
+            );
         }
 
         if (!options.Apply)
         {
-            await output.WriteLineAsync("Dry run: nothing was written. Add --apply to write.");
+            await output.WriteLineAsync(
+                "Dry run: nothing was written. Add --apply to write."
+            );
             return Result.Success();
         }
 
         if (erase)
         {
-            Result confirmed = await ConfirmEraseAsync(record.Id, cancellationToken);
+            Result confirmed = await ConfirmEraseAsync(
+                record.Id,
+                cancellationToken
+            );
             if (confirmed.IsFailure)
             {
                 return confirmed;
@@ -177,13 +232,21 @@ internal sealed class RetirePersonCommand(
             AlertEmail = erase ? null : record.AlertEmail,
             PendingPushover = erase ? null : record.PendingPushover,
         };
-        DocumentWrite replaced = await documents.ReplaceAsync(Vessels.Nasha, CosmosDocumentMapping.ToDocument(updated), stored.ETag, cancellationToken);
+        DocumentWrite replaced = await documents.ReplaceAsync(
+            Vessels.Nasha,
+            CosmosDocumentMapping.ToDocument(updated),
+            stored.ETag,
+            cancellationToken
+        );
         if (replaced.Status != DocumentStatus.Ok)
         {
-            return Error.Conflict($"The person changed or vanished while this ran ({replaced.Status}); run it again.");
+            return Error.Conflict(
+                $"The person changed or vanished while this ran ({replaced.Status}); run it again."
+            );
         }
 
-        // Field names only; a failed append throws and stops the run. The target is the opaque person key.
+        // Field names only; a failed append throws and stops the run. The
+        // target is the opaque person key.
         List<string> fields = [];
         if (retire)
         {
@@ -195,19 +258,53 @@ internal sealed class RetirePersonCommand(
             fields.AddRange(["displayName", "email"]);
         }
 
-        string personKey = PersonKeys.For(IdentityKey.ForObjectId(Guid.Parse(record.Id)));
-        await auditLog.AppendAsync(new AuditEntry(now, ImportActor.Id, Vessels.Nasha, AuditActions.PersonRetire, "person", personKey, fields), cancellationToken);
-        await output.WriteLineAsync(erase ? "Applied: marked as former and erased." : "Applied: marked as former.");
+        string personKey = PersonKeys.For(
+            IdentityKey.ForObjectId(Guid.Parse(record.Id))
+        );
+        await auditLog.AppendAsync(
+            new AuditEntry(
+                now,
+                ImportActor.Id,
+                Vessels.Nasha,
+                AuditActions.PersonRetire,
+                "person",
+                personKey,
+                fields
+            ),
+            cancellationToken
+        );
+        await output.WriteLineAsync(
+            erase
+                ? "Applied: marked as former and erased."
+                : "Applied: marked as former."
+        );
         return Result.Success();
     }
 
-    private static string Day(DateTimeOffset value) => value.ToUniversalTime().ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+    private static string Day(DateTimeOffset value) =>
+        value
+            .ToUniversalTime()
+            .ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
-    // An email or an object id; an email that two records share is refused, so the right one is named by id.
-    private async Task<Result<(StoredDocument Stored, PersonRecord Record)>> FindAsync(string person, CancellationToken cancellationToken)
+    // An email or an object id; an email that two records share is refused, so
+    // the right one is named by id.
+    private async Task<
+        Result<(StoredDocument Stored, PersonRecord Record)>
+    > FindAsync(string person, CancellationToken cancellationToken)
     {
-        IReadOnlyList<StoredDocument> stored = await documents!.QueryAsync(Vessels.Nasha, new LogbookQuery(LogbookQueryKind.People), cancellationToken);
-        List<(StoredDocument Stored, PersonRecord Record)> people = stored.Select(document => (Stored: document, Record: CosmosDocumentMapping.ToPerson(document.Body))).ToList();
+        IReadOnlyList<StoredDocument> stored = await documents!.QueryAsync(
+            Vessels.Nasha,
+            new LogbookQuery(LogbookQueryKind.People),
+            cancellationToken
+        );
+        List<(StoredDocument Stored, PersonRecord Record)> people = stored
+            .Select(document =>
+                (
+                    Stored: document,
+                    Record: CosmosDocumentMapping.ToPerson(document.Body)
+                )
+            )
+            .ToList();
         List<(StoredDocument Stored, PersonRecord Record)> matches;
         if (IdentityKey.TryParse(person, out IdentityKey? id))
         {
@@ -219,27 +316,43 @@ internal sealed class RetirePersonCommand(
         }
         else
         {
-            return Error.Validation("--person must be an email address or an object id.");
+            return Error.Validation(
+                "--person must be an email address or an object id."
+            );
         }
 
         return matches.Count switch
         {
             1 => matches[0],
-            0 => Error.NotFound("No one with that email or object id has signed in, so there is no record to retire."),
-            _ => Error.Conflict("More than one record has that email (a second sign-in method?). Name the one to retire by object id; `logbook people` lists them."),
+            0 => Error.NotFound(
+                "No one with that email or object id has signed in, so there is no record to retire."
+            ),
+            _ => Error.Conflict(
+                "More than one record has that email (a second sign-in method?). Name the one to retire by object id; `logbook people` lists them."
+            ),
         };
     }
 
-    private async Task<Result> ConfirmEraseAsync(string objectId, CancellationToken cancellationToken)
+    private async Task<Result> ConfirmEraseAsync(
+        string objectId,
+        CancellationToken cancellationToken
+    )
     {
-        string expected = $"{EraseWord} {LogbookPeopleCommand.ShortId(objectId)}";
+        string expected =
+            $"{EraseWord} {LogbookPeopleCommand.ShortId(objectId)}";
         if (!console.IsInputInteractive)
         {
-            return Error.Forbidden("--erase needs a typed confirmation, but input is redirected. Run it in a terminal.");
+            return Error.Forbidden(
+                "--erase needs a typed confirmation, but input is redirected. Run it in a terminal."
+            );
         }
 
-        await console.Out.WriteAsync($"This erases the person's name and email and can't be undone. Type '{expected}' to continue: ");
+        await console.Out.WriteAsync(
+            $"This erases the person's name and email and can't be undone. Type '{expected}' to continue: "
+        );
         string? answer = await console.ReadLineAsync(cancellationToken);
-        return string.Equals(answer?.Trim(), expected, StringComparison.Ordinal) ? Result.Success() : Error.Forbidden("Erase was not confirmed; nothing was written.");
+        return string.Equals(answer?.Trim(), expected, StringComparison.Ordinal)
+            ? Result.Success()
+            : Error.Forbidden("Erase was not confirmed; nothing was written.");
     }
 }

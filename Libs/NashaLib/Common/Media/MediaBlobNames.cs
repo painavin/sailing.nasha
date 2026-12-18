@@ -9,8 +9,9 @@
  *
  * Abstract
  *
- *      Which names the media stores accept, so a name can never leave its folder: a note's file
- *      (`<vessel>/<32 hex>/<32 hex>`) or a post's photo (`<vessel>/posts/<id>/<id>`, made by PostBlobNames).
+ *      Which names the media stores accept, so a name can never leave its
+ *      folder: a note's file (`<vessel>/<32 hex>/<32 hex>`) or a post's photo
+ *      (`<vessel>/posts/<id>/<id>`, made by PostBlobNames).
  *
  * Author
  *
@@ -29,14 +30,20 @@ public static class MediaBlobNames
 
     private const string PostsFolder = "posts";
 
-    public static bool IsValid(string? name) => IsNoteFile(name) || IsPostPhoto(name);
+    public static bool IsValid(string? name) =>
+        IsNoteFile(name) || IsPostPhoto(name);
 
-    // A post or photo id from a request: the part of a name the server compares before it touches storage.
-    public static bool IsValidPostId(string? id) => id is not null && IsPostId(id);
+    // A post or photo id from a request: the part of a name the server compares
+    // before it touches storage.
+    public static bool IsValidPostId(string? id) =>
+        id is not null && IsPostId(id);
 
-    // `prefix` is what a store was asked to delete: a note's folder or a post's, ending in "/".
+    // `prefix` is what a store was asked to delete: a note's folder or a
+    // post's, ending in "/".
     public static bool IsValidPrefix(string? prefix) =>
-        prefix is { Length: > 0 } && prefix[^1] == '/' && IsValid(prefix + new string('0', 32));
+        prefix is { Length: > 0 }
+        && prefix[^1] == '/'
+        && IsValid(prefix + new string('0', 32));
 
     private static bool IsNoteFile(string? name)
     {
@@ -56,7 +63,10 @@ public static class MediaBlobNames
             && IsPostId(photo);
     }
 
-    private static bool IsHexId(string text) => text.Length == 32 && text.All(char.IsAsciiHexDigitLower);
+    private static bool IsHexId(string text) =>
+        text.Length == 32 && text.All(char.IsAsciiHexDigitLower);
 
-    private static bool IsPostId(string text) => text.Length is >= MinPostIdLength and <= MaxPostIdLength && text.All(char.IsAsciiLetterOrDigit);
+    private static bool IsPostId(string text) =>
+        text.Length is >= MinPostIdLength and <= MaxPostIdLength
+        && text.All(char.IsAsciiLetterOrDigit);
 }

@@ -9,7 +9,8 @@
  *
  * Abstract
  *
- *      Create or edit a project (Editor and Owner). Sends If-Match on edits; money only for those who see it.
+ *      Create or edit a project (Editor and Owner). Sends If-Match on edits;
+ *      money only for those who see it.
  *
  * Author
  *
@@ -29,7 +30,12 @@ import {
   type FieldErrors,
   type ProjectForm,
 } from '../data/forms';
-import { toNumber, type LogbookApi, type Project, type Settings } from '../data/logbook-api';
+import {
+  toNumber,
+  type LogbookApi,
+  type Project,
+  type Settings,
+} from '../data/logbook-api';
 import {
   PRIORITY_LABELS,
   STATUS_LABELS,
@@ -59,10 +65,13 @@ export function ProjectFormDialog({
   onReload,
 }: Props) {
   const draftKey = `project:${project?.id ?? 'new'}`;
-  // A save refused by an ended sign-in kept the form; it comes back here after signing in.
+  // A save refused by an ended sign-in kept the form; it comes back here after
+  // signing in.
   const [form, setForm] = useState<ProjectForm>(() => {
     const blank =
-      project === null ? emptyProjectForm(settings) : projectFormFrom(project, timeZone);
+      project === null
+        ? emptyProjectForm(settings)
+        : projectFormFrom(project, timeZone);
     const draft = loadDraft(draftKey);
     return typeof draft === 'object' && draft !== null
       ? { ...blank, ...(draft as Partial<ProjectForm>) }
@@ -73,7 +82,8 @@ export function ProjectFormDialog({
   const [busy, setBusy] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
   const money = settings.canSeeMoney;
-  // A stored assignee who has left the list stays choosable, so saving other changes keeps them.
+  // A stored assignee who has left the list stays choosable, so saving other
+  // changes keeps them.
   const storedKey = project?.assignedTo ?? null;
   const kept =
     project !== null &&
@@ -104,7 +114,11 @@ export function ProjectFormDialog({
       return;
     }
     setBusy(true);
-    const body = projectRequestFrom(form, { timeZone, canSeeMoney: money, original: project });
+    const body = projectRequestFrom(form, {
+      timeZone,
+      canSeeMoney: money,
+      original: project,
+    });
     const result =
       project === null
         ? await api.createProject(body)
@@ -115,7 +129,10 @@ export function ProjectFormDialog({
       onSaved(result.data);
       return;
     }
-    const view = writeFailure(result, PROJECT_FIELDS, { key: draftKey, value: form });
+    const view = writeFailure(result, PROJECT_FIELDS, {
+      key: draftKey,
+      value: form,
+    });
     setErrors(view.fieldErrors);
     setFailure(view);
     requestAnimationFrame(() => {
@@ -123,7 +140,11 @@ export function ProjectFormDialog({
     });
   };
 
-  const input = (key: keyof ProjectForm, describedBy: string | undefined, invalid: boolean) => ({
+  const input = (
+    key: keyof ProjectForm,
+    describedBy: string | undefined,
+    invalid: boolean,
+  ) => ({
     id: `pf-${key}`,
     name: key,
     value: form[key],
@@ -137,7 +158,12 @@ export function ProjectFormDialog({
       onClose={onClose}
       className="lb-form-dialog"
     >
-      <form ref={formRef} noValidate onSubmit={(event) => void submit(event)} className="lb-form">
+      <form
+        ref={formRef}
+        noValidate
+        onSubmit={(event) => void submit(event)}
+        className="lb-form"
+      >
         <Field id="pf-title" label="Title" error={errors.title}>
           {(describedBy, invalid) => (
             <input
@@ -173,7 +199,10 @@ export function ProjectFormDialog({
               <select
                 {...input('priority', describedBy, invalid)}
                 onChange={(event) => {
-                  set('priority', event.target.value as ProjectForm['priority']);
+                  set(
+                    'priority',
+                    event.target.value as ProjectForm['priority'],
+                  );
                 }}
               >
                 {settings.priorities.map((priority) => (
@@ -202,7 +231,11 @@ export function ProjectFormDialog({
           </Field>
         </div>
         <div className="lb-form-row">
-          <Field id="pf-assignedTo" label="Assigned to" error={errors.assignedTo}>
+          <Field
+            id="pf-assignedTo"
+            label="Assigned to"
+            error={errors.assignedTo}
+          >
             {(describedBy, invalid) => (
               <select
                 {...input('assignedTo', describedBy, invalid)}
@@ -239,8 +272,12 @@ export function ProjectFormDialog({
         {money && project !== null && (
           <p className="lb-help" id="pf-spent">
             Spent so far:{' '}
-            {formatMoney(toNumber(project.money?.spent), project.money?.currency ?? 'USD')}. This is
-            the total of the notes’ costs; add a cost to a note to change it.
+            {formatMoney(
+              toNumber(project.money?.spent),
+              project.money?.currency ?? 'USD',
+            )}
+            . This is the total of the notes’ costs; add a cost to a note to
+            change it.
           </p>
         )}
         {form.status === 'Blocked' && (
@@ -262,7 +299,11 @@ export function ProjectFormDialog({
             )}
           </Field>
         )}
-        <Field id="pf-description" label="Description" error={errors.description}>
+        <Field
+          id="pf-description"
+          label="Description"
+          error={errors.description}
+        >
           {(describedBy, invalid) => (
             <textarea
               rows={3}
@@ -295,12 +336,17 @@ export function ProjectFormDialog({
           ))}
         </div>
         <p className="lb-help">
-          Dates are the boat’s local dates. The created date is set automatically.
+          Dates are the boat’s local dates. The created date is set
+          automatically.
         </p>
         <FailureNote failure={failure} onReload={onReload} />
         <div className="lb-actions">
           <button type="submit" className="lb-btn lb-primary" disabled={busy}>
-            {busy ? 'Saving…' : project === null ? 'Create project' : 'Save changes'}
+            {busy
+              ? 'Saving…'
+              : project === null
+                ? 'Create project'
+                : 'Save changes'}
           </button>
           <button
             type="button"
@@ -326,7 +372,13 @@ interface DeleteProps {
   onReload: () => void;
 }
 
-export function DeleteProjectDialog({ api, project, onDeleted, onClose, onReload }: DeleteProps) {
+export function DeleteProjectDialog({
+  api,
+  project,
+  onDeleted,
+  onClose,
+  onReload,
+}: DeleteProps) {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<FailureView | null>(null);
   const confirm = async () => {

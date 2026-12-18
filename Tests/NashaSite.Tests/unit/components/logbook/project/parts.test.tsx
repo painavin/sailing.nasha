@@ -31,6 +31,8 @@ describe('Who', () => {
   });
 
   it('shows nothing extra for an unassigned item', () => {
-    expect(renderToStaticMarkup(<Who name={null} former />)).not.toContain('(former)');
+    expect(renderToStaticMarkup(<Who name={null} former />)).not.toContain(
+      '(former)',
+    );
   });
 });

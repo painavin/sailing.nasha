@@ -10,9 +10,10 @@
  *
  * Abstract
  *
- *      The write-once audit log: one JSON line per entry in the vessel's blob for the UTC day,
- *      the day's blob created on first use (racing appends included), and every failure thrown, never swallowed.
- *      Fakes subclass the Azure SDK clients, as the SDK is designed for.
+ *      The write-once audit log: one JSON line per entry in the vessel's blob
+ *      for the UTC day, the day's blob created on first use (racing appends
+ *      included), and every failure thrown, never swallowed. Fakes subclass the
+ *      Azure SDK clients, as the SDK is designed for.
  *
  * Author
  *
@@ -47,7 +48,8 @@ public class BlobAuditLogFacts
         AuditActions.ProjectUpdate,
         "project",
         "p1",
-        ["status", "blockedReason"]);
+        ["status", "blockedReason"]
+    );
 
     private readonly FakeAuditContainer _container = new();
 
@@ -63,16 +65,41 @@ public class BlobAuditLogFacts
         Assert.Equal(BlobAuditLog.ContentType, blob.ContentType);
         string line = Assert.Single(blob.Lines);
         using JsonDocument json = JsonDocument.Parse(line);
-        Assert.Equal(new DateTimeOffset(2026, 12, 8, 14, 30, 0, TimeSpan.Zero).ToUnixTimeMilliseconds(), json.RootElement.GetProperty("at").GetInt64());
-        Assert.Equal("project.update", json.RootElement.GetProperty("action").GetString());
-        Assert.Equal(["status", "blockedReason"], json.RootElement.GetProperty("changedFields").EnumerateArray().Select(field => field.GetString()));
+        Assert.Equal(
+            new DateTimeOffset(
+                2026,
+                12,
+                8,
+                14,
+                30,
+                0,
+                TimeSpan.Zero
+            ).ToUnixTimeMilliseconds(),
+            json.RootElement.GetProperty("at").GetInt64()
+        );
+        Assert.Equal(
+            "project.update",
+            json.RootElement.GetProperty("action").GetString()
+        );
+        Assert.Equal(
+            ["status", "blockedReason"],
+            json.RootElement.GetProperty("changedFields")
+                .EnumerateArray()
+                .Select(field => field.GetString())
+        );
     }
 
     [Fact]
     public async Task LaterEntriesAppendWithoutCreatingAgain()
     {
         await Log.AppendAsync(_entry, CancellationToken.None);
-        await Log.AppendAsync(_entry with { Action = AuditActions.TaskCreate }, CancellationToken.None);
+        await Log.AppendAsync(
+            _entry with
+            {
+                Action = AuditActions.TaskCreate,
+            },
+            CancellationToken.None
+        );
 
         FakeAppendBlob blob = _container.Blobs["nasha/2026/12/08.jsonl"];
         Assert.Equal(1, blob.Creates);
@@ -80,11 +107,30 @@ public class BlobAuditLogFacts
     }
 
     [Theory]
-    [InlineData("2026-12-08T23:30:00-05:00", Vessels.Nasha, "nasha/2026/12/09.jsonl")]
-    [InlineData("2026-01-01T00:00:00+00:00", Vessels.Sim, "sim/2026/01/01.jsonl")]
-    public void EachVesselHasABlobPerUtcDay(string at, string vesselId, string expected)
+    [InlineData(
+        "2026-12-08T23:30:00-05:00",
+        Vessels.Nasha,
+        "nasha/2026/12/09.jsonl"
+    )]
+    [InlineData(
+        "2026-01-01T00:00:00+00:00",
+        Vessels.Sim,
+        "sim/2026/01/01.jsonl"
+    )]
+    public void EachVesselHasABlobPerUtcDay(
+        string at,
+        string vesselId,
+        string expected
+    )
     {
-        AuditEntry entry = _entry with { At = DateTimeOffset.Parse(at, System.Globalization.CultureInfo.InvariantCulture), VesselId = vesselId };
+        AuditEntry entry = _entry with
+        {
+            At = DateTimeOffset.Parse(
+                at,
+                System.Globalization.CultureInfo.InvariantCulture
+            ),
+            VesselId = vesselId,
+        };
 
         Assert.Equal(expected, BlobAuditLog.BlobNameFor(entry));
     }
@@ -92,7 +138,9 @@ public class BlobAuditLogFacts
     [Fact]
     public void AnEntryIsAlwaysExactlyOneLine()
     {
-        string line = Encoding.UTF8.GetString(BlobAuditLog.LineFor(_entry with { TargetId = "two\nlines" }, "e1"));
+        string line = Encoding.UTF8.GetString(
+            BlobAuditLog.LineFor(_entry with { TargetId = "two\nlines" }, "e1")
+        );
 
         Assert.EndsWith("\n", line, StringComparison.Ordinal);
         Assert.Equal(1, line.Count(character => character == '\n'));
@@ -111,9 +159,18 @@ public class BlobAuditLogFacts
     [Fact]
     public async Task AFailedAppendThrows()
     {
-        _container.Blob("nasha/2026/12/08.jsonl").Failure = new RequestFailedException(403, "This request is not authorized.", "AuthorizationPermissionMismatch", null);
+        _container.Blob("nasha/2026/12/08.jsonl").Failure =
+            new RequestFailedException(
+                403,
+                "This request is not authorized.",
+                "AuthorizationPermissionMismatch",
+                null
+            );
 
-        RequestFailedException thrown = await Assert.ThrowsAsync<RequestFailedException>(() => Log.AppendAsync(_entry, CancellationToken.None));
+        RequestFailedException thrown =
+            await Assert.ThrowsAsync<RequestFailedException>(() =>
+                Log.AppendAsync(_entry, CancellationToken.None)
+            );
 
         Assert.Equal(403, thrown.Status);
     }
@@ -121,9 +178,17 @@ public class BlobAuditLogFacts
     [Fact]
     public async Task AFailedCreateThrows()
     {
-        _container.Blob("nasha/2026/12/08.jsonl").CreateFailure = new RequestFailedException(404, "The specified container does not exist.", "ContainerNotFound", null);
+        _container.Blob("nasha/2026/12/08.jsonl").CreateFailure =
+            new RequestFailedException(
+                404,
+                "The specified container does not exist.",
+                "ContainerNotFound",
+                null
+            );
 
-        await Assert.ThrowsAsync<RequestFailedException>(() => Log.AppendAsync(_entry, CancellationToken.None));
+        await Assert.ThrowsAsync<RequestFailedException>(() =>
+            Log.AppendAsync(_entry, CancellationToken.None)
+        );
     }
 
     [Fact]
@@ -132,8 +197,14 @@ public class BlobAuditLogFacts
         await Log.AppendAsync(_entry, CancellationToken.None);
         await Log.AppendAsync(_entry, CancellationToken.None);
 
-        List<string?> ids = _container.Blobs["nasha/2026/12/08.jsonl"].Lines
-            .Select(line => JsonDocument.Parse(line).RootElement.GetProperty("entryId").GetString())
+        List<string?> ids = _container
+            .Blobs["nasha/2026/12/08.jsonl"]
+            .Lines.Select(line =>
+                JsonDocument
+                    .Parse(line)
+                    .RootElement.GetProperty("entryId")
+                    .GetString()
+            )
             .ToList();
         Assert.Equal(2, ids.Distinct().Count());
         Assert.All(ids, id => Assert.False(string.IsNullOrEmpty(id)));
@@ -149,7 +220,10 @@ public class BlobAuditLogFacts
         await log.AppendAsync(_entry, CancellationToken.None);
         await log.AppendAsync(_entry, CancellationToken.None);
 
-        Assert.Equal(2, _container.Blobs["nasha/2026/12/08.2.jsonl"].Lines.Count);
+        Assert.Equal(
+            2,
+            _container.Blobs["nasha/2026/12/08.2.jsonl"].Lines.Count
+        );
         // The second append went straight to the part in use.
         Assert.Equal(1, _container.Blobs["nasha/2026/12/08.jsonl"].Attempts);
         Assert.Equal(1, _container.Blobs["nasha/2026/12/08.1.jsonl"].Attempts);
@@ -163,7 +237,9 @@ public class BlobAuditLogFacts
             _container.Blob(BlobAuditLog.BlobNameFor(_entry, part)).Full = true;
         }
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => Log.AppendAsync(_entry, CancellationToken.None));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            Log.AppendAsync(_entry, CancellationToken.None)
+        );
     }
 
     [Theory]
@@ -171,16 +247,26 @@ public class BlobAuditLogFacts
     [InlineData(1, AuditLimits.MaxChangedFields + 1, 1)]
     [InlineData(1, 1, AuditLimits.MaxFieldNameLength + 1)]
     [InlineData(1, 1, 0)]
-    public async Task EntriesOverTheLimitsAreBugs(int targetIdLength, int fieldCount, int fieldNameLength)
+    public async Task EntriesOverTheLimitsAreBugs(
+        int targetIdLength,
+        int fieldCount,
+        int fieldNameLength
+    )
     {
         AuditEntry entry = _entry with
         {
             TargetId = new string('t', targetIdLength),
-            ChangedFields = Enumerable.Repeat(new string('f', fieldNameLength), fieldCount).ToList(),
+            ChangedFields = Enumerable
+                .Repeat(new string('f', fieldNameLength), fieldCount)
+                .ToList(),
         };
 
-        await Assert.ThrowsAsync<ArgumentException>(() => Log.AppendAsync(entry, CancellationToken.None));
-        await Assert.ThrowsAsync<ArgumentException>(() => new InMemoryAuditLog().AppendAsync(entry, CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            Log.AppendAsync(entry, CancellationToken.None)
+        );
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            new InMemoryAuditLog().AppendAsync(entry, CancellationToken.None)
+        );
         Assert.Empty(_container.Blobs);
     }
 
@@ -190,7 +276,12 @@ public class BlobAuditLogFacts
         AuditEntry entry = _entry with
         {
             TargetId = new string('t', AuditLimits.MaxTargetIdLength),
-            ChangedFields = Enumerable.Repeat(new string('f', AuditLimits.MaxFieldNameLength), AuditLimits.MaxChangedFields).ToList(),
+            ChangedFields = Enumerable
+                .Repeat(
+                    new string('f', AuditLimits.MaxFieldNameLength),
+                    AuditLimits.MaxChangedFields
+                )
+                .ToList(),
         };
 
         await Log.AppendAsync(entry, CancellationToken.None);
@@ -203,14 +294,30 @@ public class BlobAuditLogFacts
     {
         InMemoryAuditLog log = new();
 
-        await Assert.ThrowsAsync<ArgumentException>(() => log.AppendAsync(_entry with { VesselId = "../nasha" }, CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            log.AppendAsync(
+                _entry with
+                {
+                    VesselId = "../nasha",
+                },
+                CancellationToken.None
+            )
+        );
         Assert.Empty(log.Entries);
     }
 
     [Fact]
     public async Task AnUnknownVesselIsABug()
     {
-        await Assert.ThrowsAsync<ArgumentException>(() => Log.AppendAsync(_entry with { VesselId = "../nasha" }, CancellationToken.None));
+        await Assert.ThrowsAsync<ArgumentException>(() =>
+            Log.AppendAsync(
+                _entry with
+                {
+                    VesselId = "../nasha",
+                },
+                CancellationToken.None
+            )
+        );
         Assert.Empty(_container.Blobs);
     }
 
@@ -229,7 +336,9 @@ public class BlobAuditLogFacts
             return blob;
         }
 
-        protected override AppendBlobClient GetAppendBlobClientCore(string blobName) => Blob(blobName);
+        protected override AppendBlobClient GetAppendBlobClientCore(
+            string blobName
+        ) => Blob(blobName);
     }
 
     private sealed class FakeAppendBlob : AppendBlobClient
@@ -254,7 +363,10 @@ public class BlobAuditLogFacts
         public int Attempts { get; private set; }
 
         public override Task<Response<BlobAppendInfo>> AppendBlockAsync(
-            Stream content, AppendBlobAppendBlockOptions? options = null, CancellationToken cancellationToken = default)
+            Stream content,
+            AppendBlobAppendBlockOptions? options = null,
+            CancellationToken cancellationToken = default
+        )
         {
             Attempts++;
             if (Failure is not null)
@@ -264,23 +376,51 @@ public class BlobAuditLogFacts
 
             if (Full)
             {
-                throw new RequestFailedException(409, "The committed block count cannot exceed the maximum limit.", BlobErrorCode.BlockCountExceedsLimit.ToString(), null);
+                throw new RequestFailedException(
+                    409,
+                    "The committed block count cannot exceed the maximum limit.",
+                    BlobErrorCode.BlockCountExceedsLimit.ToString(),
+                    null
+                );
             }
 
             if (!_exists)
             {
-                throw new RequestFailedException(404, "The specified blob does not exist.", BlobErrorCode.BlobNotFound.ToString(), null);
+                throw new RequestFailedException(
+                    404,
+                    "The specified blob does not exist.",
+                    BlobErrorCode.BlobNotFound.ToString(),
+                    null
+                );
             }
 
-            using StreamReader reader = new StreamReader(content, Encoding.UTF8);
+            using StreamReader reader = new StreamReader(
+                content,
+                Encoding.UTF8
+            );
             Lines.Add(reader.ReadToEnd());
-            return Task.FromResult(Response.FromValue(
-                BlobsModelFactory.BlobAppendInfo(new ETag("\"1\""), DateTimeOffset.UnixEpoch, null, null, null, Lines.Count, false, null, null),
-                new FakeResponse(201)));
+            return Task.FromResult(
+                Response.FromValue(
+                    BlobsModelFactory.BlobAppendInfo(
+                        new ETag("\"1\""),
+                        DateTimeOffset.UnixEpoch,
+                        null,
+                        null,
+                        null,
+                        Lines.Count,
+                        false,
+                        null,
+                        null
+                    ),
+                    new FakeResponse(201)
+                )
+            );
         }
 
         public override Task<Response<BlobContentInfo>> CreateIfNotExistsAsync(
-            AppendBlobCreateOptions options, CancellationToken cancellationToken = default)
+            AppendBlobCreateOptions options,
+            CancellationToken cancellationToken = default
+        )
         {
             if (CreateFailure is not null)
             {
@@ -297,9 +437,18 @@ public class BlobAuditLogFacts
             _exists = true;
             Creates++;
             ContentType = options?.HttpHeaders?.ContentType;
-            return Task.FromResult(Response.FromValue(
-                BlobsModelFactory.BlobContentInfo(new ETag("\"0\""), DateTimeOffset.UnixEpoch, null, null, 0),
-                new FakeResponse(201)));
+            return Task.FromResult(
+                Response.FromValue(
+                    BlobsModelFactory.BlobContentInfo(
+                        new ETag("\"0\""),
+                        DateTimeOffset.UnixEpoch,
+                        null,
+                        null,
+                        0
+                    ),
+                    new FakeResponse(201)
+                )
+            );
         }
     }
 
@@ -313,21 +462,25 @@ public class BlobAuditLogFacts
 
         public override string ClientRequestId { get; set; } = string.Empty;
 
-        public override void Dispose()
-        {
-        }
+        public override void Dispose() { }
 
         protected override bool ContainsHeader(string name) => false;
 
         protected override IEnumerable<HttpHeader> EnumerateHeaders() => [];
 
-        protected override bool TryGetHeader(string name, [NotNullWhen(true)] out string? value)
+        protected override bool TryGetHeader(
+            string name,
+            [NotNullWhen(true)] out string? value
+        )
         {
             value = null;
             return false;
         }
 
-        protected override bool TryGetHeaderValues(string name, [NotNullWhen(true)] out IEnumerable<string>? values)
+        protected override bool TryGetHeaderValues(
+            string name,
+            [NotNullWhen(true)] out IEnumerable<string>? values
+        )
         {
             values = null;
             return false;

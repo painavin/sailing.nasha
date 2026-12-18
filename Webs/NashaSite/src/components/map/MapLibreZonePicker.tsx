@@ -5,16 +5,16 @@
  *
  * Abstract
  *
- *      The MapLibre map for placing a privacy zone: click to set the centre, the circle is drawn to scale as a
- *      GeoJSON polygon.
+ *      The MapLibre map for placing a privacy zone: click to set the centre,
+ *      the circle is drawn to scale as a GeoJSON polygon.
  *
  * Author
  *
  *      Navin Pai
  *
  */
-// Loaded on demand by ZonePickerMap, so the map library is not in the settings page's bundle until a
-// zone dialog opens.
+// Loaded on demand by ZonePickerMap, so the map library is not in the settings
+// page's bundle until a zone dialog opens.
 import 'maplibre-gl/dist/maplibre-gl.css';
 import './map.css';
 import {
@@ -28,16 +28,27 @@ import { BROWSER_START_ZOOM } from './browser-position';
 import { toLngLatBounds } from './fit';
 import { resolveBasemapUrl } from './style';
 import { withBasemapToken } from './basemap-access';
-import { basemapTokenFor, DEFAULT_TILES_FILE, setBasemapToken } from './pmtiles-registry';
+import {
+  basemapTokenFor,
+  DEFAULT_TILES_FILE,
+  setBasemapToken,
+} from './pmtiles-registry';
 import { registerPmtiles } from './register-pmtiles';
 import { buildZoneStyle, ZONE_SOURCE } from './zone-style';
-import { boundsInside, ringBounds, zoneGeoJson, zoneRing, type ZoneGeoJson } from './zone-geo';
+import {
+  boundsInside,
+  ringBounds,
+  zoneGeoJson,
+  zoneRing,
+  type ZoneGeoJson,
+} from './zone-geo';
 import type { Bounds, ZonePickerProps } from './types';
 
 const FIT_PADDING = 32;
 const FIT_MAX_ZOOM = 12;
 const MAX_ZOOM = 16;
-// With no zone yet the whole world shows; the Owner zooms in. No position is assumed or fetched.
+// With no zone yet the whole world shows; the Owner zooms in. No position is
+// assumed or fetched.
 const WORLD_CENTRE: [number, number] = [0, 20];
 const WORLD_ZOOM = 1.2;
 
@@ -55,16 +66,25 @@ interface DataSource {
 }
 
 export default function MapLibreZonePicker(props: ZonePickerProps) {
-  const { theme, basemapUrl, basemapToken, basemapTilesFile = DEFAULT_TILES_FILE, label } = props;
+  const {
+    theme,
+    basemapUrl,
+    basemapToken,
+    basemapTilesFile = DEFAULT_TILES_FILE,
+    label,
+  } = props;
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<MapLibreMap | null>(null);
-  // The map's own handlers read the newest props through this, so they never go stale.
+  // The map's own handlers read the newest props through this, so they never go
+  // stale.
   const latest = useRef(props);
   const shownTheme = useRef(theme);
-  // 'browser' once the view started at the browser's position; a plain word for tests and nothing else, never a coordinate.
+  // 'browser' once the view started at the browser's position; a plain word for
+  // tests and nothing else, never a coordinate.
   const startShown = useRef<'world' | 'browser'>('world');
   const [startView, setStartView] = useState<'world' | 'browser'>('world');
-  // A person who has panned or zoomed is not moved when the position arrives late.
+  // A person who has panned or zoomed is not moved when the position arrives
+  // late.
   const touched = useRef(false);
   useEffect(() => {
     latest.current = props;
@@ -78,7 +98,8 @@ export default function MapLibreZonePicker(props: ZonePickerProps) {
     const initial = latest.current;
     const base = resolveBasemapUrl(initial.basemapUrl, window.location.href);
     const tilesFile = initial.basemapTilesFile ?? DEFAULT_TILES_FILE;
-    const initialStart = initial.centre === null ? (initial.startView ?? null) : null;
+    const initialStart =
+      initial.centre === null ? (initial.startView ?? null) : null;
     startShown.current = initialStart === null ? 'world' : 'browser';
     setStartView(startShown.current);
     let map: MapLibreMap;
@@ -93,16 +114,22 @@ export default function MapLibreZonePicker(props: ZonePickerProps) {
           zoneGeoJson(initial.centre, initial.radiusNm),
         ),
         maxZoom: MAX_ZOOM,
-        center: initialStart === null ? WORLD_CENTRE : [initialStart.lon, initialStart.lat],
+        center:
+          initialStart === null
+            ? WORLD_CENTRE
+            : [initialStart.lon, initialStart.lat],
         zoom: initialStart === null ? WORLD_ZOOM : BROWSER_START_ZOOM,
-        transformRequest: (url) => ({ url: withBasemapToken(url, base, basemapTokenFor(base)) }),
+        transformRequest: (url) => ({
+          url: withBasemapToken(url, base, basemapTokenFor(base)),
+        }),
         attributionControl: false,
         dragRotate: false,
         pitchWithRotate: false,
         fadeDuration: prefersReducedMotion() ? 0 : 300,
       });
     } catch {
-      // No WebGL or a blocked worker: the dialog falls back to the number fields.
+      // No WebGL or a blocked worker: the dialog falls back to the number
+      // fields.
       initial.onProblem(true);
       return undefined;
     }
@@ -115,7 +142,9 @@ export default function MapLibreZonePicker(props: ZonePickerProps) {
     );
     map.addControl(new ScaleControl({ unit: 'nautical' }), 'bottom-left');
     if (initial.centre !== null && initial.radiusNm !== null) {
-      const box = ringBounds(zoneRing(initial.centre.lon, initial.centre.lat, initial.radiusNm));
+      const box = ringBounds(
+        zoneRing(initial.centre.lon, initial.centre.lat, initial.radiusNm),
+      );
       map.fitBounds(toLngLatBounds(box), {
         padding: FIT_PADDING,
         maxZoom: FIT_MAX_ZOOM,
@@ -136,7 +165,8 @@ export default function MapLibreZonePicker(props: ZonePickerProps) {
       latest.current.onPick(event.lngLat.lng, event.lngLat.lat);
     });
     map.getCanvas().style.cursor = 'crosshair';
-    // A refused token or a missing file is reported, never swallowed; the dialog says it in plain words.
+    // A refused token or a missing file is reported, never swallowed; the
+    // dialog says it in plain words.
     map.on('error', () => {
       latest.current.onProblem(false);
     });
@@ -156,7 +186,10 @@ export default function MapLibreZonePicker(props: ZonePickerProps) {
   }, []);
 
   useEffect(() => {
-    setBasemapToken(resolveBasemapUrl(basemapUrl, window.location.href), basemapToken ?? '');
+    setBasemapToken(
+      resolveBasemapUrl(basemapUrl, window.location.href),
+      basemapToken ?? '',
+    );
   }, [basemapUrl, basemapToken]);
 
   // A theme change swaps the basemap; the zone's data goes with the new style.
@@ -179,7 +212,8 @@ export default function MapLibreZonePicker(props: ZonePickerProps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- only a theme change restyles
   }, [theme]);
 
-  // The position can arrive after the map is up: centre there once, only while nothing is placed or touched.
+  // The position can arrive after the map is up: centre there once, only while
+  // nothing is placed or touched.
   const startLon = props.startView?.lon;
   const startLat = props.startView?.lat;
   useEffect(() => {
@@ -199,7 +233,8 @@ export default function MapLibreZonePicker(props: ZonePickerProps) {
     map.jumpTo({ center: [startLon, startLat], zoom: BROWSER_START_ZOOM });
   }, [startLon, startLat]);
 
-  // The marker and circle follow the fields; the view moves only when what changed has left it.
+  // The marker and circle follow the fields; the view moves only when what
+  // changed has left it.
   const { centre, radiusNm } = props;
   const centreLon = centre?.lon;
   const centreLat = centre?.lat;
@@ -214,7 +249,8 @@ export default function MapLibreZonePicker(props: ZonePickerProps) {
         : { lon: centreLon, lat: centreLat },
       radiusNm,
     );
-    const source = map.getSource(ZONE_SOURCE) as unknown as DataSource | undefined;
+    const source = map.getSource(ZONE_SOURCE) as unknown as
+      DataSource | undefined;
     source?.setData(data);
     if (centreLon === undefined || centreLat === undefined) {
       return;
@@ -230,14 +266,23 @@ export default function MapLibreZonePicker(props: ZonePickerProps) {
           animate,
         });
       }
-    } else if (!boundsInside([centreLon, centreLat, centreLon, centreLat], view)) {
-      map.easeTo({ center: [centreLon, centreLat], duration: animate ? 500 : 0 });
+    } else if (
+      !boundsInside([centreLon, centreLat, centreLon, centreLat], view)
+    ) {
+      map.easeTo({
+        center: [centreLon, centreLat],
+        duration: animate ? 500 : 0,
+      });
     }
   }, [centreLon, centreLat, radiusNm]);
 
   return (
     <div className="nasha-map nasha-map--zone" data-start-view={startView}>
-      <div ref={containerRef} className="nasha-map__canvas" aria-label={label} />
+      <div
+        ref={containerRef}
+        className="nasha-map__canvas"
+        aria-label={label}
+      />
     </div>
   );
 }

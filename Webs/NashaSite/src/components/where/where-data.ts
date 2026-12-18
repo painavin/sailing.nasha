@@ -9,8 +9,9 @@
  *
  * Abstract
  *
- *      What the Where we are page is built from, whoever is looking: one shape, filled by the crew's calls (exact
- *      segments and the last GPS fix, fetched after sign-in) or by the public call (the stored passages the server
+ *      What the Where we are page is built from, whoever is looking: one shape,
+ *      filled by the crew's calls (exact segments and the last GPS fix, fetched
+ *      after sign-in) or by the public call (the stored passages the server
  *      chose to send).
  *
  * Author
@@ -18,7 +19,8 @@
  *      Navin Pai
  *
  */
-// The view never asks which it is; it draws what is here and leaves out what is not.
+// The view never asks which it is; it draws what is here and leaves out what is
+// not.
 import { useEffect, useState } from 'react';
 import { createApiClient, NASHA_VESSEL } from '../../api/client';
 import { createRequestScope } from '../../api/resilient-fetch';
@@ -29,7 +31,11 @@ import { boatTimeZoneOf } from '../logbook/data/model';
 import type { BasemapAccess } from '../map/basemap-access';
 import { sharedBasemapAccess } from '../map/basemap-warm';
 import { nightsBetween } from '../map/geo';
-import { fetchSegmentPage, viewOfPages, type SegmentPage } from '../map/segments-api';
+import {
+  fetchSegmentPage,
+  viewOfPages,
+  type SegmentPage,
+} from '../map/segments-api';
 import { failureMessage, MAP_SETUP_FAILED } from '../map/tracks-api';
 import type { StayPoint, TrackCollection } from '../map/types';
 import { fetchLatest, type LatestGpsFix } from './latest-api';
@@ -41,31 +47,47 @@ export interface WhereData {
   timeZone: string;
   // Null when the map could not be set up: the list still works.
   basemap: BasemapAccess | null;
-  // The Owner has switched the public delay and hidden places off; only the public answer says so.
+  // The Owner has switched the public delay and hidden places off; only the
+  // public answer says so.
   rulesOff: boolean;
-  // Only the crew's data has the boat's last GPS fix; where it is absent there is no Live card and no boat marker.
+  // Only the crew's data has the boat's last GPS fix; where it is absent there
+  // is no Live card and no boat marker.
   live?: { latest: LatestGpsFix | null };
-  // The crew's log comes a page at a time, newest first; absent when the whole log is loaded. `capped` is the end of what the
-  // page may load (the segments setting ApiMaxSegments), not the end of the log.
-  older?: { phase: 'more' | 'loading' | 'failed' | 'capped'; onLoad: () => void };
+  // The crew's log comes a page at a time, newest first; absent when the whole
+  // log is loaded. `capped` is the end of what the page may load (the segments
+  // setting ApiMaxSegments), not the end of the log.
+  older?: {
+    phase: 'more' | 'loading' | 'failed' | 'capped';
+    onLoad: () => void;
+  };
 }
 
 export type WhereState =
-  { phase: 'loading' } | { phase: 'failed'; message: string } | ({ phase: 'ready' } & WhereData);
+  | { phase: 'loading' }
+  | { phase: 'failed'; message: string }
+  | ({ phase: 'ready' } & WhereData);
 
-export const OLDER_FAILED = 'Older passages could not be loaded. Try again in a moment.';
-const PUBLIC_FAILED = 'The past passages could not be loaded. Try again in a moment.';
-// Public times are shown in UTC: the boat's own zone comes from settings that are not public.
+export const OLDER_FAILED =
+  'Older passages could not be loaded. Try again in a moment.';
+const PUBLIC_FAILED =
+  'The past passages could not be loaded. Try again in a moment.';
+// Public times are shown in UTC: the boat's own zone comes from settings that
+// are not public.
 const PUBLIC_ZONE = 'UTC';
 
-// The boat's time zone is a logbook setting, which a Lookout may not read (the logbook stays closed to it): it gets UTC
-// and no refused request. Unknown roles (no remembered entry) try, and the 403 is tolerated.
+// The boat's time zone is a logbook setting, which a Lookout may not read (the
+// logbook stays closed to it): it gets UTC and no refused request. Unknown
+// roles (no remembered entry) try, and the 403 is tolerated.
 function readsLogbookSettings(): boolean {
   const roles = readRolesCache(browserStorage(), Date.now());
-  return roles === null || roles.some((role) => LOGBOOK_ROLES.some((allowed) => allowed === role));
+  return (
+    roles === null ||
+    roles.some((role) => LOGBOOK_ROLES.some((allowed) => allowed === role))
+  );
 }
 
-// The crew count nights in the boat's zone; the public answer carries no nights and none are made up for it.
+// The crew count nights in the boat's zone; the public answer carries no nights
+// and none are made up for it.
 function withNights(stays: StayPoint[], timeZone: string): StayPoint[] {
   return stays.map((stay) => {
     const nights = nightsBetween(stay.startedAt, stay.endedAt, timeZone);
@@ -92,7 +114,8 @@ export function useCrewData(shown: boolean): WhereState {
       if (!latest.ok && latest.aborted === true) {
         return;
       }
-      // No GPS fix yet is an answer, not a failure; anything else on the latest call is shown.
+      // No GPS fix yet is an answer, not a failure; anything else on the latest
+      // call is shown.
       if (!latest.ok && latest.kind !== 'notFound') {
         setState({ phase: 'failed', message: failureMessage(latest) });
         return;
@@ -111,15 +134,18 @@ export function useCrewData(shown: boolean): WhereState {
         }
         return;
       }
-      // The boat's zone; if the settings can't be read the times say UTC rather than guess.
-      const timeZone = settings?.ok === true ? boatTimeZoneOf(settings.data) : 'UTC';
+      // The boat's zone; if the settings can't be read the times say UTC rather
+      // than guess.
+      const timeZone =
+        settings?.ok === true ? boatTimeZoneOf(settings.data) : 'UTC';
       const pages: SegmentPage[] = [first.data];
       let loading = false;
       const publish = (phase: 'loading' | 'failed' | null): void => {
         const view = viewOfPages(pages);
         const last = pages[pages.length - 1];
         const older =
-          phase ?? (last?.capped === true ? 'capped' : last?.nextCursor ? 'more' : null);
+          phase ??
+          (last?.capped === true ? 'capped' : last?.nextCursor ? 'more' : null);
         setState({
           phase: 'ready',
           tracks: view.tracks,
@@ -128,10 +154,13 @@ export function useCrewData(shown: boolean): WhereState {
           basemap: basemap.data,
           rulesOff: false,
           live: { latest: newest },
-          ...(older === null ? {} : { older: { phase: older, onLoad: loadOlder } }),
+          ...(older === null
+            ? {}
+            : { older: { phase: older, onLoad: loadOlder } }),
         });
       };
-      // A cursor, not an offset, so the next page is exactly the segments older than the last one loaded.
+      // A cursor, not an offset, so the next page is exactly the segments older
+      // than the last one loaded.
       const loadOlder = (): void => {
         const cursor = pages[pages.length - 1]?.nextCursor;
         if (loading || !cursor) {
@@ -178,7 +207,8 @@ export function usePublicData(shown: boolean): WhereState {
       }
       const { features, stays, privacyRulesOff } = passages.data;
       const nothing = features.length === 0 && stays.length === 0;
-      // Nothing to draw, nothing to fetch: the basemap token is asked for only when there is something to show.
+      // Nothing to draw, nothing to fetch: the basemap token is asked for only
+      // when there is something to show.
       const basemap = nothing ? null : await sharedBasemapAccess();
       if (basemap !== null && !basemap.ok && basemap.aborted === true) {
         return;

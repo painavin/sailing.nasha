@@ -46,21 +46,29 @@ function listOf(counts: Record<string, number>): PeopleList {
 
 describe('summaryText', () => {
   it('reads "N people: 1 Owner, 0 Editors, 3 Crew, 1 Lookout, 12 Guests" with Guests last', () => {
-    expect(summaryText(listOf({ owner: 1, editor: 0, crew: 3, lookout: 1, guest: 12 }))).toBe(
-      '17 people: 1 Owner, 0 Editors, 3 Crew, 1 Lookout, 12 Guests',
-    );
+    expect(
+      summaryText(
+        listOf({ owner: 1, editor: 0, crew: 3, lookout: 1, guest: 12 }),
+      ),
+    ).toBe('17 people: 1 Owner, 0 Editors, 3 Crew, 1 Lookout, 12 Guests');
   });
 
   it('shows a zero for each working role but leaves Guests out when there are none', () => {
     expect(summaryText(listOf({ owner: 1 }))).toBe(
       '1 person: 1 Owner, 0 Editors, 0 Crew, 0 Lookouts',
     );
-    expect(summaryText(listOf({}))).toBe('0 people: 0 Owners, 0 Editors, 0 Crew, 0 Lookouts');
+    expect(summaryText(listOf({}))).toBe(
+      '0 people: 0 Owners, 0 Editors, 0 Crew, 0 Lookouts',
+    );
   });
 
   it('is singular for one and plural for the rest, and never says "no role"', () => {
-    const text = summaryText(listOf({ owner: 2, editor: 1, lookout: 2, guest: 1 }));
-    expect(text).toBe('6 people: 2 Owners, 1 Editor, 0 Crew, 2 Lookouts, 1 Guest');
+    const text = summaryText(
+      listOf({ owner: 2, editor: 1, lookout: 2, guest: 1 }),
+    );
+    expect(text).toBe(
+      '6 people: 2 Owners, 1 Editor, 0 Crew, 2 Lookouts, 1 Guest',
+    );
     expect(text.toLowerCase()).not.toContain('no role');
   });
 });
@@ -134,10 +142,14 @@ describe('paging a group', () => {
 describe('the sample server answer used by the page tests', () => {
   it('leaves the Guests rows out of the first load and puts them in a search', () => {
     const first = samplePeopleAnswer(new URLSearchParams());
-    expect(first.groups.map((group) => group.people.length)).toEqual([1, 0, 3, 1, 0]);
+    expect(first.groups.map((group) => group.people.length)).toEqual([
+      1, 0, 3, 1, 0,
+    ]);
     expect(first.groups[4]?.included).toBe(false);
     const searched = samplePeopleAnswer(new URLSearchParams({ q: 'jose' }));
     expect(searched.matching).toBe(1);
-    expect(searched.groups[4]?.people.map((person) => person.name)).toEqual(['José García']);
+    expect(searched.groups[4]?.people.map((person) => person.name)).toEqual([
+      'José García',
+    ]);
   });
 });

@@ -9,8 +9,8 @@
  *
  * Abstract
  *
- *      The "Who has which role" list on the settings page (the people list), against a stubbed /api/settings and
- *      /api/settings/people.
+ *      The "Who has which role" list on the settings page (the people list),
+ *      against a stubbed /api/settings and /api/settings/people.
  *
  * Author
  *
@@ -23,7 +23,13 @@ import {
   samplePeopleAnswer,
   sampleSetting,
 } from '../unit/components/admin/settings/fixtures';
-import { expect, expectNoBlockingAxeViolations, stubSignIn, test, waitForAccount } from './support';
+import {
+  expect,
+  expectNoBlockingAxeViolations,
+  stubSignIn,
+  test,
+  waitForAccount,
+} from './support';
 
 const ROLE_LIST = 'Nasha:People:RoleList';
 
@@ -75,11 +81,14 @@ async function openPeople(page: Page): Promise<{ calls: URLSearchParams[] }> {
     .getByRole('navigation', { name: 'Settings categories' })
     .getByRole('button', { name: 'People and access', exact: true })
     .click();
-  await expect(page.getByRole('heading', { level: 2, name: 'People and access' })).toBeVisible();
+  await expect(
+    page.getByRole('heading', { level: 2, name: 'People and access' }),
+  ).toBeVisible();
   return stub;
 }
 
-const region = (page: Page) => page.getByRole('region', { name: 'People by role' });
+const region = (page: Page) =>
+  page.getByRole('region', { name: 'People by role' });
 
 test.describe('who has which role, desktop', () => {
   test.use({ viewport: { width: 1280, height: 800 } });
@@ -89,17 +98,26 @@ test.describe('who has which role, desktop', () => {
   }) => {
     const { calls } = await openPeople(page);
     await expect(
-      page.getByText('30 people: 1 Owner, 0 Editors, 3 Crew, 1 Lookout, 25 Guests'),
+      page.getByText(
+        '30 people: 1 Owner, 0 Editors, 3 Crew, 1 Lookout, 25 Guests',
+      ),
     ).toBeVisible();
-    await expect(region(page).getByRole('heading', { name: 'Crew (3)' })).toBeVisible();
+    await expect(
+      region(page).getByRole('heading', { name: 'Crew (3)' }),
+    ).toBeVisible();
     await expect(region(page).getByText('Cass Crew')).toBeVisible();
-    await expect(region(page).getByRole('heading', { name: 'Editors (0)' })).toBeVisible();
+    await expect(
+      region(page).getByRole('heading', { name: 'Editors (0)' }),
+    ).toBeVisible();
     await expect(region(page).getByText('Nobody yet')).toBeVisible();
-    const guests = region(page).getByRole('button', { name: '25 Guests, show them' });
+    const guests = region(page).getByRole('button', {
+      name: '25 Guests, show them',
+    });
     await expect(guests).toHaveAttribute('aria-expanded', 'false');
     await expect(region(page).getByText('Guest Visitor 01')).toHaveCount(0);
     await expect(page.getByText(/no role/i)).toHaveCount(0);
-    // The first load rides on the settings call: nothing was asked of the people route yet.
+    // The first load rides on the settings call: nothing was asked of the
+    // people route yet.
     expect(calls).toEqual([]);
   });
 
@@ -107,16 +125,24 @@ test.describe('who has which role, desktop', () => {
     page,
   }) => {
     const { calls } = await openPeople(page);
-    await region(page).getByRole('button', { name: '25 Guests, show them' }).click();
-    const toggle = region(page).getByRole('button', { name: '25 Guests, hide them' });
+    await region(page)
+      .getByRole('button', { name: '25 Guests, show them' })
+      .click();
+    const toggle = region(page).getByRole('button', {
+      name: '25 Guests, hide them',
+    });
     await expect(toggle).toHaveAttribute('aria-expanded', 'true');
-    await expect(region(page).getByText('Showing 10 of 25 Guests')).toBeVisible();
+    await expect(
+      region(page).getByText('Showing 10 of 25 Guests'),
+    ).toBeVisible();
     await expect(region(page).locator('[data-row^="guest-"]')).toHaveCount(10);
 
     await region(page)
       .getByRole('button', { name: /^Show 10 more/ })
       .click();
-    await expect(region(page).getByText('Showing 20 of 25 Guests')).toBeVisible();
+    await expect(
+      region(page).getByText('Showing 20 of 25 Guests'),
+    ).toBeVisible();
     await expect(region(page).locator('[data-row^="guest-"]')).toHaveCount(20);
     await expect(region(page).locator('[data-row="guest-10"]')).toBeFocused();
     await expect(
@@ -126,9 +152,19 @@ test.describe('who has which role, desktop', () => {
     await region(page)
       .getByRole('button', { name: /^Show 5 more/ })
       .click();
-    await expect(region(page).getByText('Showing 25 of 25 Guests')).toBeVisible();
-    await expect(region(page).getByRole('button', { name: /more/ })).toHaveCount(0);
-    expect(calls.map((call) => [call.get('role'), call.get('take'), call.get('after')])).toEqual([
+    await expect(
+      region(page).getByText('Showing 25 of 25 Guests'),
+    ).toBeVisible();
+    await expect(
+      region(page).getByRole('button', { name: /more/ }),
+    ).toHaveCount(0);
+    expect(
+      calls.map((call) => [
+        call.get('role'),
+        call.get('take'),
+        call.get('after'),
+      ]),
+    ).toEqual([
       ['guest', '10', null],
       ['guest', '10', '10'],
       ['guest', '10', '20'],
@@ -146,23 +182,37 @@ test.describe('who has which role, desktop', () => {
   }) => {
     const { calls } = await openPeople(page);
     await page.getByLabel('Search people by name').fill('JOSE');
-    await expect(page.locator('[data-people-count]')).toHaveText('1 of 30 matches');
+    await expect(page.locator('[data-people-count]')).toHaveText(
+      '1 of 30 matches',
+    );
     await expect(region(page).getByText('José García')).toBeVisible();
-    await expect(region(page).getByRole('heading', { name: 'Guests (1 of 25)' })).toBeVisible();
-    await expect(region(page).getByRole('heading', { name: /Crew/ })).toHaveCount(0);
+    await expect(
+      region(page).getByRole('heading', { name: 'Guests (1 of 25)' }),
+    ).toBeVisible();
+    await expect(
+      region(page).getByRole('heading', { name: /Crew/ }),
+    ).toHaveCount(0);
     // One request for the whole word: typing is debounced.
     await expect.poll(() => calls.length).toBe(1);
     expect(calls[0]?.get('q')).toBe('JOSE');
 
     await page.getByLabel('Search people by name').fill('visitor');
-    await expect(page.locator('[data-people-count]')).toHaveText('24 of 30 match');
-    await expect(region(page).getByRole('button', { name: /^Show 10 more/ })).toBeVisible();
+    await expect(page.locator('[data-people-count]')).toHaveText(
+      '24 of 30 match',
+    );
+    await expect(
+      region(page).getByRole('button', { name: /^Show 10 more/ }),
+    ).toBeVisible();
 
     await page.getByLabel('Search people by name').fill('nobody by this name');
-    await expect(region(page).getByText('Nobody matches that search.')).toBeVisible();
+    await expect(
+      region(page).getByText('Nobody matches that search.'),
+    ).toBeVisible();
 
     await page.getByLabel('Search people by name').fill('');
-    await expect(region(page).getByRole('heading', { name: 'Crew (3)' })).toBeVisible();
+    await expect(
+      region(page).getByRole('heading', { name: 'Crew (3)' }),
+    ).toBeVisible();
     await expect(
       region(page).getByRole('button', { name: '25 Guests, show them' }),
     ).toHaveAttribute('aria-expanded', 'false');
@@ -172,8 +222,12 @@ test.describe('who has which role, desktop', () => {
     page,
   }) => {
     await openPeople(page);
-    await region(page).getByRole('button', { name: '25 Guests, show them' }).click();
-    await expect(region(page).getByText('Showing 10 of 25 Guests')).toBeVisible();
+    await region(page)
+      .getByRole('button', { name: '25 Guests, show them' })
+      .click();
+    await expect(
+      region(page).getByText('Showing 10 of 25 Guests'),
+    ).toBeVisible();
     await expectNoBlockingAxeViolations(page);
     await page.emulateMedia({ colorScheme: 'dark' });
     await expectNoBlockingAxeViolations(page);
@@ -191,13 +245,19 @@ for (const size of [
       page,
     }) => {
       await openPeople(page);
-      await region(page).getByRole('button', { name: '25 Guests, show them' }).click();
-      await expect(region(page).getByText('Showing 10 of 25 Guests')).toBeVisible();
+      await region(page)
+        .getByRole('button', { name: '25 Guests, show them' })
+        .click();
+      await expect(
+        region(page).getByText('Showing 10 of 25 Guests'),
+      ).toBeVisible();
       await expectNoBlockingAxeViolations(page);
       await page.emulateMedia({ colorScheme: 'dark' });
       await expectNoBlockingAxeViolations(page);
       await page.getByLabel('Search people by name').fill('visitor');
-      await expect(page.locator('[data-people-count]')).toHaveText('24 of 30 match');
+      await expect(page.locator('[data-people-count]')).toHaveText(
+        '24 of 30 match',
+      );
       await expectNoBlockingAxeViolations(page);
     });
   });

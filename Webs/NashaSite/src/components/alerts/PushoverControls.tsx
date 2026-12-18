@@ -5,8 +5,9 @@
  *
  * Abstract
  *
- *      Pushover alarms for one person: the status, and the Subscribe or Unsubscribe button that sends the browser to
- *      Pushover's own page. Used on the account page and on the Owner's "Who is alerted" card.
+ *      Pushover alarms for one person: the status, and the Subscribe or
+ *      Unsubscribe button that sends the browser to Pushover's own page. Used
+ *      on the account page and on the Owner's "Who is alerted" card.
  *
  * Author
  *
@@ -22,10 +23,17 @@ import {
   type PushoverKind,
   type PushoverStatus,
 } from './alerts-api';
-import { isPushoverAddress, NOT_SUBSCRIBED, problemText, subscribedSince } from './alerts-model';
+import {
+  isPushoverAddress,
+  NOT_SUBSCRIBED,
+  problemText,
+  subscribedSince,
+} from './alerts-model';
 
 export type StatusState =
-  { kind: 'loading' } | { kind: 'failed' } | { kind: 'ready'; status: PushoverStatus };
+  | { kind: 'loading' }
+  | { kind: 'failed' }
+  | { kind: 'ready'; status: PushoverStatus };
 
 export interface PushoverViewProps {
   idPrefix: string;
@@ -45,15 +53,28 @@ function statusText(state: StatusState): string {
     case 'failed':
       return 'Could not check your subscription. Try again in a moment.';
     case 'ready':
-      return state.status.subscribed ? subscribedSince(state.status.since) : NOT_SUBSCRIBED;
+      return state.status.subscribed
+        ? subscribedSince(state.status.since)
+        : NOT_SUBSCRIBED;
   }
 }
 
-export function PushoverControlsView({ idPrefix, state, busy, error, onBegin }: PushoverViewProps) {
+export function PushoverControlsView({
+  idPrefix,
+  state,
+  busy,
+  error,
+  onBegin,
+}: PushoverViewProps) {
   const subscribed = state.kind === 'ready' && state.status.subscribed;
   return (
     <div className="flex flex-col gap-2" aria-busy={busy}>
-      <p id={`${idPrefix}-status`} role="status" aria-live="polite" className="font-semibold">
+      <p
+        id={`${idPrefix}-status`}
+        role="status"
+        aria-live="polite"
+        className="font-semibold"
+      >
         {statusText(state)}
       </p>
       <p id={`${idPrefix}-explain`} className="text-sm text-ink-muted">
@@ -75,7 +96,10 @@ export function PushoverControlsView({ idPrefix, state, busy, error, onBegin }: 
         ) : null}
       </div>
       {error === null ? null : (
-        <p role="alert" className="text-sm font-semibold text-red-800 dark:text-red-300">
+        <p
+          role="alert"
+          className="text-sm font-semibold text-red-800 dark:text-red-300"
+        >
           {error}
         </p>
       )}
@@ -94,7 +118,11 @@ export function PushoverControls({ idPrefix }: { idPrefix: string }) {
     void (async () => {
       const loaded = await loadPushoverStatus();
       if (alive.current) {
-        setState(loaded.ok ? { kind: 'ready', status: loaded.data } : { kind: 'failed' });
+        setState(
+          loaded.ok
+            ? { kind: 'ready', status: loaded.data }
+            : { kind: 'failed' },
+        );
       }
     })();
     return () => {
@@ -111,7 +139,8 @@ export function PushoverControls({ idPrefix }: { idPrefix: string }) {
         return;
       }
       if (started.ok && isPushoverAddress(started.data.url)) {
-        // The page goes away; the person comes back through /alerts/subscribed/.
+        // The page goes away; the person comes back through
+        // /alerts/subscribed/.
         window.location.assign(started.data.url);
         return;
       }
@@ -119,7 +148,10 @@ export function PushoverControls({ idPrefix }: { idPrefix: string }) {
       setError(
         started.ok
           ? 'Pushover’s address was not what we expected, so nothing was started.'
-          : problemText(started.problem?.detail, 'Could not start. Try again in a moment.'),
+          : problemText(
+              started.problem?.detail,
+              'Could not start. Try again in a moment.',
+            ),
       );
     })();
   }, []);

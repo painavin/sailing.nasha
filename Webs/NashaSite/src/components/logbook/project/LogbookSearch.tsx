@@ -9,7 +9,8 @@
  *
  * Abstract
  *
- *      The search box in the "All projects" card header, and the line under it that says what the search found.
+ *      The search box in the "All projects" card header, and the line under it
+ *      that says what the search found.
  *
  * Author
  *
@@ -71,7 +72,8 @@ export function SearchBox({ search }: { search: LogbookSearch }) {
   );
 }
 
-// Searching, the result count (and the cut-off note), no result, or why the search failed. One live region.
+// Searching, the result count (and the cut-off note), no result, or why the
+// search failed. One live region.
 export function SearchNote({ state }: { state: SearchState }) {
   const text =
     state.kind === 'loading'
@@ -84,7 +86,11 @@ export function SearchNote({ state }: { state: SearchState }) {
   return (
     <p
       role="status"
-      className={state.kind === 'failed' ? 'lb-filter-note lb-search-failed' : 'lb-filter-note'}
+      className={
+        state.kind === 'failed'
+          ? 'lb-filter-note lb-search-failed'
+          : 'lb-filter-note'
+      }
       data-search-state={state.kind}
     >
       {text}

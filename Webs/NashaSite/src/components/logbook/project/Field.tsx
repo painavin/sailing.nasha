@@ -5,7 +5,8 @@
  *
  * Abstract
  *
- *      Labelled form fields with their errors tied to them (aria-describedby, aria-invalid).
+ *      Labelled form fields with their errors tied to them (aria-describedby,
+ *      aria-invalid).
  *
  * Author
  *
@@ -23,10 +24,18 @@ interface FieldProps {
   className?: string;
 }
 
-export function Field({ id, label, error, help, children, className = '' }: FieldProps) {
+export function Field({
+  id,
+  label,
+  error,
+  help,
+  children,
+  className = '',
+}: FieldProps) {
   const helpId = help === undefined ? null : `${id}-help`;
   const errorId = error === undefined ? null : `${id}-error`;
-  const describedBy = [helpId, errorId].filter((item) => item !== null).join(' ') || undefined;
+  const describedBy =
+    [helpId, errorId].filter((item) => item !== null).join(' ') || undefined;
   return (
     <div className={`lb-field ${className}`}>
       <label htmlFor={id}>{label}</label>
@@ -45,7 +54,8 @@ export function Field({ id, label, error, help, children, className = '' }: Fiel
   );
 }
 
-// Focus the first field with an error, so a keyboard or screen reader user lands on it.
+// Focus the first field with an error, so a keyboard or screen reader user
+// lands on it.
 export function focusFirstError(form: HTMLFormElement | null): void {
   form?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
 }

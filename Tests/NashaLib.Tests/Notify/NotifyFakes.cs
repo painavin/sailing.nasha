@@ -5,8 +5,9 @@
  *
  * Abstract
  *
- *      Fakes for the alarm delivery facts: Pushover, the recipients, the settings reader. Keys, emails and receipts are
- *      obviously fake (uAAAA..., gAAAA..., rAAAA...); nothing here is a real person's data.
+ *      Fakes for the alarm delivery facts: Pushover, the recipients, the
+ *      settings reader. Keys, emails and receipts are obviously fake (uAAAA...,
+ *      gAAAA..., rAAAA...); nothing here is a real person's data.
  *
  * Author
  *
@@ -19,9 +20,7 @@ using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
-
 using Microsoft.Extensions.Primitives;
-
 using NashaLib.Common;
 using NashaLib.Notify;
 using NashaLib.Settings;
@@ -55,28 +54,59 @@ internal sealed class FakeAlertRecipients : IAlertRecipients
 
     public bool ClearThrows { get; set; }
 
-    public static FakeAlertRecipients Two() => new()
-    {
-        People =
+    public static FakeAlertRecipients Two() =>
+        new()
         {
-            new AlertRecipient("navin", "Navin", FakeKeys.Navin, FakeKeys.NavinEmail),
-            new AlertRecipient("shannon", "Shannon", FakeKeys.Shannon, null),
-        },
-    };
+            People =
+            {
+                new AlertRecipient(
+                    "navin",
+                    "Navin",
+                    FakeKeys.Navin,
+                    FakeKeys.NavinEmail
+                ),
+                new AlertRecipient(
+                    "shannon",
+                    "Shannon",
+                    FakeKeys.Shannon,
+                    null
+                ),
+            },
+        };
 
-    public Task<Result<IReadOnlyList<AlertRecipient>>> ListAsync(CancellationToken cancellationToken) =>
-        Task.FromResult<Result<IReadOnlyList<AlertRecipient>>>(ListFails is not null ? ListFails : Result.Success<IReadOnlyList<AlertRecipient>>([.. People]));
+    public Task<Result<IReadOnlyList<AlertRecipient>>> ListAsync(
+        CancellationToken cancellationToken
+    ) =>
+        Task.FromResult<Result<IReadOnlyList<AlertRecipient>>>(
+            ListFails is not null
+                ? ListFails
+                : Result.Success<IReadOnlyList<AlertRecipient>>([.. People])
+        );
 
     public List<SkippedRecipient> Skipped { get; } = new();
 
-    public Task<Result<AlertRecipientList>> ListWithSkippedAsync(CancellationToken cancellationToken) =>
-        Task.FromResult<Result<AlertRecipientList>>(ListFails is not null ? ListFails : Result.Success(new AlertRecipientList([.. People], [.. Skipped])));
+    public Task<Result<AlertRecipientList>> ListWithSkippedAsync(
+        CancellationToken cancellationToken
+    ) =>
+        Task.FromResult<Result<AlertRecipientList>>(
+            ListFails is not null
+                ? ListFails
+                : Result.Success(
+                    new AlertRecipientList([.. People], [.. Skipped])
+                )
+        );
 
-    public Task<Result> ClearPushoverKeyAsync(string personId, string reason, CancellationToken cancellationToken)
+    public Task<Result> ClearPushoverKeyAsync(
+        string personId,
+        string reason,
+        CancellationToken cancellationToken
+    )
     {
         if (ClearThrows)
         {
-            throw new InvalidOperationException("fake: the people store is down");
+            throw new InvalidOperationException(
+                "fake: the people store is down"
+            );
         }
 
         if (ClearFails is not null)
@@ -95,12 +125,14 @@ internal sealed class FakeAlertRecipients : IAlertRecipients
     }
 }
 
-// A scripted Pushover: each key can be valid, dead, or fail; each receipt is acknowledged by saying so.
+// A scripted Pushover: each key can be valid, dead, or fail; each receipt is
+// acknowledged by saying so.
 internal sealed class FakePushover : IPushoverClient
 {
     private int _receipts;
 
-    // Everything it was asked to do, in order, for "validated before anything was sent".
+    // Everything it was asked to do, in order, for "validated before anything
+    // was sent".
     public List<string> Calls { get; } = new();
 
     public List<PushoverMessage> Sent { get; } = new();
@@ -115,36 +147,50 @@ internal sealed class FakePushover : IPushoverClient
 
     public Error? SendFails { get; set; }
 
-    public Task<Result<PushoverAppLimits>> CheckTokenAsync(string token, CancellationToken cancellationToken) =>
-        Task.FromResult(Result.Success(new PushoverAppLimits(10000, 9990)));
+    public Task<Result<PushoverAppLimits>> CheckTokenAsync(
+        string token,
+        CancellationToken cancellationToken
+    ) => Task.FromResult(Result.Success(new PushoverAppLimits(10000, 9990)));
 
-    // A failure or a throw for one person's send only (a credential that stops working part-way through a run).
-    public Dictionary<string, Error> SendFailsFor { get; } = new(StringComparer.Ordinal);
+    // A failure or a throw for one person's send only (a credential that stops
+    // working part-way through a run).
+    public Dictionary<string, Error> SendFailsFor { get; } =
+        new(StringComparer.Ordinal);
 
     public HashSet<string> SendThrowsFor { get; } = new(StringComparer.Ordinal);
 
     public Error? ReceiptFails { get; set; }
 
-    // Receipts whose cancel fails, and whether a cancel throws instead of answering.
-    public HashSet<string> CancelFailsFor { get; } = new(StringComparer.Ordinal);
+    // Receipts whose cancel fails, and whether a cancel throws instead of
+    // answering.
+    public HashSet<string> CancelFailsFor { get; } =
+        new(StringComparer.Ordinal);
 
     public bool CancelThrows { get; set; }
 
     public TimeProvider? Clock { get; set; }
 
     // Receipts that have been acknowledged, with the time.
-    public Dictionary<string, DateTimeOffset> Acknowledged { get; } = new(StringComparer.Ordinal);
+    public Dictionary<string, DateTimeOffset> Acknowledged { get; } =
+        new(StringComparer.Ordinal);
 
-    public HashSet<string> ExpiredReceipts { get; } = new(StringComparer.Ordinal);
+    public HashSet<string> ExpiredReceipts { get; } =
+        new(StringComparer.Ordinal);
 
-    public Dictionary<string, string> ReceiptOwners { get; } = new(StringComparer.Ordinal);
+    public Dictionary<string, string> ReceiptOwners { get; } =
+        new(StringComparer.Ordinal);
 
-    public Task<Result<PushoverSent>> SendAsync(PushoverMessage message, CancellationToken cancellationToken)
+    public Task<Result<PushoverSent>> SendAsync(
+        PushoverMessage message,
+        CancellationToken cancellationToken
+    )
     {
         Calls.Add("send:" + message.UserKey);
         if (SendThrowsFor.Contains(message.UserKey))
         {
-            throw new Azure.Identity.CredentialUnavailableException("fake: the identity could not sign in");
+            throw new Azure.Identity.CredentialUnavailableException(
+                "fake: the identity could not sign in"
+            );
         }
 
         if (SendFailsFor.TryGetValue(message.UserKey, out Error? failsFor))
@@ -159,16 +205,40 @@ internal sealed class FakePushover : IPushoverClient
 
         if (DeadKeys.Contains(message.UserKey))
         {
-            return Task.FromResult<Result<PushoverSent>>(PushoverErrors.Create(PushoverFailureKind.InvalidUserKey, "Pushover says the user key is invalid: user key is invalid"));
+            return Task.FromResult<Result<PushoverSent>>(
+                PushoverErrors.Create(
+                    PushoverFailureKind.InvalidUserKey,
+                    "Pushover says the user key is invalid: user key is invalid"
+                )
+            );
         }
 
         Sent.Add(message);
-        string receipt = "rAAAA" + (++_receipts).ToString(System.Globalization.CultureInfo.InvariantCulture);
+        string receipt =
+            "rAAAA"
+            + (++_receipts).ToString(
+                System.Globalization.CultureInfo.InvariantCulture
+            );
         ReceiptOwners[receipt] = message.UserKey;
-        return Task.FromResult(Result.Success(new PushoverSent("req" + _receipts.ToString(System.Globalization.CultureInfo.InvariantCulture), message.Priority == PushoverPriority.Emergency ? receipt : null)));
+        return Task.FromResult(
+            Result.Success(
+                new PushoverSent(
+                    "req"
+                        + _receipts.ToString(
+                            System.Globalization.CultureInfo.InvariantCulture
+                        ),
+                    message.Priority == PushoverPriority.Emergency
+                        ? receipt
+                        : null
+                )
+            )
+        );
     }
 
-    public Task<Result<PushoverReceipt>> GetReceiptAsync(string receipt, CancellationToken cancellationToken)
+    public Task<Result<PushoverReceipt>> GetReceiptAsync(
+        string receipt,
+        CancellationToken cancellationToken
+    )
     {
         Calls.Add("receipt:" + receipt);
         ReceiptReads.Add(Clock?.GetUtcNow() ?? DateTimeOffset.UtcNow);
@@ -177,11 +247,27 @@ internal sealed class FakePushover : IPushoverClient
             return Task.FromResult<Result<PushoverReceipt>>(ReceiptFails);
         }
 
-        bool acknowledged = Acknowledged.TryGetValue(receipt, out DateTimeOffset at);
-        return Task.FromResult(Result.Success(new PushoverReceipt(acknowledged, acknowledged ? at : null, ExpiredReceipts.Contains(receipt), null, null)));
+        bool acknowledged = Acknowledged.TryGetValue(
+            receipt,
+            out DateTimeOffset at
+        );
+        return Task.FromResult(
+            Result.Success(
+                new PushoverReceipt(
+                    acknowledged,
+                    acknowledged ? at : null,
+                    ExpiredReceipts.Contains(receipt),
+                    null,
+                    null
+                )
+            )
+        );
     }
 
-    public Task<Result> CancelAsync(string receipt, CancellationToken cancellationToken)
+    public Task<Result> CancelAsync(
+        string receipt,
+        CancellationToken cancellationToken
+    )
     {
         Calls.Add("cancel:" + receipt);
         if (CancelThrows)
@@ -191,14 +277,22 @@ internal sealed class FakePushover : IPushoverClient
 
         if (CancelFailsFor.Contains(receipt))
         {
-            return Task.FromResult<Result>(PushoverErrors.Create(PushoverFailureKind.Unavailable, "Pushover is not working (HTTP 503)."));
+            return Task.FromResult<Result>(
+                PushoverErrors.Create(
+                    PushoverFailureKind.Unavailable,
+                    "Pushover is not working (HTTP 503)."
+                )
+            );
         }
 
         Cancelled.Add(receipt);
         return Task.FromResult(Result.Success());
     }
 
-    public Task<Result<PushoverUserCheck>> ValidateAsync(string userKey, CancellationToken cancellationToken)
+    public Task<Result<PushoverUserCheck>> ValidateAsync(
+        string userKey,
+        CancellationToken cancellationToken
+    )
     {
         Calls.Add("validate:" + userKey);
         if (ValidateFails is not null)
@@ -206,13 +300,22 @@ internal sealed class FakePushover : IPushoverClient
             return Task.FromResult<Result<PushoverUserCheck>>(ValidateFails);
         }
 
-        return Task.FromResult(Result.Success(new PushoverUserCheck(!DeadKeys.Contains(userKey), DeadKeys.Contains(userKey) ? [] : ["phone"])));
+        return Task.FromResult(
+            Result.Success(
+                new PushoverUserCheck(
+                    !DeadKeys.Contains(userKey),
+                    DeadKeys.Contains(userKey) ? [] : ["phone"]
+                )
+            )
+        );
     }
 
-    public string ReceiptOf(string userKey) => ReceiptOwners.First(pair => pair.Value == userKey).Key;
+    public string ReceiptOf(string userKey) =>
+        ReceiptOwners.First(pair => pair.Value == userKey).Key;
 }
 
-// The settings a test alarm reads, without a store. Unset recipients behave like the real reader: Effective throws.
+// The settings a test alarm reads, without a store. Unset recipients behave
+// like the real reader: Effective throws.
 internal sealed class FakeSettingsReader : ISettingsReader
 {
     public bool RecipientsUnset { get; set; }
@@ -221,18 +324,30 @@ internal sealed class FakeSettingsReader : ISettingsReader
 
     public SettingsSnapshot Current => Build();
 
-    public Task<SettingsSnapshot> GetAsync(CancellationToken cancellationToken) => Task.FromResult(Build());
+    public Task<SettingsSnapshot> GetAsync(
+        CancellationToken cancellationToken
+    ) => Task.FromResult(Build());
 
-    public Task<SettingsSnapshot> RefreshAsync(CancellationToken cancellationToken) => Task.FromResult(Build());
+    public Task<SettingsSnapshot> RefreshAsync(
+        CancellationToken cancellationToken
+    ) => Task.FromResult(Build());
 
-    public IChangeToken GetChangeToken() => new CancellationChangeToken(CancellationToken.None);
+    public IChangeToken GetChangeToken() =>
+        new CancellationChangeToken(CancellationToken.None);
 
     private SettingsSnapshot Build()
     {
-        Dictionary<string, JsonNode?> stored = new(StringComparer.Ordinal) { [SettingKeys.AlertEscalateMinutes] = JsonValue.Create(EscalateMinutes) };
+        Dictionary<string, JsonNode?> stored = new(StringComparer.Ordinal)
+        {
+            [SettingKeys.AlertEscalateMinutes] = JsonValue.Create(
+                EscalateMinutes
+            ),
+        };
         if (!RecipientsUnset)
         {
-            stored[SettingKeys.AlertRecipients] = new JsonArray("owner@example.invalid");
+            stored[SettingKeys.AlertRecipients] = new JsonArray(
+                "owner@example.invalid"
+            );
         }
 
         return new SettingsSnapshot(stored);

@@ -9,21 +9,29 @@
  *
  * Abstract
  *
- *      The privacy-zone dialog on the Owner's settings page (privacy zones): a map to click the centre on, with the
- *      same position as number fields. CI has no API: every call is stubbed here.
+ *      The privacy-zone dialog on the Owner's settings page (privacy zones): a
+ *      map to click the centre on, with the same position as number fields. CI
+ *      has no API: every call is stubbed here.
  *
  * Author
  *
  *      Navin Pai
  *
  */
-// The basemap files are answered 404, so the map starts (WebGL is there) but draws no tiles; what
-// the specs prove is the dialog, the fields, the focus and the saving, plus a real click on the map
-// canvas. The drawn circle itself is covered by the unit tests of zone-geo.ts. Made-up positions in
-// open ocean only.
+// The basemap files are answered 404, so the map starts (WebGL is there) but
+// draws no tiles; what the specs prove is the dialog, the fields, the focus and
+// the saving, plus a real click on the map canvas. The drawn circle itself is
+// covered by the unit tests of zone-geo.ts. Made-up positions in open ocean
+// only.
 import type { Page } from '@playwright/test';
 import { sampleResponse } from '../unit/components/admin/settings/fixtures';
-import { expect, expectNoBlockingAxeViolations, stubSignIn, test, waitForAccount } from './support';
+import {
+  expect,
+  expectNoBlockingAxeViolations,
+  stubSignIn,
+  test,
+  waitForAccount,
+} from './support';
 
 interface Put {
   key: string;
@@ -43,7 +51,9 @@ async function openZones(page: Page, options: Options = {}): Promise<Put[]> {
   const puts: Put[] = [];
   await stubSignIn(page, 'owner');
   const response = sampleResponse();
-  const setting = response.settings.find((entry) => entry.key === 'Nasha:Public:PrivacyZones');
+  const setting = response.settings.find(
+    (entry) => entry.key === 'Nasha:Public:PrivacyZones',
+  );
   if (!setting) {
     throw new Error('The sample has no zones setting.');
   }
@@ -59,8 +69,13 @@ async function openZones(page: Page, options: Options = {}): Promise<Put[]> {
       return route.fulfill({ json: { changes: [] } });
     }
     const body = route.request().postDataJSON() as Put['body'];
-    puts.push({ key: decodeURIComponent(url.pathname.replace('/api/settings/', '')), body });
-    return route.fulfill({ json: { ...setting, value: body.value, eTag: '"zones2"' } });
+    puts.push({
+      key: decodeURIComponent(url.pathname.replace('/api/settings/', '')),
+      body,
+    });
+    return route.fulfill({
+      json: { ...setting, value: body.value, eTag: '"zones2"' },
+    });
   });
   await page.route('**/api/public-files/token**', (route) =>
     tokenFails
@@ -75,7 +90,8 @@ async function openZones(page: Page, options: Options = {}): Promise<Put[]> {
           },
         }),
   );
-  // Only the files under /basemap/, never the token call at /api/public-files/token.
+  // Only the files under /basemap/, never the token call at
+  // /api/public-files/token.
   await page.route(
     (url) => url.pathname.startsWith('/basemap/'),
     (route) => route.fulfill({ status: 404, body: '' }),
@@ -83,7 +99,9 @@ async function openZones(page: Page, options: Options = {}): Promise<Put[]> {
   await page.goto('/admin/');
   await waitForAccount(page, 'owner');
   const nav = page.getByRole('navigation', { name: 'Settings categories' });
-  await nav.getByRole('button', { name: 'Public and privacy', exact: true }).click();
+  await nav
+    .getByRole('button', { name: 'Public and privacy', exact: true })
+    .click();
   await expect(page.getByRole('button', { name: 'Add zone' })).toBeVisible();
   return puts;
 }
@@ -140,13 +158,18 @@ test.describe('the privacy zone dialog', () => {
     for (let pressIdx = 0; pressIdx < 40; pressIdx++) {
       await page.keyboard.press(pressIdx % 2 === 0 ? 'Tab' : 'Shift+Tab');
       await page.keyboard.press('Tab');
-      // Past the last control the browser's own toolbar takes focus (the page then has none); never a control behind the dialog.
+      // Past the last control the browser's own toolbar takes focus (the page
+      // then has none); never a control behind the dialog.
       const state = await box.evaluate((node) =>
-        node.contains(document.activeElement) || document.activeElement === document.body
+        node.contains(document.activeElement) ||
+        document.activeElement === document.body
           ? 'ok'
           : (document.activeElement?.outerHTML.slice(0, 160) ?? 'none'),
       );
-      expect(state, `focus escaped the dialog at press ${String(pressIdx)}`).toBe('ok');
+      expect(
+        state,
+        `focus escaped the dialog at press ${String(pressIdx)}`,
+      ).toBe('ok');
     }
   });
 
@@ -176,12 +199,16 @@ test.describe('the privacy zone dialog', () => {
     await page.getByRole('button', { name: 'Add zone' }).click();
     const box = dialog(page, 'Add privacy zone');
     await box.getByRole('button', { name: 'Save zone' }).click();
-    await expect(box.getByRole('alert')).toHaveText('Give the zone a name of 1 to 60 characters.');
+    await expect(box.getByRole('alert')).toHaveText(
+      'Give the zone a name of 1 to 60 characters.',
+    );
     await box.getByLabel('Name').fill('Second zone');
     await box.getByLabel('Latitude (-90 to 90)').fill('95');
     await box.getByLabel('Longitude (-180 to 180)').fill('20.25');
     await box.getByRole('button', { name: 'Save zone' }).click();
-    await expect(box.getByRole('alert')).toHaveText('Latitude must be a number from -90 to 90.');
+    await expect(box.getByRole('alert')).toHaveText(
+      'Latitude must be a number from -90 to 90.',
+    );
     await box.getByLabel('Latitude (-90 to 90)').fill('10.5');
     await box.getByLabel('Radius (nautical miles)').fill('600');
     await box.getByRole('button', { name: 'Save zone' }).click();
@@ -198,7 +225,10 @@ test.describe('the privacy zone dialog', () => {
       {
         key: 'Nasha:Public:PrivacyZones',
         body: {
-          value: [EXISTING, { name: 'Second zone', lat: 10.5, lon: 20.25, radiusNm: 12 }],
+          value: [
+            EXISTING,
+            { name: 'Second zone', lat: 10.5, lon: 20.25, radiusNm: 12 },
+          ],
           confirm: false,
         },
       },
@@ -213,10 +243,14 @@ test.describe('the privacy zone dialog', () => {
     await box.getByLabel('Latitude (-90 to 90)').fill('1');
     await box.getByLabel('Longitude (-180 to 180)').fill('2');
     await box.getByRole('button', { name: 'Save zone' }).click();
-    await expect(box.getByRole('alert')).toHaveText('Another zone already has that name.');
+    await expect(box.getByRole('alert')).toHaveText(
+      'Another zone already has that name.',
+    );
   });
 
-  test('Cancel leaves the list and the server as they were', async ({ page }) => {
+  test('Cancel leaves the list and the server as they were', async ({
+    page,
+  }) => {
     const puts = await openZones(page);
     await page.getByRole('button', { name: /^Edit/ }).click();
     const box = dialog(page, 'Edit privacy zone');
@@ -229,7 +263,9 @@ test.describe('the privacy zone dialog', () => {
     expect(puts).toEqual([]);
   });
 
-  test('clicking the map fills the position, and clicking again moves it', async ({ page }) => {
+  test('clicking the map fills the position, and clicking again moves it', async ({
+    page,
+  }) => {
     await openZones(page, { zones: [] });
     await page.getByRole('button', { name: 'Add zone' }).click();
     const box = dialog(page, 'Add privacy zone');
@@ -267,7 +303,9 @@ test.describe('the privacy zone dialog', () => {
     expect(puts).toHaveLength(1);
   });
 
-  test('the dialog asks for no basemap until it is opened', async ({ page }) => {
+  test('the dialog asks for no basemap until it is opened', async ({
+    page,
+  }) => {
     const asked: string[] = [];
     page.on('request', (request) => {
       if (request.url().includes('/api/public-files/token')) {
@@ -282,9 +320,11 @@ test.describe('the privacy zone dialog', () => {
   });
 });
 
-// The browser's position sets only where a NEW zone's map starts (browser-position.ts). The map's wrapper says which
-// view it started with ("browser" or "world"), never a coordinate; the basemap files are 404 here, so these specs prove
-// that the view was chosen and that nothing else was filled, not what the tiles show. Position values are made up.
+// The browser's position sets only where a NEW zone's map starts
+// (browser-position.ts). The map's wrapper says which view it started with
+// ("browser" or "world"), never a coordinate; the basemap files are 404 here,
+// so these specs prove that the view was chosen and that nothing else was
+// filled, not what the tiles show. Position values are made up.
 test.describe('the starting view of a new zone', () => {
   test.beforeEach(async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 });
@@ -292,7 +332,9 @@ test.describe('the starting view of a new zone', () => {
     await page.addInitScript(() => {
       const counter = { calls: 0 };
       (window as unknown as { __geoAsks: typeof counter }).__geoAsks = counter;
-      const real = navigator.geolocation.getCurrentPosition.bind(navigator.geolocation);
+      const real = navigator.geolocation.getCurrentPosition.bind(
+        navigator.geolocation,
+      );
       navigator.geolocation.getCurrentPosition = (ok, bad, options) => {
         counter.calls += 1;
         real(ok, bad, options);
@@ -301,7 +343,10 @@ test.describe('the starting view of a new zone', () => {
   });
 
   const asks = (page: Page) =>
-    page.evaluate(() => (window as unknown as { __geoAsks: { calls: number } }).__geoAsks.calls);
+    page.evaluate(
+      () =>
+        (window as unknown as { __geoAsks: { calls: number } }).__geoAsks.calls,
+    );
 
   test('with the browser position granted, the map starts there and nothing is filled in', async ({
     page,
@@ -313,23 +358,38 @@ test.describe('the starting view of a new zone', () => {
     await page.getByRole('button', { name: 'Add zone' }).click();
     const box = dialog(page, 'Add privacy zone');
     const secure = await page.evaluate(() => window.isSecureContext);
-    test.skip(!secure, 'Geolocation needs a secure context; the serverless host is plain http.');
-    await expect(box.locator('[data-start-view]')).toHaveAttribute('data-start-view', 'browser', {
-      timeout: 20_000,
-    });
+    test.skip(
+      !secure,
+      'Geolocation needs a secure context; the serverless host is plain http.',
+    );
+    await expect(box.locator('[data-start-view]')).toHaveAttribute(
+      'data-start-view',
+      'browser',
+      {
+        timeout: 20_000,
+      },
+    );
     await expect(box.getByLabel('Latitude (-90 to 90)')).toHaveValue('');
     await expect(box.getByLabel('Longitude (-180 to 180)')).toHaveValue('');
     expect(await asks(page)).toBe(1);
   });
 
-  test('with it refused, the world view stays and the dialog works', async ({ page, context }) => {
+  test('with it refused, the world view stays and the dialog works', async ({
+    page,
+    context,
+  }) => {
     await context.clearPermissions();
     await openZones(page, { zones: [] });
     await page.getByRole('button', { name: 'Add zone' }).click();
     const box = dialog(page, 'Add privacy zone');
-    await expect(box.locator('[data-start-view]')).toBeVisible({ timeout: 20_000 });
+    await expect(box.locator('[data-start-view]')).toBeVisible({
+      timeout: 20_000,
+    });
     await expect.poll(() => asks(page)).toBe(1);
-    await expect(box.locator('[data-start-view]')).toHaveAttribute('data-start-view', 'world');
+    await expect(box.locator('[data-start-view]')).toHaveAttribute(
+      'data-start-view',
+      'world',
+    );
     await box.getByLabel('Name').fill('Typed zone');
     await box.getByLabel('Latitude (-90 to 90)').fill('3');
     await box.getByLabel('Longitude (-180 to 180)').fill('4');
@@ -337,14 +397,22 @@ test.describe('the starting view of a new zone', () => {
     await expect(box).toBeHidden();
   });
 
-  test('Edit never asks the browser for its position', async ({ page, context }) => {
+  test('Edit never asks the browser for its position', async ({
+    page,
+    context,
+  }) => {
     await context.grantPermissions(['geolocation']);
     await context.setGeolocation({ latitude: 10.0, longitude: 20.0 });
     await openZones(page);
     await page.getByRole('button', { name: /^Edit/ }).click();
     const box = dialog(page, 'Edit privacy zone');
-    await expect(box.locator('[data-start-view]')).toBeVisible({ timeout: 20_000 });
-    await expect(box.locator('[data-start-view]')).toHaveAttribute('data-start-view', 'world');
+    await expect(box.locator('[data-start-view]')).toBeVisible({
+      timeout: 20_000,
+    });
+    await expect(box.locator('[data-start-view]')).toHaveAttribute(
+      'data-start-view',
+      'world',
+    );
     expect(await asks(page)).toBe(0);
   });
 });
@@ -361,7 +429,9 @@ for (const scheme of ['light', 'dark'] as const) {
       await page.getByRole('button', { name: /^Edit/ }).click();
       const box = dialog(page, 'Edit privacy zone');
       await expect(box).toBeVisible();
-      await expect(box.getByRole('button', { name: 'Save zone' })).toBeVisible();
+      await expect(
+        box.getByRole('button', { name: 'Save zone' }),
+      ).toBeVisible();
       await expectNoBlockingAxeViolations(page);
       // A phone gets the whole screen.
       if (width < 640) {

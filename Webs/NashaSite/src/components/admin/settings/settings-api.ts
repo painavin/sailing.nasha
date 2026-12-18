@@ -18,7 +18,12 @@
  */
 import { api } from '../../../api/client';
 import type { Schemas } from '../../../api/client';
-import { parseProblem, settle, type ApiResult, type Problem } from '../../logbook/data/logbook-api';
+import {
+  parseProblem,
+  settle,
+  type ApiResult,
+  type Problem,
+} from '../../logbook/data/logbook-api';
 import type { Json, SettingView } from './model';
 
 export type SettingsResponse = Schemas['SettingsResponse'];
@@ -39,8 +44,11 @@ export interface PeopleQuery {
   after?: string;
 }
 
-// One answer of the people list (the people list): the counts for every role and a page of names.
-export function listPeople(query: PeopleQuery): Promise<ApiResult<Schemas['PeopleList']>> {
+// One answer of the people list (the people list): the counts for every role
+// and a page of names.
+export function listPeople(
+  query: PeopleQuery,
+): Promise<ApiResult<Schemas['PeopleList']>> {
   return settle(() => api.GET('/api/settings/people', { params: { query } }));
 }
 
@@ -66,7 +74,11 @@ function currentOf(body: unknown): SettingView | null {
 }
 
 async function outcomeOf(
-  call: () => Promise<{ data?: SettingView; error?: unknown; response: Response }>,
+  call: () => Promise<{
+    data?: SettingView;
+    error?: unknown;
+    response: Response;
+  }>,
 ): Promise<SaveOutcome> {
   let result: { data?: SettingView; error?: unknown; response: Response };
   try {
@@ -74,7 +86,12 @@ async function outcomeOf(
   } catch (error) {
     // No answer is reported, never swallowed: the row says it wasn't saved.
     const detail = error instanceof Error ? error.message : String(error);
-    return { ok: false, kind: 'failed', problem: { title: null, detail, errors: {} }, status: 0 };
+    return {
+      ok: false,
+      kind: 'failed',
+      problem: { title: null, detail, errors: {} },
+      status: 0,
+    };
   }
   const { response, data, error } = result;
   if (response.ok && data) {
@@ -115,10 +132,18 @@ export function saveSetting(
   );
 }
 
-export function resetSetting(key: string, eTag: string, confirm: boolean): Promise<SaveOutcome> {
+export function resetSetting(
+  key: string,
+  eTag: string,
+  confirm: boolean,
+): Promise<SaveOutcome> {
   return outcomeOf(() =>
     api.DELETE('/api/settings/{key}', {
-      params: { path: { key }, query: { confirm }, header: { 'If-Match': eTag } },
+      params: {
+        path: { key },
+        query: { confirm },
+        header: { 'If-Match': eTag },
+      },
     }),
   );
 }

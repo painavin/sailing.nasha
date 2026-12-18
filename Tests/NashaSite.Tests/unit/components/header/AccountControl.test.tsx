@@ -15,7 +15,9 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { AccountState } from '@site/lib/account-control';
-import AccountControl, { AccountView } from '@site/components/header/AccountControl';
+import AccountControl, {
+  AccountView,
+} from '@site/components/header/AccountControl';
 
 const crew: AccountState = {
   kind: 'signedIn',
@@ -29,7 +31,9 @@ describe('AccountControl as built into the page', () => {
   it('shows Sign in, back to the page it is on, before anyone is known', () => {
     const html = renderToStaticMarkup(<AccountControl returnPath="/stats/" />);
 
-    expect(html).toContain('href="/.auth/login/entra?post_login_redirect_uri=/stats/"');
+    expect(html).toContain(
+      'href="/.auth/login/entra?post_login_redirect_uri=/stats/"',
+    );
     expect(html).toContain('>Sign in</a>');
     expect(html).not.toContain('aria-expanded');
   });
@@ -38,10 +42,16 @@ describe('AccountControl as built into the page', () => {
 describe('AccountView', () => {
   it('marks the checking-state link so a returning signed-in visitor never sees it flash', () => {
     const checking = renderToStaticMarkup(
-      <AccountView account={{ kind: 'checking' }} signInHref="/.auth/login/entra?x" />,
+      <AccountView
+        account={{ kind: 'checking' }}
+        signInHref="/.auth/login/entra?x"
+      />,
     );
     const signedOut = renderToStaticMarkup(
-      <AccountView account={{ kind: 'signedOut' }} signInHref="/.auth/login/entra?x" />,
+      <AccountView
+        account={{ kind: 'signedOut' }}
+        signInHref="/.auth/login/entra?x"
+      />,
     );
 
     expect(checking).toContain('data-account-checking');
@@ -51,7 +61,10 @@ describe('AccountView', () => {
 
   it('shows Sign in when signed out', () => {
     const html = renderToStaticMarkup(
-      <AccountView account={{ kind: 'signedOut' }} signInHref="/.auth/login/entra?x" />,
+      <AccountView
+        account={{ kind: 'signedOut' }}
+        signInHref="/.auth/login/entra?x"
+      />,
     );
 
     expect(html).toContain('>Sign in</a>');
@@ -59,7 +72,9 @@ describe('AccountView', () => {
   });
 
   it('gives a signed-in person a closed disclosure button that names them', () => {
-    const html = renderToStaticMarkup(<AccountView account={crew} signInHref="unused" />);
+    const html = renderToStaticMarkup(
+      <AccountView account={crew} signInHref="unused" />,
+    );
     const controls = /aria-controls="([^"]+)"/.exec(html)?.[1];
 
     expect(html).toMatch(/<button type="button" aria-expanded="false"/);
@@ -71,7 +86,9 @@ describe('AccountView', () => {
   });
 
   it('puts Account and Sign out in the menu, with the role', () => {
-    const html = renderToStaticMarkup(<AccountView account={crew} signInHref="unused" />);
+    const html = renderToStaticMarkup(
+      <AccountView account={crew} signInHref="unused" />,
+    );
 
     expect(html).toContain('Signed in · Crew');
     expect(html).toMatch(/href="\/account\/"[^>]*>.*Account<\/a>/);
@@ -81,7 +98,9 @@ describe('AccountView', () => {
   });
 
   it('is a disclosure, not an ARIA menu, since its items are ordinary links', () => {
-    const html = renderToStaticMarkup(<AccountView account={crew} signInHref="unused" />);
+    const html = renderToStaticMarkup(
+      <AccountView account={crew} signInHref="unused" />,
+    );
 
     expect(html).not.toMatch(/role="menu(item)?"/);
     expect(html).not.toContain('aria-haspopup');
@@ -92,14 +111,18 @@ describe('the Guest note in the menu', () => {
   const guest: AccountState = { ...crew, roleLabel: 'Guest', roles: ['guest'] };
 
   it('tells a Guest politely, in text, that private areas need a role', () => {
-    const html = renderToStaticMarkup(<AccountView account={guest} signInHref="unused" />);
+    const html = renderToStaticMarkup(
+      <AccountView account={guest} signInHref="unused" />,
+    );
 
     expect(html).toContain('Guest: private areas need a role from Navin.');
     expect(html).toContain('Signed in · Guest');
   });
 
   it('shows nobody with a role the note', () => {
-    const html = renderToStaticMarkup(<AccountView account={crew} signInHref="unused" />);
+    const html = renderToStaticMarkup(
+      <AccountView account={crew} signInHref="unused" />,
+    );
 
     expect(html).not.toContain('need a role from Navin');
   });

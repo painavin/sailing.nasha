@@ -15,11 +15,9 @@
  */
 using System.Threading;
 using System.Threading.Tasks;
-
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Azure.Functions.Worker;
-
 using NashaApi.Apis;
 using NashaApi.Helpers;
 
@@ -29,9 +27,15 @@ public sealed class ListProjects(PrincipalReader reader, LogbookApi logbookApi)
 {
     [Function(nameof(ListProjects))]
     public async Task<IActionResult> Run(
-        [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = LogbookRoutes.Projects)] HttpRequest request,
+        [HttpTrigger(
+            AuthorizationLevel.Anonymous,
+            "get",
+            Route = LogbookRoutes.Projects
+        )]
+            HttpRequest request,
         string vesselId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         PerUserResponse.MarkNoStore(request.HttpContext.Response);
         NashaPrincipal principal = reader.Read(request);
@@ -42,6 +46,13 @@ public sealed class ListProjects(PrincipalReader reader, LogbookApi logbookApi)
             Cursor = request.Query[LogbookRoutes.CursorParameter],
             Limit = request.Query[LogbookRoutes.LimitParameter],
         };
-        return LogbookHttp.ToHttp(await logbookApi.ListProjectsAsync(principal, query, cancellationToken), principal);
+        return LogbookHttp.ToHttp(
+            await logbookApi.ListProjectsAsync(
+                principal,
+                query,
+                cancellationToken
+            ),
+            principal
+        );
     }
 }

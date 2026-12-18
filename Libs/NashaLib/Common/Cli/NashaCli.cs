@@ -9,7 +9,8 @@
  *
  * Abstract
  *
- *      NashaApp's System.CommandLine tree: the global --env option, the verbs, and invocation.
+ *      NashaApp's System.CommandLine tree: the global --env option, the verbs,
+ *      and invocation.
  *
  * Author
  *
@@ -24,9 +25,7 @@ using System.CommandLine.Parsing;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-
 using Microsoft.Extensions.DependencyInjection;
-
 using NashaLib.Logbook;
 using NashaLib.People;
 using NashaLib.Settings;
@@ -47,10 +46,12 @@ public sealed class NashaCli
 
     public const NashaEnvironment DefaultEnvironment = NashaEnvironment.Local;
 
-    // The host builds a verb's services from the parsed --env, so nothing ambient can select production.
+    // The host builds a verb's services from the parsed --env, so nothing
+    // ambient can select production.
     public NashaCli(Func<NashaEnvironment, IServiceProvider> buildServices)
     {
-        BuildServices = buildServices ?? throw new ArgumentNullException(nameof(buildServices));
+        BuildServices = buildServices
+            ?? throw new ArgumentNullException(nameof(buildServices));
         EnvOption = CreateEnvOption();
         RootCommand = CreateRootCommand();
     }
@@ -64,28 +65,45 @@ public sealed class NashaCli
     public async Task<int> InvokeAsync(
         IReadOnlyList<string> args,
         InvocationConfiguration configuration,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         ArgumentNullException.ThrowIfNull(args);
         ArgumentNullException.ThrowIfNull(configuration);
 
         ParseResult parseResult = RootCommand.Parse(args);
 
-        // A command action not set through SetVerbAction would skip the production guard.
-        CommandLineAction? commandAction = parseResult.CommandResult.Command.Action;
-        if (commandAction is not null && ReferenceEquals(parseResult.Action, commandAction) && commandAction is not GuardedVerbAction)
+        // A command action not set through SetVerbAction would skip the
+        // production guard.
+        CommandLineAction? commandAction = parseResult
+            .CommandResult
+            .Command
+            .Action;
+        if (
+            commandAction is not null
+            && ReferenceEquals(parseResult.Action, commandAction)
+            && commandAction is not GuardedVerbAction
+        )
         {
             throw new InvalidOperationException(
-                $"Command '{parseResult.CommandResult.Command.Name}' has an action that bypasses the production guard.");
+                $"Command '{parseResult.CommandResult.Command.Name}' has an action that bypasses the production guard."
+            );
         }
 
-        int exitCode = await parseResult.InvokeAsync(configuration, cancellationToken);
+        int exitCode = await parseResult.InvokeAsync(
+            configuration,
+            cancellationToken
+        );
         return parseResult.Errors.Count > 0 ? ExitCodes.Usage : exitCode;
     }
 
-    // The only way a verb gets an action, so every verb runs behind the production guard; writes adds the owner sign-in check on Prod.
-    public void SetVerbAction<TVerb>(Command command, Func<TVerb, ParseResult, CancellationToken, Task<Result>> run,
-        Func<ParseResult, bool>? writes = null)
+    // The only way a verb gets an action, so every verb runs behind the
+    // production guard; writes adds the owner sign-in check on Prod.
+    public void SetVerbAction<TVerb>(
+        Command command,
+        Func<TVerb, ParseResult, CancellationToken, Task<Result>> run,
+        Func<ParseResult, bool>? writes = null
+    )
         where TVerb : notnull
     {
         ArgumentNullException.ThrowIfNull(command);
@@ -96,14 +114,20 @@ public sealed class NashaCli
             typeof(TVerb),
             writes ?? (_ => false),
             (services, parseResult, cancellationToken) =>
-                run(services.GetRequiredService<TVerb>(), parseResult, cancellationToken));
+                run(
+                    services.GetRequiredService<TVerb>(),
+                    parseResult,
+                    cancellationToken
+                )
+        );
     }
 
     private static Option<NashaEnvironment> CreateEnvOption()
     {
         Option<NashaEnvironment> option = new(EnvOptionName)
         {
-            Description = "The data environment to act on. prod asks you to type 'prod' first.",
+            Description =
+                "The data environment to act on. prod asks you to type 'prod' first.",
             HelpName = "local|test|prod",
             Recursive = true,
             DefaultValueFactory = _ => DefaultEnvironment,
@@ -111,13 +135,21 @@ public sealed class NashaCli
             // Names only, so "--env 3" can't mean Prod.
             CustomParser = result =>
             {
-                string? text = result.Tokens.Count == 1 ? result.Tokens[0].Value : null;
-                if (NashaEnvironments.TryParse(text, out NashaEnvironment environment))
+                string? text =
+                    result.Tokens.Count == 1 ? result.Tokens[0].Value : null;
+                if (
+                    NashaEnvironments.TryParse(
+                        text,
+                        out NashaEnvironment environment
+                    )
+                )
                 {
                     return environment;
                 }
 
-                result.AddError($"{EnvOptionName} '{text}' is not one of local, test or prod.");
+                result.AddError(
+                    $"{EnvOptionName} '{text}' is not one of local, test or prod."
+                );
                 return default;
             },
         };
@@ -127,7 +159,9 @@ public sealed class NashaCli
 
     private RootCommand CreateRootCommand()
     {
-        RootCommand root = new("SV Nasha utilities. Production needs --env prod and a typed confirmation.")
+        RootCommand root = new(
+            "SV Nasha utilities. Production needs --env prod and a typed confirmation."
+        )
         {
             EnvOption,
         };

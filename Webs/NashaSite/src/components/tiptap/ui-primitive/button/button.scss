@@ -30,7 +30,9 @@
   // Keyboard focus outside toolbars and menus, which mark their focused item
   // with data-focus-visible or data-highlighted and a background instead.
   // The check variant draws its own ring.
-  &:focus-visible:not([data-focus-visible]):not([data-highlighted]):not([data-variant='check']) {
+  &:focus-visible:not([data-focus-visible]):not([data-highlighted]):not(
+      [data-variant='check']
+    ) {
     outline: 2px solid var(--tt-brand-color-500);
     outline-offset: 2px;
   }
@@ -262,7 +264,9 @@
       }
     }
 
-    &:hover:not([disabled]):not([aria-checked='true']):not([aria-checked='mixed'])
+    &:hover:not([disabled]):not([aria-checked='true']):not(
+        [aria-checked='mixed']
+      )
       .tiptap-button-check {
       border-color: var(--tt-button-check-hover-border-color);
       background-color: var(--tt-button-check-hover-bg-color);
@@ -451,7 +455,8 @@
       box-shadow: inset 0 0 0 1px var(--tt-button-outline-active-border-color);
 
       &[data-appearance='emphasized'] {
-        box-shadow: inset 0 0 0 1px var(--tt-button-outline-active-border-color-emphasized);
+        box-shadow: inset 0 0 0 1px
+          var(--tt-button-outline-active-border-color-emphasized);
       }
     }
 

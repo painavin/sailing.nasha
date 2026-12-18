@@ -30,7 +30,9 @@ import {
   tokenText,
 } from '@site/components/admin/settings/alert-people';
 
-function person(overrides: Partial<AlertPerson> & Pick<AlertPerson, 'personId'>): AlertPerson {
+function person(
+  overrides: Partial<AlertPerson> & Pick<AlertPerson, 'personId'>,
+): AlertPerson {
   return {
     name: `Person ${overrides.personId}`,
     roles: ['crew'],
@@ -83,20 +85,30 @@ describe('who can be added and who is shown', () => {
   ];
 
   it('offers anyone who has subscribed, can be alerted and is not on the list', () => {
-    expect(addable(people, ['d']).map((candidate) => candidate.personId)).toEqual(['a']);
+    expect(
+      addable(people, ['d']).map((candidate) => candidate.personId),
+    ).toEqual(['a']);
     expect(addable(people, [])).toHaveLength(2);
   });
 
   it('shows the list in its own order, and an unknown id as a person to remove', () => {
     const shown = listed(people, ['d', 'zzz', 'a']);
-    expect(shown.map((candidate) => candidate.personId)).toEqual(['d', 'zzz', 'a']);
+    expect(shown.map((candidate) => candidate.personId)).toEqual([
+      'd',
+      'zzz',
+      'a',
+    ]);
     expect(shown[1]?.name).toBe('Someone no longer on the site');
-    expect(shown.map((candidate) => reachText(candidate))[1]).toMatch(/Remove them from the list/);
+    expect(shown.map((candidate) => reachText(candidate))[1]).toMatch(
+      /Remove them from the list/,
+    );
   });
 
   it('warns about a listed person nothing can reach', () => {
     expect(
-      reachText(person({ personId: 'x', pushover: { subscribed: false, since: null } })),
+      reachText(
+        person({ personId: 'x', pushover: { subscribed: false, since: null } }),
+      ),
     ).toMatch(/Nothing can reach/);
     expect(reachText(person({ personId: 'x' }))).toBeNull();
     expect(
@@ -113,13 +125,17 @@ describe('who can be added and who is shown', () => {
 
 describe('what a channel says', () => {
   it('says the Pushover state and the masked email, never more', () => {
-    expect(pushoverText(person({ personId: 'a' }))).toMatch(/^Subscribed since /);
-    expect(
-      pushoverText(person({ personId: 'a', pushover: { subscribed: false, since: null } })),
-    ).toBe('Not subscribed');
-    expect(emailText(person({ personId: 'a', email: 's•••@example.com' }))).toBe(
-      's•••@example.com',
+    expect(pushoverText(person({ personId: 'a' }))).toMatch(
+      /^Subscribed since /,
     );
+    expect(
+      pushoverText(
+        person({ personId: 'a', pushover: { subscribed: false, since: null } }),
+      ),
+    ).toBe('Not subscribed');
+    expect(
+      emailText(person({ personId: 'a', email: 's•••@example.com' })),
+    ).toBe('s•••@example.com');
     expect(emailText(person({ personId: 'a' }))).toBe('No email');
   });
 
@@ -128,14 +144,18 @@ describe('what a channel says', () => {
     expect(checkLine('Sam', 'cleared', null)).toMatch(
       /no longer accepts their subscription, so it was removed/,
     );
-    expect(checkLine('Sam', 'error', 'timed out')).toBe('Sam: could not be checked (timed out)');
+    expect(checkLine('Sam', 'error', 'timed out')).toBe(
+      'Sam: could not be checked (timed out)',
+    );
     expect(checkLine('Sam', 'error', null)).toBe('Sam: could not be checked');
   });
 
   it('says when the token was set and never anything of it', () => {
     expect(tokenText(false, null)).toBe('Not set');
     expect(tokenText(true, null)).toBe('Set');
-    expect(tokenText(true, '2026-12-01T12:00:00+00:00')).toMatch(/^Set on .*2026/);
+    expect(tokenText(true, '2026-12-01T12:00:00+00:00')).toMatch(
+      /^Set on .*2026/,
+    );
   });
 
   it('checks the shape of a token and of an email before asking the server', () => {

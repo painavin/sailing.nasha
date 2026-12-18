@@ -13,7 +13,11 @@
  *
  */
 import { useSyncExternalStore } from 'react';
-import { SERVER_SNAPSHOT, publicSiteStore, type PublicSiteSnapshot } from './store';
+import {
+  SERVER_SNAPSHOT,
+  publicSiteStore,
+  type PublicSiteSnapshot,
+} from './store';
 
 function subscribe(listener: () => void): () => void {
   return publicSiteStore().subscribe(listener);

@@ -5,8 +5,8 @@
  *
  * Abstract
  *
- *      The island that lazy-loads the zone picker, so the map library reaches the settings page only when a zone
- *      dialog opens.
+ *      The island that lazy-loads the zone picker, so the map library reaches
+ *      the settings page only when a zone dialog opens.
  *
  * Author
  *

@@ -5,9 +5,10 @@
  *
  * Abstract
  *
- *      The phone's Passage picker: an accordion row at the top of the card in place of the Passages list. It shows
- *      the open passage and opens into every loaded passage, newest first; choosing one does what a click on its list
- *      row does.
+ *      The phone's Passage picker: an accordion row at the top of the card in
+ *      place of the Passages list. It shows the open passage and opens into
+ *      every loaded passage, newest first; choosing one does what a click on
+ *      its list row does.
  *
  * Author
  *
@@ -42,7 +43,8 @@ function LegIcon() {
   );
 }
 
-// Newest first, as the list shows them; the same title and one-line summary as the list's rows.
+// Newest first, as the list shows them; the same title and one-line summary as
+// the list's rows.
 export function passageAccordionItems(
   items: readonly PassageItem[],
   timeZone: string,
@@ -75,13 +77,21 @@ interface Props {
   // null: the open passage was chosen again, so none is open.
   onSelect: (id: string | null) => void;
   timeZone: string;
-  // Passages for crew, Past passages for the public (with or without the delay); the same word as the card heading.
+  // Passages for crew, Past passages for the public (with or without the
+  // delay); the same word as the card heading.
   listLabel: string;
   // Load older passages, or the note that no more are shown.
   footer?: ReactNode;
 }
 
-export function PassagePicker({ items, selectedId, onSelect, timeZone, listLabel, footer }: Props) {
+export function PassagePicker({
+  items,
+  selectedId,
+  onSelect,
+  timeZone,
+  listLabel,
+  footer,
+}: Props) {
   return (
     <AccordionPicker
       items={passageAccordionItems(items, timeZone)}

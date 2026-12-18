@@ -5,7 +5,8 @@
  *
  * Abstract
  *
- *      The "NashaApp logbook" group: one-off maintenance verbs on the stored logbook documents (verify only reads).
+ *      The "NashaApp logbook" group: one-off maintenance verbs on the stored
+ *      logbook documents (verify only reads).
  *
  * Author
  *
@@ -14,7 +15,6 @@
  */
 using System;
 using System.CommandLine;
-
 using NashaLib.Common;
 
 namespace NashaLib.Logbook;

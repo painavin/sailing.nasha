@@ -10,9 +10,10 @@
  *
  * Abstract
  *
- *      Tests: the editor's request (Create only on the first save, no title, summary, ETag or media list), autosave
- *      rules, the publish checks (a heading at the top, text) and the saved text
- *      without the photo read links.
+ *      Tests: the editor's request (Create only on the first save, no title,
+ *      summary, ETag or media list), autosave rules, the publish checks (a
+ *      heading at the top, text) and the saved text without the photo read
+ *      links.
  *
  * Author
  *
@@ -46,7 +47,10 @@ const heading = (text: string) => ({
 });
 const blocksOf = (body: string): number =>
   (JSON.parse(body) as { content: unknown[] }).content.length;
-const paragraph = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] });
+const paragraph = (text: string) => ({
+  type: 'paragraph',
+  content: [{ type: 'text', text }],
+});
 
 describe('editor model', () => {
   it('starts a new post at Owner, never public', () => {
@@ -54,7 +58,10 @@ describe('editor model', () => {
   });
 
   it('sends Create only on the first save, and never a title, summary, media list or ETag', () => {
-    const form = { ...newForm('blog'), body: doc(heading('T'), paragraph('B')) };
+    const form = {
+      ...newForm('blog'),
+      body: doc(heading('T'), paragraph('B')),
+    };
     const first = toRequest(form, 'Draft', true);
     expect(first.create).toBe(true);
     expect(toRequest(form, 'Draft', false)).not.toHaveProperty('create');
@@ -63,7 +70,10 @@ describe('editor model', () => {
     }
     expect(JSON.stringify(first).toLowerCase()).not.toContain('etag');
     expect(first).not.toHaveProperty('coverMediaId');
-    expect(toRequest({ ...form, coverMediaId: 'M1' }, 'Published', false).coverMediaId).toBe('M1');
+    expect(
+      toRequest({ ...form, coverMediaId: 'M1' }, 'Published', false)
+        .coverMediaId,
+    ).toBe('M1');
   });
 
   it('makes a post only once it has something in it', () => {
@@ -72,11 +82,9 @@ describe('editor model', () => {
   });
 
   it('autosaves a new, Draft or Unpublished post but never a Published one', () => {
-    expect([null, 'Draft', 'Unpublished'].map((state) => autosaves(state as never))).toEqual([
-      true,
-      true,
-      true,
-    ]);
+    expect(
+      [null, 'Draft', 'Unpublished'].map((state) => autosaves(state as never)),
+    ).toEqual([true, true, true]);
     expect(autosaves('Published')).toBe(false);
   });
 
@@ -88,10 +96,17 @@ describe('editor model', () => {
   });
 
   it('lets a draft save with no heading, and refuses to publish a blog or recipe without one', () => {
-    const noHeading = { ...newForm('blog'), body: doc(heading(''), paragraph('text')) };
+    const noHeading = {
+      ...newForm('blog'),
+      body: doc(heading(''), paragraph('text')),
+    };
     expect(checkForm(noHeading, false)).toEqual({});
-    expect(checkForm(noHeading, true).title).toBe('The post needs a heading at the top.');
-    expect(checkForm({ ...noHeading, kind: 'recipe' }, true).title).toBeDefined();
+    expect(checkForm(noHeading, true).title).toBe(
+      'The post needs a heading at the top.',
+    );
+    expect(
+      checkForm({ ...noHeading, kind: 'recipe' }, true).title,
+    ).toBeDefined();
     // A journal note needs no title.
     expect(checkForm({ ...noHeading, kind: 'journal' }, true)).toEqual({});
   });
@@ -106,7 +121,9 @@ describe('editor model', () => {
     expect(LIMITS.body).toBe(200_000);
     const form = { ...newForm('journal'), body: 'x'.repeat(LIMITS.body + 1) };
     expect(Object.keys(checkForm(form, false))).toEqual(['body']);
-    expect(checkForm({ ...form, body: 'x'.repeat(LIMITS.body) }, false)).toEqual({});
+    expect(
+      checkForm({ ...form, body: 'x'.repeat(LIMITS.body) }, false),
+    ).toEqual({});
   });
 
   it('opens a post into the form without the media list, title or summary', () => {
@@ -138,13 +155,23 @@ describe('editor model', () => {
       createdAt: '2026-12-16T00:00:00Z',
       updatedAt: '2026-12-16T00:00:00Z',
     };
-    expect(listTitle({ ...base, kind: 'blog', body: doc(heading('Refit'), paragraph('x')) })).toBe(
-      'Refit',
+    expect(
+      listTitle({
+        ...base,
+        kind: 'blog',
+        body: doc(heading('Refit'), paragraph('x')),
+      }),
+    ).toBe('Refit');
+    expect(
+      listTitle({
+        ...base,
+        kind: 'journal',
+        body: doc(heading(''), paragraph('x')),
+      }),
+    ).toBe('Untitled journal note');
+    expect(listTitle({ ...base, kind: 'blog', body: '' })).toBe(
+      'Untitled post',
     );
-    expect(listTitle({ ...base, kind: 'journal', body: doc(heading(''), paragraph('x')) })).toBe(
-      'Untitled journal note',
-    );
-    expect(listTitle({ ...base, kind: 'blog', body: '' })).toBe('Untitled post');
   });
 
   it('saves the document without the photo read links and as nothing when it is empty', () => {
@@ -152,7 +179,10 @@ describe('editor model', () => {
       type: 'doc',
       content: [
         heading('T'),
-        { type: 'image', attrs: { mediaId: 'A', alt: 'x', src: 'https://blob/expiring?sig=1' } },
+        {
+          type: 'image',
+          attrs: { mediaId: 'A', alt: 'x', src: 'https://blob/expiring?sig=1' },
+        },
       ],
     };
     const saved = bodyOf(json, false);
@@ -197,10 +227,18 @@ describe('editor model', () => {
   });
 
   it('words the confirmation after Publish, Publish changes and Unpublish by the audience', () => {
-    expect(doneText('published', 'Public')).toBe('Published. Anyone can read it now.');
-    expect(doneText('published', 'Crew')).toBe('Published. The crew can read it now.');
-    expect(doneText('published', 'Editor')).toBe('Published. Editors can read it now.');
-    expect(doneText('published', 'Owner')).toBe('Published. Only the Owner can read it now.');
+    expect(doneText('published', 'Public')).toBe(
+      'Published. Anyone can read it now.',
+    );
+    expect(doneText('published', 'Crew')).toBe(
+      'Published. The crew can read it now.',
+    );
+    expect(doneText('published', 'Editor')).toBe(
+      'Published. Editors can read it now.',
+    );
+    expect(doneText('published', 'Owner')).toBe(
+      'Published. Only the Owner can read it now.',
+    );
     expect(doneText('changesPublished', 'Public')).toBe(
       'Changes published. Anyone can read the new version.',
     );

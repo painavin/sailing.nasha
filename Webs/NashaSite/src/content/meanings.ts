@@ -10,8 +10,8 @@
  *
  * Abstract
  *
- *      What "Nasha" means, in the order and scripts set by site-design section 7.4. Order: Slavic, Hindi and
- *      Sanskrit, Persian, Arabic.
+ *      What "Nasha" means, in the order and scripts set by site-design section
+ *      7.4. Order: Slavic, Hindi and Sanskrit, Persian, Arabic.
  *
  * Author
  *
@@ -19,7 +19,10 @@
  *
  */
 
-/** Unicode script of a word, which picks its self-hosted font (src/styles/fonts.css). */
+/**
+ * Unicode script of a word, which picks its self-hosted font
+ * (src/styles/fonts.css).
+ */
 export type Script = 'cyrillic' | 'latin' | 'arabic' | 'devanagari';
 
 export interface Language {
@@ -34,7 +37,10 @@ export interface Word {
   languages: readonly Language[];
   /** The word in its native script, NFC-normalised. */
   text: string;
-  /** Put on the word's element only, so screen readers switch voice for the word and not the English. */
+  /**
+   * Put on the word's element only, so screen readers switch voice for the word
+   * and not the English.
+   */
   lang: string;
   dir: 'ltr' | 'rtl';
   script: Script;
@@ -44,9 +50,15 @@ export interface Word {
 export interface Meaning {
   id: string;
   words: readonly Word[];
-  /** A full English sentence; it may contain its own quotes and is shown without added quotes. */
+  /**
+   * A full English sentence; it may contain its own quotes and is shown without
+   * added quotes.
+   */
   meaning: string;
-  /** Never shown publicly. True until a native speaker has confirmed the word and gloss. */
+  /**
+   * Never shown publicly. True until a native speaker has confirmed the word
+   * and gloss.
+   */
   needsNativeCheck: boolean;
 }
 
@@ -140,7 +152,9 @@ export const meanings: readonly Meaning[] = [
   },
 ];
 
-/** Language names for a word's label: "A and B" for two, otherwise a comma list. */
+/**
+ * Language names for a word's label: "A and B" for two, otherwise a comma list.
+ */
 export function languageLabel(word: Word): string {
   return word.languages
     .map((language) => language.name)
@@ -148,6 +162,8 @@ export function languageLabel(word: Word): string {
 }
 
 /** Items still waiting on a native speaker. */
-export function uncheckedMeanings(items: readonly Meaning[] = meanings): readonly Meaning[] {
+export function uncheckedMeanings(
+  items: readonly Meaning[] = meanings,
+): readonly Meaning[] {
   return items.filter((item) => item.needsNativeCheck);
 }

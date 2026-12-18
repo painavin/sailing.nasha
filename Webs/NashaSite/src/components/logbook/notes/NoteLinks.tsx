@@ -10,8 +10,9 @@
  *
  * Abstract
  *
- *      A link on a note, as shown: an anchor that opens a new tab, and for YouTube a Play video control. Nothing here
- *      fetches an address; the player loads from youtube-nocookie.com only after Play is pressed.
+ *      A link on a note, as shown: an anchor that opens a new tab, and for
+ *      YouTube a Play video control. Nothing here fetches an address; the
+ *      player loads from youtube-nocookie.com only after Play is pressed.
  *
  * Author
  *
@@ -27,10 +28,13 @@ export function NoteLink({ item }: { item: Attachment }) {
   const [playing, setPlaying] = useState(false);
   const label = linkLabel(item);
   const address = item.url ?? '';
-  // A response is data, not trust: only an address that passes the same check becomes an anchor.
+  // A response is data, not trust: only an address that passes the same check
+  // becomes an anchor.
   const safe = checkLinkUrl(address) === null;
   const player =
-    item.kind === 'YouTube' && item.videoId !== undefined && item.videoId !== null
+    item.kind === 'YouTube' &&
+    item.videoId !== undefined &&
+    item.videoId !== null
       ? embedUrl(item.videoId)
       : null;
   const playerId = `lb-player-${item.id}`;

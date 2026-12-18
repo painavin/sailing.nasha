@@ -15,7 +15,11 @@
 import { describe, expect, it } from 'vitest';
 import type { Client } from 'openapi-fetch';
 import type { components, paths } from '@site/api/schema';
-import { circleRing, formatStayDuration, staySummary } from '@site/components/map/geo';
+import {
+  circleRing,
+  formatStayDuration,
+  staySummary,
+} from '@site/components/map/geo';
 import {
   fetchSegmentPage,
   toSegmentView,
@@ -80,7 +84,11 @@ const leg = (id: string, start: string, times: string[]): Segment =>
     },
   });
 
-const stay = (id: string, start: string, overrides: Partial<Segment> = {}): Segment =>
+const stay = (
+  id: string,
+  start: string,
+  overrides: Partial<Segment> = {},
+): Segment =>
   segment({
     id,
     kind: 'Stay',
@@ -93,22 +101,29 @@ const stay = (id: string, start: string, overrides: Partial<Segment> = {}): Segm
 
 describe('toSegmentView', () => {
   it('carries the Owner-only publicVisible flag onto the Leg, and leaves it off when the server sent none', () => {
-    const times = ['2026-01-01T00:00:00Z', '2026-01-01T01:00:00Z', '2026-01-01T02:00:00Z'];
+    const times = [
+      '2026-01-01T00:00:00Z',
+      '2026-01-01T01:00:00Z',
+      '2026-01-01T02:00:00Z',
+    ];
     const view = toSegmentView({
       segments: [
-        { ...leg('hidden', '2026-01-01T00:00:00Z', times), publicVisible: false },
+        {
+          ...leg('hidden', '2026-01-01T00:00:00Z', times),
+          publicVisible: false,
+        },
         { ...leg('shown', '2026-01-02T00:00:00Z', times), publicVisible: true },
         leg('crew', '2026-01-03T00:00:00Z', times),
-        { ...leg('nulled', '2026-01-04T00:00:00Z', times), publicVisible: null },
+        {
+          ...leg('nulled', '2026-01-04T00:00:00Z', times),
+          publicVisible: null,
+        },
       ],
     });
 
-    expect(view.tracks.features.map((feature) => feature.properties.publicVisible)).toEqual([
-      false,
-      true,
-      undefined,
-      undefined,
-    ]);
+    expect(
+      view.tracks.features.map((feature) => feature.properties.publicVisible),
+    ).toEqual([false, true, undefined, undefined]);
   });
 
   it('turns Legs into numbered track lines with metres and per-point times, oldest first', () => {
@@ -127,17 +142,27 @@ describe('toSegmentView', () => {
       ],
     });
 
-    expect(view.tracks.features.map((feature) => [feature.id, feature.properties.legIdx])).toEqual([
+    expect(
+      view.tracks.features.map((feature) => [
+        feature.id,
+        feature.properties.legIdx,
+      ]),
+    ).toEqual([
       ['leg-a', 0],
       ['leg-b', 1],
     ]);
-    expect(view.tracks.features[0]?.properties.distanceM).toBeCloseTo(18.52 * 1852, 3);
+    expect(view.tracks.features[0]?.properties.distanceM).toBeCloseTo(
+      18.52 * 1852,
+      3,
+    );
     expect(view.tracks.features[0]?.properties.times).toHaveLength(3);
   });
 
   it('keeps a Leg whose times are short, filling the missing ones with its start', () => {
     const view = toSegmentView({
-      segments: [leg('leg-a', '2026-01-01T00:00:00Z', ['2026-01-01T00:00:00Z'])],
+      segments: [
+        leg('leg-a', '2026-01-01T00:00:00Z', ['2026-01-01T00:00:00Z']),
+      ],
     });
 
     expect(view.tracks.features[0]?.properties.times).toEqual([
@@ -166,7 +191,10 @@ describe('toSegmentView', () => {
     const view = toSegmentView({
       segments: [
         stay('stay-a', '2026-01-01T12:00:00Z'),
-        stay('stay-b', '2026-01-04T12:00:00Z', { gapCount: 2, gapSeconds: 30000 }),
+        stay('stay-b', '2026-01-04T12:00:00Z', {
+          gapCount: 2,
+          gapSeconds: 30000,
+        }),
       ],
     });
 
@@ -196,7 +224,10 @@ describe('toSegmentView', () => {
           stayKindSource: 'Owner',
           publicVisible: false,
         }),
-        stay('stay-b', '2026-01-04T12:00:00Z', { stayKind: 'Boat', stayKindSource: null }),
+        stay('stay-b', '2026-01-04T12:00:00Z', {
+          stayKind: 'Boat',
+          stayKindSource: null,
+        }),
       ],
     });
 
@@ -265,15 +296,28 @@ describe('fetchSegmentPage', () => {
 
   it('carries the next cursor and the cap, and passes a failure on', async () => {
     const page = await fetchSegmentPage(
-      answering(200, { segments: [], nextCursor: 'next', capped: false, legsOlder: 0 }).client,
+      answering(200, {
+        segments: [],
+        nextCursor: 'next',
+        capped: false,
+        legsOlder: 0,
+      }).client,
     );
     const capped = await fetchSegmentPage(
       answering(200, { segments: [], capped: true, legsOlder: 0 }).client,
     );
-    const refused = await fetchSegmentPage(answering(403, { title: 'Forbidden' }).client);
+    const refused = await fetchSegmentPage(
+      answering(403, { title: 'Forbidden' }).client,
+    );
 
-    expect(page.ok && [page.data.nextCursor, page.data.capped]).toEqual(['next', false]);
-    expect(capped.ok && [capped.data.nextCursor, capped.data.capped]).toEqual([null, true]);
+    expect(page.ok && [page.data.nextCursor, page.data.capped]).toEqual([
+      'next',
+      false,
+    ]);
+    expect(capped.ok && [capped.data.nextCursor, capped.data.capped]).toEqual([
+      null,
+      true,
+    ]);
     expect(refused.ok).toBe(false);
   });
 });
@@ -295,7 +339,9 @@ describe('viewOfPages', () => {
   });
 
   it('titles the oldest Leg from the Stay just older than the loaded pages, which is never drawn', () => {
-    const before = stay('before', '2026-01-04T00:00:00Z', { place: 'Key West' });
+    const before = stay('before', '2026-01-04T00:00:00Z', {
+      place: 'Key West',
+    });
     const newest = page(
       [
         stay('after', '2026-01-06T00:00:00Z', { place: 'Marathon' }),
@@ -306,7 +352,9 @@ describe('viewOfPages', () => {
 
     const view = viewOfPages([newest]);
 
-    expect(view.tracks.features[0]?.properties.title).toBe('Key West to Marathon');
+    expect(view.tracks.features[0]?.properties.title).toBe(
+      'Key West to Marathon',
+    );
     expect(view.stays.map((item) => item.id)).toEqual(['after']);
   });
 
@@ -316,7 +364,10 @@ describe('viewOfPages', () => {
         stay('s2', '2026-01-06T00:00:00Z', { place: 'Marathon' }),
         leg('l2', '2026-01-05T00:00:00Z', times),
       ],
-      { olderStay: stay('s1', '2026-01-04T00:00:00Z', { place: 'Key West' }), legsOlder: 1 },
+      {
+        olderStay: stay('s1', '2026-01-04T00:00:00Z', { place: 'Key West' }),
+        legsOlder: 1,
+      },
     );
     const older = page(
       [
@@ -329,8 +380,13 @@ describe('viewOfPages', () => {
     const before = viewOfPages([newest]).tracks.features[0]?.properties;
     const merged = viewOfPages([newest, older]);
 
-    expect(merged.tracks.features.map((feature) => feature.id)).toEqual(['l1', 'l2']);
-    expect(merged.tracks.features.map((feature) => feature.properties.legIdx)).toEqual([0, 1]);
+    expect(merged.tracks.features.map((feature) => feature.id)).toEqual([
+      'l1',
+      'l2',
+    ]);
+    expect(
+      merged.tracks.features.map((feature) => feature.properties.legIdx),
+    ).toEqual([0, 1]);
     expect(merged.tracks.features[1]?.properties.title).toBe(before?.title);
     expect(before?.legIdx).toBe(1);
     expect(merged.stays.map((item) => item.id).sort()).toEqual(['s1', 's2']);
@@ -364,21 +420,33 @@ describe('stays on the map', () => {
     const north = Math.max(...ring.map((point) => point[1] ?? 0));
     expect((north - 1.2) * 111_195).toBeCloseTo(120, 0);
     const small = circleRing(0, 0, MIN_STAY_RADIUS_M);
-    expect(Math.max(...small.map((point) => point[1])) * 111_195).toBeCloseTo(MIN_STAY_RADIUS_M, 0);
+    expect(Math.max(...small.map((point) => point[1])) * 111_195).toBeCloseTo(
+      MIN_STAY_RADIUS_M,
+      0,
+    );
   });
 
   it('puts solid and dashed ring layers under the tracks, filtered on approximate', () => {
-    const style = buildStyle('light', 'http://localhost/basemap', 'tiles.pmtiles', {
-      tracks: { type: 'FeatureCollection', features: [] },
-      speed: { type: 'FeatureCollection', features: [] },
-      selectedId: null,
-      colorBy: 'none',
-      stays: toStaysGeoJson(stays),
-    });
+    const style = buildStyle(
+      'light',
+      'http://localhost/basemap',
+      'tiles.pmtiles',
+      {
+        tracks: { type: 'FeatureCollection', features: [] },
+        speed: { type: 'FeatureCollection', features: [] },
+        selectedId: null,
+        colorBy: 'none',
+        stays: toStaysGeoJson(stays),
+      },
+    );
     const ids = style.layers.map((layer) => layer.id);
 
-    expect(ids.indexOf(STAY_LAYERS.dashed)).toBeLessThan(ids.indexOf('tracks-casing'));
-    const dashed = style.layers.find((layer) => layer.id === STAY_LAYERS.dashed);
+    expect(ids.indexOf(STAY_LAYERS.dashed)).toBeLessThan(
+      ids.indexOf('tracks-casing'),
+    );
+    const dashed = style.layers.find(
+      (layer) => layer.id === STAY_LAYERS.dashed,
+    );
     const solid = style.layers.find((layer) => layer.id === STAY_LAYERS.solid);
     expect(dashed && 'filter' in dashed ? dashed.filter : null).toEqual([
       '==',
@@ -395,15 +463,23 @@ describe('stays on the map', () => {
   it('marks the picked Stay in the ring data so it is drawn heavier', () => {
     const picked = toStaysGeoJson(stays, 'stay-b');
 
-    expect(picked.features.map((feature) => feature.properties.selected)).toEqual([false, true]);
-    expect(toStaysGeoJson(stays).features.every((feature) => !feature.properties.selected)).toBe(
-      true,
-    );
+    expect(
+      picked.features.map((feature) => feature.properties.selected),
+    ).toEqual([false, true]);
+    expect(
+      toStaysGeoJson(stays).features.every(
+        (feature) => !feature.properties.selected,
+      ),
+    ).toBe(true);
   });
 
   it('says a Stay in one line a screen reader can take in', () => {
-    expect(formatStayDuration('2026-01-01T00:00:00Z', '2026-01-01T18:00:00Z')).toBe('18 h');
-    expect(formatStayDuration('2026-01-01T00:00:00Z', '2026-01-05T00:00:00Z')).toBe('4.0 days');
+    expect(
+      formatStayDuration('2026-01-01T00:00:00Z', '2026-01-01T18:00:00Z'),
+    ).toBe('18 h');
+    expect(
+      formatStayDuration('2026-01-01T00:00:00Z', '2026-01-05T00:00:00Z'),
+    ).toBe('4.0 days');
     expect(
       staySummary(
         {

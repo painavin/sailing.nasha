@@ -11,8 +11,8 @@
  *
  * Abstract
  *
- *      gps-fix-privacy section 1 to gps-fix-privacy section 6: the rules the public map follows, said in plain words.
- *      The same for every audience.
+ *      gps-fix-privacy section 1 to gps-fix-privacy section 6: the rules the
+ *      public map follows, said in plain words. The same for every audience.
  *
  * Author
  *
@@ -21,23 +21,32 @@
  */
 ---
 
-<section aria-labelledby="position-rules" class="rounded-[20px] border border-line bg-surface p-6">
+<section
+  aria-labelledby="position-rules"
+  class="rounded-[20px] border border-line bg-surface p-6"
+>
   <h2 id="position-rules" class="text-xl font-semibold tracking-tight">
     How we share our position
   </h2>
   <ul class="rules md:grid md:grid-cols-2 md:gap-x-10">
     <li>
-      Past passages are drawn as lines on the map using <strong>real positions</strong>, shown only
-      after a delay and never the passage we’re on now.
+      Past passages are drawn as lines on the map using{' '}
+      <strong>real positions</strong>, shown only after a delay and never the
+      passage we’re on now.
     </li>
-    <li>We don’t blur a position with random offsets; the lines follow where we really sailed.</li>
     <li>
-      Anywhere close to where we are now is left out, so an anchorage appears only after we’ve left
-      it and moved on.
+      We don’t blur a position with random offsets; the lines follow where we
+      really sailed.
+    </li>
+    <li>
+      Anywhere close to where we are now is left out, so an anchorage appears
+      only after we’ve left it and moved on.
     </li>
     <li>Some places, like our home marina, are left out altogether.</li>
   </ul>
-  <p class="mt-4 text-sm text-ink-muted">We can switch the delay and the hidden places off.</p>
+  <p class="mt-4 text-sm text-ink-muted">
+    We can switch the delay and the hidden places off.
+  </p>
 </section>
 
 <style>

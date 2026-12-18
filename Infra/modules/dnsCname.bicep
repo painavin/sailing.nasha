@@ -1,4 +1,5 @@
-// A CNAME in an existing Azure DNS zone (the zone lives in sub-paid; this module is scoped there).
+// A CNAME in an existing Azure DNS zone (the zone lives in sub-paid; this
+// module is scoped there).
 param zoneName string
 param recordName string
 param target string

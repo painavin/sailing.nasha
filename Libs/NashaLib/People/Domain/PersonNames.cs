@@ -10,8 +10,9 @@
  *
  * Abstract
  *
- *      The display name and email recorded for a sign-in: the sign-in's name claim, else the
- *      part of the email before the "@", else the role's name. Nothing here is a person's real name by default.
+ *      The display name and email recorded for a sign-in: the sign-in's name
+ *      claim, else the part of the email before the "@", else the role's name.
+ *      Nothing here is a person's real name by default.
  *
  * Author
  *
@@ -21,9 +22,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-
 using NashaLib.Common;
-
 
 namespace NashaLib.People;
 
@@ -43,41 +42,66 @@ public static class PersonNames
     // Entra's placeholder when it has no name.
     private const string UnknownName = "unknown";
 
-    public static string Derive(string? nameClaim, string? email, IReadOnlySet<Role> roles)
+    public static string Derive(
+        string? nameClaim,
+        string? email,
+        IReadOnlySet<Role> roles
+    )
     {
         ArgumentNullException.ThrowIfNull(roles);
 
-        // A name claim that is an address is not a name: use its local part, as for a missing claim.
+        // A name claim that is an address is not a name: use its local part, as
+        // for a missing claim.
         string? claim = Clean(nameClaim);
-        if (claim is not null && !claim.Equals(UnknownName, StringComparison.OrdinalIgnoreCase))
+        if (
+            claim is not null
+            && !claim.Equals(UnknownName, StringComparison.OrdinalIgnoreCase)
+        )
         {
-            return claim.Contains('@') ? LocalPart(claim) ?? FromRole(roles) : claim;
+            return claim.Contains('@')
+                ? LocalPart(claim) ?? FromRole(roles)
+                : claim;
         }
 
         return LocalPart(email) ?? FromRole(roles);
     }
 
-    // Trimmed and lower case; null for anything that isn't shaped like an address, so odd input is never stored.
+    // Trimmed and lower case; null for anything that isn't shaped like an
+    // address, so odd input is never stored.
     public static string? NormalizeEmail(string? email)
     {
         string? text = email?.Trim();
-        if (string.IsNullOrEmpty(text) || text.Length > MaxEmailLength || text.Any(character => char.IsControl(character) || char.IsWhiteSpace(character)))
+        if (
+            string.IsNullOrEmpty(text)
+            || text.Length > MaxEmailLength
+            || text.Any(character =>
+                char.IsControl(character) || char.IsWhiteSpace(character)
+            )
+        )
         {
             return null;
         }
 
         int at = text.IndexOf('@', StringComparison.Ordinal);
-        return at > 0 && at < text.Length - 1 && at == text.LastIndexOf('@') ? text.ToLowerInvariant() : null;
+        return at > 0 && at < text.Length - 1 && at == text.LastIndexOf('@')
+            ? text.ToLowerInvariant()
+            : null;
     }
 
-    // The part before the "@" of a well-formed address; the address itself is never the name.
+    // The part before the "@" of a well-formed address; the address itself is
+    // never the name.
     private static string? LocalPart(string? email)
     {
         string? normalized = NormalizeEmail(email);
-        return normalized is null ? null : Clean(normalized[..normalized.IndexOf('@', StringComparison.Ordinal)]);
+        return normalized is null
+            ? null
+            : Clean(
+                normalized[..normalized.IndexOf('@', StringComparison.Ordinal)]
+            );
     }
 
-    // The highest role's name ("Owner"), so a name is never hard-coded and never blank.
+    // The highest role's name ("Owner"), so a name is never hard-coded and
+    // never blank.
     private static string FromRole(IReadOnlySet<Role> roles)
     {
         List<Role> known = roles.Where(role => role != Role.Public).ToList();
@@ -86,7 +110,11 @@ public static class PersonNames
 
     private static string? Clean(string? text)
     {
-        string cleaned = new string((text ?? string.Empty).Where(character => !char.IsControl(character)).ToArray()).Trim();
+        string cleaned = new string(
+            (text ?? string.Empty)
+                .Where(character => !char.IsControl(character))
+                .ToArray()
+        ).Trim();
         if (cleaned.Length > MaxNameLength)
         {
             cleaned = cleaned[..MaxNameLength].TrimEnd();

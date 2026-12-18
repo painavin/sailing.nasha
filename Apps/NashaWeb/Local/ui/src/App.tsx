@@ -128,7 +128,8 @@ export function App() {
     [answer],
   );
   const breakAt = useMemo(() => (trace ? breakIndexes(trace, breaks) : []), [trace, breaks]);
-  // Everything shown is a function of the events up to the playhead (visibleAt), so stepping back takes it away again.
+  // Everything shown is a function of the events up to the playhead
+  // (visibleAt), so stepping back takes it away again.
   const visible = useMemo(
     () => (trace && answer ? visibleAt(trace, answer.segments, playhead) : null),
     [trace, answer, playhead],
@@ -146,9 +147,11 @@ export function App() {
     [answer, visible, playhead],
   );
   const [showStored, setShowStored] = useState(false);
-  // "Show on map" in the output: where to centre the map, without moving the playhead.
+  // "Show on map" in the output: where to centre the map, without moving the
+  // playhead.
   const [focus, setFocus] = useState<MapFocus | null>(null);
-  // What the splitter has saved so far: the segments closed by the playhead and the checkpoints taken.
+  // What the splitter has saved so far: the segments closed by the playhead and
+  // the checkpoints taken.
   const segmentEvents = useMemo(
     () =>
       trace
@@ -217,7 +220,8 @@ export function App() {
     [settings],
   );
 
-  // On open: all the stored GPS fixes, paused at the first GPS fix (the API refuses more than its cap, and says so).
+  // On open: all the stored GPS fixes, paused at the first GPS fix (the API
+  // refuses more than its cap, and says so).
   const autoLoaded = useRef(false);
   useEffect(() => {
     if (autoLoaded.current || !overview || !fields) {
@@ -234,7 +238,8 @@ export function App() {
     }
   }, [overview, fields, runWindow]);
 
-  // The live run at this GPS fix, fetched once the playhead settles and kept for the next visit.
+  // The live run at this GPS fix, fetched once the playhead settles and kept
+  // for the next visit.
   useEffect(() => {
     if (!loaded) {
       return;
@@ -265,7 +270,8 @@ export function App() {
     };
   }, [loaded, playhead]);
 
-  // Playback: a frame loop that moves the clock and stops at the end or at a breakpoint.
+  // Playback: a frame loop that moves the clock and stops at the end or at a
+  // breakpoint.
   useEffect(() => {
     if (!playing || !trace) {
       return;

@@ -9,8 +9,10 @@
  *
  * Abstract
  *
- *      Puts the class "dark" on the page body while the site is dark by the visitor's choice or by the device, so the
- *      copied template's dark styles (written for a ".dark" ancestor, also for its menus drawn outside the editor) apply.
+ *      Puts the class "dark" on the page body while the site is dark by the
+ *      visitor's choice or by the device, so the copied template's dark styles
+ *      (written for a ".dark" ancestor, also for its menus drawn outside the
+ *      editor) apply.
  *
  * Author
  *
@@ -39,7 +41,10 @@ export function useEffectiveDark(): void {
     apply();
     media.addEventListener('change', apply);
     const observer = new MutationObserver(apply);
-    observer.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+    observer.observe(document.documentElement, {
+      attributes: true,
+      attributeFilter: ['class'],
+    });
     return () => {
       media.removeEventListener('change', apply);
       observer.disconnect();

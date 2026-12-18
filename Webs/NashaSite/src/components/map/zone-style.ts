@@ -5,8 +5,9 @@
  *
  * Abstract
  *
- *      The MapLibre style for the zone picker: the same Protomaps basemap as the track map (style.ts), with the
- *      zone's circle and centre on top. Pure data, so it is testable without a browser.
+ *      The MapLibre style for the zone picker: the same Protomaps basemap as
+ *      the track map (style.ts), with the zone's circle and centre on top. Pure
+ *      data, so it is testable without a browser.
  *
  * Author
  *
@@ -20,7 +21,11 @@ import type { MapTheme } from './types';
 import type { ZoneGeoJson } from './zone-geo';
 
 export const ZONE_SOURCE = 'zone';
-export const ZONE_LAYERS = { fill: 'zone-fill', line: 'zone-line', centre: 'zone-centre' } as const;
+export const ZONE_LAYERS = {
+  fill: 'zone-fill',
+  line: 'zone-line',
+  centre: 'zone-centre',
+} as const;
 
 export function buildZoneStyle(
   theme: MapTheme,
@@ -28,7 +33,8 @@ export function buildZoneStyle(
   tilesFile: string,
   zone: ZoneGeoJson,
 ): StyleSpecification {
-  // Colours that already clear 3:1 on the water and land of each flavour (track map, WCAG 1.4.11).
+  // Colours that already clear 3:1 on the water and land of each flavour (track
+  // map, WCAG 1.4.11).
   const colours = TRACK_COLOURS[theme];
   return {
     version: 8,

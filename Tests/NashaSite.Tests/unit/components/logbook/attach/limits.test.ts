@@ -24,9 +24,17 @@ describe('mediaLimitsOf', () => {
   it('uses the served limits', () => {
     expect(
       mediaLimitsOf({
-        media: { maxPhotoBytes: 1_500_000, maxPdfBytes: 20 * 1024 * 1024, photoLongEdgePx: 3000 },
+        media: {
+          maxPhotoBytes: 1_500_000,
+          maxPdfBytes: 20 * 1024 * 1024,
+          photoLongEdgePx: 3000,
+        },
       }),
-    ).toEqual({ maxPhotoBytes: 1_500_000, maxPdfBytes: 20 * 1024 * 1024, photoLongEdgePx: 3000 });
+    ).toEqual({
+      maxPhotoBytes: 1_500_000,
+      maxPdfBytes: 20 * 1024 * 1024,
+      photoLongEdgePx: 3000,
+    });
   });
 
   it('uses the settings defaults before the response has arrived, never another number', () => {
@@ -66,7 +74,9 @@ describe('photoLadder', () => {
     for (const top of [1024, 1100, 1536, 1800, 4096]) {
       const ladder = photoLadder(top);
       expect(
-        ladder.every((edge, rungIdx) => rungIdx === 0 || edge < (ladder[rungIdx - 1] ?? 0)),
+        ladder.every(
+          (edge, rungIdx) => rungIdx === 0 || edge < (ladder[rungIdx - 1] ?? 0),
+        ),
       ).toBe(true);
     }
   });

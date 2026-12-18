@@ -5,15 +5,20 @@
  *
  * Abstract
  *
- *      The browser's half of an upload (media-upload.ts): an XMLHttpRequest write with progress, and Azure's own SDK
- *      for block upload.
+ *      The browser's half of an upload (media-upload.ts): an XMLHttpRequest
+ *      write with progress, and Azure's own SDK for block upload.
  *
  * Author
  *
  *      Navin Pai
  *
  */
-import { TransferError, type BlockTarget, type Transfer, type UploadGrant } from './media-upload';
+import {
+  TransferError,
+  type BlockTarget,
+  type Transfer,
+  type UploadGrant,
+} from './media-upload';
 
 function put(
   grant: UploadGrant,
@@ -34,13 +39,15 @@ function put(
       if (request.status >= 200 && request.status < 300) {
         resolve();
       } else {
-        // Readable only if the container's CORS rule exposes it; otherwise null and the status alone is reported.
+        // Readable only if the container's CORS rule exposes it; otherwise null
+        // and the status alone is reported.
         reject(
           new TransferError(
             `The storage service refused the file (${String(request.status)}).`,
             request.status,
             {
-              errorCode: request.getResponseHeader('x-ms-error-code') ?? undefined,
+              errorCode:
+                request.getResponseHeader('x-ms-error-code') ?? undefined,
               errorName: 'HttpError',
             },
           ),
@@ -48,11 +55,20 @@ function put(
       }
     };
     request.onerror = () => {
-      // A fetch blocked by CORS or the page's CSP, a dropped connection and an offline browser all end here.
-      reject(new TransferError('The connection was lost.', null, { errorName: 'NetworkError' }));
+      // A fetch blocked by CORS or the page's CSP, a dropped connection and an
+      // offline browser all end here.
+      reject(
+        new TransferError('The connection was lost.', null, {
+          errorName: 'NetworkError',
+        }),
+      );
     };
     request.onabort = () => {
-      reject(new TransferError('The upload was cancelled.', null, { errorName: 'AbortError' }));
+      reject(
+        new TransferError('The upload was cancelled.', null, {
+          errorName: 'AbortError',
+        }),
+      );
     };
     signal?.addEventListener('abort', () => {
       request.abort();
@@ -61,11 +77,13 @@ function put(
   });
 }
 
-// The SDK is large and only a PDF over one block needs it, so it loads on demand.
+// The SDK is large and only a PDF over one block needs it, so it loads on
+// demand.
 async function blocks(grant: UploadGrant): Promise<BlockTarget> {
   const { AnonymousCredential, BlockBlobClient, RestError, newPipeline } =
     await import('@azure/storage-blob');
-  // The block loop in media-upload.ts is the one that retries; the SDK's own retries would stack on top of it.
+  // The block loop in media-upload.ts is the one that retries; the SDK's own
+  // retries would stack on top of it.
   const client = new BlockBlobClient(
     grant.url,
     newPipeline(new AnonymousCredential(), { retryOptions: { maxTries: 1 } }),
@@ -73,7 +91,9 @@ async function blocks(grant: UploadGrant): Promise<BlockTarget> {
   const wrap = (error: unknown): never => {
     throw new TransferError(
       error instanceof Error ? error.message : 'The upload failed.',
-      error instanceof RestError && error.statusCode !== undefined ? error.statusCode : null,
+      error instanceof RestError && error.statusCode !== undefined
+        ? error.statusCode
+        : null,
       {
         errorName: error instanceof Error ? error.name : 'Error',
         ...(error instanceof RestError && error.code !== undefined

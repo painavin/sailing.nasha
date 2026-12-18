@@ -9,8 +9,9 @@
  *
  * Abstract
  *
- *      A note's text may be blank when it has an attachment: create with links or files to follow,
- *      edits that blank the text, the last attachment going, and an empty note never being left behind.
+ *      A note's text may be blank when it has an attachment: create with links
+ *      or files to follow, edits that blank the text, the last attachment
+ *      going, and an empty note never being left behind.
  *
  * Author
  *
@@ -33,16 +34,40 @@ public class LogbookNoteTextOptionalFacts
 {
     private static CancellationToken None => CancellationToken.None;
 
-    private static NoteRef Ref(LogbookSeed seed, string noteId) => new(Vessels.Nasha, seed.Project.Value.Id, noteId);
+    private static NoteRef Ref(LogbookSeed seed, string noteId) =>
+        new(Vessels.Nasha, seed.Project.Value.Id, noteId);
 
-    private static AttachmentRef FileRef(LogbookSeed seed, string noteId, string attachmentId) =>
-        new(Vessels.Nasha, seed.Project.Value.Id, noteId, attachmentId);
+    private static AttachmentRef FileRef(
+        LogbookSeed seed,
+        string noteId,
+        string attachmentId
+    ) => new(Vessels.Nasha, seed.Project.Value.Id, noteId, attachmentId);
 
-    private static async Task<ProjectNoteResponse> CreateAsync(F fixture, LogbookSeed seed, ProjectNoteRequest request) =>
-        (await fixture.Api.CreateNoteAsync(F.Editor, new CreateNoteCommand(seed.ProjectRef, request), None)).Value;
+    private static async Task<ProjectNoteResponse> CreateAsync(
+        F fixture,
+        LogbookSeed seed,
+        ProjectNoteRequest request
+    ) =>
+        (
+            await fixture.Api.CreateNoteAsync(
+                F.Editor,
+                new CreateNoteCommand(seed.ProjectRef, request),
+                None
+            )
+        ).Value;
 
-    private static async Task<bool> ExistsAsync(F fixture, LogbookSeed seed, string noteId) =>
-        (await fixture.Store.ListNotesAsync(Vessels.Nasha, seed.Project.Value.Id, None)).Value.Any(note => note.Value.Id == noteId);
+    private static async Task<bool> ExistsAsync(
+        F fixture,
+        LogbookSeed seed,
+        string noteId
+    ) =>
+        (
+            await fixture.Store.ListNotesAsync(
+                Vessels.Nasha,
+                seed.Project.Value.Id,
+                None
+            )
+        ).Value.Any(note => note.Value.Id == noteId);
 
     [Theory]
     [InlineData("")]
@@ -53,7 +78,16 @@ public class LogbookNoteTextOptionalFacts
         LogbookSeed seed = await fixture.SeedAsync();
 
         Result<ProjectNoteResponse> created = await fixture.Api.CreateNoteAsync(
-            F.Editor, new CreateNoteCommand(seed.ProjectRef, F.NoteRequest(text) with { Links = [new("https://example.com/a", "Manual")] }), None);
+            F.Editor,
+            new CreateNoteCommand(
+                seed.ProjectRef,
+                F.NoteRequest(text) with
+                {
+                    Links = [new("https://example.com/a", "Manual")],
+                }
+            ),
+            None
+        );
 
         Assert.True(created.IsSuccess, created.ToString());
         Assert.Single(created.Value.Attachments);
@@ -67,10 +101,18 @@ public class LogbookNoteTextOptionalFacts
         F fixture = new();
         LogbookSeed seed = await fixture.SeedAsync();
 
-        Result<ProjectNoteResponse> created = await fixture.Api.CreateNoteAsync(F.Editor, new CreateNoteCommand(seed.ProjectRef, F.NoteRequest(text)), None);
+        Result<ProjectNoteResponse> created = await fixture.Api.CreateNoteAsync(
+            F.Editor,
+            new CreateNoteCommand(seed.ProjectRef, F.NoteRequest(text)),
+            None
+        );
 
         Assert.Equal(ErrorKind.Validation, created.Error?.Kind);
-        Assert.Contains("text or an attachment", created.Error?.Message, StringComparison.Ordinal);
+        Assert.Contains(
+            "text or an attachment",
+            created.Error?.Message,
+            StringComparison.Ordinal
+        );
     }
 
     [Fact]
@@ -78,14 +120,41 @@ public class LogbookNoteTextOptionalFacts
     {
         F fixture = new();
         LogbookSeed seed = await fixture.SeedAsync();
-        ProjectNoteResponse created = await CreateAsync(fixture, seed, F.NoteRequest("") with { FilesFollow = true });
+        ProjectNoteResponse created = await CreateAsync(
+            fixture,
+            seed,
+            F.NoteRequest("") with
+            {
+                FilesFollow = true,
+            }
+        );
 
-        Result<UploadAttachmentResponse> requested = await fixture.Api.RequestUploadAsync(F.Editor, new UploadAttachmentCommand(Ref(seed, created.Id), F.UploadRequest()), None);
+        Result<UploadAttachmentResponse> requested =
+            await fixture.Api.RequestUploadAsync(
+                F.Editor,
+                new UploadAttachmentCommand(
+                    Ref(seed, created.Id),
+                    F.UploadRequest()
+                ),
+                None
+            );
 
         Assert.True(requested.IsSuccess, requested.ToString());
-        ProjectNote stored = (await fixture.Store.GetNoteAsync(Vessels.Nasha, seed.Project.Value.Id, created.Id, None)).Value.Value;
+        ProjectNote stored = (
+            await fixture.Store.GetNoteAsync(
+                Vessels.Nasha,
+                seed.Project.Value.Id,
+                created.Id,
+                None
+            )
+        )
+            .Value
+            .Value;
         Assert.Equal(string.Empty, stored.Text);
-        Assert.Equal(NoteAttachmentStatus.Pending, Assert.Single(stored.Attachments).Status);
+        Assert.Equal(
+            NoteAttachmentStatus.Pending,
+            Assert.Single(stored.Attachments).Status
+        );
     }
 
     [Fact]
@@ -93,14 +162,37 @@ public class LogbookNoteTextOptionalFacts
     {
         F fixture = new();
         LogbookSeed seed = await fixture.SeedAsync();
-        ProjectNoteResponse created = await CreateAsync(fixture, seed, F.NoteRequest("") with { FilesFollow = true });
-        UploadAttachmentResponse requested = (await fixture.Api.RequestUploadAsync(F.Editor, new UploadAttachmentCommand(Ref(seed, created.Id), F.UploadRequest()), None)).Value;
+        ProjectNoteResponse created = await CreateAsync(
+            fixture,
+            seed,
+            F.NoteRequest("") with
+            {
+                FilesFollow = true,
+            }
+        );
+        UploadAttachmentResponse requested = (
+            await fixture.Api.RequestUploadAsync(
+                F.Editor,
+                new UploadAttachmentCommand(
+                    Ref(seed, created.Id),
+                    F.UploadRequest()
+                ),
+                None
+            )
+        ).Value;
 
-        Result<ProjectNoteResponse> discarded = await fixture.Api.DeleteAttachmentAsync(F.Editor, FileRef(seed, created.Id, requested.Attachment.Id), None);
+        Result<ProjectNoteResponse> discarded =
+            await fixture.Api.DeleteAttachmentAsync(
+                F.Editor,
+                FileRef(seed, created.Id, requested.Attachment.Id),
+                None
+            );
 
         Assert.True(discarded.IsSuccess, discarded.ToString());
         Assert.False(await ExistsAsync(fixture, seed, created.Id));
-        Assert.Contains(fixture.Audit.Entries, entry => entry.Action == AuditActions.NoteDelete);
+        Assert.Contains(fixture.Audit.Entries, entry =>
+            entry.Action == AuditActions.NoteDelete
+        );
     }
 
     [Fact]
@@ -108,11 +200,39 @@ public class LogbookNoteTextOptionalFacts
     {
         F fixture = new();
         LogbookSeed seed = await fixture.SeedAsync();
-        ProjectNoteResponse created = await CreateAsync(fixture, seed, F.NoteRequest("") with { FilesFollow = true });
-        UploadAttachmentResponse requested = (await fixture.Api.RequestUploadAsync(F.Editor, new UploadAttachmentCommand(Ref(seed, created.Id), F.UploadRequest(900)), None)).Value;
-        fixture.Media.Put(NoteMedia.BlobName(Vessels.Nasha, created.Id, requested.Attachment.Id), F.FileBytes(MediaFiles.PdfType, 900));
+        ProjectNoteResponse created = await CreateAsync(
+            fixture,
+            seed,
+            F.NoteRequest("") with
+            {
+                FilesFollow = true,
+            }
+        );
+        UploadAttachmentResponse requested = (
+            await fixture.Api.RequestUploadAsync(
+                F.Editor,
+                new UploadAttachmentCommand(
+                    Ref(seed, created.Id),
+                    F.UploadRequest(900)
+                ),
+                None
+            )
+        ).Value;
+        fixture.Media.Put(
+            NoteMedia.BlobName(
+                Vessels.Nasha,
+                created.Id,
+                requested.Attachment.Id
+            ),
+            F.FileBytes(MediaFiles.PdfType, 900)
+        );
 
-        Result<ProjectNoteResponse> completed = await fixture.Api.CompleteUploadAsync(F.Editor, FileRef(seed, created.Id, requested.Attachment.Id), None);
+        Result<ProjectNoteResponse> completed =
+            await fixture.Api.CompleteUploadAsync(
+                F.Editor,
+                FileRef(seed, created.Id, requested.Attachment.Id),
+                None
+            );
 
         Assert.Equal(ErrorKind.Validation, completed.Error?.Kind);
         Assert.False(await ExistsAsync(fixture, seed, created.Id));
@@ -123,9 +243,20 @@ public class LogbookNoteTextOptionalFacts
     {
         F fixture = new();
         LogbookSeed seed = await fixture.SeedAsync();
-        UploadAttachmentResponse requested = (await fixture.Api.RequestUploadAsync(F.Editor, new UploadAttachmentCommand(seed.NoteRef, F.UploadRequest()), None)).Value;
+        UploadAttachmentResponse requested = (
+            await fixture.Api.RequestUploadAsync(
+                F.Editor,
+                new UploadAttachmentCommand(seed.NoteRef, F.UploadRequest()),
+                None
+            )
+        ).Value;
 
-        Result<ProjectNoteResponse> discarded = await fixture.Api.DeleteAttachmentAsync(F.Editor, FileRef(seed, seed.Note.Value.Id, requested.Attachment.Id), None);
+        Result<ProjectNoteResponse> discarded =
+            await fixture.Api.DeleteAttachmentAsync(
+                F.Editor,
+                FileRef(seed, seed.Note.Value.Id, requested.Attachment.Id),
+                None
+            );
 
         Assert.True(discarded.IsSuccess);
         Assert.True(await ExistsAsync(fixture, seed, seed.Note.Value.Id));
@@ -136,10 +267,24 @@ public class LogbookNoteTextOptionalFacts
     {
         F fixture = new();
         LogbookSeed seed = await fixture.SeedAsync();
-        ProjectNoteResponse created = await CreateAsync(fixture, seed, F.NoteRequest("Words") with { Links = [new("https://example.com/a", null)] });
+        ProjectNoteResponse created = await CreateAsync(
+            fixture,
+            seed,
+            F.NoteRequest("Words") with
+            {
+                Links = [new("https://example.com/a", null)],
+            }
+        );
 
         Result<ProjectNoteResponse> edited = await fixture.Api.UpdateNoteAsync(
-            F.Editor, new UpdateNoteCommand(Ref(seed, created.Id), new ProjectNoteUpdateRequest("  "), created.Etag), None);
+            F.Editor,
+            new UpdateNoteCommand(
+                Ref(seed, created.Id),
+                new ProjectNoteUpdateRequest("  "),
+                created.Etag
+            ),
+            None
+        );
 
         Assert.True(edited.IsSuccess, edited.ToString());
         Assert.Single(edited.Value.Attachments);
@@ -150,13 +295,39 @@ public class LogbookNoteTextOptionalFacts
     {
         F fixture = new();
         LogbookSeed seed = await fixture.SeedAsync();
-        ProjectNoteResponse created = await CreateAsync(fixture, seed, F.NoteRequest("") with { Links = [new("https://example.com/a", null)] });
+        ProjectNoteResponse created = await CreateAsync(
+            fixture,
+            seed,
+            F.NoteRequest("") with
+            {
+                Links = [new("https://example.com/a", null)],
+            }
+        );
 
         Result<ProjectNoteResponse> edited = await fixture.Api.UpdateNoteAsync(
-            F.Editor, new UpdateNoteCommand(Ref(seed, created.Id), new ProjectNoteUpdateRequest("") { Links = [] }, created.Etag), None);
+            F.Editor,
+            new UpdateNoteCommand(
+                Ref(seed, created.Id),
+                new ProjectNoteUpdateRequest("") { Links = [] },
+                created.Etag
+            ),
+            None
+        );
 
         Assert.Equal(ErrorKind.Validation, edited.Error?.Kind);
-        Assert.Single((await fixture.Store.GetNoteAsync(Vessels.Nasha, seed.Project.Value.Id, created.Id, None)).Value.Value.Attachments);
+        Assert.Single(
+            (
+                await fixture.Store.GetNoteAsync(
+                    Vessels.Nasha,
+                    seed.Project.Value.Id,
+                    created.Id,
+                    None
+                )
+            )
+                .Value
+                .Value
+                .Attachments
+        );
     }
 
     [Fact]
@@ -164,10 +335,21 @@ public class LogbookNoteTextOptionalFacts
     {
         F fixture = new();
         LogbookSeed seed = await fixture.SeedAsync();
-        ProjectNoteResponse created = await CreateAsync(fixture, seed, F.NoteRequest("Words"));
+        ProjectNoteResponse created = await CreateAsync(
+            fixture,
+            seed,
+            F.NoteRequest("Words")
+        );
 
         Result<ProjectNoteResponse> edited = await fixture.Api.UpdateNoteAsync(
-            F.Editor, new UpdateNoteCommand(Ref(seed, created.Id), new ProjectNoteUpdateRequest(""), created.Etag), None);
+            F.Editor,
+            new UpdateNoteCommand(
+                Ref(seed, created.Id),
+                new ProjectNoteUpdateRequest(""),
+                created.Etag
+            ),
+            None
+        );
 
         Assert.Equal(ErrorKind.Validation, edited.Error?.Kind);
     }
@@ -177,15 +359,55 @@ public class LogbookNoteTextOptionalFacts
     {
         F fixture = new();
         LogbookSeed seed = await fixture.SeedAsync();
-        Versioned<ProjectNote> stored = (await fixture.Store.GetNoteAsync(Vessels.Nasha, seed.Project.Value.Id, seed.Note.Value.Id, None)).Value;
+        Versioned<ProjectNote> stored = (
+            await fixture.Store.GetNoteAsync(
+                Vessels.Nasha,
+                seed.Project.Value.Id,
+                seed.Note.Value.Id,
+                None
+            )
+        ).Value;
         string fileId = LogbookIds.NewId();
-        NoteAttachment file = new(fileId, NoteAttachmentKind.Photo, "a.jpg", "image/jpeg", 10, false, NoteAttachmentStatus.Ready);
-        await fixture.Store.ReplaceNoteAsync(stored.Value with { Text = "", Attachments = [file] }, stored.ETag, None);
+        NoteAttachment file = new(
+            fileId,
+            NoteAttachmentKind.Photo,
+            "a.jpg",
+            "image/jpeg",
+            10,
+            false,
+            NoteAttachmentStatus.Ready
+        );
+        await fixture.Store.ReplaceNoteAsync(
+            stored.Value with
+            {
+                Text = "",
+                Attachments = [file],
+            },
+            stored.ETag,
+            None
+        );
 
-        Result<ProjectNoteResponse> removed = await fixture.Api.DeleteAttachmentAsync(F.Editor, FileRef(seed, seed.Note.Value.Id, fileId), None);
+        Result<ProjectNoteResponse> removed =
+            await fixture.Api.DeleteAttachmentAsync(
+                F.Editor,
+                FileRef(seed, seed.Note.Value.Id, fileId),
+                None
+            );
 
         Assert.Equal(ErrorKind.Validation, removed.Error?.Kind);
-        Assert.Single((await fixture.Store.GetNoteAsync(Vessels.Nasha, seed.Project.Value.Id, seed.Note.Value.Id, None)).Value.Value.Attachments);
+        Assert.Single(
+            (
+                await fixture.Store.GetNoteAsync(
+                    Vessels.Nasha,
+                    seed.Project.Value.Id,
+                    seed.Note.Value.Id,
+                    None
+                )
+            )
+                .Value
+                .Value
+                .Attachments
+        );
     }
 
     [Fact]
@@ -193,11 +415,22 @@ public class LogbookNoteTextOptionalFacts
     {
         F fixture = new();
         LogbookSeed seed = await fixture.SeedAsync();
-        await CreateAsync(fixture, seed, F.NoteRequest("") with { Links = [new("https://example.com/a", "Manual")] });
+        await CreateAsync(
+            fixture,
+            seed,
+            F.NoteRequest("") with
+            {
+                Links = [new("https://example.com/a", "Manual")],
+            }
+        );
 
-        ProjectNoteListResponse list = (await fixture.Api.ListNotesAsync(F.Crew, seed.ProjectRef, None)).Value;
+        ProjectNoteListResponse list = (
+            await fixture.Api.ListNotesAsync(F.Crew, seed.ProjectRef, None)
+        ).Value;
 
-        ProjectNoteResponse textless = list.Notes.Single(note => note.Text.Length == 0);
+        ProjectNoteResponse textless = list.Notes.Single(note =>
+            note.Text.Length == 0
+        );
         Assert.Equal("Manual", textless.Attachments.Single().Title);
     }
 }

@@ -10,8 +10,9 @@
  *
  * Abstract
  *
- *      The public pages' words and photos, kept in one file so they can be edited without touching the layout.
- *      Anything marked PLACEHOLDER is a stand-in for Navin to rewrite.
+ *      The public pages' words and photos, kept in one file so they can be
+ *      edited without touching the layout. Anything marked PLACEHOLDER is a
+ *      stand-in for Navin to rewrite.
  *
  * Author
  *
@@ -46,7 +47,8 @@ export interface Category {
 
 export interface SocialLink {
   name: 'Facebook' | 'Instagram' | 'YouTube';
-  // Leave undefined until the account exists; the footer then shows "Coming soon".
+  // Leave undefined until the account exists; the footer then shows "Coming
+  // soon".
   url?: string;
 }
 
@@ -118,7 +120,8 @@ export const aboutPhoto: Photo = {
   caption: 'Nasha at anchor', // PLACEHOLDER caption
 };
 
-// PLACEHOLDER categories: Navin to confirm. They become links when the journal arrives (Phase 2).
+// PLACEHOLDER categories: Navin to confirm. They become links when the journal
+// arrives (Phase 2).
 export const categories: Category[] = [
   { title: 'Passages', summary: 'Where we sailed, and how it went.' },
   { title: 'Life aboard', summary: 'Everyday life on board.' },
@@ -144,7 +147,10 @@ export const boatSpecs: Spec[] = [
   { name: 'Draft', value: '4 ft 1 in (1.25 m)' },
   { name: 'Mast clearance', value: '67 ft 7 in (20.6 m)' },
   { name: 'Displacement', value: '26,700 lb (12.1 t)' },
-  { name: 'Sail area', value: 'Main 592 ft² (55 m²), self-tacking jib 377 ft² (35 m²), gennaker' },
+  {
+    name: 'Sail area',
+    value: 'Main 592 ft² (55 m²), self-tacking jib 377 ft² (35 m²), gennaker',
+  },
   { name: 'Engines', value: '2 × Yanmar 57 hp (4JH57), SD60 saildrives' },
   { name: 'Fresh water tank', value: '79 US gal (300 L)' },
   { name: 'Fuel capacity', value: '2 × 75 US gal tanks (2 × 284 L)' },

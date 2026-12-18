@@ -9,7 +9,8 @@
  *
  * Abstract
  *
- *      A temporary SQLite file for a test class, deleted with its -wal and -shm files afterwards.
+ *      A temporary SQLite file for a test class, deleted with its -wal and -shm
+ *      files afterwards.
  *
  * Author
  *
@@ -18,9 +19,7 @@
  */
 using System;
 using System.IO;
-
 using NashaLib.Common;
-
 
 namespace NashaLib.Tests;
 
@@ -28,7 +27,10 @@ internal sealed class TempSqliteFile : IDisposable
 {
     public TempSqliteFile()
     {
-        Folder = Path.Combine(Path.GetTempPath(), $"nasha-sqlite-{Guid.NewGuid():N}");
+        Folder = Path.Combine(
+            Path.GetTempPath(),
+            $"nasha-sqlite-{Guid.NewGuid():N}"
+        );
         DatabasePath = Path.Combine(Folder, "nasha.db");
     }
 

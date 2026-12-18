@@ -5,8 +5,9 @@
  *
  * Abstract
  *
- *      IGpsFixStore in memory, for Local without Sqlite and for tests. A GPS fix is identified by vessel, day and id, the
- *      same as the Cosmos partition and item id.
+ *      IGpsFixStore in memory, for Local without Sqlite and for tests. A
+ *      GPS fix is identified by vessel, day and id, the same as the Cosmos
+ *      partition and item id.
  *
  * Author
  *
@@ -18,9 +19,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-
 using NashaLib.Common;
-
 
 namespace NashaLib.Tracking;
 
@@ -28,11 +27,18 @@ internal sealed class InMemoryGpsFixStore : IGpsFixStore
 {
     private readonly object _gate = new();
 
-    private readonly Dictionary<(string VesselId, string Day, string Id), GpsFix> _gpsFixes = [];
+    private readonly Dictionary<
+        (string VesselId, string Day, string Id),
+        GpsFix
+    > _gpsFixes = [];
 
-    public Task<Result> CheckReadyAsync(CancellationToken cancellationToken) => Task.FromResult(Result.Success());
+    public Task<Result> CheckReadyAsync(CancellationToken cancellationToken) =>
+        Task.FromResult(Result.Success());
 
-    public Task<Result<GpsFixWriteCounts>> WriteAsync(IReadOnlyList<GpsFix> gpsFixes, CancellationToken cancellationToken)
+    public Task<Result<GpsFixWriteCounts>> WriteAsync(
+        IReadOnlyList<GpsFix> gpsFixes,
+        CancellationToken cancellationToken
+    )
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (GpsFixStoreChecks.CheckBatch(gpsFixes) is { } error)
@@ -46,7 +52,13 @@ internal sealed class InMemoryGpsFixStore : IGpsFixStore
         {
             foreach (GpsFix gpsFix in gpsFixes)
             {
-                if (_gpsFixes.TryAdd((gpsFix.VesselId, gpsFix.Day, gpsFix.Id), gpsFix with { }))
+                if (
+                    _gpsFixes.TryAdd(
+                        (gpsFix.VesselId, gpsFix.Day, gpsFix.Id),
+                        gpsFix with
+                        { }
+                    )
+                )
                 {
                     written++;
                 }
@@ -57,10 +69,15 @@ internal sealed class InMemoryGpsFixStore : IGpsFixStore
             }
         }
 
-        return Task.FromResult<Result<GpsFixWriteCounts>>(new GpsFixWriteCounts(written, duplicates));
+        return Task.FromResult<Result<GpsFixWriteCounts>>(
+            new GpsFixWriteCounts(written, duplicates)
+        );
     }
 
-    public Task<Result<IReadOnlyList<GpsFix>>> ReadAsync(GpsFixRangeQuery query, CancellationToken cancellationToken)
+    public Task<Result<IReadOnlyList<GpsFix>>> ReadAsync(
+        GpsFixRangeQuery query,
+        CancellationToken cancellationToken
+    )
     {
         ArgumentNullException.ThrowIfNull(query);
         cancellationToken.ThrowIfCancellationRequested();
@@ -68,9 +85,13 @@ internal sealed class InMemoryGpsFixStore : IGpsFixStore
         List<GpsFix> found;
         lock (_gate)
         {
-            found = _gpsFixes.Values
-                .Where(gpsFix => gpsFix.VesselId == query.VesselId && gpsFix.Time >= query.From && gpsFix.Time < query.To
-                    && (query.Source is null || gpsFix.Source == query.Source))
+            found = _gpsFixes
+                .Values.Where(gpsFix =>
+                    gpsFix.VesselId == query.VesselId
+                    && gpsFix.Time >= query.From
+                    && gpsFix.Time < query.To
+                    && (query.Source is null || gpsFix.Source == query.Source)
+                )
                 .ToList();
         }
 
@@ -78,26 +99,41 @@ internal sealed class InMemoryGpsFixStore : IGpsFixStore
         return Task.FromResult<Result<IReadOnlyList<GpsFix>>>(found);
     }
 
-    public Task<Result<IReadOnlyList<GpsFixCount>>> CountAsync(string vesselId, string? source, CancellationToken cancellationToken)
+    public Task<Result<IReadOnlyList<GpsFixCount>>> CountAsync(
+        string vesselId,
+        string? source,
+        CancellationToken cancellationToken
+    )
     {
         cancellationToken.ThrowIfCancellationRequested();
 
         List<GpsFixCount> counts;
         lock (_gate)
         {
-            counts = _gpsFixes.Values
-                .Where(gpsFix => gpsFix.VesselId == vesselId && (source is null || gpsFix.Source == source))
+            counts = _gpsFixes
+                .Values.Where(gpsFix =>
+                    gpsFix.VesselId == vesselId
+                    && (source is null || gpsFix.Source == source)
+                )
                 .GroupBy(gpsFix => (gpsFix.Source, gpsFix.Day))
                 .OrderBy(group => group.Key.Source, StringComparer.Ordinal)
                 .ThenBy(group => group.Key.Day, StringComparer.Ordinal)
-                .Select(group => new GpsFixCount(vesselId, group.Key.Source, group.Key.Day, group.Count()))
+                .Select(group => new GpsFixCount(
+                    vesselId,
+                    group.Key.Source,
+                    group.Key.Day,
+                    group.Count()
+                ))
                 .ToList();
         }
 
         return Task.FromResult<Result<IReadOnlyList<GpsFixCount>>>(counts);
     }
 
-    public Task<Result<int>> DeleteVesselAsync(string vesselId, CancellationToken cancellationToken)
+    public Task<Result<int>> DeleteVesselAsync(
+        string vesselId,
+        CancellationToken cancellationToken
+    )
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (GpsFixStoreChecks.CheckVessel(vesselId) is { } error)
@@ -107,7 +143,9 @@ internal sealed class InMemoryGpsFixStore : IGpsFixStore
 
         lock (_gate)
         {
-            List<(string VesselId, string Day, string Id)> keys = _gpsFixes.Keys.Where(key => key.VesselId == vesselId).ToList();
+            List<(string VesselId, string Day, string Id)> keys = _gpsFixes
+                .Keys.Where(key => key.VesselId == vesselId)
+                .ToList();
             foreach ((string VesselId, string Day, string Id) key in keys)
             {
                 _gpsFixes.Remove(key);

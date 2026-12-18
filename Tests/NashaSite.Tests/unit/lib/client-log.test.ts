@@ -116,9 +116,16 @@ describe('createClientLog', () => {
     missing.report(blockFailure());
 
     expect(fetchSpy).toHaveBeenCalledTimes(2);
-    const [url, init] = fetchSpy.mock.calls[0] as unknown as [string, RequestInit];
+    const [url, init] = fetchSpy.mock.calls[0] as unknown as [
+      string,
+      RequestInit,
+    ];
     expect(url).toBe(CLIENT_LOG_PATH);
-    expect(init).toMatchObject({ method: 'POST', keepalive: true, credentials: 'same-origin' });
+    expect(init).toMatchObject({
+      method: 'POST',
+      keepalive: true,
+      credentials: 'same-origin',
+    });
   });
 
   it('never throws, whatever the transport does', async () => {
@@ -227,9 +234,10 @@ describe('scrub', () => {
   });
 
   it('turns SDK codes into plain tokens', () => {
-    expect(scrub({ event: 'upload.failed', errorCode: 'REQUEST_SEND_ERROR' }, env)?.errorCode).toBe(
-      'REQUESTSENDERROR',
-    );
+    expect(
+      scrub({ event: 'upload.failed', errorCode: 'REQUEST_SEND_ERROR' }, env)
+        ?.errorCode,
+    ).toBe('REQUESTSENDERROR');
   });
 
   it('never sends a query string, a fragment or an address as the page', () => {
@@ -243,30 +251,52 @@ describe('scrub', () => {
       const wire = scrub({ event: 'page.error' }, { ...env, path: () => path });
       expect(wire?.page, path).toBeUndefined();
     }
-    expect(scrub({ event: 'page.error' }, { ...env, path: () => '/logbook/project' })?.page).toBe(
-      '/logbook/project',
-    );
+    expect(
+      scrub({ event: 'page.error' }, { ...env, path: () => '/logbook/project' })
+        ?.page,
+    ).toBe('/logbook/project');
   });
 
   it('keeps route templates and drops real paths with ids and query', () => {
     expect(
-      scrub({ event: 'api.call-failed', operation: 'GET /api/vessels/{vesselId}/projects' }, env)
-        ?.operation,
+      scrub(
+        {
+          event: 'api.call-failed',
+          operation: 'GET /api/vessels/{vesselId}/projects',
+        },
+        env,
+      )?.operation,
     ).toBe('GET /api/vessels/{vesselId}/projects');
     expect(
-      scrub({ event: 'api.call-failed', operation: 'GET /api/vessels/nasha/projects?x=1' }, env)
-        ?.operation,
+      scrub(
+        {
+          event: 'api.call-failed',
+          operation: 'GET /api/vessels/nasha/projects?x=1',
+        },
+        env,
+      )?.operation,
     ).toBeUndefined();
   });
 
   it('accepts numbers sitting on their limits', () => {
     const wire = scrub(
-      { event: 'upload.failed', status: 599, bytes: 10_000_000_000, attempt: 100 },
+      {
+        event: 'upload.failed',
+        status: 599,
+        bytes: 10_000_000_000,
+        attempt: 100,
+      },
       env,
     );
 
-    expect(wire).toMatchObject({ status: 599, bytes: 10_000_000_000, attempt: 100 });
-    expect(scrub({ event: 'upload.failed', status: 600 }, env)?.status).toBeUndefined();
+    expect(wire).toMatchObject({
+      status: 599,
+      bytes: 10_000_000_000,
+      attempt: 100,
+    });
+    expect(
+      scrub({ event: 'upload.failed', status: 600 }, env)?.status,
+    ).toBeUndefined();
   });
 
   it('never carries a field it was not told about, so a file name or note text cannot ride along', () => {
@@ -294,18 +324,28 @@ describe('helpers', () => {
   it('error names are plain tokens or just Error', () => {
     expect(errorNameOf(new TypeError('x'))).toBe('TypeError');
     expect(errorNameOf('a string')).toBe('Error');
-    expect(errorNameOf(Object.assign(new Error('x'), { name: 'with spaces!' }))).toBe('Error');
+    expect(
+      errorNameOf(Object.assign(new Error('x'), { name: 'with spaces!' })),
+    ).toBe('Error');
   });
 
   it('names the browser and the system by family only', () => {
     expect(browserFamily(SAFARI_IOS)).toBe('safari');
-    expect(browserFamily('Mozilla/5.0 Chrome/120.0 Safari/537.36 Edg/120.0')).toBe('edge');
-    expect(browserFamily('Mozilla/5.0 Chrome/120.0 Safari/537.36')).toBe('chrome');
-    expect(browserFamily('Mozilla/5.0 Gecko/20100101 Firefox/121.0')).toBe('firefox');
+    expect(
+      browserFamily('Mozilla/5.0 Chrome/120.0 Safari/537.36 Edg/120.0'),
+    ).toBe('edge');
+    expect(browserFamily('Mozilla/5.0 Chrome/120.0 Safari/537.36')).toBe(
+      'chrome',
+    );
+    expect(browserFamily('Mozilla/5.0 Gecko/20100101 Firefox/121.0')).toBe(
+      'firefox',
+    );
     expect(browserFamily('curl/8')).toBe('other');
     expect(osFamily(SAFARI_IOS)).toBe('ios');
     expect(osFamily('Mozilla/5.0 (Linux; Android 14)')).toBe('android');
-    expect(osFamily('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)')).toBe('macos');
+    expect(osFamily('Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)')).toBe(
+      'macos',
+    );
     expect(osFamily('Mozilla/5.0 (Windows NT 10.0)')).toBe('windows');
   });
 });
@@ -319,7 +359,9 @@ describe('installGlobalErrorReporting', () => {
       },
     };
     return {
-      target: target as unknown as Parameters<typeof installGlobalErrorReporting>[0],
+      target: target as unknown as Parameters<
+        typeof installGlobalErrorReporting
+      >[0],
       handlers,
     };
   }
@@ -337,7 +379,11 @@ describe('installGlobalErrorReporting', () => {
 
     expect(report).toHaveBeenCalledOnce();
     const event = report.mock.calls[0]?.[0] as ClientEvent;
-    expect(event).toMatchObject({ event: 'page.error', step: 'error', errorName: 'RangeError' });
+    expect(event).toMatchObject({
+      event: 'page.error',
+      step: 'error',
+      errorName: 'RangeError',
+    });
     expect(event.fingerprint).toMatch(/^[0-9a-f]{8}$/);
     expect(JSON.stringify(event)).not.toMatch(/secret|_astro/);
   });

@@ -14,10 +14,12 @@
  */
 import { useEffect, useState } from 'react';
 
-// The age on the Live card is only ever a rough "minutes ago"; once a minute is enough.
+// The age on the Live card is only ever a rough "minutes ago"; once a minute is
+// enough.
 const NOW_TICK_MS = 30_000;
 
-// A timeout chain rather than a repeating timer, which would keep the page out of the back/forward cache.
+// A timeout chain rather than a repeating timer, which would keep the page out
+// of the back/forward cache.
 export function useNow(): number {
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {

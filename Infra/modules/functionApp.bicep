@@ -1,5 +1,6 @@
-// The Flex Consumption plan (svnasha-plan) and the Functions app (svnasha-fn), .NET isolated.
-// Everything authenticates with the app's system identity: no storage keys, no publishing passwords.
+// The Flex Consumption plan (svnasha-plan) and the Functions app (svnasha-fn),
+// .NET isolated. Everything authenticates with the app's system identity: no
+// storage keys, no publishing passwords.
 param planName string
 param name string
 param location string
@@ -11,19 +12,23 @@ param appInsightsConnectionString string
 param nashaEnvironment string
 param runtimeVersion string = '11.0'
 
-// Storage endpoints for StorageOptions (Libs/NashaLib/Common/Storage/StorageOptions.cs). Names, not secrets: access is by managed identity.
+// Storage endpoints for StorageOptions
+// (Libs/NashaLib/Common/Storage/StorageOptions.cs). Names, not secrets: access
+// is by managed identity.
 param cosmosEndpoint string
 param blobEndpoint string
 param queueEndpoint string
 
-// The Key Vault that holds the Pushover token (SecretStoreOptions, Nasha__SecretStore__VaultName). A name, not a secret.
+// The Key Vault that holds the Pushover token (SecretStoreOptions,
+// Nasha__SecretStore__VaultName). A name, not a secret.
 param keyVaultName string
 
 // The Log Analytics workspace behind Application Insights (VisitsOptions,
 // Nasha__Visits__WorkspaceId): its id, not a secret.
 param logAnalyticsWorkspaceId string
 
-// Boat sign-in (docs/architecture/boat/boat-checkin.md section 2): IDs, not secrets. An empty tenant adds no settings, so every boat is refused.
+// Boat sign-in (docs/architecture/boat/boat-checkin.md section 2): IDs, not
+// secrets. An empty tenant adds no settings, so every boat is refused.
 param boatTenantId string = ''
 param boatApiClientId string = ''
 param boatDeviceClientIds array = []
@@ -39,7 +44,8 @@ var boatSettings = empty(boatTenantId) ? [] : concat(
   })
 )
 
-// Design: docs/architecture/tech-stack.md section 6: one instance per function group.
+// Design: docs/architecture/tech-stack.md section 6: one instance per function
+// group.
 param maximumInstanceCount int = 1
 @allowed([512, 2048, 4096])
 param instanceMemoryMB int = 2048
@@ -69,7 +75,8 @@ resource site 'Microsoft.Web/sites@2025-03-01' = {
   properties: {
     serverFarmId: plan.id
     httpsOnly: true
-    // Design: docs/architecture/boat/boat-checkin.md section 2: boats authenticate with Entra tokens, not client certificates.
+    // Design: docs/architecture/boat/boat-checkin.md section 2: boats
+    // authenticate with Entra tokens, not client certificates.
     clientCertEnabled: false
     siteConfig: {
       minTlsVersion: '1.2'
@@ -84,15 +91,18 @@ resource site 'Microsoft.Web/sites@2025-03-01' = {
           { name: 'Nasha__Storage__QueueEndpoint', value: queueEndpoint }
           { name: 'Nasha__SecretStore__VaultName', value: keyVaultName }
           { name: 'Nasha__Visits__WorkspaceId', value: logAnalyticsWorkspaceId }
-          // The queue trigger's identity-based connection (shared-key access is off); the Flex app uses its own identity.
+          // The queue trigger's identity-based connection (shared-key access is
+          // off); the Flex app uses its own identity.
           { name: 'NashaQueue__queueServiceUri', value: queueEndpoint }
-          // DefaultAzureCredential uses only the managed identity here, with its production retries (Azure.Identity 1.16+).
+          // DefaultAzureCredential uses only the managed identity here, with
+          // its production retries (Azure.Identity 1.16+).
           { name: 'AZURE_TOKEN_CREDENTIALS', value: 'ManagedIdentityCredential' }
         ],
         boatSettings
       )
     }
-    // Flex takes the runtime from here; FUNCTIONS_WORKER_RUNTIME is not allowed as an app setting.
+    // Flex takes the runtime from here; FUNCTIONS_WORKER_RUNTIME is not allowed
+    // as an app setting.
     functionAppConfig: {
       deployment: {
         storage: {
@@ -115,7 +125,8 @@ resource site 'Microsoft.Web/sites@2025-03-01' = {
   }
 }
 
-// Flex deploys with Entra tokens (OIDC), so publishing passwords are never needed.
+// Flex deploys with Entra tokens (OIDC), so publishing passwords are never
+// needed.
 resource ftpCredentials 'Microsoft.Web/sites/basicPublishingCredentialsPolicies@2025-03-01' = {
   parent: site
   name: 'ftp'

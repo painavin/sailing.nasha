@@ -35,15 +35,23 @@ const body = {
   since: '2025-01-01T00:00:00Z',
 };
 
-// A client whose GET answers with the given status and JSON; only the one call is used.
+// A client whose GET answers with the given status and JSON; only the one call
+// is used.
 function clientAnswering(status: number, payload: unknown): Client<paths> {
   const response = new Response(JSON.stringify(payload), {
     status,
-    headers: { 'Content-Type': status === 200 ? 'application/json' : 'application/problem+json' },
+    headers: {
+      'Content-Type':
+        status === 200 ? 'application/json' : 'application/problem+json',
+    },
   });
   return {
     GET: () =>
-      Promise.resolve(status === 200 ? { data: payload, response } : { error: payload, response }),
+      Promise.resolve(
+        status === 200
+          ? { data: payload, response }
+          : { error: payload, response },
+      ),
   } as unknown as Client<paths>;
 }
 
@@ -86,13 +94,17 @@ describe('fetchLifetimeStats', () => {
   });
 
   it('reads numbers the generated types allow as text', async () => {
-    const result = await fetchLifetimeStats(clientAnswering(200, { ...body, milesSailed: '12.5' }));
+    const result = await fetchLifetimeStats(
+      clientAnswering(200, { ...body, milesSailed: '12.5' }),
+    );
 
     expect(result.ok && result.data.milesSailedNm).toBe(12.5);
   });
 
   it('reports a failed call instead of inventing numbers', async () => {
-    const result = await fetchLifetimeStats(clientAnswering(500, { title: 'Server error' }));
+    const result = await fetchLifetimeStats(
+      clientAnswering(500, { title: 'Server error' }),
+    );
 
     expect(result.ok).toBe(false);
   });

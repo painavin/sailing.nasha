@@ -5,16 +5,23 @@
  *
  * Abstract
  *
- *      The season's one clock: the Legs of a year played back to back with every Stay cut out.
+ *      The season's one clock: the Legs of a year played back to back with
+ *      every Stay cut out.
  *
  * Author
  *
  *      Navin Pai
  *
  */
-// The scrubber runs over the time spent sailing only ("sailing time", from 0); each Leg keeps its
-// real GPS fix times, which the Live panel shows. Pure helpers, no I/O and no clock.
-import { motionAt, pointsOf, type Motion, type PlayPoint } from '../where/playback';
+// The scrubber runs over the time spent sailing only ("sailing time", from 0);
+// each Leg keeps its real GPS fix times, which the Live panel shows. Pure
+// helpers, no I/O and no clock.
+import {
+  motionAt,
+  pointsOf,
+  type Motion,
+  type PlayPoint,
+} from '../where/playback';
 import type { TrackFeature } from '../map/types';
 
 export interface TimelineLeg {
@@ -40,17 +47,26 @@ export interface Located {
   motion: Motion | null;
 }
 
-// A Leg with fewer than two timed points, or with no time passing, cannot be played and is left out.
+// A Leg with fewer than two timed points, or with no time passing, cannot be
+// played and is left out.
 export function buildTimeline(features: readonly TrackFeature[]): Timeline {
   const legs: TimelineLeg[] = [];
   let offsetMs = 0;
   [...features]
-    .sort((a, b) => Date.parse(a.properties.startedAt) - Date.parse(b.properties.startedAt))
+    .sort(
+      (a, b) =>
+        Date.parse(a.properties.startedAt) - Date.parse(b.properties.startedAt),
+    )
     .forEach((feature) => {
       const points = pointsOf(feature);
       const first = points[0];
       const last = points[points.length - 1];
-      if (first === undefined || last === undefined || points.length < 2 || last.tMs <= first.tMs) {
+      if (
+        first === undefined ||
+        last === undefined ||
+        points.length < 2 ||
+        last.tMs <= first.tMs
+      ) {
         return;
       }
       const durationMs = last.tMs - first.tMs;
@@ -67,8 +83,10 @@ export function buildTimeline(features: readonly TrackFeature[]): Timeline {
   return { legs, totalMs: offsetMs };
 }
 
-// Where the scrubber's sailing time falls: the Leg, its real time and the boat's motion there. At a join the later Leg
-// wins, so the playhead is already at the next Leg's start; before 0 and after the end it holds the first and last point.
+// Where the scrubber's sailing time falls: the Leg, its real time and the
+// boat's motion there. At a join the later Leg wins, so the playhead is already
+// at the next Leg's start; before 0 and after the end it holds the first and
+// last point.
 export function locate(timeline: Timeline, sailingMs: number): Located | null {
   const first = timeline.legs[0];
   if (first === undefined) {
@@ -90,12 +108,14 @@ export function locate(timeline: Timeline, sailingMs: number): Located | null {
   return { legIdx: low, realMs, motion: motionAt(leg.points, realMs) };
 }
 
-// The scrubber positions of the joins between Legs (not the start or the end), for the tick marks.
+// The scrubber positions of the joins between Legs (not the start or the end),
+// for the tick marks.
 export function joinsOf(timeline: Timeline): number[] {
   return timeline.legs.slice(1).map((leg) => leg.offsetMs);
 }
 
-// The visitor's own zone from the browser (no explicit zone), for the public, who are never shown the boat's.
+// The visitor's own zone from the browser (no explicit zone), for the public,
+// who are never shown the boat's.
 export function visitorTimeZone(): string {
   return new Intl.DateTimeFormat().resolvedOptions().timeZone;
 }

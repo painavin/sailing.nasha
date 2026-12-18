@@ -27,12 +27,9 @@ using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-
 using NashaApi.Helpers;
-
 using NashaLib.Common;
 using NashaLib.Common.Visits;
-
 
 namespace NashaApi.Apis;
 
@@ -40,7 +37,8 @@ public sealed class VisitStatsApi(
     IVisitLogs logs,
     VisitTotalsStore totals,
     RoleGuard roleGuard,
-    TimeProvider timeProvider)
+    TimeProvider timeProvider
+)
 {
     public const string PeriodToday = "today";
 
@@ -70,7 +68,9 @@ public sealed class VisitStatsApi(
     }
 
     public async Task<Result<VisitStatsResponse>> GetAsync(
-        NashaPrincipal principal, CancellationToken cancellationToken)
+        NashaPrincipal principal,
+        CancellationToken cancellationToken
+    )
     {
         Result access = CheckAccess(principal);
         if (access.IsFailure)
@@ -82,15 +82,18 @@ public sealed class VisitStatsApi(
         try
         {
             DateTimeOffset now = timeProvider.GetUtcNow();
-            if (_cached is not null
+            if (
+                _cached is not null
                 && now >= _cachedAt
-                && now - _cachedAt < CacheFor)
+                && now - _cachedAt < CacheFor
+            )
             {
                 return _cached;
             }
 
-            Result<VisitLifetime> lifetime =
-                await ReadLifetimeAsync(cancellationToken);
+            Result<VisitLifetime> lifetime = await ReadLifetimeAsync(
+                cancellationToken
+            );
             if (lifetime.IsFailure)
             {
                 return lifetime.Error;
@@ -98,8 +101,7 @@ public sealed class VisitStatsApi(
 
             VisitStatsResponse built = logs.IsAvailable
                 ? await BuildAsync(now, lifetime.Value, cancellationToken)
-                : new VisitStatsResponse(
-                    false, [], [], null, lifetime.Value);
+                : new VisitStatsResponse(false, [], [], null, lifetime.Value);
             _cached = built;
             _cachedAt = now;
             return built;
@@ -112,38 +114,40 @@ public sealed class VisitStatsApi(
 
     // The start of each period; "today" is since 00:00 UTC.
     public static IReadOnlyList<(string Name, DateTimeOffset From)> Periods(
-        DateTimeOffset now) =>
-    [
-        (PeriodToday, VisitRollupRule.DayStart(now)),
-        (Period7Days, now.AddDays(-7)),
-        (Period30Days, now.AddDays(-30)),
-    ];
+        DateTimeOffset now
+    ) =>
+        [
+            (PeriodToday, VisitRollupRule.DayStart(now)),
+            (Period7Days, now.AddDays(-7)),
+            (Period30Days, now.AddDays(-30)),
+        ];
 
     private async Task<VisitStatsResponse> BuildAsync(
         DateTimeOffset now,
         VisitLifetime lifetime,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         // The visits end a little after now, so the newest are not cut off.
         DateTimeOffset to = now.AddHours(1);
-        IReadOnlyList<(string Name, DateTimeOffset From)> periods =
-            Periods(now);
+        IReadOnlyList<(string Name, DateTimeOffset From)> periods = Periods(
+            now
+        );
         Task<VisitPeriod>[] periodTasks =
         [
             .. periods.Select(period =>
-                ReadPeriodAsync(
-                    period.Name,
-                    period.From,
-                    to,
-                    cancellationToken)),
+                ReadPeriodAsync(period.Name, period.From, to, cancellationToken)
+            ),
         ];
         Task<IReadOnlyList<IReadOnlyDictionary<string, object?>>> latestTask =
             logs.QueryAsync(
                 VisitQueries.Latest(
                     now.AddDays(-LatestDays),
                     to,
-                    VisitsRoutes.LatestPageSize + 1),
-                cancellationToken);
+                    VisitsRoutes.LatestPageSize + 1
+                ),
+                cancellationToken
+            );
         Task[] all = [.. periodTasks, latestTask];
         await Task.WhenAll(all);
 
@@ -153,7 +157,8 @@ public sealed class VisitStatsApi(
             [.. periodTasks.Select(task => task.Result)],
             first.Lines,
             first.Next,
-            lifetime);
+            lifetime
+        );
     }
 
     // The next page of the latest visits, older than before (exclusive).
@@ -161,7 +166,8 @@ public sealed class VisitStatsApi(
     public async Task<Result<VisitLatestPage>> GetLatestAsync(
         NashaPrincipal principal,
         string? before,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         Result access = CheckAccess(principal);
         if (access.IsFailure)
@@ -169,11 +175,15 @@ public sealed class VisitStatsApi(
             return access.Error;
         }
 
-        if (!DateTimeOffset.TryParse(
-            before,
-            CultureInfo.InvariantCulture,
-            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
-            out DateTimeOffset limit))
+        if (
+            !DateTimeOffset.TryParse(
+                before,
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal
+                    | DateTimeStyles.AdjustToUniversal,
+                out DateTimeOffset limit
+            )
+        )
         {
             return Error.Validation("The before time isn't valid.");
         }
@@ -189,39 +199,51 @@ public sealed class VisitStatsApi(
                 VisitQueries.Latest(
                     now.AddDays(-LatestDays),
                     limit,
-                    VisitsRoutes.LatestPageSize + 1),
-                cancellationToken);
+                    VisitsRoutes.LatestPageSize + 1
+                ),
+                cancellationToken
+            );
         return ToPage(rows);
     }
 
     // The extra row only says that older visits exist: it is not shown.
     private static VisitLatestPage ToPage(
-        IReadOnlyList<IReadOnlyDictionary<string, object?>> rows)
+        IReadOnlyList<IReadOnlyDictionary<string, object?>> rows
+    )
     {
         List<VisitLine> lines = [];
-        foreach (IReadOnlyDictionary<string, object?> row in rows
-            .Take(VisitsRoutes.LatestPageSize))
+        foreach (
+            IReadOnlyDictionary<string, object?> row in rows.Take(
+                VisitsRoutes.LatestPageSize
+            )
+        )
         {
-            lines.Add(new VisitLine(
-                VisitRow.Time(row, "t"),
-                VisitRow.Text(row, "city"),
-                VisitRow.Text(row, "region"),
-                VisitRow.Text(row, "country"),
-                VisitRow.Text(row, "path") ?? "/",
-                VisitRow.Double(row, "ms") / 1000,
-                VisitRow.Bool(row, "isBot")));
+            lines.Add(
+                new VisitLine(
+                    VisitRow.Time(row, "t"),
+                    VisitRow.Text(row, "city"),
+                    VisitRow.Text(row, "region"),
+                    VisitRow.Text(row, "country"),
+                    VisitRow.Text(row, "path") ?? "/",
+                    VisitRow.Double(row, "ms") / 1000,
+                    VisitRow.Bool(row, "isBot")
+                )
+            );
         }
 
         bool more = rows.Count > VisitsRoutes.LatestPageSize;
         return new VisitLatestPage(
-            lines, more && lines.Count > 0 ? lines[^1].At : null);
+            lines,
+            more && lines.Count > 0 ? lines[^1].At : null
+        );
     }
 
     private async Task<VisitPeriod> ReadPeriodAsync(
         string name,
         DateTimeOffset from,
         DateTimeOffset to,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         Task<IReadOnlyList<IReadOnlyDictionary<string, object?>>> summary =
             logs.QueryAsync(VisitQueries.Summary(from, to), cancellationToken);
@@ -230,15 +252,17 @@ public sealed class VisitStatsApi(
         Task<IReadOnlyList<IReadOnlyDictionary<string, object?>>> places =
             logs.QueryAsync(
                 VisitQueries.TopPlaces(from, to),
-                cancellationToken);
+                cancellationToken
+            );
         await Task.WhenAll(summary, pages, places);
 
         // A summary over no visits is one row of zeros; none is zeros too.
         IReadOnlyDictionary<string, object?>? total =
             summary.Result.FirstOrDefault();
         long timed = total is null ? 0 : VisitRow.Long(total, "timed");
-        double totalSeconds =
-            total is null ? 0 : VisitRow.Double(total, "totalMs") / 1000;
+        double totalSeconds = total is null
+            ? 0
+            : VisitRow.Double(total, "totalMs") / 1000;
         return new VisitPeriod(
             name,
             total is null ? 0 : (int)VisitRow.Long(total, "visits"),
@@ -248,19 +272,23 @@ public sealed class VisitStatsApi(
             [
                 .. pages.Result.Select(row => new VisitCount(
                     VisitRow.Text(row, "path") ?? "/",
-                    (int)VisitRow.Long(row, "visits"))),
+                    (int)VisitRow.Long(row, "visits")
+                )),
             ],
             [
                 .. places.Result.Select(row => new VisitPlaceCount(
                     VisitRow.Text(row, "city"),
                     VisitRow.Text(row, "region"),
                     VisitRow.Text(row, "country"),
-                    (int)VisitRow.Long(row, "visits"))),
-            ]);
+                    (int)VisitRow.Long(row, "visits")
+                )),
+            ]
+        );
     }
 
     private async Task<Result<VisitLifetime>> ReadLifetimeAsync(
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         Result<VisitTotals> read = await totals.GetAsync(cancellationToken);
         return read.IsFailure ? read.Error : ToLifetime(read.Value);
@@ -272,8 +300,8 @@ public sealed class VisitStatsApi(
 
         List<VisitRegionTotal> regions =
         [
-            .. stored.Rows
-                .GroupBy(row => (row.Country, row.Region))
+            .. stored
+                .Rows.GroupBy(row => (row.Country, row.Region))
                 .Select(group => new VisitRegionTotal(
                     group.Key.Country,
                     group.Key.Region,
@@ -284,8 +312,12 @@ public sealed class VisitStatsApi(
                             .OrderByDescending(row => row.Visits)
                             .ThenBy(row => row.Path, StringComparer.Ordinal)
                             .Select(row => new VisitPageTotal(
-                                row.Path, row.Visits, row.TotalMs / 1000.0)),
-                    ]))
+                                row.Path,
+                                row.Visits,
+                                row.TotalMs / 1000.0
+                            )),
+                    ]
+                ))
                 .OrderByDescending(region => region.Visits)
                 .ThenBy(region => region.Country, StringComparer.Ordinal)
                 .ThenBy(region => region.Region, StringComparer.Ordinal),
@@ -294,6 +326,7 @@ public sealed class VisitStatsApi(
             stored.Rows.Sum(row => row.Visits),
             stored.Rows.Sum(row => row.TotalMs) / 1000.0,
             stored.LastRolledDate,
-            regions);
+            regions
+        );
     }
 }

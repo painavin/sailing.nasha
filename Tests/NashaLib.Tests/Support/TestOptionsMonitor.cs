@@ -1,8 +1,6 @@
 // A fixed IOptionsMonitor for tests that don't need change tokens.
 using System;
-
 using Microsoft.Extensions.Options;
-
 
 namespace NashaLib.Tests;
 

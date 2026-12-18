@@ -9,8 +9,9 @@
  *
  * Abstract
  *
- *      The short reference shown in error messages: the first characters of the server's trace id, which is the
- *      Application Insights operation id, so `OperationId startswith "<reference>"` finds the call. It identifies no
+ *      The short reference shown in error messages: the first characters of the
+ *      server's trace id, which is the Application Insights operation id, so
+ *      `OperationId startswith "<reference>"` finds the call. It identifies no
  *      person.
  *
  * Author
@@ -44,7 +45,10 @@ export function referenceOf(
 }
 
 // Plain text, so it reads the same in a live region and can be copied.
-export function withReference(message: string, reference: string | null | undefined): string {
+export function withReference(
+  message: string,
+  reference: string | null | undefined,
+): string {
   return reference === null || reference === undefined || reference === ''
     ? message
     : `${message} Reference: ${reference}.`;

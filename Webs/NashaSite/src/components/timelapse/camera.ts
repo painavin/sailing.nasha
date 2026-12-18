@@ -5,9 +5,10 @@
  *
  * Abstract
  *
- *      What the season timelapse's camera does, as pure steps: Play follows the playhead at the follow zoom, Pause
- *      (or the end of the last Leg) stops following and zooms out to the whole year, and a hand move of the map ends
- *      Follow.
+ *      What the season timelapse's camera does, as pure steps: Play follows the
+ *      playhead at the follow zoom, Pause (or the end of the last Leg) stops
+ *      following and zooms out to the whole year, and a hand move of the map
+ *      ends Follow.
  *
  * Author
  *
@@ -39,7 +40,8 @@ export function onFollowToggle(state: CameraState): CameraState {
   return { ...state, following: !state.following };
 }
 
-// A pan or zoom by hand: Follow ends and the map stays where the visitor put it.
+// A pan or zoom by hand: Follow ends and the map stays where the visitor put
+// it.
 export function onUserMove(state: CameraState): CameraState {
   return state.following ? { ...state, following: false } : state;
 }

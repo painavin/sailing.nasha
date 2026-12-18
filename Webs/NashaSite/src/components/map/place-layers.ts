@@ -9,32 +9,40 @@
  *
  * Abstract
  *
- *      The GeoNames places as a vector layer: dots coloured by kind from zoom 11 and names from zoom 13, read by byte
- *      range from the GeoNames PMTiles file.
+ *      The GeoNames places as a vector layer: dots coloured by kind from zoom
+ *      11 and names from zoom 13, read by byte range from the GeoNames PMTiles
+ *      file.
  *
  * Author
  *
  *      Navin Pai
  *
  */
-// Used by the Owner's analyzer map and by the site's maps when the Owner switches it on; the layer
-// draws what the file holds around the part of the world in view and nothing about the boat.
+// Used by the Owner's analyzer map and by the site's maps when the Owner
+// switches it on; the layer draws what the file holds around the part of the
+// world in view and nothing about the boat.
 import { DARK_PLACES } from './dark-palette';
 import type { MapTheme } from './types';
-import { kindColourExpression, kindFilterExpression, type PlaceKindWord } from './place-kinds';
+import {
+  kindColourExpression,
+  kindFilterExpression,
+  type PlaceKindWord,
+} from './place-kinds';
 
 export const PLACES_SOURCE = 'geonames';
 export const PLACES_DOTS = 'geonames-dots';
 export const PLACES_LABELS = 'geonames-labels';
 export const PLACES_CREDIT = 'Place names: GeoNames, CC BY 4.0';
-// The tile file holds zoom 11 only; the dots show from there and the names from 13.
+// The tile file holds zoom 11 only; the dots show from there and the names from
+// 13.
 export const PLACES_MIN_ZOOM = 11;
 export const PLACE_LABELS_MIN_ZOOM = 13;
 // The basemap's glyph folder serves this fontstack.
 const LABEL_FONT = 'Noto Sans Regular';
 
 export interface PlacesArchive {
-  // The basemap base URL ("/basemap" or the container) and the GeoNames file under it.
+  // The basemap base URL ("/basemap" or the container) and the GeoNames file
+  // under it.
   base: string;
   file: string;
 }
@@ -54,16 +62,23 @@ export interface PlacesOptions {
   // Names need the basemap's glyphs; the plain background has none.
   labels: boolean;
   theme: MapTheme;
-  // The layer the places go under (the track or the analyzer's own layers), when it exists.
+  // The layer the places go under (the track or the analyzer's own layers),
+  // when it exists.
   before?: string;
   // Every kind is shown unless a smaller set is given.
   shown?: ReadonlySet<PlaceKindWord>;
 }
 
-export function addPlaces(map: PlacesTarget, archive: PlacesArchive, options: PlacesOptions): void {
+export function addPlaces(
+  map: PlacesTarget,
+  archive: PlacesArchive,
+  options: PlacesOptions,
+): void {
   const dark = options.theme === 'dark';
   const before =
-    options.before !== undefined && map.getLayer(options.before) ? options.before : undefined;
+    options.before !== undefined && map.getLayer(options.before)
+      ? options.before
+      : undefined;
   if (!map.getSource(PLACES_SOURCE)) {
     map.addSource(PLACES_SOURCE, {
       type: 'vector',

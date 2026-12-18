@@ -20,16 +20,12 @@
  */
 using System.Threading;
 using System.Threading.Tasks;
-
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Azure.Functions.Worker;
-
 using NashaApi.Apis;
 using NashaApi.Helpers;
-
 using NashaLib.Common;
-
 
 namespace NashaFn.Apis.Http;
 
@@ -40,12 +36,17 @@ public sealed class PostVisit(PrincipalReader reader, VisitsApi visitsApi)
         [HttpTrigger(
             AuthorizationLevel.Anonymous,
             "post",
-            Route = VisitsRoutes.Beacon)] HttpRequest request,
-        CancellationToken cancellationToken)
+            Route = VisitsRoutes.Beacon
+        )]
+            HttpRequest request,
+        CancellationToken cancellationToken
+    )
     {
         PerUserResponse.MarkNoStore(request.HttpContext.Response);
-        Result recorded =
-            await visitsApi.RecordAsync(request, cancellationToken);
+        Result recorded = await visitsApi.RecordAsync(
+            request,
+            cancellationToken
+        );
         return recorded.IsSuccess
             ? new NoContentResult()
             : LogbookHttp.Problem(recorded.Error, reader.Read(request));
@@ -53,34 +54,45 @@ public sealed class PostVisit(PrincipalReader reader, VisitsApi visitsApi)
 }
 
 public sealed class GetVisitStats(
-    PrincipalReader reader, VisitStatsApi visitStatsApi)
+    PrincipalReader reader,
+    VisitStatsApi visitStatsApi
+)
 {
     [Function(nameof(GetVisitStats))]
     public async Task<IActionResult> Run(
         [HttpTrigger(
             AuthorizationLevel.Anonymous,
             "get",
-            Route = VisitsRoutes.Stats)] HttpRequest request,
-        CancellationToken cancellationToken)
+            Route = VisitsRoutes.Stats
+        )]
+            HttpRequest request,
+        CancellationToken cancellationToken
+    )
     {
         PerUserResponse.MarkNoStore(request.HttpContext.Response);
         NashaPrincipal principal = reader.Read(request);
         return LogbookHttp.ToHttp(
             await visitStatsApi.GetAsync(principal, cancellationToken),
-            principal);
+            principal
+        );
     }
 }
 
 public sealed class GetVisitLatest(
-    PrincipalReader reader, VisitStatsApi visitStatsApi)
+    PrincipalReader reader,
+    VisitStatsApi visitStatsApi
+)
 {
     [Function(nameof(GetVisitLatest))]
     public async Task<IActionResult> Run(
         [HttpTrigger(
             AuthorizationLevel.Anonymous,
             "get",
-            Route = VisitsRoutes.Latest)] HttpRequest request,
-        CancellationToken cancellationToken)
+            Route = VisitsRoutes.Latest
+        )]
+            HttpRequest request,
+        CancellationToken cancellationToken
+    )
     {
         PerUserResponse.MarkNoStore(request.HttpContext.Response);
         NashaPrincipal principal = reader.Read(request);
@@ -88,7 +100,9 @@ public sealed class GetVisitLatest(
             await visitStatsApi.GetLatestAsync(
                 principal,
                 request.Query[VisitsRoutes.BeforeParameter],
-                cancellationToken),
-            principal);
+                cancellationToken
+            ),
+            principal
+        );
     }
 }

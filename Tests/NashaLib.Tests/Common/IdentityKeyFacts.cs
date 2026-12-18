@@ -5,7 +5,8 @@
  *
  * Abstract
  *
- *      A signed-in account is an object id, normalised; emails and everything else are refused.
+ *      A signed-in account is an object id, normalised; emails and everything
+ *      else are refused.
  *
  * Author
  *
@@ -31,7 +32,8 @@ public class IdentityKeyFacts
         Assert.Equal("6f1c1d1e-0000-4000-8000-000000000001", key.ToString());
     }
 
-    // Security review finding 3: an email-shaped identity must never become a key, so it can't match a grant.
+    // Security review finding 3: an email-shaped identity must never become a
+    // key, so it can't match a grant.
     [Theory]
     [InlineData("someone@example.com")]
     [InlineData("Someone@Example.COM")]
@@ -40,7 +42,12 @@ public class IdentityKeyFacts
     [InlineData("6f1c1d1e-0000-4000-8000-000000000001@example.com")]
     public void EmailsAreRefused(string text)
     {
-        Assert.False(IdentityKey.TryParse(System.Text.RegularExpressions.Regex.Unescape(text), out IdentityKey? key));
+        Assert.False(
+            IdentityKey.TryParse(
+                System.Text.RegularExpressions.Regex.Unescape(text),
+                out IdentityKey? key
+            )
+        );
         Assert.Null(key);
     }
 
@@ -58,7 +65,9 @@ public class IdentityKeyFacts
     [InlineData("6f1c1d1e-0000-4000-8000-000000000001\n")]
     public void AnythingElseIsRefused(string? text)
     {
-        string? input = text is null ? null : System.Text.RegularExpressions.Regex.Unescape(text);
+        string? input = text is null
+            ? null
+            : System.Text.RegularExpressions.Regex.Unescape(text);
         Assert.False(IdentityKey.TryParse(input, out IdentityKey? key));
         Assert.Null(key);
     }
@@ -66,14 +75,26 @@ public class IdentityKeyFacts
     [Fact]
     public void TheEmptyGuidIsNotAnObjectId()
     {
-        Assert.Throws<ArgumentException>(() => IdentityKey.ForObjectId(Guid.Empty));
+        Assert.Throws<ArgumentException>(() =>
+            IdentityKey.ForObjectId(Guid.Empty)
+        );
     }
 
     [Fact]
     public void KeysCompareByValue()
     {
-        Assert.True(IdentityKey.TryParse("6F1C1D1E-0000-4000-8000-000000000001", out IdentityKey? first));
-        Assert.True(IdentityKey.TryParse("{6f1c1d1e-0000-4000-8000-000000000001}", out IdentityKey? second));
+        Assert.True(
+            IdentityKey.TryParse(
+                "6F1C1D1E-0000-4000-8000-000000000001",
+                out IdentityKey? first
+            )
+        );
+        Assert.True(
+            IdentityKey.TryParse(
+                "{6f1c1d1e-0000-4000-8000-000000000001}",
+                out IdentityKey? second
+            )
+        );
 
         Assert.Equal(first, second);
     }

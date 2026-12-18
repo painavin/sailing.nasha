@@ -37,7 +37,11 @@ import {
   PopoverContent,
 } from '@site/components/tiptap/ui-primitive/popover';
 import { Separator } from '@site/components/tiptap/ui-primitive/separator';
-import { Card, CardBody, CardItemGroup } from '@site/components/tiptap/ui-primitive/card';
+import {
+  Card,
+  CardBody,
+  CardItemGroup,
+} from '@site/components/tiptap/ui-primitive/card';
 
 // --- Tiptap UI ---
 import type {
@@ -71,7 +75,10 @@ export interface ColorHighlightPopoverContentProps {
 export interface ColorHighlightPopoverProps
   extends
     Omit<ButtonProps, 'type'>,
-    Pick<UseColorHighlightConfig, 'editor' | 'hideWhenUnavailable' | 'onApplied'> {
+    Pick<
+      UseColorHighlightConfig,
+      'editor' | 'hideWhenUnavailable' | 'onApplied'
+    > {
   /**
    * Optional colors to use in the highlight popover.
    * If not provided, defaults to a predefined set of colors.
@@ -84,24 +91,25 @@ export interface ColorHighlightPopoverProps
   useColorValue?: boolean | undefined;
 }
 
-export const ColorHighlightPopoverButton = forwardRef<HTMLButtonElement, ButtonProps>(
-  ({ className, children, ...props }, ref) => (
-    <Button
-      type="button"
-      className={className}
-      variant="ghost"
-      data-appearance="default"
-      role="button"
-      tabIndex={-1}
-      aria-label="Highlight text"
-      tooltip="Highlight"
-      ref={ref}
-      {...props}
-    >
-      {children ?? <HighlighterIcon className="tiptap-button-icon" />}
-    </Button>
-  ),
-);
+export const ColorHighlightPopoverButton = forwardRef<
+  HTMLButtonElement,
+  ButtonProps
+>(({ className, children, ...props }, ref) => (
+  <Button
+    type="button"
+    className={className}
+    variant="ghost"
+    data-appearance="default"
+    role="button"
+    tabIndex={-1}
+    aria-label="Highlight text"
+    tooltip="Highlight"
+    ref={ref}
+    {...props}
+  >
+    {children ?? <HighlighterIcon className="tiptap-button-icon" />}
+  </Button>
+));
 
 ColorHighlightPopoverButton.displayName = 'ColorHighlightPopoverButton';
 
@@ -142,7 +150,11 @@ export function ColorHighlightPopoverContent({
   });
 
   return (
-    <Card ref={containerRef} tabIndex={0} style={isMobile ? { boxShadow: 'none', border: 0 } : {}}>
+    <Card
+      ref={containerRef}
+      tabIndex={0}
+      style={isMobile ? { boxShadow: 'none', border: 0 } : {}}
+    >
       <CardBody style={isMobile ? { padding: 0 } : {}}>
         <CardItemGroup orientation="horizontal">
           <ButtonGroup>
@@ -150,7 +162,9 @@ export function ColorHighlightPopoverContent({
               <ButtonGroup key={color.value}>
                 <ColorHighlightButton
                   editor={editor}
-                  highlightColor={useColorValue ? color.colorValue : color.value}
+                  highlightColor={
+                    useColorValue ? color.colorValue : color.value
+                  }
                   tooltip={color.label}
                   aria-label={`${color.label} highlight color`}
                   tabIndex={index === selectedIndex ? 0 : -1}
@@ -197,11 +211,12 @@ export function ColorHighlightPopover({
 }: ColorHighlightPopoverProps) {
   const { editor } = useTiptapEditor(providedEditor);
   const [isOpen, setIsOpen] = useState(false);
-  const { isVisible, canColorHighlight, isActive, label, Icon } = useColorHighlight({
-    editor,
-    hideWhenUnavailable,
-    onApplied,
-  });
+  const { isVisible, canColorHighlight, isActive, label, Icon } =
+    useColorHighlight({
+      editor,
+      hideWhenUnavailable,
+      onApplied,
+    });
 
   if (!isVisible) return null;
 

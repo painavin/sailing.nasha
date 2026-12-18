@@ -15,15 +15,22 @@
  *
  * Abstract
  *
- *      The project's notes log: newest first, the latest few with the rest one click away, Add, Edit and Delete for
- *      Editor and Owner, and the note's photos, PDFs and links.
+ *      The project's notes log: newest first, the latest few with the rest one
+ *      click away, Add, Edit and Delete for Editor and Owner, and the note's
+ *      photos, PDFs and links.
  *
  * Author
  *
  *      Navin Pai
  *
  */
-import { useEffect, useRef, useState, type RefObject, type SubmitEvent } from 'react';
+import {
+  useEffect,
+  useRef,
+  useState,
+  type RefObject,
+  type SubmitEvent,
+} from 'react';
 import { ConfirmDialog, FailureNote } from '../project/Dialogs';
 import {
   DEFAULT_CURRENCY,
@@ -54,7 +61,13 @@ import {
 import { finishAttachments } from '../attach/attach-run';
 import type { LogbookApi, Note, Settings } from '../data/logbook-api';
 import { toNumber } from '../data/logbook-api';
-import { assigneeTone, assigneesOf, formatMoney, plural, visibleNote } from '../data/model';
+import {
+  assigneeTone,
+  assigneesOf,
+  formatMoney,
+  plural,
+  visibleNote,
+} from '../data/model';
 import { Who } from '../project/Parts';
 import { clearDraft, loadDraft, writeFailure } from '../data/session';
 import { agoText, formatStamp } from '../data/time';
@@ -88,7 +101,8 @@ function editButtonId(noteId: string): string {
   return `lb-note-edit-${noteId}`;
 }
 
-// After a form closes, focus goes back to the button that opened it (once it's drawn again).
+// After a form closes, focus goes back to the button that opened it (once it's
+// drawn again).
 function focusSoon(id: string): void {
   requestAnimationFrame(() => {
     document.getElementById(id)?.focus();
@@ -98,7 +112,8 @@ function focusSoon(id: string): void {
 const hasLinkErrors = (found: LinkErrors) =>
   found.total !== undefined || Object.keys(found.rows).length > 0;
 
-// The form hasn't redrawn yet, so find the field by its id: the first bad row's address (or title), else the Attach button.
+// The form hasn't redrawn yet, so find the field by its id: the first bad row's
+// address (or title), else the Attach button.
 function focusLinkError(idPrefix: string, found: LinkErrors) {
   const [key, rowErrors] = Object.entries(found.rows)[0] ?? [];
   const target =
@@ -161,7 +176,8 @@ export function NotesLog(props: NotesProps) {
           Notes
         </h2>
         <span className="lb-count">
-          {notesTotal === 1 ? '1 entry' : `${String(notesTotal)} entries`}, newest first
+          {notesTotal === 1 ? '1 entry' : `${String(notesTotal)} entries`},
+          newest first
         </span>
         {canEdit && (
           <button
@@ -193,7 +209,9 @@ export function NotesLog(props: NotesProps) {
         />
       )}
       <ol className="lb-log" id="lb-log">
-        {shown.length === 0 && <li className="lb-entry lb-muted">No notes yet.</li>}
+        {shown.length === 0 && (
+          <li className="lb-entry lb-muted">No notes yet.</li>
+        )}
         {shown.map((note) => (
           <li key={note.id}>
             {editingId === note.id ? (
@@ -302,7 +320,9 @@ export function NoteEntry({
         <time dateTime={note.recordedAt}>{stamp}</time>
         <span>{agoText(note.recordedAt, timeZone, now)}</span>
         {wasEdited(note) && (
-          <span className="lb-edited">Edited {formatStamp(note.updatedAt, timeZone)}</span>
+          <span className="lb-edited">
+            Edited {formatStamp(note.updatedAt, timeZone)}
+          </span>
         )}
       </div>
       {note.text !== '' && (
@@ -310,11 +330,13 @@ export function NoteEntry({
           <LinkedText text={note.text} />
         </p>
       )}
-      {settings.canSeeMoney && note.cost !== undefined && note.cost !== null && (
-        <p className="lb-entry-cost">
-          <CostTag amount={toNumber(note.cost)} />
-        </p>
-      )}
+      {settings.canSeeMoney &&
+        note.cost !== undefined &&
+        note.cost !== null && (
+          <p className="lb-entry-cost">
+            <CostTag amount={toNumber(note.cost)} />
+          </p>
+        )}
       <NoteAttachments
         api={handlers.api}
         projectId={handlers.projectId}
@@ -331,7 +353,8 @@ export function NoteEntry({
             disabled={busy}
             onClick={handlers.onEdit}
           >
-            <Icon name="pencil" /> Edit<span className="sr-only"> note from {stamp}</span>
+            <Icon name="pencil" /> Edit
+            <span className="sr-only"> note from {stamp}</span>
           </button>
           <button
             type="button"
@@ -339,7 +362,8 @@ export function NoteEntry({
             disabled={busy}
             onClick={handlers.onDelete}
           >
-            <Icon name="trash" /> Delete<span className="sr-only"> note from {stamp}</span>
+            <Icon name="trash" /> Delete
+            <span className="sr-only"> note from {stamp}</span>
           </button>
         </div>
       )}
@@ -355,7 +379,8 @@ interface CostFieldProps {
   onChange: (value: string) => void;
 }
 
-// The note's optional cost, for Editor and Owner only; the budget field's rules and wording.
+// The note's optional cost, for Editor and Owner only; the budget field's rules
+// and wording.
 function CostField({ id, value, error, inputRef, onChange }: CostFieldProps) {
   return (
     <div className="lb-field lb-costfield">
@@ -396,7 +421,8 @@ function CostTag({ amount }: { amount: number }) {
 
 type NoteActionProps = NotesProps & { note: Note };
 
-// The Attach list and what follows a save: the note is stored first, then its files go up one at a time.
+// The Attach list and what follows a save: the note is stored first, then its
+// files go up one at a time.
 function useAttachments(initial: () => AttachItem[]) {
   const [items, dispatch] = useAttachItems(initial);
   const latest = useRef(items);
@@ -414,7 +440,8 @@ function attachSummary(failed: number): FailureView {
   };
 }
 
-// A note with no text and no stored file is removed by the server, so it may not be there to try again.
+// A note with no text and no stored file is removed by the server, so it may
+// not be there to try again.
 function textlessSummary(failed: number): FailureView {
   return {
     message: `${plural(failed, 'file')} couldn’t be added, and the note has no text, so it may not have been kept. Close, check the list, and add it again if it is missing.`,
@@ -423,7 +450,9 @@ function textlessSummary(failed: number): FailureView {
   };
 }
 
-function Compose(props: NotesProps & { onDone: (noteId: string | null) => void }) {
+function Compose(
+  props: NotesProps & { onDone: (noteId: string | null) => void },
+) {
   const draftKey = composeDraftKey(props.projectId);
   const money = props.settings.canSeeMoney;
   const [draft] = useState(() => draftOf(draftKey, '', ''));
@@ -456,7 +485,10 @@ function Compose(props: NotesProps & { onDone: (noteId: string | null) => void }
     setBusy(false);
     if (failed === 0) {
       props.onDone(noteId);
-    } else if (text.trim() === '' && !latest.current.some((item) => item.phase === 'uploaded')) {
+    } else if (
+      text.trim() === '' &&
+      !latest.current.some((item) => item.phase === 'uploaded')
+    ) {
       setFailure(textlessSummary(failed));
     } else {
       setFailure(attachSummary(failed));
@@ -498,7 +530,10 @@ function Compose(props: NotesProps & { onDone: (noteId: string | null) => void }
     );
     if (!result.ok) {
       setBusy(false);
-      const view = writeFailure(result, NOTE_FIELDS, { key: draftKey, value: { text, cost } });
+      const view = writeFailure(result, NOTE_FIELDS, {
+        key: draftKey,
+        value: { text, cost },
+      });
       setErrors(view.fieldErrors);
       setFailure(view);
       return;
@@ -517,7 +552,11 @@ function Compose(props: NotesProps & { onDone: (noteId: string | null) => void }
   const locked = savedId !== null;
   return (
     <div className="lb-compose" id="lb-compose">
-      <form noValidate onSubmit={(event) => void submit(event)} className="lb-form">
+      <form
+        noValidate
+        onSubmit={(event) => void submit(event)}
+        className="lb-form"
+      >
         <label className="lb-f" htmlFor="lb-note-text">
           New note
         </label>
@@ -533,9 +572,10 @@ function Compose(props: NotesProps & { onDone: (noteId: string | null) => void }
           }}
         />
         <p className="lb-help" id="lb-note-help">
-          The date, time and your name are added when you save. The text can stay empty when you
-          attach a photo, PDF or link.
-          {draft.restored && ' Restored the note you were writing before signing in.'}
+          The date, time and your name are added when you save. The text can
+          stay empty when you attach a photo, PDF or link.
+          {draft.restored &&
+            ' Restored the note you were writing before signing in.'}
         </p>
         {error !== undefined && (
           <p className="lb-field-err" id="lb-note-err">
@@ -602,19 +642,26 @@ function Compose(props: NotesProps & { onDone: (noteId: string | null) => void }
   );
 }
 
-function EditNote(props: NoteActionProps & { onDone: (saved: boolean) => void }) {
+function EditNote(
+  props: NoteActionProps & { onDone: (saved: boolean) => void },
+) {
   const { note } = props;
   const draftKey = editDraftKey(note.id);
   const money = props.settings.canSeeMoney;
-  const [draft] = useState(() => draftOf(draftKey, note.text, noteCostText(note.cost)));
+  const [draft] = useState(() =>
+    draftOf(draftKey, note.text, noteCostText(note.cost)),
+  );
   const [text, setText] = useState(draft.text);
   const [cost, setCost] = useState(money ? draft.cost : '');
   const [errors, setErrors] = useState<FieldErrors<'text' | 'cost'>>({});
-  const { items, dispatch, latest } = useAttachments(() => existingItems(note.attachments));
+  const { items, dispatch, latest } = useAttachments(() =>
+    existingItems(note.attachments),
+  );
   const [linkErrors, setLinkErrors] = useState<LinkErrors>({ rows: {} });
   const [failure, setFailure] = useState<FailureView | null>(null);
   const [busy, setBusy] = useState(false);
-  // True once the text, cost and links are stored: a second try sends only the files.
+  // True once the text, cost and links are stored: a second try sends only the
+  // files.
   const [saved, setSaved] = useState(false);
   const textRef = useRef<HTMLTextAreaElement>(null);
   const costRef = useRef<HTMLInputElement>(null);
@@ -669,7 +716,8 @@ function EditNote(props: NoteActionProps & { onDone: (saved: boolean) => void })
       return;
     }
     setBusy(true);
-    // Only a person who sees money sends a cost; for anyone else the note's cost stays as it was.
+    // Only a person who sees money sends a cost; for anyone else the note's
+    // cost stays as it was.
     const result = await props.api.updateNote(
       props.projectId,
       note.id,
@@ -680,14 +728,20 @@ function EditNote(props: NoteActionProps & { onDone: (saved: boolean) => void })
     );
     if (!result.ok) {
       setBusy(false);
-      const view = writeFailure(result, NOTE_FIELDS, { key: draftKey, value: { text, cost } });
+      const view = writeFailure(result, NOTE_FIELDS, {
+        key: draftKey,
+        value: { text, cost },
+      });
       setErrors(view.fieldErrors);
       setFailure(view);
       return;
     }
     clearDraft(draftKey);
     setSaved(true);
-    if (filesToUpload(latest.current).length === 0 && filesToRemove(latest.current).length === 0) {
+    if (
+      filesToUpload(latest.current).length === 0 &&
+      filesToRemove(latest.current).length === 0
+    ) {
       setBusy(false);
       props.onDone(true);
       return;
@@ -697,7 +751,11 @@ function EditNote(props: NoteActionProps & { onDone: (saved: boolean) => void })
 
   const error = errors.text;
   return (
-    <form noValidate onSubmit={(event) => void submit(event)} className="lb-entry lb-form">
+    <form
+      noValidate
+      onSubmit={(event) => void submit(event)}
+      className="lb-entry lb-form"
+    >
       <label className="lb-f" htmlFor={id}>
         Edit the note from {formatStamp(note.recordedAt, props.timeZone)}
       </label>
@@ -760,7 +818,8 @@ function EditNote(props: NoteActionProps & { onDone: (saved: boolean) => void })
           ? 'The text, the cost, the links and the files can change'
           : 'The text, the links and the files can change'}
         ; the date, time and author stay as recorded.
-        {draft.restored && ' Restored the text you were editing before signing in.'}
+        {draft.restored &&
+          ' Restored the text you were editing before signing in.'}
       </p>
       <FailureNote failure={failure} onReload={props.onReload} />
       <div className="lb-actions">
@@ -783,13 +842,19 @@ function EditNote(props: NoteActionProps & { onDone: (saved: boolean) => void })
   );
 }
 
-function DeleteNote(props: NoteActionProps & { onDone: (deleted: boolean) => void }) {
+function DeleteNote(
+  props: NoteActionProps & { onDone: (deleted: boolean) => void },
+) {
   const { note } = props;
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<FailureView | null>(null);
   const confirm = async () => {
     setBusy(true);
-    const result = await props.api.deleteNote(props.projectId, note.id, note.etag);
+    const result = await props.api.deleteNote(
+      props.projectId,
+      note.id,
+      note.etag,
+    );
     setBusy(false);
     if (result.ok) {
       props.onDone(true);

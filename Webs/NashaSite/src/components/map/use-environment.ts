@@ -5,7 +5,8 @@
  *
  * Abstract
  *
- *      Shared browser hooks for the map islands: the page's colour theme, and whether the screen is narrow.
+ *      Shared browser hooks for the map islands: the page's colour theme, and
+ *      whether the screen is narrow.
  *
  * Author
  *

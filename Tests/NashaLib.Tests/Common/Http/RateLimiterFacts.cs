@@ -5,8 +5,9 @@
  *
  * Abstract
  *
- *      The one shared rate limiter: the limit and the window, separate clients and policies, the bounded table, a clock that
- *      jumps, the settings each route keeps, and the startup check on its options.
+ *      The one shared rate limiter: the limit and the window, separate clients
+ *      and policies, the bounded table, a clock that jumps, the settings each
+ *      route keeps, and the startup check on its options.
  *
  * Author
  *
@@ -15,24 +16,38 @@
  */
 using System;
 using System.Linq;
-
 using NashaApi.Apis;
 using NashaApi.Helpers;
-
 using NashaLib.Common;
-
 using Xunit;
-
 
 namespace NashaLib.Tests;
 
 public class RateLimiterFacts
 {
-    private static readonly DateTimeOffset _start = new(2026, 12, 11, 12, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset _start = new(
+        2026,
+        12,
+        11,
+        12,
+        0,
+        0,
+        TimeSpan.Zero
+    );
 
-    private static readonly RateLimitPolicy _policy = new("test", TimeSpan.FromMinutes(1));
+    private static readonly RateLimitPolicy _policy = new(
+        "test",
+        TimeSpan.FromMinutes(1)
+    );
 
-    private static int Allowed(RateLimiter limiter, RateLimitPolicy policy, string? client, int limit, int calls, DateTimeOffset now)
+    private static int Allowed(
+        RateLimiter limiter,
+        RateLimitPolicy policy,
+        string? client,
+        int limit,
+        int calls,
+        DateTimeOffset now
+    )
     {
         int allowed = 0;
         for (int callIdx = 0; callIdx < calls; callIdx++)
@@ -48,9 +63,19 @@ public class RateLimiterFacts
     {
         RateLimiter limiter = TestRateLimiter.New();
 
-        Assert.Equal(3, Allowed(limiter, _policy, "198.51.100.1", 3, 3, _start));
+        Assert.Equal(
+            3,
+            Allowed(limiter, _policy, "198.51.100.1", 3, 3, _start)
+        );
         Assert.False(limiter.TryAcquire(_policy, "198.51.100.1", 3, _start));
-        Assert.False(limiter.TryAcquire(_policy, "198.51.100.1", 3, _start.AddSeconds(30)));
+        Assert.False(
+            limiter.TryAcquire(
+                _policy,
+                "198.51.100.1",
+                3,
+                _start.AddSeconds(30)
+            )
+        );
     }
 
     [Fact]
@@ -59,8 +84,17 @@ public class RateLimiterFacts
         RateLimiter limiter = TestRateLimiter.New();
         Allowed(limiter, _policy, "a", 2, 2, _start);
 
-        Assert.False(limiter.TryAcquire(_policy, "a", 2, _start + _policy.Window - TimeSpan.FromMilliseconds(1)));
-        Assert.True(limiter.TryAcquire(_policy, "a", 2, _start + _policy.Window));
+        Assert.False(
+            limiter.TryAcquire(
+                _policy,
+                "a",
+                2,
+                _start + _policy.Window - TimeSpan.FromMilliseconds(1)
+            )
+        );
+        Assert.True(
+            limiter.TryAcquire(_policy, "a", 2, _start + _policy.Window)
+        );
     }
 
     [Fact]
@@ -85,7 +119,9 @@ public class RateLimiterFacts
         Assert.True(limiter.TryAcquire(_policy, null, 2, _start));
         Assert.True(limiter.TryAcquire(_policy, "", 2, _start));
         Assert.False(limiter.TryAcquire(_policy, missing, 2, _start));
-        Assert.False(limiter.TryAcquire(_policy, RateLimiter.UnknownClient, 2, _start));
+        Assert.False(
+            limiter.TryAcquire(_policy, RateLimiter.UnknownClient, 2, _start)
+        );
     }
 
     [Fact]
@@ -93,10 +129,19 @@ public class RateLimiterFacts
     {
         RateLimiter limiter = TestRateLimiter.New();
         Allowed(limiter, _policy, "a", 1, 1, _start);
-        Assert.False(limiter.TryAcquire(_policy, "a", 1, _start.AddSeconds(10)));
+        Assert.False(
+            limiter.TryAcquire(_policy, "a", 1, _start.AddSeconds(10))
+        );
 
         Assert.True(limiter.TryAcquire(_policy, "a", 1, _start.AddHours(-1)));
-        Assert.False(limiter.TryAcquire(_policy, "a", 1, _start.AddHours(-1).AddSeconds(1)));
+        Assert.False(
+            limiter.TryAcquire(
+                _policy,
+                "a",
+                1,
+                _start.AddHours(-1).AddSeconds(1)
+            )
+        );
     }
 
     [Fact]
@@ -119,12 +164,17 @@ public class RateLimiterFacts
 
         for (int floodIdx = 0; floodIdx < max * 10; floodIdx++)
         {
-            Assert.True(limiter.TryAcquire(_policy, $"fake-{floodIdx}", 1, _start));
+            Assert.True(
+                limiter.TryAcquire(_policy, $"fake-{floodIdx}", 1, _start)
+            );
         }
 
-        // The oldest entries were dropped (so "first" counts afresh) and the newest are still counted: at most max are held.
+        // The oldest entries were dropped (so "first" counts afresh) and the
+        // newest are still counted: at most max are held.
         Assert.True(limiter.TryAcquire(_policy, "first", 1, _start));
-        Assert.False(limiter.TryAcquire(_policy, $"fake-{(max * 10) - 1}", 1, _start));
+        Assert.False(
+            limiter.TryAcquire(_policy, $"fake-{(max * 10) - 1}", 1, _start)
+        );
         Assert.True(limiter.TryAcquire(_policy, "a-real-visitor", 1, _start));
     }
 
@@ -147,7 +197,10 @@ public class RateLimiterFacts
     public void ATotalLimitCapsEveryoneTogetherAndRefusedCallsAreNotCounted()
     {
         RateLimiter limiter = TestRateLimiter.New();
-        RateLimitPolicy capped = new("capped", TimeSpan.FromMinutes(1)) { TotalLimit = 5 };
+        RateLimitPolicy capped = new("capped", TimeSpan.FromMinutes(1))
+        {
+            TotalLimit = 5,
+        };
 
         Assert.Equal(2, Allowed(limiter, capped, "a", 2, 10, _start));
         Assert.Equal(2, Allowed(limiter, capped, "b", 2, 10, _start));
@@ -160,8 +213,13 @@ public class RateLimiterFacts
     public void EachRouteKeepsItsWindowAndItsLimit()
     {
         Assert.All(
-            [RateLimitPolicies.PublicStats, RateLimitPolicies.PublicPassages, RateLimitPolicies.ClientLog],
-            policy => Assert.Equal(TimeSpan.FromMinutes(1), policy.Window));
+            [
+                RateLimitPolicies.PublicStats,
+                RateLimitPolicies.PublicPassages,
+                RateLimitPolicies.ClientLog,
+            ],
+            policy => Assert.Equal(TimeSpan.FromMinutes(1), policy.Window)
+        );
         Assert.Equal(60, new PublicContainerOptions().RateLimitPerMinute);
         Assert.Equal(60, new SiteOptions().PublicRateLimitPerMinute);
         Assert.Equal(60, StatsApi.RateLimitPerMinute);
@@ -177,9 +235,20 @@ public class RateLimiterFacts
     [Fact]
     public void EveryRoutePolicyHasItsOwnName()
     {
-        RateLimitPolicy[] names = new[] { RateLimitPolicies.PublicStats, RateLimitPolicies.PublicPassages, RateLimitPolicies.ClientLog };
+        RateLimitPolicy[] names = new[]
+        {
+            RateLimitPolicies.PublicStats,
+            RateLimitPolicies.PublicPassages,
+            RateLimitPolicies.ClientLog,
+        };
 
-        Assert.Equal(names.Length, names.Select(policy => policy.Name).Distinct(StringComparer.Ordinal).Count());
+        Assert.Equal(
+            names.Length,
+            names
+                .Select(policy => policy.Name)
+                .Distinct(StringComparer.Ordinal)
+                .Count()
+        );
     }
 
     [Theory]
@@ -190,5 +259,13 @@ public class RateLimiterFacts
     [InlineData(-1, false)]
     [InlineData(1_000_001, false)]
     public void TheTableBoundIsValidatedAtStartup(int maxTracked, bool valid) =>
-        Assert.Equal(valid, new RateLimiterOptionsValidator().Validate(null, new RateLimiterOptions { MaxTrackedClients = maxTracked }).Succeeded);
+        Assert.Equal(
+            valid,
+            new RateLimiterOptionsValidator()
+                .Validate(
+                    null,
+                    new RateLimiterOptions { MaxTrackedClients = maxTracked }
+                )
+                .Succeeded
+        );
 }

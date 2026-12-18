@@ -9,19 +9,25 @@
  *
  * Abstract
  *
- *      The Passage card: one tall card, one scrolling list of Legs and Stays in time order, the same for crew and the
- *      public.
+ *      The Passage card: one tall card, one scrolling list of Legs and Stays in
+ *      time order, the same for crew and the public.
  *
  * Author
  *
  *      Navin Pai
  *
  */
-// Each row is a button; the picked one carries aria-current and shows its details; clicking it again
-// puts it away. What a visitor lacks is decided by the data (no flag, no eye; no radius, no ring)
-// and by the calls the page hands in, never here.
+// Each row is a button; the picked one carries aria-current and shows its
+// details; clicking it again puts it away. What a visitor lacks is decided by
+// the data (no flag, no eye; no radius, no ring) and by the calls the page
+// hands in, never here.
 import { useId, useReducer, type ReactNode } from 'react';
-import { formatLegTime, formatNights, formatStayDuration, legTitle } from '../map/geo';
+import {
+  formatLegTime,
+  formatNights,
+  formatStayDuration,
+  legTitle,
+} from '../map/geo';
 import { STAY_KIND_LABEL, stayTitle } from '../map/stay-kind';
 import type { StayKind, StayPoint, TrackFeature } from '../map/types';
 import { FRAME } from './layout';
@@ -44,7 +50,8 @@ import { StayKindButton } from './StayKindButton';
 import type { WhereData } from './where-data';
 import { VisibilityButton } from './VisibilityButton';
 
-// The Owner's choice of kind, with what the page knows of a save in flight or a failed one.
+// The Owner's choice of kind, with what the page knows of a save in flight or a
+// failed one.
 export interface StayKindControl {
   onChange: (id: string, kind: StayKind) => void;
   pending: { id: string; kind: StayKind } | null;
@@ -56,23 +63,37 @@ interface Props {
   selectedId: string | null;
   onSelect: (id: string) => void;
   timeZone: string;
-  // The card's title: Passages for crew, Past passages for the public (with or without the delay).
+  // The card's title: Passages for crew, Past passages for the public (with or
+  // without the delay).
   heading?: string;
-  // Shown instead of the list when there is nothing: "Loading…", a failure, or "no track for this period".
+  // Shown instead of the list when there is nothing: "Loading…", a failure, or
+  // "no track for this period".
   message?: ReactNode;
   messageRole?: 'status' | 'alert';
-  // The Owner's hide/show call. Absent for everyone else: then no card has an eye. A card also needs the server's
-  // publicVisible flag, which only the Owner is sent.
+  // The Owner's hide/show call. Absent for everyone else: then no card has an
+  // eye. A card also needs the server's publicVisible flag, which only the
+  // Owner is sent.
   onSetVisible?: (id: string, visible: boolean) => Promise<VisibilityOutcome>;
-  // The Owner's kind call. Absent for everyone else: then a Stay's kind is plain text.
+  // The Owner's kind call. Absent for everyone else: then a Stay's kind is
+  // plain text.
   stayKind?: StayKindControl;
-  // The crew's log comes a page at a time: the control for the next older page, or the note that the page loads no more.
+  // The crew's log comes a page at a time: the control for the next older page,
+  // or the note that the page loads no more.
   older?: WhereData['older'];
 }
 
-const DETAIL_LABEL = 'text-xs font-semibold tracking-wide text-ink-muted uppercase';
+const DETAIL_LABEL =
+  'text-xs font-semibold tracking-wide text-ink-muted uppercase';
 
-function Detail({ label, value, wide }: { label: string; value: string; wide?: boolean }) {
+function Detail({
+  label,
+  value,
+  wide,
+}: {
+  label: string;
+  value: string;
+  wide?: boolean;
+}) {
   return (
     <div className={wide === true ? 'col-span-2' : undefined}>
       <dt className={DETAIL_LABEL}>{label}</dt>
@@ -81,7 +102,8 @@ function Detail({ label, value, wide }: { label: string; value: string; wide?: b
   );
 }
 
-// The eye sits at the right end of the From and To lines, so they keep clear of it.
+// The eye sits at the right end of the From and To lines, so they keep clear of
+// it.
 function FromTo({
   startedAt,
   endedAt,
@@ -94,7 +116,9 @@ function FromTo({
   eye: boolean;
 }) {
   return (
-    <p className={`mt-3 border-t border-line pt-2 text-sm text-ink-muted ${eye ? 'pr-12' : ''}`}>
+    <p
+      className={`mt-3 border-t border-line pt-2 text-sm text-ink-muted ${eye ? 'pr-12' : ''}`}
+    >
       From {formatLegTime(startedAt, timeZone)}
       <br />
       To {formatLegTime(endedAt, timeZone)}
@@ -129,7 +153,15 @@ function LegDetails({
   );
 }
 
-function StayDetails({ stay, timeZone, eye }: { stay: StayPoint; timeZone: string; eye: boolean }) {
+function StayDetails({
+  stay,
+  timeZone,
+  eye,
+}: {
+  stay: StayPoint;
+  timeZone: string;
+  eye: boolean;
+}) {
   const duration = formatStayDuration(stay.startedAt, stay.endedAt);
   return (
     <>
@@ -138,14 +170,26 @@ function StayDetails({ stay, timeZone, eye }: { stay: StayPoint; timeZone: strin
           <Detail label="Nights" value={stay.nights.toString()} />
         )}
         {duration !== '' && <Detail label="Duration" value={duration} />}
-        <Detail label="Position" value={formatPosition(stay.lat, stay.lon)} wide />
+        <Detail
+          label="Position"
+          value={formatPosition(stay.lat, stay.lon)}
+          wide
+        />
       </dl>
-      <FromTo startedAt={stay.startedAt} endedAt={stay.endedAt} timeZone={timeZone} eye={eye} />
+      <FromTo
+        startedAt={stay.startedAt}
+        endedAt={stay.endedAt}
+        timeZone={timeZone}
+        eye={eye}
+      />
     </>
   );
 }
 
-export function legSummaryLine(feature: TrackFeature, timeZone: string): string {
+export function legSummaryLine(
+  feature: TrackFeature,
+  timeZone: string,
+): string {
   const stats = legStats(feature);
   return `${boatDay(feature.properties.startedAt, timeZone)} → ${boatDay(feature.properties.endedAt, timeZone)} · ${formatNm(stats.distanceNm)} · ${formatDuration(stats.hours)}`;
 }
@@ -155,7 +199,8 @@ export function staySummaryLine(stay: StayPoint, timeZone: string): string {
     STAY_KIND_LABEL[stay.kind],
     `${boatDay(stay.startedAt, timeZone)} → ${boatDay(stay.endedAt, timeZone)}`,
   ];
-  // A Laid up Stay has no night count: a year in a marina is not a year of nights.
+  // A Laid up Stay has no night count: a year in a marina is not a year of
+  // nights.
   if (stay.nights !== undefined && stay.kind !== 'LaidUp') {
     parts.push(formatNights(stay.nights));
   }
@@ -174,7 +219,10 @@ export function PassageCard({
   stayKind,
   older,
 }: Props) {
-  const [visibility, dispatch] = useReducer(visibilityReducer, INITIAL_VISIBILITY);
+  const [visibility, dispatch] = useReducer(
+    visibilityReducer,
+    INITIAL_VISIBILITY,
+  );
   const toggle = (id: string, nowVisible: boolean) => {
     if (onSetVisible === undefined || visibility.pendingId !== null) {
       return;
@@ -188,10 +236,15 @@ export function PassageCard({
       );
     });
   };
-  // useId: the crew and the public cards are both in the page (one hidden), so a fixed id would be a duplicate.
+  // useId: the crew and the public cards are both in the page (one hidden), so
+  // a fixed id would be a duplicate.
   const headingId = useId();
   return (
-    <section aria-labelledby={headingId} data-card="passages" className={FRAME.passage}>
+    <section
+      aria-labelledby={headingId}
+      data-card="passages"
+      className={FRAME.passage}
+    >
       <div className="flex items-baseline justify-between gap-2 px-4 pt-4 pb-3">
         <h2 id={headingId} className="eyebrow text-ink-muted">
           {heading}
@@ -212,21 +265,33 @@ export function PassageCard({
             .reverse()
             .map((item) => {
               const selected = item.id === selectedId;
-              // Only the Owner is sent the flag; the server's last answer wins over what the page loaded with.
+              // Only the Owner is sent the flag; the server's last answer wins
+              // over what the page loaded with.
               const loaded =
                 item.type === 'leg'
                   ? item.feature.properties.publicVisible
                   : item.stay.publicVisible;
               const publicVisible = visibility.confirmed[item.id] ?? loaded;
-              const showEye = onSetVisible !== undefined && publicVisible !== undefined;
-              const failed = visibility.failed?.id === item.id ? visibility.failed.message : null;
-              // The kind choice belongs to the Owner, who is the one sent the flag; the same signal as the eye.
+              const showEye =
+                onSetVisible !== undefined && publicVisible !== undefined;
+              const failed =
+                visibility.failed?.id === item.id
+                  ? visibility.failed.message
+                  : null;
+              // The kind choice belongs to the Owner, who is the one sent the
+              // flag; the same signal as the eye.
               const choosesKind =
                 item.type === 'stay' &&
                 stayKind !== undefined &&
                 item.stay.publicVisible !== undefined;
-              const kindFailed = stayKind?.failed?.id === item.id ? stayKind.failed.message : null;
-              const kindPending = stayKind?.pending?.id === item.id ? stayKind.pending.kind : null;
+              const kindFailed =
+                stayKind?.failed?.id === item.id
+                  ? stayKind.failed.message
+                  : null;
+              const kindPending =
+                stayKind?.pending?.id === item.id
+                  ? stayKind.pending.kind
+                  : null;
               return (
                 <li key={item.id} className="relative" data-passage={item.type}>
                   <button
@@ -239,7 +304,9 @@ export function PassageCard({
                   >
                     <span className="flex items-baseline justify-between gap-2">
                       <span className="font-semibold">
-                        {item.type === 'leg' ? legTitle(item.feature) : stayTitle(item.stay)}
+                        {item.type === 'leg'
+                          ? legTitle(item.feature)
+                          : stayTitle(item.stay)}
                       </span>
                       <span className="text-sm text-ink-muted tabular-nums">
                         {boatDay(item.startedAt, timeZone)}
@@ -252,9 +319,17 @@ export function PassageCard({
                     </span>
                     {selected &&
                       (item.type === 'leg' ? (
-                        <LegDetails feature={item.feature} timeZone={timeZone} eye={showEye} />
+                        <LegDetails
+                          feature={item.feature}
+                          timeZone={timeZone}
+                          eye={showEye}
+                        />
                       ) : (
-                        <StayDetails stay={item.stay} timeZone={timeZone} eye={showEye} />
+                        <StayDetails
+                          stay={item.stay}
+                          timeZone={timeZone}
+                          eye={showEye}
+                        />
                       ))}
                   </button>
                   {choosesKind && (

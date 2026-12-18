@@ -18,17 +18,27 @@ import {
   type OverlayRequest,
   type OverlayTarget,
 } from '@site/components/map/apply-overlays';
-import { chosenOverlays, NO_OVERLAYS, sameOverlays } from '@site/components/map/map-overlays';
+import {
+  chosenOverlays,
+  NO_OVERLAYS,
+  sameOverlays,
+} from '@site/components/map/map-overlays';
 import {
   PLACES_CREDIT,
   PLACES_DOTS,
   PLACES_LABELS,
   PLACES_SOURCE,
 } from '@site/components/map/place-layers';
-import { SEAMAP_CREDIT, SEAMAP_SOURCE } from '@site/components/map/seamap-layers';
+import {
+  SEAMAP_CREDIT,
+  SEAMAP_SOURCE,
+} from '@site/components/map/seamap-layers';
 import { FALLBACK, type PublicSiteValues } from '@site/lib/public-site/store';
 
-const files = { geoNamesFile: 'geonames-20261214.pmtiles', seamapFile: 'seamap-20261214.pmtiles' };
+const files = {
+  geoNamesFile: 'geonames-20261214.pmtiles',
+  seamapFile: 'seamap-20261214.pmtiles',
+};
 const on: PublicSiteValues = {
   ...FALLBACK,
   geoNamesPublic: true,
@@ -44,15 +54,20 @@ describe('which extra layers a map draws', () => {
   });
 
   it('draws a layer only when its switch for this audience is on and its file is chosen', () => {
-    expect(chosenOverlays(files, { ...FALLBACK, geoNamesPublic: true }, 'public')).toEqual({
+    expect(
+      chosenOverlays(files, { ...FALLBACK, geoNamesPublic: true }, 'public'),
+    ).toEqual({
       geoNames: files.geoNamesFile,
       seamap: null,
     });
-    // The public switch does nothing on the private map, and the other way round.
-    expect(chosenOverlays(files, { ...FALLBACK, geoNamesPublic: true }, 'private')).toEqual(
-      NO_OVERLAYS,
-    );
-    expect(chosenOverlays(files, { ...FALLBACK, seamapPrivate: true }, 'private')).toEqual({
+    // The public switch does nothing on the private map, and the other way
+    // round.
+    expect(
+      chosenOverlays(files, { ...FALLBACK, geoNamesPublic: true }, 'private'),
+    ).toEqual(NO_OVERLAYS);
+    expect(
+      chosenOverlays(files, { ...FALLBACK, seamapPrivate: true }, 'private'),
+    ).toEqual({
       geoNames: null,
       seamap: files.seamapFile,
     });
@@ -63,20 +78,28 @@ describe('which extra layers a map draws', () => {
   });
 
   it('draws nothing for a switch that is on while no file is chosen, and fails closed without a token answer', () => {
-    expect(chosenOverlays({ geoNamesFile: null }, on, 'public')).toEqual(NO_OVERLAYS);
-    expect(chosenOverlays({ geoNamesFile: '', seamapFile: '' }, on, 'private')).toEqual(
+    expect(chosenOverlays({ geoNamesFile: null }, on, 'public')).toEqual(
       NO_OVERLAYS,
     );
+    expect(
+      chosenOverlays({ geoNamesFile: '', seamapFile: '' }, on, 'private'),
+    ).toEqual(NO_OVERLAYS);
     expect(chosenOverlays(null, on, 'public')).toEqual(NO_OVERLAYS);
   });
 
   it('compares overlays by file', () => {
-    expect(sameOverlays({ geoNames: 'a', seamap: null }, { geoNames: 'a', seamap: null })).toBe(
-      true,
-    );
-    expect(sameOverlays({ geoNames: 'a', seamap: null }, { geoNames: null, seamap: null })).toBe(
-      false,
-    );
+    expect(
+      sameOverlays(
+        { geoNames: 'a', seamap: null },
+        { geoNames: 'a', seamap: null },
+      ),
+    ).toBe(true);
+    expect(
+      sameOverlays(
+        { geoNames: 'a', seamap: null },
+        { geoNames: null, seamap: null },
+      ),
+    ).toBe(false);
   });
 });
 
@@ -95,7 +118,9 @@ function fakeMap(existing: string[] = ['stays-fill']) {
     addLayer: (layer, before) => {
       const { id } = layer as unknown as { id: string };
       layers.add(id);
-      calls.push(`+layer ${id}${before === undefined ? '' : ` before ${before}`}`);
+      calls.push(
+        `+layer ${id}${before === undefined ? '' : ` before ${before}`}`,
+      );
     },
     removeLayer: (id) => {
       layers.delete(id);
@@ -109,7 +134,8 @@ function fakeMap(existing: string[] = ['stays-fill']) {
     addSprite: (id, url) => calls.push(`+sprite ${id} ${url}`),
     removeSprite: (id) => calls.push(`-sprite ${id}`),
   };
-  // The attributions MapLibre's control would show: those of the sources present.
+  // The attributions MapLibre's control would show: those of the sources
+  // present.
   const credits = () =>
     [...sources.values()].map((source) =>
       typeof source.attribution === 'string' ? source.attribution : '',
@@ -148,7 +174,8 @@ describe('applying the overlays to a map', () => {
     );
     expect(map.calls).toContain(`+layer ${PLACES_DOTS} before stays-fill`);
     expect(map.calls).toContain(`+layer ${PLACES_LABELS} before stays-fill`);
-    // The sprite sheet comes from the same base as the glyphs and tiles, never another site.
+    // The sprite sheet comes from the same base as the glyphs and tiles, never
+    // another site.
     expect(map.calls).toContain(
       '+sprite freenauticalchart https://store.example/basemap/sprites/freenauticalchart',
     );

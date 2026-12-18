@@ -81,7 +81,8 @@ function attempt(
   };
 }
 
-// Stopped for GPS fixes 0 to 2, then Unknown from 3 (movement seen, not yet lasting), confirmed at 5 (a backdate to 3), moving after.
+// Stopped for GPS fixes 0 to 2, then Unknown from 3 (movement seen, not yet
+// lasting), confirmed at 5 (a backdate to 3), moving after.
 function departure(): TraceEvent[] {
   const backdate: BackdateEvent = {
     type: 'backdate',
@@ -208,7 +209,9 @@ describe('breakpoints', () => {
   it('finds a label flip, a backdate, a rejected and a dropped Leg, the checkpoint', () => {
     expect(only('flip')).toEqual([5]);
     expect(only('backdate')).toEqual([5]);
-    // A stopped run is known to have ended when the movement after it is confirmed (idx 5); a Leg dropped at the end of the window is never decided.
+    // A stopped run is known to have ended when the movement after it is
+    // confirmed (idx 5); a Leg dropped at the end of the window is never
+    // decided.
     expect(only('stayRejected')).toEqual([5]);
     expect(only('legDropped')).toEqual([]);
     expect(only('checkpoint')).toEqual([4]);
@@ -260,7 +263,8 @@ describe('the playback clock', () => {
   });
 
   it('moves real time times N over the GPS fixes own timestamps', () => {
-    // GPS fixes are 5 minutes apart: 1 s of wall time at 600x is 10 minutes, two GPS fixes.
+    // GPS fixes are 5 minutes apart: 1 s of wall time at 600x is 10 minutes,
+    // two GPS fixes.
     expect(
       advance({ index: 0, carry: 0 }, 1000, { mode: 'realtime', factor: 600 }, times).index,
     ).toBe(2);

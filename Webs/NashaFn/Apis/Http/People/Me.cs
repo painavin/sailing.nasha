@@ -15,7 +15,6 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Azure.Functions.Worker;
-
 using NashaApi.Apis;
 using NashaApi.Helpers;
 
@@ -25,7 +24,9 @@ public sealed class Me(PrincipalReader reader, MeApi meApi)
 {
     [Function(nameof(Me))]
     public IActionResult Run(
-        [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = MeApi.Route)] HttpRequest request)
+        [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = MeApi.Route)]
+            HttpRequest request
+    )
     {
         PerUserResponse.MarkNoStore(request.HttpContext.Response);
         return new OkObjectResult(meApi.Get(reader.Read(request)));

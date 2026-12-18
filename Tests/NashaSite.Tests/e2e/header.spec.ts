@@ -33,8 +33,9 @@ import {
   waitForAccount,
 } from './support';
 
-// The header in each sign-in state. /.auth/me and /api/me are stubbed, so this runs on any server.
-// Hiding a tab is cosmetic; the route rules and NashaApi are the access control.
+// The header in each sign-in state. /.auth/me and /api/me are stubbed, so this
+// runs on any server. Hiding a tab is cosmetic; the route rules and NashaApi
+// are the access control.
 test.describe('signed out', () => {
   test.beforeEach(async ({ page }) => {
     await stubSignIn(page, 'signedOut');
@@ -44,7 +45,9 @@ test.describe('signed out', () => {
     await page.goto('/journal/');
     await waitForAccount(page, 'signedOut');
 
-    await expect(page.getByRole('link', { name: 'Sign in', exact: true })).toHaveAttribute(
+    await expect(
+      page.getByRole('link', { name: 'Sign in', exact: true }),
+    ).toHaveAttribute(
       'href',
       '/.auth/login/entra?post_login_redirect_uri=/journal/',
     );
@@ -76,8 +79,12 @@ test.describe('signed in as a guest', () => {
     await page.goto('/');
     await waitForAccount(page, 'guest');
 
-    await expect(siteTabs(page).getByRole('link', { name: /^Logbook/ })).toHaveCount(0);
-    await expect(siteTabs(page).getByRole('link', { name: /^Admin/ })).toHaveCount(0);
+    await expect(
+      siteTabs(page).getByRole('link', { name: /^Logbook/ }),
+    ).toHaveCount(0);
+    await expect(
+      siteTabs(page).getByRole('link', { name: /^Admin/ }),
+    ).toHaveCount(0);
   });
 
   for (const colorScheme of ['light', 'dark'] as const) {
@@ -108,43 +115,60 @@ test.describe('signed in as crew', () => {
     await expect(accountButton(page)).toHaveAccessibleName(
       `Account menu, signed in as ${personName('crew')}`,
     );
-    await expect(page.getByRole('link', { name: 'Sign in', exact: true })).toHaveCount(0);
-    await expect(siteTabs(page).getByRole('link', { name: /^Logbook/ })).toHaveAttribute(
-      'href',
-      '/logbook/',
-    );
-    await expect(siteTabs(page).getByRole('link', { name: /^Admin/ })).toHaveCount(0);
+    await expect(
+      page.getByRole('link', { name: 'Sign in', exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      siteTabs(page).getByRole('link', { name: /^Logbook/ }),
+    ).toHaveAttribute('href', '/logbook/');
+    await expect(
+      siteTabs(page).getByRole('link', { name: /^Admin/ }),
+    ).toHaveCount(0);
   });
 
-  test('sees the crew Map, Passage and Play cards on Where we are', async ({ page }) => {
+  test('sees the crew Map, Passage and Play cards on Where we are', async ({
+    page,
+  }) => {
     // The cards are what is checked; the map and the legs behind them are not.
-    await ignoreApi(page, '**/api/{basemap,tracking,vessels,public,public-files}/**');
+    await ignoreApi(
+      page,
+      '**/api/{basemap,tracking,vessels,public,public-files}/**',
+    );
     await page.goto('/where-we-are/');
     await waitForAccount(page, 'crew');
 
     await expectNoAudienceLabels(page);
-    await expect(page.getByRole('region', { name: 'Passages', exact: true })).toBeVisible();
-    await expect(page.getByRole('region', { name: 'Play the voyage' })).toBeVisible();
-    // The public cards are hidden for crew: only one Play card and no "Past passages" card.
-    await expect(page.getByRole('region', { name: 'Past passages', exact: true })).toHaveCount(0);
-    await expect(page.getByRole('region', { name: 'Play the voyage' })).toHaveCount(1);
+    await expect(
+      page.getByRole('region', { name: 'Passages', exact: true }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('region', { name: 'Play the voyage' }),
+    ).toBeVisible();
+    // The public cards are hidden for crew: only one Play card and no "Past
+    // passages" card.
+    await expect(
+      page.getByRole('region', { name: 'Past passages', exact: true }),
+    ).toHaveCount(0);
+    await expect(
+      page.getByRole('region', { name: 'Play the voyage' }),
+    ).toHaveCount(1);
   });
 
-  test('the menu names the role and links Account and Sign out', async ({ page }) => {
+  test('the menu names the role and links Account and Sign out', async ({
+    page,
+  }) => {
     await page.goto('/');
     await waitForAccount(page, 'crew');
 
     await accountButton(page).click();
 
     await expect(page.getByText('Signed in · Crew')).toBeVisible();
-    await expect(page.getByRole('link', { name: 'Account', exact: true })).toHaveAttribute(
-      'href',
-      '/account/',
-    );
-    await expect(page.getByRole('link', { name: 'Sign out', exact: true })).toHaveAttribute(
-      'href',
-      '/.auth/logout?post_logout_redirect_uri=/',
-    );
+    await expect(
+      page.getByRole('link', { name: 'Account', exact: true }),
+    ).toHaveAttribute('href', '/account/');
+    await expect(
+      page.getByRole('link', { name: 'Sign out', exact: true }),
+    ).toHaveAttribute('href', '/.auth/logout?post_logout_redirect_uri=/');
   });
 });
 
@@ -176,7 +200,9 @@ test.describe('signed in as owner', () => {
     await page.goto('/admin/');
     await waitForAccount(page, 'owner');
 
-    await expect(siteTabs(page).locator('a[aria-current="page"]')).toHaveText(/^Admin/);
+    await expect(siteTabs(page).locator('a[aria-current="page"]')).toHaveText(
+      /^Admin/,
+    );
   });
 });
 
@@ -197,21 +223,29 @@ test.describe('the account menu', () => {
     await page.keyboard.press('Enter');
 
     await expect(button).toHaveAttribute('aria-expanded', 'true');
-    await expect(page.getByRole('link', { name: 'Account', exact: true })).toBeFocused();
+    await expect(
+      page.getByRole('link', { name: 'Account', exact: true }),
+    ).toBeFocused();
 
     await page.keyboard.press('Escape');
 
     await expect(button).toHaveAttribute('aria-expanded', 'false');
     await expect(button).toBeFocused();
-    await expect(page.getByRole('link', { name: 'Account', exact: true })).toBeHidden();
+    await expect(
+      page.getByRole('link', { name: 'Account', exact: true }),
+    ).toBeHidden();
   });
 
   test('closes when focus moves past its last link', async ({ page }) => {
     await accountButton(page).click();
-    await expect(page.getByRole('link', { name: 'Account', exact: true })).toBeFocused();
+    await expect(
+      page.getByRole('link', { name: 'Account', exact: true }),
+    ).toBeFocused();
 
     await page.keyboard.press('Tab');
-    await expect(page.getByRole('link', { name: 'Sign out', exact: true })).toBeFocused();
+    await expect(
+      page.getByRole('link', { name: 'Sign out', exact: true }),
+    ).toBeFocused();
     await page.keyboard.press('Tab');
 
     await expect(accountButton(page)).toHaveAttribute('aria-expanded', 'false');
@@ -250,38 +284,50 @@ test.describe('the account menu', () => {
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 
-  test('shows the initial, keeping the name in the button and the menu', async ({ page }) => {
+  test('shows the initial, keeping the name in the button and the menu', async ({
+    page,
+  }) => {
     await stubSignIn(page, 'crew');
     await page.goto('/');
     await waitForAccount(page, 'crew');
 
     const button = accountButton(page);
-    await expect(button).toHaveAccessibleName(`Account menu, signed in as ${personName('crew')}`);
+    await expect(button).toHaveAccessibleName(
+      `Account menu, signed in as ${personName('crew')}`,
+    );
     await expect(button.getByText('A', { exact: true })).toBeVisible();
-    // Visually hidden (sr-only), which Playwright still counts as visible, so measure it.
+    // Visually hidden (sr-only), which Playwright still counts as visible, so
+    // measure it.
     const nameWidth = await button
       .getByText(personName('crew'), { exact: true })
       .evaluate((element) => element.getBoundingClientRect().width);
     expect(nameWidth).toBeLessThanOrEqual(1);
 
     await button.click();
-    const menu = page.locator(`[id="${(await button.getAttribute('aria-controls')) ?? ''}"]`);
-    await expect(menu.getByText(personName('crew'), { exact: true })).toBeVisible();
+    const menu = page.locator(
+      `[id="${(await button.getAttribute('aria-controls')) ?? ''}"]`,
+    );
+    await expect(
+      menu.getByText(personName('crew'), { exact: true }),
+    ).toBeVisible();
   });
 });
 
-// The last check is remembered for the session, so a page draws the right tabs at first
-// paint instead of popping them in. It is cosmetic; the server still checks every request.
+// The last check is remembered for the session, so a page draws the right tabs
+// at first paint instead of popping them in. It is cosmetic; the server still
+// checks every request.
 const TAB_KEY = 'nasha.roles';
 
-// Records which private tabs were visible when the document finished parsing, before any island ran
-// its checks (those are held back by the stubs' delays in these tests).
+// Records which private tabs were visible when the document finished parsing,
+// before any island ran its checks (those are held back by the stubs' delays in
+// these tests).
 async function recordTabsAtParse(page: Page): Promise<void> {
   await page.addInitScript(() => {
     document.addEventListener('DOMContentLoaded', () => {
       const shown = (href: string) =>
-        document.querySelector<HTMLLIElement>(`nav[aria-label="Site"] li:has(a[href="${href}"])`)
-          ?.hidden === false;
+        document.querySelector<HTMLLIElement>(
+          `nav[aria-label="Site"] li:has(a[href="${href}"])`,
+        )?.hidden === false;
       (window as unknown as { tabsAtParse: unknown }).tabsAtParse = {
         logbook: shown('/logbook/'),
         admin: shown('/admin/'),
@@ -290,9 +336,16 @@ async function recordTabsAtParse(page: Page): Promise<void> {
   });
 }
 
-async function tabsAtParse(page: Page): Promise<{ logbook: boolean; admin: boolean }> {
+async function tabsAtParse(
+  page: Page,
+): Promise<{ logbook: boolean; admin: boolean }> {
   return page.evaluate(
-    () => (window as unknown as { tabsAtParse: { logbook: boolean; admin: boolean } }).tabsAtParse,
+    () =>
+      (
+        window as unknown as {
+          tabsAtParse: { logbook: boolean; admin: boolean };
+        }
+      ).tabsAtParse,
   );
 }
 
@@ -303,13 +356,18 @@ test.describe('remembered tabs', () => {
     await stubSignIn(page, 'owner', { authMeMs: 1500, apiMeMs: 2000 });
     await recordTabsAtParse(page);
 
-    // The first visit has nothing remembered, so it waits for the check, as before.
+    // The first visit has nothing remembered, so it waits for the check, as
+    // before.
     await page.goto('/');
     await waitForAccount(page, 'owner');
-    await expect(siteTabs(page).getByRole('link', { name: /^Admin/ })).toBeVisible();
+    await expect(
+      siteTabs(page).getByRole('link', { name: /^Admin/ }),
+    ).toBeVisible();
 
     for (const target of ['Journal', 'Home', 'Stats']) {
-      await siteTabs(page).getByRole('link', { name: target, exact: true }).click();
+      await siteTabs(page)
+        .getByRole('link', { name: target, exact: true })
+        .click();
       await page.waitForLoadState('domcontentloaded');
 
       expect(await tabsAtParse(page), `after opening ${target}`).toEqual({
@@ -318,23 +376,33 @@ test.describe('remembered tabs', () => {
       });
       // The slow answers arrive later and change nothing the visitor can see.
       await waitForAccount(page, 'owner');
-      await expect(siteTabs(page).getByRole('link', { name: /^Logbook/ })).toBeVisible();
-      await expect(siteTabs(page).getByRole('link', { name: /^Admin/ })).toBeVisible();
+      await expect(
+        siteTabs(page).getByRole('link', { name: /^Logbook/ }),
+      ).toBeVisible();
+      await expect(
+        siteTabs(page).getByRole('link', { name: /^Admin/ }),
+      ).toBeVisible();
     }
   });
 
-  test('crew: Logbook is drawn at parse and Admin never is', async ({ page }) => {
+  test('crew: Logbook is drawn at parse and Admin never is', async ({
+    page,
+  }) => {
     await stubSignIn(page, 'crew', { authMeMs: 1500, apiMeMs: 2000 });
     await recordTabsAtParse(page);
     await page.goto('/');
     await waitForAccount(page, 'crew');
 
-    await siteTabs(page).getByRole('link', { name: 'Journal', exact: true }).click();
+    await siteTabs(page)
+      .getByRole('link', { name: 'Journal', exact: true })
+      .click();
     await page.waitForLoadState('domcontentloaded');
 
     expect(await tabsAtParse(page)).toEqual({ logbook: true, admin: false });
     await waitForAccount(page, 'crew');
-    await expect(siteTabs(page).getByRole('link', { name: /^Admin/ })).toHaveCount(0);
+    await expect(
+      siteTabs(page).getByRole('link', { name: /^Admin/ }),
+    ).toHaveCount(0);
   });
 
   test('a remembered owner who is now crew is corrected when the check answers', async ({
@@ -350,18 +418,30 @@ test.describe('remembered tabs', () => {
     await page.goto('/');
     await waitForAccount(page, 'crew');
 
-    await expect(siteTabs(page).getByRole('link', { name: /^Logbook/ })).toBeVisible();
-    await expect(siteTabs(page).getByRole('link', { name: /^Admin/ })).toHaveCount(0);
-    const stored = await page.evaluate((key) => sessionStorage.getItem(key), TAB_KEY);
+    await expect(
+      siteTabs(page).getByRole('link', { name: /^Logbook/ }),
+    ).toBeVisible();
+    await expect(
+      siteTabs(page).getByRole('link', { name: /^Admin/ }),
+    ).toHaveCount(0);
+    const stored = await page.evaluate(
+      (key) => sessionStorage.getItem(key),
+      TAB_KEY,
+    );
     expect(JSON.parse(stored ?? '{}')).toMatchObject({ roles: ['crew'] });
   });
 
-  test('stores role names, a time and the display name, never an email or id', async ({ page }) => {
+  test('stores role names, a time and the display name, never an email or id', async ({
+    page,
+  }) => {
     await stubSignIn(page, 'owner');
     await page.goto('/');
     await waitForAccount(page, 'owner');
 
-    const stored = await page.evaluate((key) => sessionStorage.getItem(key), TAB_KEY);
+    const stored = await page.evaluate(
+      (key) => sessionStorage.getItem(key),
+      TAB_KEY,
+    );
     expect(Object.keys(JSON.parse(stored ?? '{}') as object).sort()).toEqual([
       'at',
       'roles',
@@ -373,24 +453,36 @@ test.describe('remembered tabs', () => {
     expect(stored).not.toContain(personId('owner'));
   });
 
-  test('signing out clears it before leaving, and the tabs go', async ({ page }) => {
+  test('signing out clears it before leaving, and the tabs go', async ({
+    page,
+  }) => {
     await stubSignIn(page, 'owner');
-    // Static Web Apps isn't here, so answer the sign-out request with a page of its own.
+    // Static Web Apps isn't here, so answer the sign-out request with a page of
+    // its own.
     await page.route('**/.auth/logout**', (route) =>
-      route.fulfill({ contentType: 'text/html', body: '<title>Signed out</title>' }),
+      route.fulfill({
+        contentType: 'text/html',
+        body: '<title>Signed out</title>',
+      }),
     );
     await page.goto('/');
     await waitForAccount(page, 'owner');
-    expect(await page.evaluate((key) => sessionStorage.getItem(key), TAB_KEY)).not.toBeNull();
+    expect(
+      await page.evaluate((key) => sessionStorage.getItem(key), TAB_KEY),
+    ).not.toBeNull();
 
     await accountButton(page).click();
     await page.getByRole('link', { name: 'Sign out', exact: true }).click();
 
     await expect(page).toHaveTitle('Signed out');
-    expect(await page.evaluate((key) => sessionStorage.getItem(key), TAB_KEY)).toBeNull();
+    expect(
+      await page.evaluate((key) => sessionStorage.getItem(key), TAB_KEY),
+    ).toBeNull();
   });
 
-  test('a signed-out answer clears a remembered entry and hides the tabs', async ({ page }) => {
+  test('a signed-out answer clears a remembered entry and hides the tabs', async ({
+    page,
+  }) => {
     await stubSignIn(page, 'signedOut');
     await page.addInitScript(
       ([key, at]) => {
@@ -401,15 +493,30 @@ test.describe('remembered tabs', () => {
     await page.goto('/');
     await waitForAccount(page, 'signedOut');
 
-    await expect(siteTabs(page).getByRole('link', { name: /^Logbook/ })).toHaveCount(0);
-    await expect(siteTabs(page).getByRole('link', { name: /^Admin/ })).toHaveCount(0);
-    expect(await page.evaluate((key) => sessionStorage.getItem(key), TAB_KEY)).toBeNull();
+    await expect(
+      siteTabs(page).getByRole('link', { name: /^Logbook/ }),
+    ).toHaveCount(0);
+    await expect(
+      siteTabs(page).getByRole('link', { name: /^Admin/ }),
+    ).toHaveCount(0);
+    expect(
+      await page.evaluate((key) => sessionStorage.getItem(key), TAB_KEY),
+    ).toBeNull();
   });
 
   const IGNORED = {
-    expired: JSON.stringify({ roles: ['owner'], at: Date.now() - 2 * 60 * 60 * 1000 }),
-    'from the future': JSON.stringify({ roles: ['owner'], at: Date.now() + 60 * 60 * 1000 }),
-    'with an unknown role': JSON.stringify({ roles: ['owner', 'root'], at: Date.now() }),
+    expired: JSON.stringify({
+      roles: ['owner'],
+      at: Date.now() - 2 * 60 * 60 * 1000,
+    }),
+    'from the future': JSON.stringify({
+      roles: ['owner'],
+      at: Date.now() + 60 * 60 * 1000,
+    }),
+    'with an unknown role': JSON.stringify({
+      roles: ['owner', 'root'],
+      at: Date.now(),
+    }),
     'not an array': JSON.stringify({ roles: 'owner', at: Date.now() }),
     'not JSON': '{owner',
   };
@@ -438,14 +545,17 @@ test.describe('remembered tabs', () => {
       await stubSignIn(page, 'owner');
       await page.goto('/');
       await waitForAccount(page, 'owner');
-      await expect(siteTabs(page).getByRole('link', { name: /^Admin/ })).toBeVisible();
+      await expect(
+        siteTabs(page).getByRole('link', { name: /^Admin/ }),
+      ).toBeVisible();
 
       await expectNoBlockingAxeViolations(page);
     });
   }
 });
 
-// A slow /api/me (a cold start, a hang) must not leave a signed-in person looking signed out.
+// A slow /api/me (a cold start, a hang) must not leave a signed-in person
+// looking signed out.
 test.describe('a slow /api/me', () => {
   test('shows the account button from /.auth/me before /api/me answers, then keeps it', async ({
     page,
@@ -455,13 +565,20 @@ test.describe('a slow /api/me', () => {
 
     // Well inside the 3 s hold, so /api/me has not answered yet.
     await expect(accountButton(page)).toBeVisible({ timeout: 2000 });
-    await expect(page.getByRole('link', { name: 'Sign in', exact: true })).toHaveCount(0);
+    await expect(
+      page.getByRole('link', { name: 'Sign in', exact: true }),
+    ).toHaveCount(0);
     await expect(accountButton(page)).toContainText(personName('crew'));
   });
 
-  test('a returning signed-in visitor never sees Sign in while checking', async ({ page }) => {
+  test('a returning signed-in visitor never sees Sign in while checking', async ({
+    page,
+  }) => {
     await page.addInitScript((key) => {
-      sessionStorage.setItem(key, JSON.stringify({ roles: ['crew'], at: Date.now() }));
+      sessionStorage.setItem(
+        key,
+        JSON.stringify({ roles: ['crew'], at: Date.now() }),
+      );
     }, TAB_KEY);
     await stubSignIn(page, 'crew', { authMeMs: 1500, apiMeMs: 1500 });
     await page.goto('/');
@@ -470,13 +587,20 @@ test.describe('a slow /api/me', () => {
     await expect(accountButton(page)).toBeVisible();
   });
 
-  test('a remembered sign-in that turns out to be signed out shows Sign in', async ({ page }) => {
+  test('a remembered sign-in that turns out to be signed out shows Sign in', async ({
+    page,
+  }) => {
     await page.addInitScript((key) => {
-      sessionStorage.setItem(key, JSON.stringify({ roles: ['crew'], at: Date.now() }));
+      sessionStorage.setItem(
+        key,
+        JSON.stringify({ roles: ['crew'], at: Date.now() }),
+      );
     }, TAB_KEY);
     await stubSignIn(page, 'signedOut');
     await page.goto('/');
 
-    await expect(page.getByRole('link', { name: 'Sign in', exact: true })).toBeVisible();
+    await expect(
+      page.getByRole('link', { name: 'Sign in', exact: true }),
+    ).toBeVisible();
   });
 });

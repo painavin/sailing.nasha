@@ -29,14 +29,10 @@ using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
-
 using Microsoft.AspNetCore.Http;
-
 using NashaApi.Helpers;
-
 using NashaLib.Common;
 using NashaLib.Common.Visits;
-
 
 namespace NashaApi.Apis;
 
@@ -47,7 +43,8 @@ public sealed record VisitEvent(
     string VisitId,
     string? Path,
     bool IsBot,
-    long? VisibleMs);
+    long? VisibleMs
+);
 
 public interface IVisitSink
 {
@@ -57,28 +54,42 @@ public interface IVisitSink
 }
 
 public sealed partial class VisitsApi(
-    IVisitSink sink, IRateLimiter limiter, TimeProvider timeProvider)
+    IVisitSink sink,
+    IRateLimiter limiter,
+    TimeProvider timeProvider
+)
 {
     public const int PerAddressPerMinute = 120;
 
-    public static readonly RateLimitPolicy Policy =
-        new("visits", TimeSpan.FromMinutes(1));
+    public static readonly RateLimitPolicy Policy = new(
+        "visits",
+        TimeSpan.FromMinutes(1)
+    );
 
-    private static readonly JsonSerializerOptions _options =
-        new(JsonSerializerDefaults.Web)
-        {
-            UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
-        };
+    private static readonly JsonSerializerOptions _options = new(
+        JsonSerializerDefaults.Web
+    )
+    {
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+    };
 
     // Refusals are fixed words: nothing the caller sent is repeated.
     public async Task<Result> RecordAsync(
-        HttpRequest request, CancellationToken cancellationToken)
+        HttpRequest request,
+        CancellationToken cancellationToken
+    )
     {
         ArgumentNullException.ThrowIfNull(request);
 
         string? address = ClientAddress.From(request);
-        if (!limiter.TryAcquire(
-            Policy, address, PerAddressPerMinute, timeProvider.GetUtcNow()))
+        if (
+            !limiter.TryAcquire(
+                Policy,
+                address,
+                PerAddressPerMinute,
+                timeProvider.GetUtcNow()
+            )
+        )
         {
             return Error.RateLimited("Too many requests; try again later.");
         }
@@ -96,7 +107,9 @@ public sealed partial class VisitsApi(
 
     // Null when the body is too large, not JSON or not a beacon.
     private static async Task<VisitBeacon?> ReadAsync(
-        HttpRequest request, CancellationToken cancellationToken)
+        HttpRequest request,
+        CancellationToken cancellationToken
+    )
     {
         if (request.ContentLength > VisitsRoutes.MaxBodyBytes)
         {
@@ -107,9 +120,15 @@ public sealed partial class VisitsApi(
         byte[] buffer = new byte[VisitsRoutes.MaxBodyBytes + 1];
         int used = 0;
         int read;
-        while (used < buffer.Length
-            && (read = await request.Body.ReadAsync(
-                buffer.AsMemory(used), cancellationToken)) > 0)
+        while (
+            used < buffer.Length
+            && (
+                read = await request.Body.ReadAsync(
+                    buffer.AsMemory(used),
+                    cancellationToken
+                )
+            ) > 0
+        )
         {
             used += read;
         }
@@ -122,7 +141,9 @@ public sealed partial class VisitsApi(
         try
         {
             return JsonSerializer.Deserialize<VisitBeacon>(
-                buffer.AsSpan(0, used), _options);
+                buffer.AsSpan(0, used),
+                _options
+            );
         }
         catch (JsonException)
         {
@@ -135,26 +156,35 @@ public sealed partial class VisitsApi(
     {
         ArgumentNullException.ThrowIfNull(beacon);
 
-        if (beacon.VisitId is not { } visitId
-            || !VisitIdPattern().IsMatch(visitId))
+        if (
+            beacon.VisitId is not { } visitId
+            || !VisitIdPattern().IsMatch(visitId)
+        )
         {
             return null;
         }
 
         return beacon.Kind switch
         {
-            VisitBeaconKinds.Open when beacon.VisibleMs is null
-                && CleanPath(beacon.Path) is { } path
-                => new VisitEvent(
-                    VisitEventNames.Open, visitId, path, false, null),
-            VisitBeaconKinds.Leave when beacon.Path is null
-                && beacon.VisibleMs is >= 0 and { } visibleMs
-                => new VisitEvent(
+            VisitBeaconKinds.Open
+                when beacon.VisibleMs is null
+                    && CleanPath(beacon.Path) is { } path => new VisitEvent(
+                VisitEventNames.Open,
+                visitId,
+                path,
+                false,
+                null
+            ),
+            VisitBeaconKinds.Leave
+                when beacon.Path is null
+                    && beacon.VisibleMs is >= 0 and { } visibleMs =>
+                new VisitEvent(
                     VisitEventNames.Leave,
                     visitId,
                     null,
                     false,
-                    Math.Min(visibleMs, VisitsRoutes.MaxVisibleMs)),
+                    Math.Min(visibleMs, VisitsRoutes.MaxVisibleMs)
+                ),
             _ => null,
         };
     }
@@ -171,7 +201,8 @@ public sealed partial class VisitsApi(
         int end = path.AsSpan().IndexOfAny('?', '#');
         string trimmed = end < 0 ? path : path[..end];
         string clean = string.Concat(
-            Array.FindAll(trimmed.ToCharArray(), c => !char.IsControl(c)));
+            Array.FindAll(trimmed.ToCharArray(), c => !char.IsControl(c))
+        );
         if (clean.Length > VisitsRoutes.MaxPathLength)
         {
             clean = clean[..VisitsRoutes.MaxPathLength];
@@ -183,6 +214,7 @@ public sealed partial class VisitsApi(
     [GeneratedRegex(
         @"\A[A-Za-z0-9-]{8,40}\z",
         RegexOptions.CultureInvariant,
-        matchTimeoutMilliseconds: 100)]
+        matchTimeoutMilliseconds: 100
+    )]
     private static partial Regex VisitIdPattern();
 }

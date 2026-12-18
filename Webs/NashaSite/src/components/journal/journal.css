@@ -1,6 +1,7 @@
 /*
- * The post text of the journal pages (docs/architecture/site/journal-design.md section 9): the site's tokens only,
- * so light and dark follow the theme. No colour is chosen here.
+ * The post text of the journal pages (docs/architecture/site/journal-design.md
+ * section 9): the site's tokens only, so light and dark follow the theme. No
+ * colour is chosen here.
  */
 
 .post-prose {
@@ -141,7 +142,10 @@
   color: var(--nasha-ink-muted);
 }
 
-/* One link over the whole card: the title (or the date) is the link, its ::after covers the card. */
+/*
+ * One link over the whole card: the title (or the date) is the link, its
+ * ::after covers the card.
+ */
 .post-card {
   position: relative;
 }
@@ -167,7 +171,10 @@
   z-index: 1;
 }
 
-/* Highlight: dark ink on a light mark in both themes (a colour in the text overrides the background). */
+/*
+ * Highlight: dark ink on a light mark in both themes (a colour in the text
+ * overrides the background).
+ */
 .post-prose mark {
   background-color: #fff3a3;
   color: #10151c;
@@ -206,7 +213,10 @@
   font-size: 0.75em;
 }
 
-/* The thumbnail's "photo not available" box and its Reload button sit above the card's link. */
+/*
+ * The thumbnail's "photo not available" box and its Reload button sit above the
+ * card's link.
+ */
 .post-thumb .post-photo-missing {
   height: 100%;
   overflow: auto;

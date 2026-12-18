@@ -19,7 +19,8 @@ import StatsBar from '@site/components/StatsBar.astro';
 
 type AstroComponent = Parameters<AstroContainer['renderToString']>[0];
 
-// typescript-eslint can't see .astro types (astro check can), so the import arrives untyped.
+// typescript-eslint can't see .astro types (astro check can), so the import
+// arrives untyped.
 async function render(component: unknown): Promise<string> {
   const container = await AstroContainer.create();
   return container.renderToString(component as AstroComponent);
@@ -40,14 +41,18 @@ describe('StatsBar', () => {
   it('holds no digits as a value, so no count is built into the page', async () => {
     const html = await render(StatsBar);
 
-    expect(html.match(/<span data-stat-value[^>]*>([^<]*)<\/span>/g)?.join('')).not.toMatch(/\d/);
+    expect(
+      html.match(/<span data-stat-value[^>]*>([^<]*)<\/span>/g)?.join(''),
+    ).not.toMatch(/\d/);
   });
 
   it('is busy while loading and reserves a polite status line for a failure', async () => {
     const html = await render(StatsBar);
 
     expect(html).toMatch(/<dl[^>]*aria-busy="true"/);
-    expect(html).toMatch(/<p[^>]*role="status"[^>]*aria-live="polite"[^>]*data-stats-status/);
+    expect(html).toMatch(
+      /<p[^>]*role="status"[^>]*aria-live="polite"[^>]*data-stats-status/,
+    );
     expect(html).toContain('min-h-6');
   });
 

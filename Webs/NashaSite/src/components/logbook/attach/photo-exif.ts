@@ -9,16 +9,17 @@
  *
  * Abstract
  *
- *      Copies the camera's EXIF (GPS included) into the re-encoded JPEG of a logbook note photo.
+ *      Copies the camera's EXIF (GPS included) into the re-encoded JPEG of a
+ *      logbook note photo.
  *
  * Author
  *
  *      Navin Pai
  *
  */
-// Rebuilds the TIFF block from the original so every offset is right, sets Orientation to 1 and the
-// pixel sizes to the new ones, and drops the thumbnail and MakerNote. It only copies bytes; nothing
-// is sent anywhere by this file.
+// Rebuilds the TIFF block from the original so every offset is right, sets
+// Orientation to 1 and the pixel sizes to the new ones, and drops the thumbnail
+// and MakerNote. It only copies bytes; nothing is sent anywhere by this file.
 
 export class ExifError extends Error {
   constructor(message: string) {
@@ -98,7 +99,12 @@ const isExifSegment = (jpeg: Uint8Array, segment: Segment): boolean =>
   segment.marker === 0xe1 &&
   HEADER.every((byte, byteIdx) => jpeg[segment.start + 4 + byteIdx] === byte);
 
-function readIfd(view: DataView, bytes: Uint8Array, little: boolean, offset: number): Entry[] {
+function readIfd(
+  view: DataView,
+  bytes: Uint8Array,
+  little: boolean,
+  offset: number,
+): Entry[] {
   if (offset < 8 || offset + 2 > bytes.length) {
     throw new ExifError('An EXIF directory is out of range.');
   }
@@ -130,7 +136,11 @@ function readIfd(view: DataView, bytes: Uint8Array, little: boolean, offset: num
   return entries;
 }
 
-function takePointer(entries: Entry[], tag: number, little: boolean): number | null {
+function takePointer(
+  entries: Entry[],
+  tag: number,
+  little: boolean,
+): number | null {
   const idx = entries.findIndex((entry) => entry.tag === tag);
   if (idx < 0) {
     return null;
@@ -139,7 +149,10 @@ function takePointer(entries: Entry[], tag: number, little: boolean): number | n
   if (entry?.type !== LONG || entry.count !== 1) {
     return null;
   }
-  return new DataView(entry.data.buffer, entry.data.byteOffset, 4).getUint32(0, little);
+  return new DataView(entry.data.buffer, entry.data.byteOffset, 4).getUint32(
+    0,
+    little,
+  );
 }
 
 function parseTiff(bytes: Uint8Array): Tiff {
@@ -155,7 +168,8 @@ function parseTiff(bytes: Uint8Array): Tiff {
   if (view.getUint16(2, little) !== 42) {
     throw new ExifError('The EXIF block has no TIFF mark.');
   }
-  // IFD1 (the thumbnail) is never read; the pointers are removed here and rebuilt on write.
+  // IFD1 (the thumbnail) is never read; the pointers are removed here and
+  // rebuilt on write.
   const ifd0 = readIfd(view, bytes, little, view.getUint32(4, little));
   const exifAt = takePointer(ifd0, TAG.exifIfd, little);
   const gpsAt = takePointer(ifd0, TAG.gpsIfd, little);
@@ -182,14 +196,24 @@ function numberBytes(value: number, type: number, little: boolean): Uint8Array {
   return out;
 }
 
-function setNumber(entries: Entry[], tag: number, value: number, little: boolean): void {
+function setNumber(
+  entries: Entry[],
+  tag: number,
+  value: number,
+  little: boolean,
+): void {
   const entry = entries.find((candidate) => candidate.tag === tag);
-  if (entry !== undefined && (entry.type === SHORT || entry.type === LONG) && entry.count === 1) {
+  if (
+    entry !== undefined &&
+    (entry.type === SHORT || entry.type === LONG) &&
+    entry.count === 1
+  ) {
     entry.data = numberBytes(value, entry.type, little);
   }
 }
 
-// One IFD with its out-of-line values after it; `at` is where it will sit in the TIFF block.
+// One IFD with its out-of-line values after it; `at` is where it will sit in
+// the TIFF block.
 function writeIfd(entries: Entry[], at: number, little: boolean): Uint8Array {
   const sorted = [...entries].sort((first, second) => first.tag - second.tag);
   const tableSize = 2 + sorted.length * 12 + 4;
@@ -230,7 +254,8 @@ function writeTiff(tiff: Tiff): Uint8Array {
   const hasInterop = tiff.interop.length > 0;
   const hasExif = tiff.exif.length > 0 || hasInterop;
   const hasGps = tiff.gps.length > 0;
-  // Directory sizes don't depend on the pointer values, only on the pointer entries being there.
+  // Directory sizes don't depend on the pointer values, only on the pointer
+  // entries being there.
   const ifd0 = [...tiff.ifd0];
   const exif = [...tiff.exif];
   if (hasExif) {
@@ -244,7 +269,8 @@ function writeTiff(tiff: Tiff): Uint8Array {
   }
   const exifAt = 8 + writeIfd(ifd0, 0, little).length;
   const interopAt = exifAt + (hasExif ? writeIfd(exif, 0, little).length : 0);
-  const gpsAt = interopAt + (hasInterop ? writeIfd(tiff.interop, 0, little).length : 0);
+  const gpsAt =
+    interopAt + (hasInterop ? writeIfd(tiff.interop, 0, little).length : 0);
   setNumber(ifd0, TAG.exifIfd, exifAt, little);
   setNumber(ifd0, TAG.gpsIfd, gpsAt, little);
   setNumber(exif, TAG.interopIfd, interopAt, little);
@@ -270,14 +296,22 @@ function writeTiff(tiff: Tiff): Uint8Array {
   return out;
 }
 
-// The APP1 segment to splice in (marker, length, "Exif", TIFF), or null when the original has no EXIF.
-// Throws ExifError when the block is malformed or can't be made to fit; the caller then uploads without it.
-export function buildExifSegment(original: Uint8Array, size: ExifSize): Uint8Array | null {
-  const source = segmentsOf(original).find((segment) => isExifSegment(original, segment));
+// The APP1 segment to splice in (marker, length, "Exif", TIFF), or null when
+// the original has no EXIF. Throws ExifError when the block is malformed or
+// can't be made to fit; the caller then uploads without it.
+export function buildExifSegment(
+  original: Uint8Array,
+  size: ExifSize,
+): Uint8Array | null {
+  const source = segmentsOf(original).find((segment) =>
+    isExifSegment(original, segment),
+  );
   if (source === undefined) {
     return null;
   }
-  const tiff = parseTiff(original.subarray(source.start + 4 + HEADER.length, source.end));
+  const tiff = parseTiff(
+    original.subarray(source.start + 4 + HEADER.length, source.end),
+  );
   const { little } = tiff;
   // The pixels are already upright and resized.
   setNumber(tiff.ifd0, TAG.orientation, 1, little);
@@ -285,10 +319,12 @@ export function buildExifSegment(original: Uint8Array, size: ExifSize): Uint8Arr
   setNumber(tiff.ifd0, TAG.imageLength, size.height, little);
   setNumber(tiff.exif, TAG.pixelX, size.width, little);
   setNumber(tiff.exif, TAG.pixelY, size.height, little);
-  // MakerNote holds absolute offsets that break when it moves, and nothing here needs it.
+  // MakerNote holds absolute offsets that break when it moves, and nothing here
+  // needs it.
   tiff.exif = tiff.exif.filter((entry) => entry.tag !== TAG.makerNote);
 
-  // A camera's APP1 is already under the limit and only shrinks here; GPS is never what gets dropped to make it fit.
+  // A camera's APP1 is already under the limit and only shrinks here; GPS is
+  // never what gets dropped to make it fit.
   const block = writeTiff(tiff);
   if (block.length > SEGMENT_MAX - HEADER.length) {
     throw new ExifError('The EXIF block is too large to keep.');
@@ -300,14 +336,17 @@ export function buildExifSegment(original: Uint8Array, size: ExifSize): Uint8Arr
   return segment;
 }
 
-// Puts the segment after SOI and any JFIF APP0, and removes an EXIF segment the encoder may have written.
+// Puts the segment after SOI and any JFIF APP0, and removes an EXIF segment the
+// encoder may have written.
 export function spliceExif(jpeg: Uint8Array, segment: Uint8Array): Blob {
   const segments = segmentsOf(jpeg);
   const jfif = segments[0]?.marker === 0xe0 ? segments[0] : undefined;
   const insertAt = jfif?.end ?? 2;
   const pieces: Uint8Array[] = [jpeg.subarray(0, insertAt), segment];
   let at = insertAt;
-  for (const existing of segments.filter((candidate) => isExifSegment(jpeg, candidate))) {
+  for (const existing of segments.filter((candidate) =>
+    isExifSegment(jpeg, candidate),
+  )) {
     if (existing.start >= insertAt) {
       pieces.push(jpeg.subarray(at, existing.start));
       at = existing.end;

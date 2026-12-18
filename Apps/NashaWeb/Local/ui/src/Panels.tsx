@@ -1,5 +1,6 @@
-// The side panels: window picker, state at the playhead, event timeline, live-versus-final view and the threshold what-if.
-// Plain labelled rows and buttons; no styling beyond what makes it readable.
+// The side panels: window picker, state at the playhead, event timeline,
+// live-versus-final view and the threshold what-if. Plain labelled rows and
+// buttons; no styling beyond what makes it readable.
 import {
   formatKnots,
   formatLocal,
@@ -121,7 +122,8 @@ function AttemptText({
   );
 }
 
-// Only what the replay has produced up to the playhead; the rows say "none yet" until then.
+// Only what the replay has produced up to the playhead; the rows say "none yet"
+// until then.
 export function StatePanel({ state, visible, playhead, total, time, gpsFixes }: StateProps) {
   const { label, lastBackdate } = state;
   const { testing, decided } = visible;
@@ -232,7 +234,8 @@ interface TimelineProps {
 // Rows shown at most, the newest first, so a long window stays light.
 const TIMELINE_ROWS = 200;
 
-// `events` are already only those up to the playhead; the later ones do not exist yet as far as the page is concerned.
+// `events` are already only those up to the playhead; the later ones do not
+// exist yet as far as the page is concerned.
 export function Timeline({
   events,
   gpsFixes,

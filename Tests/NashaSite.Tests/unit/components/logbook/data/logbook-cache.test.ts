@@ -22,7 +22,10 @@ import {
   type RolesCacheStorage,
 } from '@site/lib/roles-cache';
 import { sampleDashboard, sampleSettings, sampleViewPage } from './fixtures';
-import { paneOf, type Overview } from '@site/components/logbook/data/logbook-api';
+import {
+  paneOf,
+  type Overview,
+} from '@site/components/logbook/data/logbook-api';
 import {
   MAX_PAGE_SIZE,
   SETTINGS_TTL_MS,
@@ -118,7 +121,9 @@ describe('the landing page snapshot', () => {
   it('is not drawn when the header has recorded no roles, and not written then either', () => {
     const storage = memoryStorage();
 
-    expect(writeSnapshot(storage, NOW, 'Open', overviewFor('owner'))).toBe(false);
+    expect(writeSnapshot(storage, NOW, 'Open', overviewFor('owner'))).toBe(
+      false,
+    );
     expect(snapshotPresent(storage)).toBe(false);
     expect(scopeNow(storage, NOW)).toBeNull();
   });
@@ -164,7 +169,10 @@ describe('the landing page snapshot', () => {
     const storage = signedInAs(['owner']);
     writeSnapshot(storage, NOW, 'Open', overviewFor('owner'));
     const big = overviewFor('owner');
-    big.settings = { ...big.settings, categories: ['x'.repeat(SNAPSHOT_MAX_CHARS)] };
+    big.settings = {
+      ...big.settings,
+      categories: ['x'.repeat(SNAPSHOT_MAX_CHARS)],
+    };
 
     expect(writeSnapshot(storage, NOW, 'Open', big)).toBe(false);
     expect(snapshotPresent(storage)).toBe(false);
@@ -219,7 +227,9 @@ describe('the settings cache', () => {
     const storage = signedInAs(['owner']);
     writeSettingsCache(storage, NOW, sampleSettings('owner'));
 
-    expect(readSettingsCache(storage, NOW + SETTINGS_TTL_MS)).toEqual(sampleSettings('owner'));
+    expect(readSettingsCache(storage, NOW + SETTINGS_TTL_MS)).toEqual(
+      sampleSettings('owner'),
+    );
     expect(readSettingsCache(storage, NOW + SETTINGS_TTL_MS + 1)).toBeNull();
     expect(storage.getItem(LOGBOOK_SETTINGS_KEY)).toBeNull();
   });

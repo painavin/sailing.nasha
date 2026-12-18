@@ -42,8 +42,11 @@ public sealed class PlaceDomainFacts
     [InlineData("A", "ADM2", PlaceKind.Other)]
     [InlineData("T", "HLL", PlaceKind.Other)]
     [InlineData("", "", PlaceKind.Other)]
-    public void EachCodeMapsToItsKindAndTheRestAreOther(string featureClass, string featureCode, PlaceKind expected) =>
-        Assert.Equal(expected, PlaceKinds.Of(featureClass, featureCode));
+    public void EachCodeMapsToItsKindAndTheRestAreOther(
+        string featureClass,
+        string featureCode,
+        PlaceKind expected
+    ) => Assert.Equal(expected, PlaceKinds.Of(featureClass, featureCode));
 
     [Fact]
     public void HaversineIsAboutOneDegreeOfLatitudeAndZeroForTheSamePoint()
@@ -58,16 +61,52 @@ public sealed class PlaceDomainFacts
     [Fact]
     public void AWellFormedRowParsesAndEachMalformedOneIsRefused()
     {
-        Assert.True(GeoNamesRowParser.TryParse(GeoNamesRowFixtures.Row(5, "Town Six", "18.7", "-64.3", "P", "PPL", "VG", "1200"), out Place place));
-        Assert.Equal((5L, "Town Six", PlaceKind.Town, "VG", 1200L), (place.Id, place.Name, place.Kind, place.Country, place.Population));
+        Assert.True(
+            GeoNamesRowParser.TryParse(
+                GeoNamesRowFixtures.Row(
+                    5,
+                    "Town Six",
+                    "18.7",
+                    "-64.3",
+                    "P",
+                    "PPL",
+                    "VG",
+                    "1200"
+                ),
+                out Place place
+            )
+        );
+        Assert.Equal(
+            (5L, "Town Six", PlaceKind.Town, "VG", 1200L),
+            (place.Id, place.Name, place.Kind, place.Country, place.Population)
+        );
 
         foreach (string bad in GeoNamesRowFixtures.BadRows)
         {
             Assert.False(GeoNamesRowParser.TryParse(bad, out _), bad);
         }
 
-        Assert.False(GeoNamesRowParser.TryParse(GeoNamesRowFixtures.Row(5, "X", "1", "1", "T", "ISL", "VG", "12x"), out _));
-        Assert.False(GeoNamesRowParser.TryParse(GeoNamesRowFixtures.Row(5, string.Empty, "1", "1", "T", "ISL"), out _));
+        Assert.False(
+            GeoNamesRowParser.TryParse(
+                GeoNamesRowFixtures.Row(
+                    5,
+                    "X",
+                    "1",
+                    "1",
+                    "T",
+                    "ISL",
+                    "VG",
+                    "12x"
+                ),
+                out _
+            )
+        );
+        Assert.False(
+            GeoNamesRowParser.TryParse(
+                GeoNamesRowFixtures.Row(5, string.Empty, "1", "1", "T", "ISL"),
+                out _
+            )
+        );
     }
 
     [Fact]
@@ -78,9 +117,18 @@ public sealed class PlaceDomainFacts
             Assert.True(GeoNamesRowParser.TryParse(row, out _), row);
         }
 
-        GeoNamesRowParser.TryParse(GeoNamesRowFixtures.GoodRows[15], out Place quoted);
-        GeoNamesRowParser.TryParse(GeoNamesRowFixtures.GoodRows[16], out Place accented);
-        GeoNamesRowParser.TryParse(GeoNamesRowFixtures.GoodRows[12], out Place pole);
+        GeoNamesRowParser.TryParse(
+            GeoNamesRowFixtures.GoodRows[15],
+            out Place quoted
+        );
+        GeoNamesRowParser.TryParse(
+            GeoNamesRowFixtures.GoodRows[16],
+            out Place accented
+        );
+        GeoNamesRowParser.TryParse(
+            GeoNamesRowFixtures.GoodRows[12],
+            out Place pole
+        );
         Assert.Equal("Quote \"Name\" \\ back", quoted.Name);
         Assert.Equal("Café Ünï", accented.Name);
         Assert.Null(pole.Country);

@@ -19,14 +19,25 @@
 import type { Node as PMNode } from '@tiptap/pm/model';
 import type { Transaction } from '@tiptap/pm/state';
 import { clsx, type ClassValue } from 'clsx';
-import { AllSelection, NodeSelection, Selection, TextSelection } from '@tiptap/pm/state';
+import {
+  AllSelection,
+  NodeSelection,
+  Selection,
+  TextSelection,
+} from '@tiptap/pm/state';
 import { cellAround, CellSelection } from '@tiptap/pm/tables';
-import { findParentNodeClosestToPos, type Editor, type NodeWithPos } from '@tiptap/react';
+import {
+  findParentNodeClosestToPos,
+  type Editor,
+  type NodeWithPos,
+} from '@tiptap/react';
 
 const shortcutOwners = new WeakMap<Editor, string>();
 let nextShortcutOwner = 0;
 
-export function getEditorShortcutOwner(editor: Editor | null): string | undefined {
+export function getEditorShortcutOwner(
+  editor: Editor | null,
+): string | undefined {
   if (!editor) return undefined;
   let owner = shortcutOwners.get(editor);
   if (!owner) {
@@ -36,7 +47,10 @@ export function getEditorShortcutOwner(editor: Editor | null): string | undefine
   return owner;
 }
 
-export function isEditorShortcutEvent(editor: Editor | null, event: KeyboardEvent): boolean {
+export function isEditorShortcutEvent(
+  editor: Editor | null,
+  event: KeyboardEvent,
+): boolean {
   if (!editor || editor.isDestroyed || !editor.isEditable) return false;
   const target = event.target;
   if (!(target instanceof Element)) return false;
@@ -46,7 +60,9 @@ export function isEditorShortcutEvent(editor: Editor | null, event: KeyboardEven
   if (editable) return editable === editor.view.dom;
 
   return (
-    target.closest('[data-tiptap-shortcut-owner]')?.getAttribute('data-tiptap-shortcut-owner') ===
+    target
+      .closest('[data-tiptap-shortcut-owner]')
+      ?.getAttribute('data-tiptap-shortcut-owner') ===
     getEditorShortcutOwner(editor)
   );
 }
@@ -90,7 +106,10 @@ export function cn(...inputs: ClassValue[]): string {
  * @returns boolean indicating if the current platform is Mac
  */
 export function isMac(): boolean {
-  return typeof navigator !== 'undefined' && navigator.platform.toLowerCase().includes('mac');
+  return (
+    typeof navigator !== 'undefined' &&
+    navigator.platform.toLowerCase().includes('mac')
+  );
 }
 
 /**
@@ -100,7 +119,11 @@ export function isMac(): boolean {
  * @param capitalize - Whether to capitalize the key (default: true)
  * @returns Formatted shortcut key symbol
  */
-export const formatShortcutKey = (key: string, isMac: boolean, capitalize: boolean = true) => {
+export const formatShortcutKey = (
+  key: string,
+  isMac: boolean,
+  capitalize: boolean = true,
+) => {
   if (isMac) {
     const lowerKey = key.toLowerCase();
     return MAC_SYMBOLS[lowerKey] || (capitalize ? key.toUpperCase() : key);
@@ -137,7 +160,10 @@ export const parseShortcutKeys = (props: {
  * @param editor - The editor instance
  * @returns boolean indicating if the mark exists in the schema
  */
-export const isMarkInSchema = (markName: string, editor: Editor | null): boolean => {
+export const isMarkInSchema = (
+  markName: string,
+  editor: Editor | null,
+): boolean => {
   if (!editor?.schema) return false;
   return editor.schema.spec.marks.get(markName) !== undefined;
 };
@@ -148,7 +174,10 @@ export const isMarkInSchema = (markName: string, editor: Editor | null): boolean
  * @param editor - The editor instance
  * @returns boolean indicating if the node exists in the schema
  */
-export const isNodeInSchema = (nodeName: string, editor: Editor | null): boolean => {
+export const isNodeInSchema = (
+  nodeName: string,
+  editor: Editor | null,
+): boolean => {
   if (!editor?.schema) return false;
   return editor.schema.spec.nodes.get(nodeName) !== undefined;
 };
@@ -220,12 +249,16 @@ export function isExtensionAvailable(
 ): boolean {
   if (!editor || editor.isDestroyed) return false;
 
-  const names = Array.isArray(extensionNames) ? extensionNames : [extensionNames];
+  const names = Array.isArray(extensionNames)
+    ? extensionNames
+    : [extensionNames];
 
   const extensions = editor.extensionManager?.extensions;
   if (!extensions) return false;
 
-  const found = names.some((name) => extensions.some((ext) => ext.name === name));
+  const found = names.some((name) =>
+    extensions.some((ext) => ext.name === name),
+  );
 
   if (!found && !options?.silent) {
     const key = names.join(', ');
@@ -338,7 +371,9 @@ export function isNodeTypeSelected(
   if (selection.empty) return false;
 
   const matches = (node: PMNode) =>
-    nodeTypeNames.some((name) => node.type.name === name || node.type.isInGroup(name));
+    nodeTypeNames.some(
+      (name) => node.type.name === name || node.type.isInGroup(name),
+    );
 
   // Direct node selection check
   if (selection instanceof NodeSelection) {
@@ -366,7 +401,10 @@ export function isNodeTypeSelected(
  * - NodeSelection → checks the selected node.
  * - Text/AllSelection → ensures all textblocks within [from, to) are allowed.
  */
-export function selectionWithinConvertibleTypes(editor: Editor, types: string[] = []): boolean {
+export function selectionWithinConvertibleTypes(
+  editor: Editor,
+  types: string[] = [],
+): boolean {
   if (!editor || types.length === 0) return false;
 
   const { state } = editor;
@@ -411,7 +449,9 @@ export const handleImageUpload = async (
   }
 
   if (file.size > MAX_FILE_SIZE) {
-    throw new Error(`File size exceeds maximum allowed (${MAX_FILE_SIZE / (1024 * 1024)}MB)`);
+    throw new Error(
+      `File size exceeds maximum allowed (${MAX_FILE_SIZE / (1024 * 1024)}MB)`,
+    );
   }
 
   // For demo/testing: Simulate upload progress. In production, replace the following code
@@ -450,7 +490,10 @@ const ATTR_WHITESPACE =
   // eslint-disable-next-line no-control-regex
   /[\u0000-\u0020\u00A0\u1680\u180E\u2000-\u2029\u205F\u3000]/g;
 
-export function isAllowedUri(uri: string | undefined, protocols?: ProtocolConfig | undefined) {
+export function isAllowedUri(
+  uri: string | undefined,
+  protocols?: ProtocolConfig | undefined,
+) {
   const allowedProtocols: string[] = [
     'http',
     'https',
@@ -466,7 +509,8 @@ export function isAllowedUri(uri: string | undefined, protocols?: ProtocolConfig
 
   if (protocols) {
     protocols.forEach((protocol) => {
-      const nextProtocol = typeof protocol === 'string' ? protocol : protocol.scheme;
+      const nextProtocol =
+        typeof protocol === 'string' ? protocol : protocol.scheme;
 
       if (nextProtocol) {
         allowedProtocols.push(nextProtocol);
@@ -528,9 +572,13 @@ export function updateNodesAttr<A extends string = string, V = unknown>(
     const currentNode = tr.doc.nodeAt(pos);
     if (!currentNode) continue;
 
-    const prevValue = (currentNode.attrs as Record<string, unknown>)[attrName] as V | undefined;
+    const prevValue = (currentNode.attrs as Record<string, unknown>)[
+      attrName
+    ] as V | undefined;
     const resolvedNext =
-      typeof next === 'function' ? (next as (p: V | undefined) => V | undefined)(prevValue) : next;
+      typeof next === 'function'
+        ? (next as (p: V | undefined) => V | undefined)(prevValue)
+        : next;
 
     if (prevValue === resolvedNext) continue;
 
@@ -632,7 +680,9 @@ export function getSelectedNodesOfType(
   }
 
   // Fallback: find parent nodes of allowed types
-  const parentNode = findParentNodeClosestToPos($anchor, (node) => allowed.has(node.type.name));
+  const parentNode = findParentNodeClosestToPos($anchor, (node) =>
+    allowed.has(node.type.name),
+  );
 
   if (parentNode) {
     results.push({ node: parentNode.node, pos: parentNode.pos });

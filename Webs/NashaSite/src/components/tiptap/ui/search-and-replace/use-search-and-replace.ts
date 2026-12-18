@@ -117,7 +117,9 @@ export function isFindAndReplaceAvailable(editor: Editor | null): boolean {
 /**
  * Returns the Find and Replace extension storage, or `null` when unavailable
  */
-export function getFindAndReplaceStorage(editor: Editor | null): FindAndReplaceStorage | null {
+export function getFindAndReplaceStorage(
+  editor: Editor | null,
+): FindAndReplaceStorage | null {
   if (!isFindAndReplaceAvailable(editor)) return null;
   return editor?.storage.findAndReplace ?? null;
 }
@@ -142,7 +144,10 @@ export function shouldShowSearchAndReplace(props: {
  * The extension index is zero-based and can be `null`, so the counter
  * renders `0 / 0` without results and one-based positions otherwise.
  */
-export function formatResultCount(currentIndex: number | null, total: number): string {
+export function formatResultCount(
+  currentIndex: number | null,
+  total: number,
+): string {
   if (total === 0) return '0 / 0';
   if (currentIndex === null) return `0 / ${total}`;
 
@@ -154,10 +159,14 @@ interface NavigateSearchResultOptions {
   direction: 'next' | 'previous';
 }
 
-function navigateSearchResult({ editor, direction }: NavigateSearchResultOptions): boolean {
+function navigateSearchResult({
+  editor,
+  direction,
+}: NavigateSearchResultOptions): boolean {
   const selection = editor.state.selection;
   const chain = editor.chain();
-  const navigation = direction === 'next' ? chain.goToNextResult() : chain.goToPreviousResult();
+  const navigation =
+    direction === 'next' ? chain.goToNextResult() : chain.goToPreviousResult();
 
   // Search navigation should update its highlight without changing the
   // editor selection that drives toolbar state.
@@ -310,7 +319,8 @@ export function useSearchAndReplace(config?: UseSearchAndReplaceConfig) {
   // states update immediately. Synced eagerly on subscribe: the extension may
   // already hold results from a configured `searchTerm` before any
   // transaction happens (e.g. on a freshly loaded page).
-  const [editorState, setEditorState] = useState<SearchAndReplaceEditorState>(EMPTY_EDITOR_STATE);
+  const [editorState, setEditorState] =
+    useState<SearchAndReplaceEditorState>(EMPTY_EDITOR_STATE);
 
   useEffect(() => {
     if (!editor || !isFindAndReplaceAvailable(editor)) {
@@ -352,8 +362,14 @@ export function useSearchAndReplace(config?: UseSearchAndReplaceConfig) {
     };
   }, [editor]);
 
-  const { total, currentIndex, appliedSearchTerm, caseSensitive, wholeWord, useRegex } =
-    editorState;
+  const {
+    total,
+    currentIndex,
+    appliedSearchTerm,
+    caseSensitive,
+    wholeWord,
+    useRegex,
+  } = editorState;
 
   const setSearchTerm = useCallback(
     (value: string) => {
@@ -384,7 +400,9 @@ export function useSearchAndReplace(config?: UseSearchAndReplaceConfig) {
 
   const toggleCaseSensitive = useCallback(() => {
     if (!editor || !isFindAndReplaceAvailable(editor)) return;
-    editor.commands.setCaseSensitive(!getFindAndReplaceStorage(editor)?.caseSensitive);
+    editor.commands.setCaseSensitive(
+      !getFindAndReplaceStorage(editor)?.caseSensitive,
+    );
   }, [editor]);
 
   const toggleWholeWord = useCallback(() => {
@@ -484,7 +502,11 @@ export function useSearchAndReplace(config?: UseSearchAndReplaceConfig) {
   const canNavigate = canSearch && total > 0;
   const hasReplaceTerm = replaceTerm.length > 0;
   const canReplace =
-    canSearch && isEditable && hasReplaceTerm && total > 0 && currentIndex !== null;
+    canSearch &&
+    isEditable &&
+    hasReplaceTerm &&
+    total > 0 &&
+    currentIndex !== null;
   const canReplaceAll = canSearch && isEditable && hasReplaceTerm && total > 0;
 
   return {

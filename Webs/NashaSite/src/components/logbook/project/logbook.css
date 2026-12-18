@@ -1,13 +1,16 @@
 /*
- * Logbook pages (prototype D, docs/architecture/site/site-design.md section 8). The colours are the site's tokens from global.css,
- * owned by docs/architecture/site/site-design.md §2; the status chips' contrast is in its logbook section.
+ * Logbook pages (prototype D, docs/architecture/site/site-design.md section 8).
+ * The colours are the site's tokens from global.css, owned by
+ * docs/architecture/site/site-design.md §2; the status chips' contrast is in
+ * its logbook section.
  */
 
 .lb-root {
   --lb-surface-2: var(--color-nasha-mist);
   --lb-control-line: var(--color-nasha-dusk);
   --lb-knock: #ffffff;
-  --lb-shadow: 0 1px 2px rgb(21 48 102 / 0.08), 0 4px 14px rgb(21 48 102 / 0.06);
+  --lb-shadow:
+    0 1px 2px rgb(21 48 102 / 0.08), 0 4px 14px rgb(21 48 102 / 0.06);
   --lb-st-planned-bg: transparent;
   --lb-st-planned-fg: var(--color-nasha-navy);
   --lb-st-planned-bd: var(--color-nasha-dusk);
@@ -30,7 +33,10 @@
   --lb-avatar-b-fg: #ffffff;
 }
 
-/* Mirrors the dark variant in global.css: the .dark class, or the device setting without the boot script. */
+/*
+ * Mirrors the dark variant in global.css: the .dark class, or the device
+ * setting without the boot script.
+ */
 :root.dark .lb-root {
   --lb-surface-2: #172b5c;
   --lb-control-line: var(--color-nasha-fog);
@@ -112,7 +118,10 @@
 .lb-root [hidden] {
   display: none !important;
 }
-/* The shell's page padding (px-5 pt-12 pb-22), but prototype D's wider measure for the nine-column list. */
+/*
+ * The shell's page padding (px-5 pt-12 pb-22), but prototype D's wider measure
+ * for the nine-column list.
+ */
 .lb-wrap {
   max-width: 1320px;
   margin: 0 auto;
@@ -229,7 +238,10 @@
     padding: 0 0.7rem;
   }
 }
-/* More than three people: on a phone the choices wrap onto further rows inside a rounded box. */
+/*
+ * More than three people: on a phone the choices wrap onto further rows inside
+ * a rounded box.
+ */
 @media (max-width: 640px) {
   .lb-seg-many {
     flex-wrap: wrap;
@@ -520,7 +532,10 @@
 .lb-money .lb-bar {
   margin-top: 0.4rem;
 }
-/* Seven tiles: phone 2 columns with the last one across; tablet 4 over 3 on a 12-column grid; desktop one row. */
+/*
+ * Seven tiles: phone 2 columns with the last one across; tablet 4 over 3 on a
+ * 12-column grid; desktop one row.
+ */
 @media (max-width: 639px) {
   .lb-tile:last-child:nth-child(odd) {
     grid-column: 1 / -1;
@@ -551,7 +566,10 @@
   }
 }
 
-/* ---- load more under the one list (docs/architecture/logbook/logbook.md section 6) ---- */
+/*
+ * ---- load more under the one list (docs/architecture/logbook/logbook.md
+ * section 6) ----
+ */
 .lb-more {
   display: flex;
   flex-wrap: wrap;
@@ -581,7 +599,10 @@
   display: grid;
   gap: 1.25rem;
 }
-/* The list keeps the full width until there is room for the side pane beside all its columns. */
+/*
+ * The list keeps the full width until there is room for the side pane beside
+ * all its columns.
+ */
 @media (min-width: 1440px) {
   .lb-split {
     grid-template-columns: minmax(0, 1fr) 360px;
@@ -656,7 +677,10 @@
   cursor: default;
   color: var(--nasha-ink-muted);
 }
-/* ---- search box (docs/architecture/logbook/logbook.md section 7): centred between the title and New project, its own row on a phone ---- */
+/*
+ * ---- search box (docs/architecture/logbook/logbook.md section 7): centred
+ * between the title and New project, its own row on a phone ----
+ */
 .lb-search {
   display: flex;
   flex: 0 1 28rem;
@@ -747,7 +771,10 @@
   color: var(--nasha-ink);
   text-decoration: none;
 }
-/* The whole row opens the project; the link stays the one thing a keyboard reaches. */
+/*
+ * The whole row opens the project; the link stays the one thing a keyboard
+ * reaches.
+ */
 .lb-pbtn::after {
   content: '';
   position: absolute;
@@ -805,7 +832,10 @@
 .lb-phone-only {
   display: none;
 }
-/* On a phone the rows become cards, with the Sort menu standing in for the column headers. */
+/*
+ * On a phone the rows become cards, with the Sort menu standing in for the
+ * column headers.
+ */
 @media (max-width: 759px) {
   .lb-table thead {
     position: absolute;
@@ -869,7 +899,10 @@
 }
 .lb-pane {
   position: sticky;
-  /* Clears the shell's sticky header, whose height BaseLayout keeps in --header-h. */
+  /*
+   * Clears the shell's sticky header, whose height BaseLayout keeps in
+   * --header-h.
+   */
   top: calc(var(--header-h, 112px) + 1rem);
   display: grid;
   gap: 1rem;
@@ -1316,7 +1349,10 @@
   border: 1px solid var(--nasha-line);
   position: relative;
 }
-/* Out of the flow, so a photo's own size never widens the grid (it did, on a phone). */
+/*
+ * Out of the flow, so a photo's own size never widens the grid (it did, on a
+ * phone).
+ */
 .lb-frame img {
   position: absolute;
   inset: 0;
@@ -1343,7 +1379,11 @@
   width: 100%;
   height: 100%;
   color: #ffffff;
-  background: linear-gradient(135deg, var(--color-nasha-navy), var(--color-nasha-ocean));
+  background: linear-gradient(
+    135deg,
+    var(--color-nasha-navy),
+    var(--color-nasha-ocean)
+  );
 }
 .lb-ph-ic {
   width: 40%;
@@ -1413,7 +1453,10 @@
   margin-top: 0.15rem;
 }
 
-/* ---- dialogs: forms, confirmations, the photo viewer and the document viewer ---- */
+/*
+ * ---- dialogs: forms, confirmations, the photo viewer and the document viewer
+ * ----
+ */
 .lb-dialog {
   border: 0;
   border-radius: 16px;
@@ -1435,7 +1478,8 @@
 .lb-form-dialog {
   width: min(44rem, calc(100vw - 1.5rem));
 }
-/* Dialog centering: Tailwind preflight sets margin: 0 on everything, which removes the browser's
+/* Dialog centering: Tailwind preflight sets margin: 0 on everything, which
+   removes the browser's
    `dialog:modal { margin: auto }` and pins the dialog top left. Restore it and keep it on screen. */
 .lb-dialog:modal {
   margin: auto;
@@ -1545,7 +1589,10 @@
   }
 }
 
-/* Note cost (docs/architecture/site/site-design.md section 8): a short field under the note text, and the cost shown as a money tag. */
+/*
+ * Note cost (docs/architecture/site/site-design.md section 8): a short field
+ * under the note text, and the cost shown as a money tag.
+ */
 .lb-costfield {
   max-width: 14rem;
 }
@@ -1553,7 +1600,10 @@
   margin: 0;
 }
 
-/* Links on a note (docs/architecture/logbook/photos-and-attachments.md section 3). */
+/*
+ * Links on a note (docs/architecture/logbook/photos-and-attachments.md section
+ * 3).
+ */
 .lb-links {
   list-style: none;
   margin: 0;
@@ -1585,7 +1635,11 @@
   border: 0;
 }
 
-/* Attachments on a note (docs/architecture/logbook/photos-and-attachments.md sections 1 and 2): the Attach control and its list in the form, the photo grid and rows in the log. */
+/*
+ * Attachments on a note (docs/architecture/logbook/photos-and-attachments.md
+ * sections 1 and 2): the Attach control and its list in the form, the photo
+ * grid and rows in the log.
+ */
 .lb-attach-wrap {
   position: relative;
   margin-left: auto;
@@ -1750,7 +1804,10 @@
   gap: 0.75rem;
   margin-top: 0.5rem;
 }
-/* Wrapping tiles, not an auto-fill grid: a grid's track count made the page wider than a phone. */
+/*
+ * Wrapping tiles, not an auto-fill grid: a grid's track count made the page
+ * wider than a phone.
+ */
 .lb-grid {
   list-style: none;
   margin: 0;

@@ -10,8 +10,9 @@
  *
  * Abstract
  *
- *      The editor of one post: kind, audience and cover above one page, which is TipTap's Simple Editor template
- *      (the first block is the title, photos upload in place), then the save line, Publish, Unpublish and Delete.
+ *      The editor of one post: kind, audience and cover above one page, which
+ *      is TipTap's Simple Editor template (the first block is the title, photos
+ *      upload in place), then the save line, Publish, Unpublish and Delete.
  *
  * Author
  *
@@ -35,9 +36,21 @@ import type { JournalApi } from '../journal-api';
 import { StateChip } from '../PostMeta';
 import { parseBody } from '../post-fields';
 import type { PostAudience } from '../post-model';
-import { AUDIENCES, AUDIENCE_LABELS, AUDIENCE_TO, idHref } from '../post-format';
+import {
+  AUDIENCES,
+  AUDIENCE_LABELS,
+  AUDIENCE_TO,
+  idHref,
+} from '../post-format';
 import { AddMenu } from './AddMenu';
-import { bodyOf, doneText, KINDS, LIMITS, RAW_PHOTO_MAX_BYTES, readyMedia } from './editor-model';
+import {
+  bodyOf,
+  doneText,
+  KINDS,
+  LIMITS,
+  RAW_PHOTO_MAX_BYTES,
+  readyMedia,
+} from './editor-model';
 import { SaveStatus } from './SaveStatus';
 import { useEditor, type EditorStart } from './use-editor';
 import { useEffectiveDark } from './use-effective-dark';
@@ -52,12 +65,14 @@ const NEW_PAGE: JSONContent = {
   content: [{ type: 'heading', attrs: { level: 1 } }, { type: 'paragraph' }],
 };
 
-// The saved text is the editor's JSON; an empty or unreadable one starts a new page.
+// The saved text is the editor's JSON; an empty or unreadable one starts a new
+// page.
 function documentOf(body: string): JSONContent {
   return parseBody(body) ?? NEW_PAGE;
 }
 
-// A page with no words and nothing but empty headings and paragraphs is not worth saving.
+// A page with no words and nothing but empty headings and paragraphs is not
+// worth saving.
 function isBlank(doc: JSONContent): boolean {
   return (doc.content ?? []).every(
     (block) =>
@@ -72,17 +87,26 @@ export function PostEditor({ api, start }: PostEditorProps) {
     start,
     onCreated: (postId) => {
       // A reload of the page opens this post.
-      window.history.replaceState(null, '', `/journal/edit/?post=${encodeURIComponent(postId)}`);
+      window.history.replaceState(
+        null,
+        '',
+        `/journal/edit/?post=${encodeURIComponent(postId)}`,
+      );
     },
     onGone: () => {
       window.location.assign('/journal/edit/');
     },
   });
   const { form, state, exists, status, working, done } = snapshot;
-  const [pendingAudience, setPendingAudience] = useState<PostAudience | null>(null);
+  const [pendingAudience, setPendingAudience] = useState<PostAudience | null>(
+    null,
+  );
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [picking, setPicking] = useState(false);
-  const [video, setVideo] = useState<{ address: string; problem: string | null } | null>(null);
+  const [video, setVideo] = useState<{
+    address: string;
+    problem: string | null;
+  } | null>(null);
   const [dropMessage, setDropMessage] = useState<string | null>(null);
   const ids = { kind: useId(), audience: useId(), address: useId() };
   const errors = status.kind === 'invalid' ? status.errors : {};
@@ -90,14 +114,18 @@ export function PostEditor({ api, start }: PostEditorProps) {
   const media = readyMedia(snapshot.media);
   useEffectiveDark();
 
-  // The editor is made once; its handlers always call the latest edit and upload.
+  // The editor is made once; its handlers always call the latest edit and
+  // upload.
   const latest = useRef(actions);
   useEffect(() => {
     latest.current = actions;
   }, [actions]);
   const upload = useCallback(
-    (file: File, onProgress?: (event: { progress: number }) => void, signal?: AbortSignal) =>
-      latest.current.uploadPhoto(file, onProgress, signal),
+    (
+      file: File,
+      onProgress?: (event: { progress: number }) => void,
+      signal?: AbortSignal,
+    ) => latest.current.uploadPhoto(file, onProgress, signal),
     [],
   );
   const tiptap = useTipTap({
@@ -110,13 +138,16 @@ export function PostEditor({ api, start }: PostEditorProps) {
             return 'Title';
           }
           const { doc } = editor.state;
-          return doc.childCount >= 2 && doc.child(1) === node ? 'Start writing…' : '';
+          return doc.childCount >= 2 && doc.child(1) === node
+            ? 'Start writing…'
+            : '';
         },
       }),
       Typography,
       Selection,
       FindAndReplace.configure({ searchDebounceMs: 500, injectCSS: false }),
-      // The upload handler reads the ref when a file is dropped, never while rendering.
+      // The upload handler reads the ref when a file is dropped, never while
+      // rendering.
       // eslint-disable-next-line react-hooks/refs
       ImageUploadNode.configure({
         accept: 'image/*',
@@ -128,22 +159,35 @@ export function PostEditor({ api, start }: PostEditorProps) {
         },
       }),
       FileHandler.configure({
-        allowedMimeTypes: ['image/jpeg', 'image/png', 'image/webp', 'image/gif', 'image/heic'],
+        allowedMimeTypes: [
+          'image/jpeg',
+          'image/png',
+          'image/webp',
+          'image/gif',
+          'image/heic',
+        ],
         onDrop: (editor, files, pos) => {
           void insertDropped(files, pos, (mediaId) => {
-            editor.chain().insertContentAt(pos, { type: 'image', attrs: { mediaId } }).run();
+            editor
+              .chain()
+              .insertContentAt(pos, { type: 'image', attrs: { mediaId } })
+              .run();
           });
         },
         onPaste: (editor, files) => {
           void insertDropped(files, editor.state.selection.from, (mediaId) => {
-            editor.chain().insertContent({ type: 'image', attrs: { mediaId } }).run();
+            editor
+              .chain()
+              .insertContent({ type: 'image', attrs: { mediaId } })
+              .run();
           });
         },
       }),
     ],
     content: documentOf(form.body),
     immediatelyRender: false,
-    // The site's content security policy blocks the style element TipTap would inject; its rules are in simple-editor.scss.
+    // The site's content security policy blocks the style element TipTap would
+    // inject; its rules are in simple-editor.scss.
     injectCSS: false,
     editorProps: {
       attributes: {
@@ -158,7 +202,8 @@ export function PostEditor({ api, start }: PostEditorProps) {
     },
   });
 
-  // Files dropped or pasted on the text go one at a time through the same upload as the upload block.
+  // Files dropped or pasted on the text go one at a time through the same
+  // upload as the upload block.
   async function insertDropped(
     files: File[],
     _pos: number,
@@ -170,20 +215,25 @@ export function PostEditor({ api, start }: PostEditorProps) {
         const mediaId = await latest.current.uploadPhoto(file);
         insert(mediaId);
       } catch (error) {
-        setDropMessage(error instanceof Error ? error.message : 'The photo was not added.');
+        setDropMessage(
+          error instanceof Error ? error.message : 'The photo was not added.',
+        );
         return;
       }
     }
   }
 
-  // A photo's read link expires, so the editor shows the link of the media list, never one saved in the text.
+  // A photo's read link expires, so the editor shows the link of the media
+  // list, never one saved in the text.
   useEffect(() => {
     if (tiptap === null) {
       return;
     }
     const { tr } = tiptap.state;
     tiptap.state.doc.descendants((node, pos) => {
-      const url = media.find((item) => item.mediaId === node.attrs.mediaId)?.url;
+      const url = media.find(
+        (item) => item.mediaId === node.attrs.mediaId,
+      )?.url;
       if (
         node.type.name === 'image' &&
         url !== undefined &&
@@ -194,7 +244,9 @@ export function PostEditor({ api, start }: PostEditorProps) {
       }
     });
     if (tr.docChanged) {
-      tiptap.view.dispatch(tr.setMeta('addToHistory', false).setMeta('preventUpdate', true));
+      tiptap.view.dispatch(
+        tr.setMeta('addToHistory', false).setMeta('preventUpdate', true),
+      );
     }
   }, [tiptap, media]);
 
@@ -202,11 +254,16 @@ export function PostEditor({ api, start }: PostEditorProps) {
     useEditorState({
       editor: tiptap,
       // The server's limit counts the saved JSON, so that is what is counted.
-      selector: ({ editor }) => (editor === null ? 0 : bodyOf(editor.getJSON(), false).length),
+      selector: ({ editor }) =>
+        editor === null ? 0 : bodyOf(editor.getJSON(), false).length,
     }) ?? 0;
 
   const putBack = (mediaId: string) => {
-    tiptap?.chain().focus().insertContent({ type: 'image', attrs: { mediaId } }).run();
+    tiptap
+      ?.chain()
+      .focus()
+      .insertContent({ type: 'image', attrs: { mediaId } })
+      .run();
     setPicking(false);
   };
 
@@ -239,7 +296,10 @@ export function PostEditor({ api, start }: PostEditorProps) {
   return (
     <div>
       <p className="flex flex-wrap items-center justify-between gap-3">
-        <a className="font-semibold text-accent underline underline-offset-4" href="/journal/edit/">
+        <a
+          className="font-semibold text-accent underline underline-offset-4"
+          href="/journal/edit/"
+        >
           <span aria-hidden="true">← </span>All posts
         </a>
         <span className="flex items-center gap-2">
@@ -254,7 +314,9 @@ export function PostEditor({ api, start }: PostEditorProps) {
           ) : null}
         </span>
       </p>
-      <h1 className="mt-3 display text-3xl">{exists ? 'Edit post' : 'New post'}</h1>
+      <h1 className="mt-3 display text-3xl">
+        {exists ? 'Edit post' : 'New post'}
+      </h1>
       <div className="mt-2">
         <SaveStatus
           status={status}
@@ -320,13 +382,16 @@ export function PostEditor({ api, start }: PostEditorProps) {
       )}
       {form.audience === 'Public' ? (
         <p className="mt-2 text-sm text-ink-muted">
-          Writing where we are now? Posts about a place are published after we have left it.
+          Writing where we are now? Posts about a place are published after we
+          have left it.
         </p>
       ) : null}
 
       {media.length === 0 ? null : (
         <fieldset className="mt-4">
-          <legend className="text-sm font-semibold">Cover photo (the thumbnail in the list)</legend>
+          <legend className="text-sm font-semibold">
+            Cover photo (the thumbnail in the list)
+          </legend>
           <div className="mt-1 flex flex-wrap gap-3">
             <label className="flex items-center gap-2 text-sm">
               <input
@@ -340,7 +405,10 @@ export function PostEditor({ api, start }: PostEditorProps) {
               None
             </label>
             {media.map((item, mediaIdx) => (
-              <label key={item.mediaId} className="flex items-center gap-2 text-sm">
+              <label
+                key={item.mediaId}
+                className="flex items-center gap-2 text-sm"
+              >
                 <input
                   type="radio"
                   name="cover"
@@ -350,7 +418,11 @@ export function PostEditor({ api, start }: PostEditorProps) {
                   }}
                 />
                 {item.url === null ? null : (
-                  <img src={item.url} alt="" className="size-10 rounded object-cover" />
+                  <img
+                    src={item.url}
+                    alt=""
+                    className="size-10 rounded object-cover"
+                  />
                 )}
                 Photo {mediaIdx + 1}
               </label>
@@ -359,7 +431,10 @@ export function PostEditor({ api, start }: PostEditorProps) {
         </fieldset>
       )}
 
-      <div className="mt-4" data-invalid={messages.length > 0 ? 'true' : undefined}>
+      <div
+        className="mt-4"
+        data-invalid={messages.length > 0 ? 'true' : undefined}
+      >
         <SimpleEditor
           editor={tiptap}
           addMenu={
@@ -380,21 +455,28 @@ export function PostEditor({ api, start }: PostEditorProps) {
       <p
         className={`mt-1 text-sm ${characters >= LIMITS.body * 0.9 ? 'font-semibold text-red-800 dark:text-red-300' : 'text-ink-muted'}`}
       >
-        {characters.toLocaleString('en-US')} of {LIMITS.body.toLocaleString('en-US')} characters
+        {characters.toLocaleString('en-US')} of{' '}
+        {LIMITS.body.toLocaleString('en-US')} characters
         {characters >= LIMITS.body * 0.9
           ? '. The page is nearly full: split it into two posts.'
           : ''}
       </p>
 
       {messages.length === 0 ? null : (
-        <div role="alert" className="mt-2 text-sm font-semibold text-red-800 dark:text-red-300">
+        <div
+          role="alert"
+          className="mt-2 text-sm font-semibold text-red-800 dark:text-red-300"
+        >
           {messages.map(([name, message]) => (
             <p key={name}>{message}</p>
           ))}
         </div>
       )}
       {dropMessage === null ? null : (
-        <p className="mt-2 font-semibold text-red-800 dark:text-red-300" role="alert">
+        <p
+          className="mt-2 font-semibold text-red-800 dark:text-red-300"
+          role="alert"
+        >
           {dropMessage}
         </p>
       )}
@@ -408,7 +490,10 @@ export function PostEditor({ api, start }: PostEditorProps) {
           }}
         >
           <div className="grow">
-            <label htmlFor={ids.address} className="block text-sm font-semibold">
+            <label
+              htmlFor={ids.address}
+              className="block text-sm font-semibold"
+            >
               YouTube address
             </label>
             <input
@@ -446,7 +531,9 @@ export function PostEditor({ api, start }: PostEditorProps) {
 
       {picking ? (
         <fieldset className="mt-3 rounded-xl border border-line bg-surface p-4">
-          <legend className="px-1 text-sm font-semibold">Put a photo back in the text</legend>
+          <legend className="px-1 text-sm font-semibold">
+            Put a photo back in the text
+          </legend>
           <div className="flex flex-wrap gap-3">
             {media.map((item, mediaIdx) => (
               <button
@@ -458,7 +545,11 @@ export function PostEditor({ api, start }: PostEditorProps) {
                 }}
               >
                 {item.url === null ? null : (
-                  <img src={item.url} alt="" className="size-14 rounded object-cover" />
+                  <img
+                    src={item.url}
+                    alt=""
+                    className="size-14 rounded object-cover"
+                  />
                 )}
                 Photo {mediaIdx + 1}
               </button>
@@ -477,13 +568,23 @@ export function PostEditor({ api, start }: PostEditorProps) {
       ) : null}
 
       <div className="mt-6 flex flex-wrap items-center gap-3 border-t border-line pt-4">
-        <button type="button" className={button} disabled={working} onClick={actions.publish}>
+        <button
+          type="button"
+          className={button}
+          disabled={working}
+          onClick={actions.publish}
+        >
           {published
             ? `Publish changes to ${AUDIENCE_TO[form.audience]}`
             : `Publish to ${AUDIENCE_TO[form.audience]}`}
         </button>
         {published ? (
-          <button type="button" className={button} disabled={working} onClick={actions.unpublish}>
+          <button
+            type="button"
+            className={button}
+            disabled={working}
+            onClick={actions.unpublish}
+          >
             Unpublish
           </button>
         ) : null}
