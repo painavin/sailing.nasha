@@ -23,6 +23,7 @@ export default {
         '**/dist-tests/visit-telemetry.test.ts',
         '**/e2e/visits.spec.ts',
         '**/stats/VisitsCard.test.tsx',
+        '**/stats/visits-latest.test.ts',
         '**/lib/visit-beacon.test.ts',
       ],
       options: { printWidth: 80 },

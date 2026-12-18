@@ -22,10 +22,16 @@
 // The page is public, so the card checks the role after sign-in and asks for no
 // visit data before that. The
 // server answers 404 for every other role, and the card then draws nothing.
-import { useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { boatTime } from '../where/playback';
 import {
+  LatestLoader,
+  type FetchLatest,
+  type LatestState,
+} from './visits-latest';
+import {
   fetchBoatTimeZone,
+  fetchVisitLatest,
   fetchVisitStats,
   isSignedInOwner,
 } from './visits-api';
@@ -37,6 +43,7 @@ import {
   periodLabel,
   placeLabel,
   visitsWord,
+  type VisitLine,
   type VisitPeriod,
   type VisitStatsResponse,
 } from './visits-model';
@@ -191,57 +198,136 @@ function TopTables({ period }: { period: VisitPeriod }) {
   );
 }
 
-function LatestTable({
+export const VISITS_OLDER_FAILED = 'Older visits could not be loaded.';
+export const VISITS_END = 'That is every visit in the last 90 days.';
+
+export type { FetchLatest };
+
+// The first page comes with the stats; older ones load as the Owner scrolls
+// or presses the button, one at a time.
+export function LatestVisits({
   stats,
   timeZone,
+  fetchPage = fetchVisitLatest,
 }: {
   stats: VisitStatsResponse;
   timeZone: string;
+  fetchPage?: FetchLatest;
 }) {
+  const [state, setState] = useState<LatestState | null>(null);
+  const loader = useRef<LatestLoader | null>(null);
+  const marker = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const made = new LatestLoader(
+      { lines: stats.latest, next: stats.latestNext },
+      fetchPage,
+      setState,
+    );
+    loader.current = made;
+    return () => {
+      made.dispose();
+    };
+  }, [stats, fetchPage]);
+
+  const lines: readonly VisitLine[] = state?.lines ?? stats.latest;
+  const next: string | null = state === null ? stats.latestNext : state.next;
+  const loading: boolean = state?.loading ?? false;
+  const failed: boolean = state?.failed ?? false;
+  const loadOlder = useCallback((): void => {
+    loader.current?.loadOlder();
+  }, []);
+
+  useEffect(() => {
+    const node = marker.current;
+    if (
+      next === null ||
+      loading ||
+      failed ||
+      node === null ||
+      typeof IntersectionObserver === 'undefined'
+    ) {
+      return;
+    }
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          loadOlder();
+        }
+      },
+      { rootMargin: '0px 0px 240px 0px' },
+    );
+    observer.observe(node);
+    return () => {
+      observer.disconnect();
+    };
+  }, [next, loading, failed, loadOlder, lines.length]);
+
   return (
-    <div className="overflow-x-auto">
-      <table className={TABLE}>
-        <caption className="mb-2 text-left text-base font-semibold">
-          Latest {stats.latest.length.toString()} visits (times in the
-          boat&rsquo;s zone)
-        </caption>
-        <thead>
-          <tr>
-            <th scope="col" className={HEAD_CELL}>
-              Time
-            </th>
-            <th scope="col" className={HEAD_CELL}>
-              Place
-            </th>
-            <th scope="col" className={HEAD_CELL}>
-              Page
-            </th>
-            <th scope="col" className={`${HEAD_CELL} text-right`}>
-              Time on page
-            </th>
-            <th scope="col" className={HEAD_CELL}>
-              Bot
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {stats.latest.map((visit, visitIdx) => (
-            <tr key={`${visit.at}-${visitIdx.toString()}`}>
-              <td className={`${CELL} whitespace-nowrap`}>
-                {boatTime(Date.parse(visit.at), timeZone)}
-              </td>
-              <td className={CELL}>
-                {placeLabel(visit.city, visit.region, visit.country)}
-              </td>
-              <td className={`${CELL} break-all`}>{visit.path}</td>
-              <td className={NUMBER_CELL}>
-                {formatSeconds(visit.visibleSeconds)}
-              </td>
-              <td className={CELL}>{visit.isBot ? 'Bot' : ''}</td>
+    <div>
+      <div className="overflow-x-auto">
+        <table className={TABLE}>
+          <caption className="mb-2 text-left text-base font-semibold">
+            Latest visits (times in the boat&rsquo;s zone)
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col" className={HEAD_CELL}>
+                Time
+              </th>
+              <th scope="col" className={HEAD_CELL}>
+                Place
+              </th>
+              <th scope="col" className={HEAD_CELL}>
+                Page
+              </th>
+              <th scope="col" className={`${HEAD_CELL} text-right`}>
+                Time on page
+              </th>
+              <th scope="col" className={HEAD_CELL}>
+                Bot
+              </th>
             </tr>
-          ))}
-        </tbody>
-      </table>
+          </thead>
+          <tbody>
+            {lines.map((visit, visitIdx) => (
+              <tr key={`${visit.at}-${visitIdx.toString()}`}>
+                <td className={`${CELL} whitespace-nowrap`}>
+                  {boatTime(Date.parse(visit.at), timeZone)}
+                </td>
+                <td className={CELL}>
+                  {placeLabel(visit.city, visit.region, visit.country)}
+                </td>
+                <td className={`${CELL} break-all`}>{visit.path}</td>
+                <td className={NUMBER_CELL}>
+                  {formatSeconds(visit.visibleSeconds)}
+                </td>
+                <td className={CELL}>{visit.isBot ? 'Bot' : ''}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {next === null ? (
+        <p className={`mt-3 text-sm ${MUTED}`}>{VISITS_END}</p>
+      ) : (
+        <div className="mt-4 flex flex-col items-start gap-2">
+          <div ref={marker} aria-hidden="true" />
+          {failed ? (
+            <p className="text-sm font-semibold" role="alert">
+              {VISITS_OLDER_FAILED}
+            </p>
+          ) : null}
+          <button
+            type="button"
+            className="min-h-11 rounded-md border border-ink-muted/60 bg-surface px-5 py-2 font-semibold text-ink disabled:opacity-60"
+            disabled={loading}
+            onClick={loadOlder}
+          >
+            {loading ? 'Loading…' : failed ? 'Try again' : 'Load older visits'}
+          </button>
+        </div>
+      )}
     </div>
   );
 }
@@ -386,9 +472,9 @@ function Ready({
         </div>
       )}
       {stats.latest.length === 0 ? (
-        <p className="text-sm">No visits in the last 30 days.</p>
+        <p className="text-sm">No visits in the last 90 days.</p>
       ) : (
-        <LatestTable stats={stats} timeZone={timeZone} />
+        <LatestVisits stats={stats} timeZone={timeZone} />
       )}
       <Lifetime stats={stats} />
     </div>

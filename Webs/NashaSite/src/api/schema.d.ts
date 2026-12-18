@@ -84,6 +84,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/stats/visits/latest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetVisitLatest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/stats/lifetime": {
         parameters: {
             query?: never;
@@ -1653,6 +1669,11 @@ export interface components {
             /** Format: int32 */
             visits: number | string;
         };
+        VisitLatestPage: {
+            lines: components["schemas"]["VisitLine"][];
+            /** Format: date-time */
+            next: null | string;
+        };
         VisitLifetime: {
             /** Format: int64 */
             visits: number | string;
@@ -1713,6 +1734,8 @@ export interface components {
             available: boolean;
             periods: components["schemas"]["VisitPeriod"][];
             latest: components["schemas"]["VisitLine"][];
+            /** Format: date-time */
+            latestNext: null | string;
             lifetime: components["schemas"]["VisitLifetime"];
         };
     };
@@ -1876,6 +1899,46 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VisitStatsResponse"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetVisitLatest: {
+        parameters: {
+            query?: {
+                before?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["VisitLatestPage"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
                 };
             };
             /** @description Not Found */

@@ -76,6 +76,7 @@ const STATS = {
       isBot: false,
     },
   ],
+  latestNext: null,
   lifetime: {
     visits: 500,
     totalSeconds: 9000,
@@ -159,6 +160,89 @@ test('the beacon sets no cookie and writes no storage of its own', async ({
   expect(keys.filter((key) => /visit|beacon/i.test(key))).toEqual([]);
 });
 
+// n visits a minute apart, newest first, the first one at startMinute.
+function lines(count: number, startMinute: number) {
+  return Array.from({ length: count }, (_unused, visitIdx) => ({
+    at: new Date(
+      Date.UTC(2026, 11, 17, 15, 0) - (startMinute + visitIdx) * 60_000,
+    ).toISOString(),
+    city: 'Miami',
+    region: 'Florida',
+    country: 'US',
+    path: `/page-${(startMinute + visitIdx).toString()}/`,
+    visibleSeconds: 5,
+    isBot: false,
+  }));
+}
+
+test('older visits load 20 at a time, by button, and then the list ends', async ({
+  page,
+}) => {
+  const asked: string[] = [];
+  await stubStats(page, {
+    ...STATS,
+    latest: lines(20, 0),
+    latestNext: lines(1, 19)[0]?.at,
+  });
+  await page.route('**/api/stats/visits/latest*', async (route) => {
+    const before = new URL(route.request().url()).searchParams.get('before');
+    asked.push(before ?? '');
+    const second = asked.length === 2;
+    await route.fulfill({
+      json: second
+        ? { lines: lines(5, 40), next: null }
+        : { lines: lines(20, 20), next: lines(1, 39)[0]?.at },
+    });
+  });
+  await stubSignIn(page, 'owner');
+  await page.goto('/stats/');
+  const card = page.locator('[data-visits-card]');
+  const rows = card
+    .getByRole('table', { name: /Latest visits/ })
+    .locator('tbody tr');
+  await expect(rows).toHaveCount(20);
+  await expect(
+    card.getByRole('table', { name: /Latest visits/ }),
+  ).not.toHaveText(/Latest \d+ visits/);
+
+  await card.getByRole('button', { name: 'Load older visits' }).click();
+  await expect(rows).toHaveCount(40);
+  expect(asked[0]).toBe(lines(1, 19)[0]?.at);
+
+  await card.getByRole('button', { name: 'Load older visits' }).click();
+  await expect(rows).toHaveCount(45);
+  await expect(card).toContainText('That is every visit in the last 90 days');
+  await expect(
+    card.getByRole('button', { name: 'Load older visits' }),
+  ).toHaveCount(0);
+});
+
+test('a failed load of older visits says so and Try again loads them', async ({
+  page,
+}) => {
+  await stubStats(page, {
+    ...STATS,
+    latest: lines(20, 0),
+    latestNext: lines(1, 19)[0]?.at,
+  });
+  let calls = 0;
+  await page.route('**/api/stats/visits/latest*', async (route) => {
+    calls += 1;
+    await (calls === 1
+      ? route.fulfill({ status: 500, json: { title: 'No', status: 500 } })
+      : route.fulfill({ json: { lines: lines(3, 20), next: null } }));
+  });
+  await stubSignIn(page, 'owner');
+  await page.goto('/stats/');
+  const card = page.locator('[data-visits-card]');
+  await card.getByRole('button', { name: 'Load older visits' }).click();
+  await expect(card.getByRole('alert')).toContainText('could not be loaded');
+  await card.getByRole('button', { name: 'Try again' }).click();
+  await expect(
+    card.getByRole('table', { name: /Latest visits/ }).locator('tbody tr'),
+  ).toHaveCount(23);
+});
+
 const NOT_OWNER: SignInState[] = ['signedOut', 'guest', 'crew', 'editor'];
 
 for (const state of NOT_OWNER) {
@@ -201,7 +285,7 @@ test('the Owner sees periods, latest visits and lifetime regions', async ({
     card.getByText('Last 7 days: average 45 s a page'),
   ).toBeVisible();
   await expect(
-    card.getByRole('table', { name: /Latest 1 visits/ }),
+    card.getByRole('table', { name: /Latest visits/ }),
   ).toContainText('/stats/');
   await card.getByLabel('Today').check();
   await expect(

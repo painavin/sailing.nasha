@@ -22,6 +22,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import {
   VISITS_EMPTY,
+  VISITS_END,
   VISITS_FAILED,
   VISITS_LOADING,
   VISITS_LOCAL,
@@ -63,6 +64,7 @@ const STATS: VisitStatsResponse = {
       isBot: true,
     },
   ],
+  latestNext: null,
   lifetime: {
     visits: 500,
     totalSeconds: 9000,
@@ -145,6 +147,24 @@ describe('VisitsView', () => {
     expect(html).toContain('/stats/');
     expect(html).toContain('Bot');
     expect(html).toContain('<th scope="col"');
+  });
+
+  it('heads the list without a count and ends it with a note', () => {
+    const html = draw({ phase: 'ready', stats: STATS, timeZone: 'UTC' });
+    expect(html).toContain('Latest visits (times in the boat');
+    expect(html).not.toMatch(/Latest \d+ visits/);
+    expect(html).toContain(VISITS_END);
+    expect(html).not.toContain('Load older visits');
+  });
+
+  it('offers a button to load older visits while there are some', () => {
+    const html = draw({
+      phase: 'ready',
+      stats: { ...STATS, latestNext: '2026-12-17T15:00:00Z' },
+      timeZone: 'UTC',
+    });
+    expect(html).toContain('Load older visits');
+    expect(html).not.toContain(VISITS_END);
   });
 });
 

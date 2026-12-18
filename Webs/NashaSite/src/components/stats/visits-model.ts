@@ -81,7 +81,24 @@ export interface VisitStatsResponse {
   available: boolean;
   periods: VisitPeriod[];
   latest: VisitLine[];
+  // The "before" of the next page of older visits; null when there is none.
+  latestNext: string | null;
   lifetime: VisitLifetime;
+}
+
+export interface VisitLatestPage {
+  lines: VisitLine[];
+  next: string | null;
+}
+
+function toVisitLine(line: Schemas['VisitLine']): VisitLine {
+  return { ...line, visibleSeconds: toNumber(line.visibleSeconds) };
+}
+
+export function toVisitLatestPage(
+  body: Schemas['VisitLatestPage'],
+): VisitLatestPage {
+  return { lines: body.lines.map(toVisitLine), next: body.next };
 }
 
 export function toVisitStats(
@@ -104,10 +121,8 @@ export function toVisitStats(
         visits: toNumber(place.visits),
       })),
     })),
-    latest: body.latest.map((line) => ({
-      ...line,
-      visibleSeconds: toNumber(line.visibleSeconds),
-    })),
+    latest: body.latest.map(toVisitLine),
+    latestNext: body.latestNext,
     lifetime: {
       visits: toNumber(body.lifetime.visits),
       totalSeconds: toNumber(body.lifetime.totalSeconds),

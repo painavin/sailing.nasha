@@ -36,6 +36,16 @@ public static class VisitsRoutes
     // a VisitStatsResponse.
     public const string Stats = "stats/visits";
 
+    // GET, Owner only (404 for anyone else), private and no-store: the next
+    // page of the latest visits, a VisitLatestPage. Query: before (the
+    // VisitLatestPage.Next of the page before, exclusive).
+    public const string Latest = "stats/visits/latest";
+
+    public const string BeforeParameter = "before";
+
+    // The latest visits come LatestPageSize at a time, newest first.
+    public const int LatestPageSize = 20;
+
     public const int MaxBodyBytes = 2048;
 
     public const int MaxPathLength = 200;
@@ -105,10 +115,17 @@ public sealed record VisitLifetime(
     DateTimeOffset? LastRolledAt,
     IReadOnlyList<VisitRegionTotal> Regions);
 
+// Next is the time of the oldest line in Lines when older visits exist, else
+// null; it is the "before" of the request for the following page.
+public sealed record VisitLatestPage(
+    IReadOnlyList<VisitLine> Lines,
+    DateTimeOffset? Next);
+
 // Available is false where there is no Application Insights (Local); the
 // lists are then empty.
 public sealed record VisitStatsResponse(
     bool Available,
     IReadOnlyList<VisitPeriod> Periods,
     IReadOnlyList<VisitLine> Latest,
+    DateTimeOffset? LatestNext,
     VisitLifetime Lifetime);

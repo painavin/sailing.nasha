@@ -565,8 +565,8 @@ public class VisitStatsFacts
             VisitQueries.TopPlaces(Day(12, 1), to),
             StringComparison.Ordinal);
         Assert.Contains(
-            "take 50",
-            VisitQueries.Latest(Day(12, 1), to),
+            "take 21",
+            VisitQueries.Latest(Day(12, 1), to, 21),
             StringComparison.Ordinal);
     }
 
