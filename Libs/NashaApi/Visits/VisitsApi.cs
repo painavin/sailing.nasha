@@ -13,9 +13,10 @@
  *
  *      POST /api/visits, anonymous: validates one of the two beacon shapes,
  *      flags a bot from the browser string (which is not kept) and forwards
- *      the event. The visitor's address goes to the sink only as the event's
- *      location and is held nowhere else except, in memory, by the rate
- *      limiter. A refused body records nothing and is never echoed back.
+ *      the event. The visitor's address is never given to the sink: the
+ *      place comes from the host's own request telemetry, and the address
+ *      is held, in memory, only by the rate limiter. A refused body records
+ *      nothing and is never echoed back.
  *
  * Author
  *
@@ -36,8 +37,7 @@ using NashaLib.Common.Visits;
 
 namespace NashaApi.Apis;
 
-// What the sink is given. The visitor's address is a separate argument, so no
-// event field can carry it.
+// What the sink is given: no address, so no event field can carry it.
 public sealed record VisitEvent(
     string Name,
     string VisitId,
@@ -48,9 +48,7 @@ public sealed record VisitEvent(
 
 public interface IVisitSink
 {
-    // The address is used only as the event's location: the platform looks
-    // up the place and then masks it.
-    void Record(VisitEvent visit, string? address);
+    void Record(VisitEvent visit);
 }
 
 public sealed partial class VisitsApi(
@@ -101,7 +99,7 @@ public sealed partial class VisitsApi(
         }
 
         bool isBot = VisitBots.IsBot(request.Headers.UserAgent.ToString());
-        sink.Record(visit with { IsBot = isBot }, address);
+        sink.Record(visit with { IsBot = isBot });
         return Result.Success();
     }
 

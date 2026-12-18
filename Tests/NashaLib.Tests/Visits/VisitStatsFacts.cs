@@ -670,6 +670,23 @@ public class VisitStatsFacts
     }
 
     [Fact]
+    public void TheVisitsTakeTheirPlaceFromTheBeaconRequestTelemetry()
+    {
+        DateTimeOffset to = Day(12, 17);
+
+        string query = VisitQueries.Visits(Day(12, 1), to);
+
+        Assert.Contains("AppRequests", query, StringComparison.Ordinal);
+        Assert.Contains(
+            $"Name == \"{VisitEventNames.BeaconRequestName}\"",
+            query,
+            StringComparison.Ordinal
+        );
+        Assert.Contains("on OperationId", query, StringComparison.Ordinal);
+        Assert.DoesNotContain("ClientCity", query.Split("let places")[0]);
+    }
+
+    [Fact]
     public void ThePeriodsStartAtTodayAndTheLastSevenAndThirtyDays()
     {
         DateTimeOffset now = new(2026, 12, 17, 15, 30, 0, TimeSpan.Zero);

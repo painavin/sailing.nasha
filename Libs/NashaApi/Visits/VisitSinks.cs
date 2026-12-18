@@ -71,7 +71,7 @@ public static class VisitBots
 public sealed class ApplicationInsightsVisitSink(TelemetryClient telemetry)
     : IVisitSink
 {
-    public void Record(VisitEvent visit, string? address)
+    public void Record(VisitEvent visit)
     {
         ArgumentNullException.ThrowIfNull(visit);
 
@@ -90,12 +90,6 @@ public sealed class ApplicationInsightsVisitSink(TelemetryClient telemetry)
             events.Metrics[VisitEventNames.VisibleMsMetric] = visibleMs;
         }
 
-        // The one use of the address: the location the platform resolves.
-        if (address is not null)
-        {
-            events.Context.Location.Ip = address;
-        }
-
         telemetry.TrackEvent(events);
     }
 }
@@ -103,7 +97,7 @@ public sealed class ApplicationInsightsVisitSink(TelemetryClient telemetry)
 public sealed partial class LogVisitSink(ILogger<LogVisitSink> logger)
     : IVisitSink
 {
-    public void Record(VisitEvent visit, string? address)
+    public void Record(VisitEvent visit)
     {
         ArgumentNullException.ThrowIfNull(visit);
 

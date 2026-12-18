@@ -58,10 +58,9 @@ public class VisitsApiFacts
 
     private sealed class RecordingSink : IVisitSink
     {
-        public List<(VisitEvent Visit, string? Address)> Seen { get; } = [];
+        public List<(VisitEvent Visit, int Count)> Seen { get; } = [];
 
-        public void Record(VisitEvent visit, string? address) =>
-            Seen.Add((visit, address));
+        public void Record(VisitEvent visit) => Seen.Add((visit, 0));
     }
 
     private sealed record Rig(
@@ -296,14 +295,13 @@ public class VisitsApiFacts
     }
 
     [Fact]
-    public async Task TheAddressIsOnlyTheLocationArgumentAndInNoEventField()
+    public async Task TheAddressIsNeverGivenToTheSinkAndIsInNoEventField()
     {
         Rig rig = CreateRig();
 
         await rig.Api.RecordAsync(Post(Open), default);
         await rig.Api.RecordAsync(Post(Leave(5)), default);
 
-        Assert.All(rig.Sink.Seen, seen => Assert.Equal(Address, seen.Address));
         Assert.All(rig.Sink.Seen, seen =>
         {
             string fields = string.Join(
@@ -323,7 +321,7 @@ public class VisitsApiFacts
     }
 
     [Fact]
-    public async Task TheEventCarriesTheAddressOnlyAsItsLocation()
+    public async Task TheEventCarriesNoAddressAnywhere()
     {
         List<ITelemetry> sent = [];
         TelemetryConfiguration configuration = new()
@@ -346,7 +344,7 @@ public class VisitsApiFacts
         foreach (ITelemetry item in sent)
         {
             EventTelemetry telemetry = Assert.IsType<EventTelemetry>(item);
-            Assert.Equal(Address, telemetry.Context.Location.Ip);
+            Assert.True(string.IsNullOrEmpty(telemetry.Context.Location.Ip));
             string everythingElse = string.Join(
                 '|',
                 new[]
