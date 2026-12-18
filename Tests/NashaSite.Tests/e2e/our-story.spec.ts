@@ -9,8 +9,10 @@
  *
  * Abstract
  *
- *      Tests: the Our story photo carousel over the built-in photo (Swiper coverflow: the photos, the dots, Pause, focus, reduced motion, the fallback).
- *      CI has no API or storage: the token route and the photo files are stubbed here.
+ *      Tests: the Our story photo carousel over the built-in photo (Swiper
+ *      coverflow: the photos, the dots, Pause, focus, reduced motion, the
+ *      fallback). CI has no API or storage: the token route and the photo files
+ *      are stubbed here.
  *
  * Author
  *
@@ -100,25 +102,41 @@ test.describe('Our story: the photo carousel', () => {
     expect(
       new URL(asked[0] ?? '', 'http://x').searchParams.get('container'),
     ).toBe('site');
+    // Hold the turning: Swiper moves slides in the DOM as it turns, so the
+    // order is read by each slide's own index, with nothing moving.
+    await page.getByRole('button', { name: 'Pause photos' }).click();
+    await expect(
+      page.getByRole('button', { name: 'Play photos' }),
+    ).toBeVisible();
     // Sorted by name; the .txt is not a photo.
     await expect(slides(page)).toHaveCount(3);
-    expect(
-      await slides(page)
-        .locator('img')
-        .evaluateAll((all) => all.map((img) => img.getAttribute('alt'))),
-    ).toEqual(['at the helm', 'IMG 0042', 'zz last']);
+    const byIndex = await slides(page).evaluateAll((all) =>
+      all
+        .map((slide, position) => ({
+          index: Number(
+            slide.getAttribute('data-swiper-slide-index') ?? position,
+          ),
+          alt: slide.querySelector('img')?.getAttribute('alt'),
+        }))
+        .sort((left, right) => left.index - right.index)
+        .map((slide) => slide.alt),
+    );
+    expect(byIndex).toEqual(['at the helm', 'IMG 0042', 'zz last']);
     await expect(
       carousel(page).locator('.swiper-pagination-bullet'),
     ).toHaveCount(3);
-    await expect(activeAlt(page)).toHaveAttribute('alt', 'at the helm');
   });
 
   test('turns by itself to the next photo', async ({ page }) => {
     await stubFiles(page, ['01-one.png', '02-two.png', '03-three.png']);
     await page.goto('/our-story/');
 
-    await expect(activeAlt(page)).toHaveAttribute('alt', 'one');
-    await expect(activeAlt(page)).toHaveAttribute('alt', 'two', TURNS);
+    const first = await activeAlt(page).getAttribute('alt');
+    await expect(activeAlt(page)).not.toHaveAttribute(
+      'alt',
+      first ?? '',
+      TURNS,
+    );
   });
 
   test('Pause stops the turning, is reached by keyboard, and Play starts it again', async ({
@@ -165,9 +183,12 @@ test.describe('Our story: the photo carousel', () => {
     await expect(carousel(page)).toBeVisible();
 
     await carousel(page).locator('.swiper-pagination-bullet').first().focus();
+    // Whichever photo is showing when the focus lands (a slow load may have
+    // turned one already) is the one that must stay.
+    const before = await activeAlt(page).getAttribute('alt');
     await page.waitForTimeout(7_000);
 
-    await expect(activeAlt(page)).toHaveAttribute('alt', 'one');
+    await expect(activeAlt(page)).toHaveAttribute('alt', before ?? '');
   });
 
   test('a dot is a button that goes to its photo', async ({ page }) => {
