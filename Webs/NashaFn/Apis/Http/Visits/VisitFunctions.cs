@@ -70,3 +70,25 @@ public sealed class GetVisitStats(
             principal);
     }
 }
+
+public sealed class GetVisitLatest(
+    PrincipalReader reader, VisitStatsApi visitStatsApi)
+{
+    [Function(nameof(GetVisitLatest))]
+    public async Task<IActionResult> Run(
+        [HttpTrigger(
+            AuthorizationLevel.Anonymous,
+            "get",
+            Route = VisitsRoutes.Latest)] HttpRequest request,
+        CancellationToken cancellationToken)
+    {
+        PerUserResponse.MarkNoStore(request.HttpContext.Response);
+        NashaPrincipal principal = reader.Read(request);
+        return LogbookHttp.ToHttp(
+            await visitStatsApi.GetLatestAsync(
+                principal,
+                request.Query[VisitsRoutes.BeforeParameter],
+                cancellationToken),
+            principal);
+    }
+}

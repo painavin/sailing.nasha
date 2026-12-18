@@ -23,6 +23,7 @@
  */
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -46,6 +47,9 @@ public sealed class VisitStatsApi(
     public const string Period7Days = "7d";
 
     public const string Period30Days = "30d";
+
+    // The detail is kept 90 days (the workspace retention).
+    public const int LatestDays = 90;
 
     public static readonly TimeSpan CacheFor = TimeSpan.FromSeconds(60);
 
@@ -94,7 +98,8 @@ public sealed class VisitStatsApi(
 
             VisitStatsResponse built = logs.IsAvailable
                 ? await BuildAsync(now, lifetime.Value, cancellationToken)
-                : new VisitStatsResponse(false, [], [], lifetime.Value);
+                : new VisitStatsResponse(
+                    false, [], [], null, lifetime.Value);
             _cached = built;
             _cachedAt = now;
             return built;
@@ -134,14 +139,70 @@ public sealed class VisitStatsApi(
         ];
         Task<IReadOnlyList<IReadOnlyDictionary<string, object?>>> latestTask =
             logs.QueryAsync(
-                VisitQueries.Latest(periods[^1].From, to), cancellationToken);
+                VisitQueries.Latest(
+                    now.AddDays(-LatestDays),
+                    to,
+                    VisitsRoutes.LatestPageSize + 1),
+                cancellationToken);
         Task[] all = [.. periodTasks, latestTask];
         await Task.WhenAll(all);
 
-        List<VisitLine> latest = [];
-        foreach (IReadOnlyDictionary<string, object?> row in latestTask.Result)
+        VisitLatestPage first = ToPage(latestTask.Result);
+        return new VisitStatsResponse(
+            true,
+            [.. periodTasks.Select(task => task.Result)],
+            first.Lines,
+            first.Next,
+            lifetime);
+    }
+
+    // The next page of the latest visits, older than before (exclusive).
+    // A missing or unreadable before is a 400, not the first page.
+    public async Task<Result<VisitLatestPage>> GetLatestAsync(
+        NashaPrincipal principal,
+        string? before,
+        CancellationToken cancellationToken)
+    {
+        Result access = CheckAccess(principal);
+        if (access.IsFailure)
         {
-            latest.Add(new VisitLine(
+            return access.Error;
+        }
+
+        if (!DateTimeOffset.TryParse(
+            before,
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal,
+            out DateTimeOffset limit))
+        {
+            return Error.Validation("The before time isn't valid.");
+        }
+
+        if (!logs.IsAvailable)
+        {
+            return new VisitLatestPage([], null);
+        }
+
+        DateTimeOffset now = timeProvider.GetUtcNow();
+        IReadOnlyList<IReadOnlyDictionary<string, object?>> rows =
+            await logs.QueryAsync(
+                VisitQueries.Latest(
+                    now.AddDays(-LatestDays),
+                    limit,
+                    VisitsRoutes.LatestPageSize + 1),
+                cancellationToken);
+        return ToPage(rows);
+    }
+
+    // The extra row only says that older visits exist: it is not shown.
+    private static VisitLatestPage ToPage(
+        IReadOnlyList<IReadOnlyDictionary<string, object?>> rows)
+    {
+        List<VisitLine> lines = [];
+        foreach (IReadOnlyDictionary<string, object?> row in rows
+            .Take(VisitsRoutes.LatestPageSize))
+        {
+            lines.Add(new VisitLine(
                 VisitRow.Time(row, "t"),
                 VisitRow.Text(row, "city"),
                 VisitRow.Text(row, "region"),
@@ -151,11 +212,9 @@ public sealed class VisitStatsApi(
                 VisitRow.Bool(row, "isBot")));
         }
 
-        return new VisitStatsResponse(
-            true,
-            [.. periodTasks.Select(task => task.Result)],
-            latest,
-            lifetime);
+        bool more = rows.Count > VisitsRoutes.LatestPageSize;
+        return new VisitLatestPage(
+            lines, more && lines.Count > 0 ? lines[^1].At : null);
     }
 
     private async Task<VisitPeriod> ReadPeriodAsync(

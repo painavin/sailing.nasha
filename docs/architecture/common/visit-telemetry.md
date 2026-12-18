@@ -1,7 +1,7 @@
 # Visit telemetry: pages, time spent and where visitors are from, with no personal data stored
 
 > Feature: [Visit telemetry](../../features.md#visit-telemetry).
-> Last updated: 2026-12-17 (server built, section 12). DRAFT FOR REVIEW: nothing here is built. Rewritten the same day after Navin's decision to store no IP address and nothing on the visitor's device (section 6).
+> Last updated: 2026-12-17 (the latest visits load 20 at a time; server built, section 12). DRAFT FOR REVIEW: nothing here is built. Rewritten the same day after Navin's decision to store no IP address and nothing on the visitor's device (section 6).
 
 ## 1. The design in short
 
@@ -72,7 +72,7 @@ sequenceDiagram
 ## 5. Reading the numbers
 
 - **Route:** `GET /api/stats/visits`, **Owner only** (a 404 for anyone else, like an unreadable record; the Stats page itself is public, so the card draws only for the Owner and fetches after sign-in), `private, no-store`. The answer is built by a few queries (Kusto) over Application Insights through the Log Analytics query client (`Azure.Monitor.Query`) with the Function's managed identity, cached for 60 seconds per instance.
-- **The answer:** for today, 7 days and 30 days: visits, average and total time on a page, bot visits on their own line; the top 10 pages and the top 10 places (city, region, country); the latest 50 visits (time, city, region, country, path, time spent, bot flag); and the lifetime totals.
+- **The answer:** for today, 7 days and 30 days: visits, average and total time on a page, bot visits on their own line; the top 10 pages and the top 10 places (city, region, country); the latest visits, 20 at a time (the card loads 20 older ones as the Owner scrolls or presses a button, back to the 90 days kept; time, city, region, country, path, time spent, bot flag); and the lifetime totals.
 - **Lifetime totals** (the settings store, one record `stats:visits`): a table of rows, one per **country, region and path**, each holding the number of visits and the total visible time. A daily timer in NashaFn (`VisitRollup`, 00:10 UTC) queries yesterday's visits grouped by country, region and path and **adds** them, once: the record holds `lastRolledDate`, so a re-run or a late run changes nothing. Everything adds exactly, because there is no unique count to merge. From the rows the card shows **lifetime visits per region** (rows added across paths) and **lifetime visits per page from each region**. The city is **not** kept in the lifetime table: it stays coarse (Navin: region and page).
 - **Size:** about 80 bytes a row. At 5,000 rows (say 50 pages from 100 regions) the record is about 400 KB, under Cosmos's 2 MB item limit; if it ever nears that the rows move to a blob (noted in the Limits).
 - **The Stats card** (`Webs/NashaSite/src/components/stats/VisitsCard.tsx`): the numbers, the tables (pages, places, lifetime regions and, under a region, its pages) and the latest-visits list, light and dark, loading, error and empty states, and "no visit data in Local".
@@ -95,7 +95,7 @@ sequenceDiagram
 | Path | 200 characters |
 | `visibleMs` | at most 4 hours |
 | Detail kept | 90 days (the workspace retention; changing it is a Bicep setting) |
-| Latest visits shown | 50 |
+| Latest visits per page | 20 (`VisitsRoutes.LatestPageSize`), older pages on request, back 90 days |
 | Query cache | 60 seconds |
 | Lifetime totals | one row per country, region and path, about 80 bytes each; to a blob past about 20,000 rows |
 
@@ -141,7 +141,7 @@ Order: this document, Navin's review, **a trial first** ([trials](../../instruct
 | 2 | The script stores nothing in the browser, so unique and returning visitors do not exist | Yes: it is what keeps the site free of a consent banner | |
 | 3 | Lifetime totals are kept per country, region and page (visits and time), not per city | Yes: your list says region; the city stays in the 90-day detail | |
 | 4 | The card shows people by default and bots on their own line | Yes | |
-| 5 | The detail is 90 days; the card shows today, 7 and 30 days; the latest 50 visits | Yes | |
+| 5 | The detail is 90 days; the card shows today, 7 and 30 days; the latest visits, 20 at a time as the Owner scrolls | Yes | |
 | 6 | The privacy page is rewritten to say what is recorded and that nothing is stored in the browser | Required: the page says the opposite today | |
 | 7 | A trial before the build: prove the city arrives and the address is masked in Application Insights | Yes: the whole design rests on it | |
 
@@ -154,3 +154,4 @@ Order: this document, Navin's review, **a trial first** ([trials](../../instruct
 - **Lifetime totals:** the record `stats:visits` is a document in the settings store (`VisitTotalsStore`); rows are people only (bots are left out) and hold visits and total milliseconds. The first run adds yesterday only; a missed day is caught up in order, at most 90 days back.
 - **Retention:** the workspace retention default in `Infra/modules/monitoring.bicep` is now 90 days (it was 30), to match section 7. The role `Log Analytics Reader` on `svnasha-log` is assigned to the Function app in `functionAppRoles.bicep`. Navin deploys after `what-if`, and the role must exist before the first Stats read or roll-up.
 - **Bots and `Visits` (decided at integration, 2026-12-17):** `VisitPeriod.Visits`, the average and total time, the top pages, the top places and the lifetime totals count **people only**; bots are counted separately in `BotVisits` and appear, flagged, in the latest-visits list. The card says "N bots not counted" under each total. Code: `Libs/NashaLib/Common/Visits/VisitQueries.cs` (`isBot == false`).
+- **The latest visits, lazily (Navin, 2026-12-17):** `GET /api/stats/visits` carries the first 20 lines in `Latest` and `LatestNext`, the time of the oldest line when older visits exist. `GET /api/stats/visits/latest?before=<ISO time>` (`VisitsRoutes.Latest`) answers a `VisitLatestPage` of the next 20 older than `before`, exclusive. Owner only (404 for everyone else, checked first), private and no-store, no cache and no rate limit (as the stats route has none). The query asks for 21 rows and shows 20; the 21st only says that `Next` is set. A missing or unreadable `before` is a 400 and not the first page. Local answers an empty page. The window is 90 days back (`VisitStatsApi.LatestDays`), so the end note says "every visit in the last 90 days". Two visits in the very same instant at a page boundary could be skipped; the times have 100 ns resolution, so this is accepted. The card (`LatestVisits` in `VisitsCard.tsx`) loads when a marker near the list's end scrolls into view (an IntersectionObserver) or when "Load older visits" is pressed, never while a load is on its way; a failure shows a message and "Try again".

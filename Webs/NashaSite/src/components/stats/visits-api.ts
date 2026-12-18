@@ -20,7 +20,12 @@
 import { api, NASHA_VESSEL } from '../../api/client';
 import { settle } from '../logbook/data/logbook-api';
 import { boatTimeZoneOf } from '../logbook/data/model';
-import { toVisitStats, type VisitStatsResponse } from './visits-model';
+import {
+  toVisitLatestPage,
+  toVisitStats,
+  type VisitLatestPage,
+  type VisitStatsResponse,
+} from './visits-model';
 
 export type VisitStatsOutcome =
   | { kind: 'ready'; stats: VisitStatsResponse }
@@ -47,6 +52,29 @@ export async function fetchVisitStats(
     return result.data === undefined
       ? { kind: 'failed' }
       : { kind: 'ready', stats: toVisitStats(result.data) };
+  } catch {
+    return signal.aborted ? { kind: 'aborted' } : { kind: 'failed' };
+  }
+}
+
+export type VisitLatestOutcome =
+  | { kind: 'ready'; page: VisitLatestPage }
+  | { kind: 'failed' }
+  | { kind: 'aborted' };
+
+// The next page of older visits; before is the previous page's next.
+export async function fetchVisitLatest(
+  before: string,
+  signal: AbortSignal,
+): Promise<VisitLatestOutcome> {
+  try {
+    const result = await api.GET('/api/stats/visits/latest', {
+      params: { query: { before } },
+      signal,
+    });
+    return result.data === undefined
+      ? { kind: 'failed' }
+      : { kind: 'ready', page: toVisitLatestPage(result.data) };
   } catch {
     return signal.aborted ? { kind: 'aborted' } : { kind: 'failed' };
   }

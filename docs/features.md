@@ -433,7 +433,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 
 - **Status:** Building (2026-12-17). Open item 161.
 - **Who sees it:** the Owner reads the numbers on a card on the Stats page; nobody else.
-- **What:** every page view is recorded as the page, the visitor's city, region and country (worked out from the address, which is then discarded), how long the page was visible and a bot flag. Nothing is stored in the browser and no IP address, visitor id or browser string is kept. A tiny first-party script sends two beacons to our API, which forwards them to Application Insights. The card shows visits, time on a page, top pages and places and the latest visits for today, 7 and 30 days; detail is kept 90 days, and lifetime totals per region and per page from each region are kept in the settings store.
+- **What:** every page view is recorded as the page, the visitor's city, region and country (worked out from the address, which is then discarded), how long the page was visible and a bot flag. Nothing is stored in the browser and no IP address, visitor id or browser string is kept. A tiny first-party script sends two beacons to our API, which forwards them to Application Insights. The card shows visits, time on a page, top pages and places and the latest visits (20 at a time, older ones as the Owner scrolls) for today, 7 and 30 days; detail is kept 90 days, and lifetime totals per region and per page from each region are kept in the settings store.
 - **Why:** Navin wants to know which pages are visited, for how long, from where, and lifetime totals per region and per page and region (2026-12-17). Application Insights is the standard store that already exists and masks the address after the location lookup. A first-party beacon is not blocked by ad blockers. No address, id or storage on the device, so no personal data is kept and no consent banner is expected to be needed (not legal advice; the design explains it). Rejected: the browser SDK straight to Application Insights (blocked by ad blockers, no bot flag), our own store with a GeoIP file (more to build and keep), and unique visitors (they need a stored id). Was (same day): the full IP address, a visitor id, a session id and unique visitors, with no privacy and the legal risk accepted; replaced by Navin after the risk was explained, because his numbers need none of it.
 - **Design:** [visit telemetry](architecture/common/visit-telemetry.md).
 - **Code:**
@@ -442,7 +442,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
   Libs/NashaApi/Visits/  (VisitsApi, VisitStatsApi, the sinks, the contract)
   Libs/NashaLib/Common/Visits/  (lifetime totals, roll-up rule and service, queries)
   Webs/NashaFn/Timers/VisitRollup.cs
-  Webs/NashaSite/src/lib/visit-beacon.ts  (planned)
+  Webs/NashaSite/src/lib/visit-beacon.ts
   ```
 
 ### Public files

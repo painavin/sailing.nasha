@@ -46,8 +46,6 @@ public static class VisitQueries
 {
     public const int TopCount = 10;
 
-    public const int LatestCount = 50;
-
     // A leave can arrive after the page's day ends, so leaves are read a day
     // past the end of the visits.
     private const int LeaveSlackDays = 1;
@@ -114,12 +112,15 @@ public static class VisitQueries
         | take {TopCount}
         """;
 
-    public static string Latest(DateTimeOffset from, DateTimeOffset to) =>
+    // Newest first, at most count lines; the caller asks for one more than
+    // it shows, to know whether older visits remain.
+    public static string Latest(
+        DateTimeOffset from, DateTimeOffset to, int count) =>
         $"""
         {Visits(from, to)}
         visits
         | order by t desc
-        | take {LatestCount}
+        | take {count}
         """;
 
     // People only, grouped for the lifetime totals. The city is dropped
