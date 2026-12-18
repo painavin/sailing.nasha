@@ -12,7 +12,7 @@ One record type, the **post**, with a `kind`: `blog`, `journal` and `recipe`, an
 - **One copy** of each post. It is a `Draft`, `Published` or `Unpublished`; a published post changes only when the Editor publishes again.
 - The Editor chooses an **audience** (`public`, `crew`, `editor`, `owner`) for each post. Only Owner and Editor write.
 - **Every post is read from the API and drawn in the browser**, public or not. There is no site rebuild. One call returns a page of complete posts.
-- **Photos** go to the private `media` container and are shown through short-lived read links. The browser strips location data when it uploads.
+- **Photos** go to the private `media` container and are shown through short-lived read links. The browser strips location and camera data when it uploads, for every post, because a post's audience can change to public later; the server does not check ([post media](post-media.md), [the rule](../logbook/photos-and-attachments.md#5-where-the-photo-location-lives-privacy)).
 - **The editor is TipTap** with its standard extensions. The body is the editor's document as JSON **text that the server stores and returns without ever parsing it**. Photos and YouTube videos are nodes in that document. Readers draw it with TipTap's own `generateHTML`.
 - **Five API routes** (section 5).
 

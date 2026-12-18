@@ -4,6 +4,10 @@ This is the table of contents for every project document. **Add new documents he
 
 The flow: a **feature** in [features](features.md) says what we build and why; an **architecture document** under [`architecture/`](architecture/) says how it is built; the **code and tests** cite the architecture document and section in the `Reference` block of their file header (`docs/architecture/tracking/gps-fix-privacy.md section 9`, one path per line).
 
+## The project in brief
+
+SV Nasha (sailingnasha.com) is the website, logbook and boat-monitoring system for a 2020 Lagoon 42 catamaran. Its hailing port is Seattle, WA, and she is currently in Florida. The name comes from **Na**vin and **Sha**nnon. The system carries alarms and remote commands for a real boat and publishes information about real people, so safety and privacy outrank convenience. The boat side (gateway, Signal K, Victron Cerbo GX) is out of scope here: the server defines the contract ([boat check-in](architecture/boat/boat-checkin.md)) and the boat devices meet it, so server options are judged without regard to boat-side effort. Signal K data arrives as JSON deltas in metric (SI) units.
+
 ## Current status and next steps
 
 The site, the logbook, the passage log, the people and settings administration and the Pushover test alarm are built; each feature's Status line in [features](features.md) says what is built, partial or planned, and open items say what is deployed.
