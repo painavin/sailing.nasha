@@ -21,7 +21,12 @@
 import { readFileSync } from 'node:fs';
 import { brotliDecompressSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { languageLabel, meanings, uncheckedMeanings, type Word } from '@site/content/meanings';
+import {
+  languageLabel,
+  meanings,
+  uncheckedMeanings,
+  type Word,
+} from '@site/content/meanings';
 
 const siteRoot = new URL('../../../../Webs/NashaSite/', import.meta.url);
 const allWords = meanings.flatMap((item) => item.words);
@@ -29,7 +34,9 @@ const allWords = meanings.flatMap((item) => item.words);
 // Mirrors the font-family choice in src/components/Meanings.astro.
 function faceFor(word: Word): string {
   if (word.script === 'arabic') return 'Nasha Noto Naskh Arabic';
-  return word.script === 'devanagari' ? 'Nasha Noto Sans Devanagari' : 'Nasha Noto Sans';
+  return word.script === 'devanagari'
+    ? 'Nasha Noto Sans Devanagari'
+    : 'Nasha Noto Sans';
 }
 
 const byNumber = (left: number, right: number): number => left - right;
@@ -50,7 +57,12 @@ describe('meanings', () => {
   });
 
   it('has the agreed words and glosses', () => {
-    expect(meanings.map((item) => [item.words.map((word) => word.text), item.meaning])).toEqual([
+    expect(
+      meanings.map((item) => [
+        item.words.map((word) => word.text),
+        item.meaning,
+      ]),
+    ).toEqual([
       [
         ['наша', 'naša'],
         'In Slavic, Nasha is the feminine possessive pronoun meaning “our” or “ours”. It is often used affectionately as a diminutive for Natasha, linking it to the name’s Christian and historical roots.',
@@ -72,7 +84,9 @@ describe('meanings', () => {
 
   it('never contains नाश ("destruction") anywhere in the data', () => {
     expect(JSON.stringify(meanings)).not.toContain('नाश');
-    expect(JSON.stringify(meanings).normalize('NFD')).not.toContain('नाश'.normalize('NFD'));
+    expect(JSON.stringify(meanings).normalize('NFD')).not.toContain(
+      'नाश'.normalize('NFD'),
+    );
   });
 
   it('labels two languages with "and" and keeps commas for one or three', () => {
@@ -86,26 +100,23 @@ describe('meanings', () => {
   });
 
   it('names each language with its code, in order', () => {
-    expect(allWords.flatMap((word) => word.languages.map((language) => language.lang))).toEqual([
-      'ru',
-      'uk',
-      'bg',
-      'sr',
-      'hr',
-      'sk',
-      'hi',
-      'sa',
-      'fa',
-      'ar',
-    ]);
+    expect(
+      allWords.flatMap((word) =>
+        word.languages.map((language) => language.lang),
+      ),
+    ).toEqual(['ru', 'uk', 'bg', 'sr', 'hr', 'sk', 'hi', 'sa', 'fa', 'ar']);
   });
 
   it('marks Persian and Arabic right-to-left and the rest left-to-right', () => {
-    const rtl = allWords.filter((word) => word.dir === 'rtl').map((word) => word.lang);
+    const rtl = allWords
+      .filter((word) => word.dir === 'rtl')
+      .map((word) => word.lang);
     expect(rtl).toEqual(['fa', 'ar']);
     for (const word of allWords) {
       expect(word.script === 'arabic').toBe(word.dir === 'rtl');
-      expect(word.languages.map((language) => language.lang)).toContain(word.lang.split('-')[0]);
+      expect(word.languages.map((language) => language.lang)).toContain(
+        word.lang.split('-')[0],
+      );
     }
   });
 
@@ -118,7 +129,8 @@ describe('meanings', () => {
   });
 
   it('lists the items still waiting on a native speaker before launch', () => {
-    // Update when a native speaker confirms an item; site-design section 7.4 requires the Arabic one is checked.
+    // Update when a native speaker confirms an item; site-design section 7.4
+    // requires the Arabic one is checked.
     expect(uncheckedMeanings().map((item) => item.id)).toEqual(['arabic']);
   });
 });
@@ -148,16 +160,21 @@ function unicodeRanges(): Map<string, number[]> {
     const family = /font-family:\s*'([^']+)'/u.exec(body)?.[1] ?? '';
     const range = /unicode-range:\s*([^;]+);/u.exec(body)?.[1] ?? '';
     expect(body).toContain('font-display: swap');
-    expect(body).toContain(`url('/fonts/${fontFiles[family] ?? '?'}') format('woff2')`);
+    expect(body).toContain(
+      `url('/fonts/${fontFiles[family] ?? '?'}') format('woff2')`,
+    );
     ranges.set(
       family,
-      range.split(',').map((part) => Number.parseInt(part.trim().replace(/^U\+/u, ''), 16)),
+      range
+        .split(',')
+        .map((part) => Number.parseInt(part.trim().replace(/^U\+/u, ''), 16)),
     );
   }
   return ranges;
 }
 
-// Reads the characters a WOFF2 file maps to glyphs (its cmap table), using Node's own Brotli.
+// Reads the characters a WOFF2 file maps to glyphs (its cmap table), using
+// Node's own Brotli.
 function woff2Codepoints(file: string): Set<number> {
   const data = readFileSync(new URL(`public/fonts/${file}`, siteRoot));
   expect(data.toString('latin1', 0, 4)).toBe('wOF2');
@@ -182,7 +199,8 @@ function woff2Codepoints(file: string): Set<number> {
     if (tagIndex === 63) pos += 4;
     const origLength = readBase128();
     // Known tags 10 and 11 are glyf and loca, whose "transformed" version is 0.
-    const transformed = tagIndex === 10 || tagIndex === 11 ? version === 0 : version !== 0;
+    const transformed =
+      tagIndex === 10 || tagIndex === 11 ? version === 0 : version !== 0;
     const length = transformed ? readBase128() : origLength;
     if (tagIndex === 0) cmapOffset = streamOffset;
     streamOffset += length;
@@ -213,7 +231,11 @@ function woff2Codepoints(file: string): Set<number> {
     } else if (format === 12) {
       for (let groupIdx = 0; groupIdx < sub.readUInt32BE(12); groupIdx++) {
         const group = 16 + groupIdx * 12;
-        for (let cp = sub.readUInt32BE(group); cp <= sub.readUInt32BE(group + 4); cp++) {
+        for (
+          let cp = sub.readUInt32BE(group);
+          cp <= sub.readUInt32BE(group + 4);
+          cp++
+        ) {
           found.add(cp);
         }
       }
@@ -228,7 +250,9 @@ describe('subset fonts', () => {
     const needed = neededByFace();
     expect([...ranges.keys()].sort()).toEqual([...needed.keys()].sort());
     for (const [family, cps] of needed) {
-      expect(ranges.get(family)?.slice().sort(byNumber), family).toEqual([...cps].sort(byNumber));
+      expect(ranges.get(family)?.slice().sort(byNumber), family).toEqual(
+        [...cps].sort(byNumber),
+      );
     }
   });
 
@@ -237,7 +261,10 @@ describe('subset fonts', () => {
       const file = fontFiles[family] ?? '';
       const mapped = woff2Codepoints(file);
       for (const cp of cps) {
-        expect(mapped.has(cp), `${file} lacks U+${cp.toString(16).toUpperCase()}`).toBe(true);
+        expect(
+          mapped.has(cp),
+          `${file} lacks U+${cp.toString(16).toUpperCase()}`,
+        ).toBe(true);
       }
     }
   });

@@ -14,7 +14,11 @@
  */
 import { describe, expect, it } from 'vitest';
 import { HEALTH_PATH } from '@site/api/health';
-import { apiStatusLabel, fetchApiStatus, type FetchLike } from '@site/lib/health-status';
+import {
+  apiStatusLabel,
+  fetchApiStatus,
+  type FetchLike,
+} from '@site/lib/health-status';
 
 const noWait = { retryDelayMs: 0 };
 
@@ -42,17 +46,21 @@ describe('fetchApiStatus', () => {
   });
 
   it('reports offline when the request fails', async () => {
-    const fetchFn: FetchLike = () => Promise.reject(new TypeError('Failed to fetch'));
+    const fetchFn: FetchLike = () =>
+      Promise.reject(new TypeError('Failed to fetch'));
 
     expect(await fetchApiStatus(fetchFn, noWait)).toBe('offline');
   });
 
   it('reports offline for an HTTP error, even with an ok-looking body', async () => {
-    expect(await fetchApiStatus(jsonFetch(healthy, { status: 502 }), noWait)).toBe('offline');
+    expect(
+      await fetchApiStatus(jsonFetch(healthy, { status: 502 }), noWait),
+    ).toBe('offline');
   });
 
   it('reports offline when the body is not JSON', async () => {
-    const fetchFn: FetchLike = () => Promise.resolve(new Response('<html>proxy error</html>'));
+    const fetchFn: FetchLike = () =>
+      Promise.resolve(new Response('<html>proxy error</html>'));
 
     expect(await fetchApiStatus(fetchFn, noWait)).toBe('offline');
   });
@@ -64,8 +72,9 @@ describe('fetchApiStatus', () => {
     },
   );
 
-  // Regression: production showed "API: offline" on the logbook while the API was up, because one
-  // slow (cold start) answer outlasted the old single 5 s attempt.
+  // Regression: production showed "API: offline" on the logbook while the API
+  // was up, because one slow (cold start) answer outlasted the old single 5 s
+  // attempt.
   it('reports ok when a slow first attempt times out but a later one answers', async () => {
     let calls = 0;
     const fetchFn: FetchLike = (_input, init) => {
@@ -80,7 +89,9 @@ describe('fetchApiStatus', () => {
       });
     };
 
-    expect(await fetchApiStatus(fetchFn, { timeoutMs: 20, retryDelayMs: 0 })).toBe('ok');
+    expect(
+      await fetchApiStatus(fetchFn, { timeoutMs: 20, retryDelayMs: 0 }),
+    ).toBe('ok');
     expect(calls).toBe(2);
   });
 
@@ -103,7 +114,9 @@ describe('fetchApiStatus', () => {
       return Promise.reject(new TypeError('Failed to fetch'));
     };
 
-    expect(await fetchApiStatus(fetchFn, { attempts: 3, retryDelayMs: 0 })).toBe('offline');
+    expect(
+      await fetchApiStatus(fetchFn, { attempts: 3, retryDelayMs: 0 }),
+    ).toBe('offline');
     expect(calls).toBe(3);
   });
 

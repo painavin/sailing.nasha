@@ -9,8 +9,9 @@
  *
  * Abstract
  *
- *      Tests: the title is the first heading, the summary the first paragraph with text cut to 400 characters at a
- *      word, nothing from a list, a quote or a photo, and an unreadable body gives nothing.
+ *      Tests: the title is the first heading, the summary the first paragraph
+ *      with text cut to 400 characters at a word, nothing from a list, a quote
+ *      or a photo, and an unreadable body gives nothing.
  *
  * Author
  *
@@ -33,13 +34,17 @@ const text = (value: string, marks?: object[]) => ({
   text: value,
   ...(marks === undefined ? {} : { marks }),
 });
-const doc = (...blocks: object[]) => JSON.stringify({ type: 'doc', content: blocks });
+const doc = (...blocks: object[]) =>
+  JSON.stringify({ type: 'doc', content: blocks });
 const heading = (level: number, ...inline: object[]) => ({
   type: 'heading',
   attrs: { level },
   content: inline,
 });
-const paragraph = (...inline: object[]) => ({ type: 'paragraph', content: inline });
+const paragraph = (...inline: object[]) => ({
+  type: 'paragraph',
+  content: inline,
+});
 
 describe('post fields', () => {
   it('takes the title from the first heading with its marks dropped and its spaces tidied', () => {
@@ -52,7 +57,9 @@ describe('post fields', () => {
 
   it('has no title when the first block is not a heading or the heading is empty', () => {
     expect(deriveFields(doc(paragraph(text('Hello')))).title).toBe('');
-    expect(deriveFields(doc(heading(1), paragraph(text('Hello')))).title).toBe('');
+    expect(deriveFields(doc(heading(1), paragraph(text('Hello')))).title).toBe(
+      '',
+    );
   });
 
   it('takes the summary from the first paragraph that has text', () => {
@@ -70,7 +77,9 @@ describe('post fields', () => {
       heading(1, text('T')),
       {
         type: 'bulletList',
-        content: [{ type: 'listItem', content: [paragraph(text('in a list'))] }],
+        content: [
+          { type: 'listItem', content: [paragraph(text('in a list'))] },
+        ],
       },
       { type: 'blockquote', content: [paragraph(text('quoted'))] },
       { type: 'image', attrs: { mediaId: 'A', alt: 'x' } },
@@ -117,7 +126,14 @@ describe('firstPhotoId', () => {
   it('finds the first photo of the text, also inside a list, and nothing when there is none', () => {
     const image = (mediaId: string) => ({ type: 'image', attrs: { mediaId } });
     expect(
-      firstPhotoId(doc(heading(1, text('T')), paragraph(text('x')), image('A'), image('B'))),
+      firstPhotoId(
+        doc(
+          heading(1, text('T')),
+          paragraph(text('x')),
+          image('A'),
+          image('B'),
+        ),
+      ),
     ).toBe('A');
     expect(
       firstPhotoId(
@@ -127,7 +143,9 @@ describe('firstPhotoId', () => {
         }),
       ),
     ).toBe('L');
-    expect(firstPhotoId(doc(heading(1, text('T')), paragraph(text('x'))))).toBeNull();
+    expect(
+      firstPhotoId(doc(heading(1, text('T')), paragraph(text('x')))),
+    ).toBeNull();
     expect(firstPhotoId('not json')).toBeNull();
   });
 
@@ -135,7 +153,13 @@ describe('firstPhotoId', () => {
     const image = (mediaId: string) => ({ type: 'image', attrs: { mediaId } });
     expect(
       photoIds(
-        doc(heading(1, text('T')), image('A'), paragraph(text('x')), image('A'), image('B')),
+        doc(
+          heading(1, text('T')),
+          image('A'),
+          paragraph(text('x')),
+          image('A'),
+          image('B'),
+        ),
       ),
     ).toEqual(['A', 'A', 'B']);
   });

@@ -83,7 +83,9 @@ describe('canSeeTab', () => {
   });
 
   it('ignores role names that only look right', () => {
-    expect(canSeeTab(tab('admin'), ['Owner', 'owner ', 'authenticated'])).toBe(false);
+    expect(canSeeTab(tab('admin'), ['Owner', 'owner ', 'authenticated'])).toBe(
+      false,
+    );
   });
 });
 
@@ -114,8 +116,12 @@ describe('activeTabFor', () => {
 
 describe('signInHref', () => {
   it('comes back to the page it was opened from', () => {
-    expect(signInHref('/journal/')).toBe('/.auth/login/entra?post_login_redirect_uri=/journal/');
-    expect(signInHref('/')).toBe('/.auth/login/entra?post_login_redirect_uri=/');
+    expect(signInHref('/journal/')).toBe(
+      '/.auth/login/entra?post_login_redirect_uri=/journal/',
+    );
+    expect(signInHref('/')).toBe(
+      '/.auth/login/entra?post_login_redirect_uri=/',
+    );
   });
 
   it.each([
@@ -130,7 +136,9 @@ describe('signInHref', () => {
     '',
     'journal/',
   ])('sends %j home instead, so it can never redirect elsewhere', (path) => {
-    expect(signInHref(path)).toBe('/.auth/login/entra?post_login_redirect_uri=/');
+    expect(signInHref(path)).toBe(
+      '/.auth/login/entra?post_login_redirect_uri=/',
+    );
   });
 
   it('keeps a plain query, encoded so it stays inside the one parameter', () => {
@@ -175,7 +183,10 @@ describe('applyRoleVisibility', () => {
   });
 
   it('hides an element whose role list is empty or missing', () => {
-    const elements: RoleGated[] = [gated(''), { getAttribute: () => null, hidden: false }];
+    const elements: RoleGated[] = [
+      gated(''),
+      { getAttribute: () => null, hidden: false },
+    ];
 
     applyRoleVisibility(elements, ['owner']);
 
@@ -183,7 +194,11 @@ describe('applyRoleVisibility', () => {
   });
 
   it('reads role lists split by any whitespace', () => {
-    expect(rolesFromAttribute(' crew\teditor  owner ')).toEqual(['crew', 'editor', 'owner']);
+    expect(rolesFromAttribute(' crew\teditor  owner ')).toEqual([
+      'crew',
+      'editor',
+      'owner',
+    ]);
   });
 });
 

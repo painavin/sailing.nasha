@@ -9,7 +9,8 @@
  *
  * Abstract
  *
- *      Display preferences for this browser only: they are not boat settings and are never sent to the server.
+ *      Display preferences for this browser only: they are not boat settings
+ *      and are never sent to the server.
  *
  * Author
  *
@@ -42,16 +43,22 @@ export function parsePrefs(raw: string | null): AdminPrefs {
   }
 }
 
-export function loadPrefs(storage: Pick<Storage, 'getItem'> | null): AdminPrefs {
+export function loadPrefs(
+  storage: Pick<Storage, 'getItem'> | null,
+): AdminPrefs {
   try {
     return parsePrefs(storage?.getItem(PREFS_KEY) ?? null);
   } catch {
-    // Storage can be blocked (private mode); the defaults then hold for this visit.
+    // Storage can be blocked (private mode); the defaults then hold for this
+    // visit.
     return DEFAULT_PREFS;
   }
 }
 
-export function savePrefs(storage: Pick<Storage, 'setItem'> | null, prefs: AdminPrefs): void {
+export function savePrefs(
+  storage: Pick<Storage, 'setItem'> | null,
+  prefs: AdminPrefs,
+): void {
   try {
     storage?.setItem(PREFS_KEY, JSON.stringify(prefs));
   } catch {

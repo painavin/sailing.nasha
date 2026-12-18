@@ -1,4 +1,5 @@
-// GeoJSON for the map layers, from the window's GPS fixes, the paint at the playhead and the segments. Pure.
+// GeoJSON for the map layers, from the window's GPS fixes, the paint at the
+// playhead and the segments. Pure.
 import { circleRing } from '@site/components/map/geo';
 import { sharedIdxs } from './overlap';
 import type { Paint } from './trace';
@@ -46,7 +47,8 @@ function lineOf(
 
 export const STATE = { moving: 'moving', stopped: 'stopped' } as const;
 
-// The trail up to the playhead as runs of one label, each run reaching the first GPS fix of the next so the line has no gaps.
+// The trail up to the playhead as runs of one label, each run reaching the
+// first GPS fix of the next so the line has no gaps.
 export function trailLines(gpsFixes: readonly GpsFix[], paint: Paint): Line[] {
   const lines: Line[] = [];
   let runStart = 0;
@@ -73,7 +75,8 @@ export function rangeLine(
   return range && range.last > range.first ? [lineOf(gpsFixes, range.first, range.last, {})] : [];
 }
 
-// Closed segments (and the part of the open one reached so far) as lines, with a marker at each end.
+// Closed segments (and the part of the open one reached so far) as lines, with
+// a marker at each end.
 export function segmentShapes(
   gpsFixes: readonly GpsFix[],
   segments: readonly (Pick<Segment, 'kind' | 'firstIdx' | 'lastIdx'> &
@@ -83,7 +86,8 @@ export function segmentShapes(
 ): { lines: Line[]; ends: Shape[] } {
   const lines: Line[] = [];
   const ends: Shape[] = [];
-  // A GPS fix that ends one segment and starts the next gets two markers on the same spot: the start one is drawn larger and first, so both show.
+  // A GPS fix that ends one segment and starts the next gets two markers on the
+  // same spot: the start one is drawn larger and first, so both show.
   const shared = sharedIdxs(segments);
   for (const segment of segments) {
     if (segment.firstIdx < 0 || segment.firstIdx > playhead) {
@@ -119,7 +123,8 @@ export function segmentShapes(
       });
     }
   }
-  // The checkpoint of an open Leg is a saved GPS fix too, shown as soon as the splitter takes it.
+  // The checkpoint of an open Leg is a saved GPS fix too, shown as soon as the
+  // splitter takes it.
   for (const idx of checkpointIdxs) {
     const gpsFix = gpsFixes[idx];
     if (gpsFix) {
@@ -133,7 +138,8 @@ export function segmentShapes(
   return { lines, ends };
 }
 
-// The Stay candidate's anchor and its diameter circle (every GPS fix of a candidate is within the Stay diameter of the anchor).
+// The Stay candidate's anchor and its diameter circle (every GPS fix of a
+// candidate is within the Stay diameter of the anchor).
 export function anchorShapes(
   gpsFixes: readonly GpsFix[],
   attempt: AttemptView | undefined,
@@ -169,7 +175,8 @@ export function currentPoint(gpsFixes: readonly GpsFix[], playhead: number): Sha
     : [];
 }
 
-// The raw GPS fixes of the window, shown from the start as plain neutral dots and a thin line.
+// The raw GPS fixes of the window, shown from the start as plain neutral dots
+// and a thin line.
 export function rawShapes(gpsFixes: readonly GpsFix[]): { line: Line[]; dots: Shape[] } {
   return {
     line: gpsFixes.length > 1 ? [lineOf(gpsFixes, 0, gpsFixes.length - 1, {})] : [],

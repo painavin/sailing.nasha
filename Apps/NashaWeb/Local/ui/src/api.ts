@@ -1,4 +1,5 @@
-// The four analyzer routes, with a shallow check that each answer has the shape the page relies on.
+// The four analyzer routes, with a shallow check that each answer has the shape
+// the page relies on.
 import type {
   ApiProblem,
   OverrideFields,
@@ -52,7 +53,8 @@ export function isPrefixesAnswer(value: unknown): value is PrefixesAnswer {
   return isRecord(value) && typeof value.accepted === 'number' && hasArrays(value, ['prefixes']);
 }
 
-// Problem JSON (400 with errors, 404) becomes one ApiProblem; anything else readable as text is shown as it is.
+// Problem JSON (400 with errors, 404) becomes one ApiProblem; anything else
+// readable as text is shown as it is.
 export function toProblem(status: number, body: unknown): ApiProblem {
   const record = isRecord(body) ? body : {};
   const errors: Record<string, string[]> = {};
@@ -95,7 +97,8 @@ async function load<T>(
   try {
     body = JSON.parse(text);
   } catch {
-    // Not JSON: the page is not built, or the route is not there; the status says which.
+    // Not JSON: the page is not built, or the route is not there; the status
+    // says which.
   }
   if (!response.ok) {
     return { ok: false, problem: toProblem(response.status, body ?? { detail: text }) };
@@ -125,7 +128,8 @@ const OVERRIDE_NAMES = [
   'minLegGpsFixes',
 ] as const;
 
-// The query for a window and the overrides that differ from the settings (blank fields and unchanged values are left out).
+// The query for a window and the overrides that differ from the settings (blank
+// fields and unchanged values are left out).
 export function windowQuery(
   choice: WindowChoice,
   fields: OverrideFields,

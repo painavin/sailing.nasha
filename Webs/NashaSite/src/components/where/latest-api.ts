@@ -10,8 +10,9 @@
  *
  * Abstract
  *
- *      The "newest GPS fix" call over the generated client. Crew and up; exact position, so it is fetched after
- *      sign-in and never cached or built into a page.
+ *      The "newest GPS fix" call over the generated client. Crew and up; exact
+ *      position, so it is fetched after sign-in and never cached or built into
+ *      a page.
  *
  * Author
  *
@@ -29,7 +30,9 @@ export interface LatestGpsFix {
   lat: number;
 }
 
-export async function fetchLatest(client: Client<paths>): Promise<ApiResult<LatestGpsFix>> {
+export async function fetchLatest(
+  client: Client<paths>,
+): Promise<ApiResult<LatestGpsFix>> {
   const result = await settle(() => client.GET('/api/tracking/latest'));
   if (!result.ok) {
     return result;

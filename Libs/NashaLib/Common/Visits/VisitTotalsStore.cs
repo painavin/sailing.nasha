@@ -25,9 +25,7 @@ using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
-
 using NashaLib.Settings;
-
 
 namespace NashaLib.Common.Visits;
 
@@ -36,10 +34,14 @@ public sealed class VisitTotalsStore(ISettingsStore store)
     public const string DocumentId = "stats:visits";
 
     public async Task<Result<VisitTotals>> GetAsync(
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
-        Result<JsonObject?> read =
-            await store.ReadAsync(Vessels.Nasha, DocumentId, cancellationToken);
+        Result<JsonObject?> read = await store.ReadAsync(
+            Vessels.Nasha,
+            DocumentId,
+            cancellationToken
+        );
         return read.IsFailure ? read.Error : FromBody(read.Value);
     }
 
@@ -47,7 +49,8 @@ public sealed class VisitTotalsStore(ISettingsStore store)
     public async Task<Result<bool>> AddDayAsync(
         DateTimeOffset day,
         IReadOnlyList<VisitTotalRow> rows,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         ArgumentNullException.ThrowIfNull(rows);
 
@@ -57,8 +60,11 @@ public sealed class VisitTotalsStore(ISettingsStore store)
             DocumentId,
             body =>
             {
-                VisitTotals? next =
-                    VisitRollupRule.Add(FromBody(body), day, rows);
+                VisitTotals? next = VisitRollupRule.Add(
+                    FromBody(body),
+                    day,
+                    rows
+                );
                 added = next is not null;
                 if (next is not null)
                 {
@@ -67,7 +73,8 @@ public sealed class VisitTotalsStore(ISettingsStore store)
 
                 return Result.Success();
             },
-            cancellationToken);
+            cancellationToken
+        );
         return written.IsFailure ? written.Error : added;
     }
 
@@ -89,18 +96,20 @@ public sealed class VisitTotalsStore(ISettingsStore store)
             // start the lifetime from zero.
             throw new InvalidOperationException(
                 $"The {DocumentId} record is not readable at {refused.Path}: "
-                + refused.Message,
-                refused);
+                    + refused.Message,
+                refused
+            );
         }
     }
 
     private static void ToBody(VisitTotals totals, JsonObject body)
     {
-        JsonObject written =
-            JsonSerializer.SerializeToNode(totals, StorageJson.Options)
-                ?.AsObject()
+        JsonObject written = JsonSerializer
+            .SerializeToNode(totals, StorageJson.Options)
+            ?.AsObject()
             ?? throw new InvalidOperationException(
-                "The visit totals serialised to nothing.");
+                "The visit totals serialised to nothing."
+            );
         body.Clear();
         foreach ((string name, JsonNode? value) in written)
         {

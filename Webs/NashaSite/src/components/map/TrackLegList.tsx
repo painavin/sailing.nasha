@@ -9,15 +9,16 @@
  *
  * Abstract
  *
- *      The text alternative to the map: every leg as a button with its start, end and distance.
+ *      The text alternative to the map: every leg as a button with its start,
+ *      end and distance.
  *
  * Author
  *
  *      Navin Pai
  *
  */
-// It also drives selection, so a keyboard or screen-reader user does everything a pointer user can
-// (WCAG 2.2 AA, accessibility-and-performance section 1).
+// It also drives selection, so a keyboard or screen-reader user does everything
+// a pointer user can (WCAG 2.2 AA, accessibility-and-performance section 1).
 import { useId } from 'react';
 import { formatDistance, formatLegTime, legTitle } from './geo';
 import type { TrackCollection } from './types';
@@ -29,7 +30,12 @@ interface Props {
   timeZone: string;
 }
 
-export function TrackLegList({ tracks, selectedId, onSelect, timeZone }: Props) {
+export function TrackLegList({
+  tracks,
+  selectedId,
+  onSelect,
+  timeZone,
+}: Props) {
   const headingId = useId();
   return (
     <section aria-labelledby={headingId} className="mt-4">

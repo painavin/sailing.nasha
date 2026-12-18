@@ -5,7 +5,8 @@
  *
  * Abstract
  *
- *      GET /api/tracking/segments on the Functions host; SegmentsApi does the work and the role checks. Never anonymous.
+ *      GET /api/tracking/segments on the Functions host; SegmentsApi does the
+ *      work and the role checks. Never anonymous.
  *
  * Author
  *
@@ -14,11 +15,9 @@
  */
 using System.Threading;
 using System.Threading.Tasks;
-
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Azure.Functions.Worker;
-
 using NashaApi.Apis;
 using NashaApi.Helpers;
 
@@ -28,8 +27,14 @@ public sealed class GetSegments(PrincipalReader reader, SegmentsApi segmentsApi)
 {
     [Function(nameof(GetSegments))]
     public async Task<IActionResult> Run(
-        [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = SegmentRoutes.Segments)] HttpRequest request,
-        CancellationToken cancellationToken)
+        [HttpTrigger(
+            AuthorizationLevel.Anonymous,
+            "get",
+            Route = SegmentRoutes.Segments
+        )]
+            HttpRequest request,
+        CancellationToken cancellationToken
+    )
     {
         PerUserResponse.MarkNoStore(request.HttpContext.Response);
         NashaPrincipal principal = reader.Read(request);
@@ -40,6 +45,13 @@ public sealed class GetSegments(PrincipalReader reader, SegmentsApi segmentsApi)
             Until = request.Query["until"],
             Cursor = request.Query["cursor"],
         };
-        return LogbookHttp.ToHttp(await segmentsApi.GetSegmentsAsync(principal, query, cancellationToken), principal);
+        return LogbookHttp.ToHttp(
+            await segmentsApi.GetSegmentsAsync(
+                principal,
+                query,
+                cancellationToken
+            ),
+            principal
+        );
     }
 }

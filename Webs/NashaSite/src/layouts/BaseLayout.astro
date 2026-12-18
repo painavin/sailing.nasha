@@ -40,7 +40,8 @@ interface Props {
   title?: string;
   description?: string;
   image?: string;
-  // Which tab is marked current; by default the one whose path this page is under (/logbook/… → Logbook).
+  // Which tab is marked current; by default the one whose path this page is
+  // under (/logbook/… → Logbook).
   tab?: TabId;
 }
 
@@ -51,9 +52,17 @@ const {
   tab,
 } = Astro.props;
 // exactOptionalPropertyTypes: pass image only when there is one.
-const seo = { title, description, path: Astro.url.pathname, ...(image ? { image } : {}) };
-// The same trailing-slash form as the canonical, so sign-in returns to the address Static Web Apps serves.
-const pagePath = new URL(canonicalUrl(Astro.site ?? SITE_URL, Astro.url.pathname)).pathname;
+const seo = {
+  title,
+  description,
+  path: Astro.url.pathname,
+  ...(image ? { image } : {}),
+};
+// The same trailing-slash form as the canonical, so sign-in returns to the
+// address Static Web Apps serves.
+const pagePath = new URL(
+  canonicalUrl(Astro.site ?? SITE_URL, Astro.url.pathname),
+).pathname;
 const activeTab = tab ?? activeTabFor(pagePath);
 ---
 
@@ -63,8 +72,16 @@ const activeTab = tab ?? activeTabFor(pagePath);
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="color-scheme" content="light dark" />
-    <meta name="theme-color" content="#f6fafb" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#0a1530" media="(prefers-color-scheme: dark)" />
+    <meta
+      name="theme-color"
+      content="#f6fafb"
+      media="(prefers-color-scheme: light)"
+    />
+    <meta
+      name="theme-color"
+      content="#0a1530"
+      media="(prefers-color-scheme: dark)"
+    />
     {/* Before any CSS paints, so the page never flashes the wrong theme. */}
     <script is:inline set:html={themeBootScript} />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
@@ -77,8 +94,12 @@ const activeTab = tab ?? activeTabFor(pagePath);
     >
       Skip to content
     </a>
-    {/* Brand, theme and account on row 1, the tabs on row 2, at every width. */}
-    <header id="site-header" class="sticky top-0 z-40 border-b border-line bg-page">
+    {/* Brand, theme and account on row 1, the tabs on row 2, at every width.
+     */}
+    <header
+      id="site-header"
+      class="sticky top-0 z-40 border-b border-line bg-page"
+    >
       <div class="mx-auto max-w-6xl px-5">
         <div class="flex min-h-15 items-center gap-3 max-[479px]:gap-2">
           <a href="/" class="mr-auto flex items-center gap-2.5 rounded-md">
@@ -91,7 +112,8 @@ const activeTab = tab ?? activeTabFor(pagePath);
           <AccountControl client:load returnPath={pagePath} />
         </div>
         <SiteTabs active={activeTab} />
-        {/* Draws the tabs the last check allowed, before first paint. Cosmetic: the server enforces access. */}
+        {/* Draws the tabs the last check allowed, before first paint. Cosmetic:
+            the server enforces access. */}
         <script is:inline set:html={rolesBootScript} />
       </div>
     </header>
@@ -103,7 +125,8 @@ const activeTab = tab ?? activeTabFor(pagePath);
 </html>
 
 <script>
-  // Warms the public site values for the next page, whether or not this one shows them (throttled in the store).
+  // Warms the public site values for the next page, whether or not this one
+  // shows them (throttled in the store).
   import { startPublicSiteRefresh } from '../lib/public-site/start-refresh';
 
   startPublicSiteRefresh();
@@ -122,7 +145,10 @@ const activeTab = tab ?? activeTabFor(pagePath);
   const header = document.getElementById('site-header');
   if (header !== null) {
     const record = () => {
-      document.documentElement.style.setProperty('--header-h', `${String(header.offsetHeight)}px`);
+      document.documentElement.style.setProperty(
+        '--header-h',
+        `${String(header.offsetHeight)}px`,
+      );
     };
     new ResizeObserver(record).observe(header);
     record();

@@ -23,7 +23,6 @@
 using System;
 using System.Collections.Generic;
 
-
 namespace NashaApi.Apis;
 
 public static class VisitsRoutes
@@ -67,7 +66,8 @@ public sealed record VisitBeacon(
     string Kind,
     string VisitId,
     string? Path,
-    long? VisibleMs);
+    long? VisibleMs
+);
 
 public sealed record VisitCount(string Name, int Visits);
 
@@ -75,7 +75,8 @@ public sealed record VisitPlaceCount(
     string? City,
     string? Region,
     string? Country,
-    int Visits);
+    int Visits
+);
 
 // Period is "today", "7d" or "30d". Visits and the time and top lists count
 // people only; bots are in BotVisits.
@@ -86,7 +87,8 @@ public sealed record VisitPeriod(
     double AverageSeconds,
     double TotalSeconds,
     IReadOnlyList<VisitCount> TopPages,
-    IReadOnlyList<VisitPlaceCount> TopPlaces);
+    IReadOnlyList<VisitPlaceCount> TopPlaces
+);
 
 public sealed record VisitLine(
     DateTimeOffset At,
@@ -95,31 +97,36 @@ public sealed record VisitLine(
     string? Country,
     string Path,
     double VisibleSeconds,
-    bool IsBot);
+    bool IsBot
+);
 
 public sealed record VisitPageTotal(
     string Path,
     long Visits,
-    double TotalSeconds);
+    double TotalSeconds
+);
 
 public sealed record VisitRegionTotal(
     string? Country,
     string? Region,
     long Visits,
     double TotalSeconds,
-    IReadOnlyList<VisitPageTotal> Pages);
+    IReadOnlyList<VisitPageTotal> Pages
+);
 
 public sealed record VisitLifetime(
     long Visits,
     double TotalSeconds,
     DateTimeOffset? LastRolledAt,
-    IReadOnlyList<VisitRegionTotal> Regions);
+    IReadOnlyList<VisitRegionTotal> Regions
+);
 
 // Next is the time of the oldest line in Lines when older visits exist, else
 // null; it is the "before" of the request for the following page.
 public sealed record VisitLatestPage(
     IReadOnlyList<VisitLine> Lines,
-    DateTimeOffset? Next);
+    DateTimeOffset? Next
+);
 
 // Available is false where there is no Application Insights (Local); the
 // lists are then empty.
@@ -128,4 +135,5 @@ public sealed record VisitStatsResponse(
     IReadOnlyList<VisitPeriod> Periods,
     IReadOnlyList<VisitLine> Latest,
     DateTimeOffset? LatestNext,
-    VisitLifetime Lifetime);
+    VisitLifetime Lifetime
+);

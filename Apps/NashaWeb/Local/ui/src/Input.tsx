@@ -1,4 +1,5 @@
-// INPUT: the raw GPS fixes of the chosen time range. Nothing derived appears here.
+// INPUT: the raw GPS fixes of the chosen time range. Nothing derived appears
+// here.
 import { useEffect, useRef, useState } from 'react';
 import { formatKnots, formatTime } from './format';
 import { LABEL_TEXT, type SavedLabel } from './saved';
@@ -15,7 +16,8 @@ interface InputProps {
   counts: Counts | null;
   gpsFixes: readonly GpsFix[];
   playhead: number;
-  // Letters for the GPS fixes the splitter has saved so far: F first, L last, C checkpoint.
+  // Letters for the GPS fixes the splitter has saved so far: F first, L last, C
+  // checkpoint.
   marks: ReadonlyMap<number, readonly SavedLabel[]>;
   onJump: (idx: number) => void;
 }
@@ -113,7 +115,8 @@ export function InputPanel({
 
 const ROW_HEIGHT = 20;
 
-// A long window is drawn row by row as it scrolls, so thousands of rows stay light.
+// A long window is drawn row by row as it scrolls, so thousands of rows stay
+// light.
 function RawTable({
   gpsFixes,
   playhead,

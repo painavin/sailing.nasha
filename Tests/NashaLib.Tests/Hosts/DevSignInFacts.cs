@@ -9,9 +9,10 @@
  *
  * Abstract
  *
- *      NashaWeb's development sign-in works end to end in Local, with each sample user's app role passed
- *      through the real roles function; it is not registered at all for Test, and a principal
- *      header sent by the browser never counts in either.
+ *      NashaWeb's development sign-in works end to end in Local, with each
+ *      sample user's app role passed through the real roles function; it is not
+ *      registered at all for Test, and a principal header sent by the browser
+ *      never counts in either.
  *
  * Author
  *
@@ -50,29 +51,43 @@ public class DevSignInFacts
             [
                 $"--Nasha:Environment={environment}",
                 "--Nasha:SiteRoot=/nonexistent-nasha-site",
-                // Test starts only with its storage endpoints (StorageOptions); these facts never reach them.
+                // Test starts only with its storage endpoints (StorageOptions);
+                // these facts never reach them.
                 "--Nasha:Storage:CosmosEndpoint=https://svnasha-cosmos-test.documents.azure.com/",
                 "--Nasha:Storage:BlobEndpoint=https://svnashastoragetest.blob.core.windows.net/",
                 "--Nasha:SecretStore:VaultName=svnasha-kv",
             ],
-            builder => builder.WebHost.UseTestServer());
+            builder => builder.WebHost.UseTestServer()
+        );
         Assert.True(built.IsSuccess, built.Error?.Message);
         await built.Value.StartAsync();
         return built.Value;
     }
 
     private static HttpClient ClientFor(WebApplication app) =>
-        new(app.GetTestServer().CreateHandler()) { BaseAddress = new Uri("http://localhost") };
+        new(app.GetTestServer().CreateHandler())
+        {
+            BaseAddress = new Uri("http://localhost"),
+        };
 
-    private static async Task<string> SignInAsync(HttpClient client, string user)
+    private static async Task<string> SignInAsync(
+        HttpClient client,
+        string user
+    )
     {
-        using HttpResponseMessage response = await client.GetAsync($"/.auth/login/dev?user={user}&post_login_redirect_uri=/account/");
+        using HttpResponseMessage response = await client.GetAsync(
+            $"/.auth/login/dev?user={user}&post_login_redirect_uri=/account/"
+        );
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
         Assert.Equal("/account/", response.Headers.Location?.OriginalString);
         return response.Headers.GetValues("Set-Cookie").Single().Split(';')[0];
     }
 
-    private static async Task<MeResponse> MeAsync(HttpClient client, string? cookie = null, string? forgedHeader = null)
+    private static async Task<MeResponse> MeAsync(
+        HttpClient client,
+        string? cookie = null,
+        string? forgedHeader = null
+    )
     {
         using HttpRequestMessage request = new(HttpMethod.Get, "/api/me");
         if (cookie is not null)
@@ -87,7 +102,11 @@ public class DevSignInFacts
 
         using HttpResponseMessage response = await client.SendAsync(request);
         response.EnsureSuccessStatusCode();
-        return (await response.Content.ReadFromJsonAsync<MeResponse>(new JsonSerializerOptions(JsonSerializerDefaults.Web)))!;
+        return (
+            await response.Content.ReadFromJsonAsync<MeResponse>(
+                new JsonSerializerOptions(JsonSerializerDefaults.Web)
+            )
+        )!;
     }
 
     [Theory]
@@ -96,7 +115,10 @@ public class DevSignInFacts
     [InlineData("crew", "crew")]
     [InlineData("lookout", "lookout")]
     [InlineData("public", "guest")]
-    public async Task EachSampleUserCarriesTheirAppRole(string user, string role)
+    public async Task EachSampleUserCarriesTheirAppRole(
+        string user,
+        string role
+    )
     {
         await using WebApplication app = await StartAsync("Local");
         using HttpClient client = ClientFor(app);
@@ -117,13 +139,32 @@ public class DevSignInFacts
         using HttpRequestMessage request = new(HttpMethod.Get, "/.auth/me");
         request.Headers.Add("Cookie", cookie);
         using HttpResponseMessage response = await client.SendAsync(request);
-        using JsonDocument document = JsonDocument.Parse(await response.Content.ReadAsStringAsync());
-        JsonElement principal = document.RootElement.GetProperty("clientPrincipal");
+        using JsonDocument document = JsonDocument.Parse(
+            await response.Content.ReadAsStringAsync()
+        );
+        JsonElement principal = document.RootElement.GetProperty(
+            "clientPrincipal"
+        );
 
-        Assert.Equal(SignInProviders.Dev, principal.GetProperty("identityProvider").GetString());
-        Assert.Equal(OwnerOid, principal.GetProperty("userDetails").GetString());
-        Assert.Equal(["anonymous", "authenticated", "owner"], principal.GetProperty("userRoles").EnumerateArray().Select(role => role.GetString()));
-        Assert.Contains(principal.GetProperty("claims").EnumerateArray(), claim => claim.GetProperty("val").GetString() == "owner@dev.invalid");
+        Assert.Equal(
+            SignInProviders.Dev,
+            principal.GetProperty("identityProvider").GetString()
+        );
+        Assert.Equal(
+            OwnerOid,
+            principal.GetProperty("userDetails").GetString()
+        );
+        Assert.Equal(
+            ["anonymous", "authenticated", "owner"],
+            principal
+                .GetProperty("userRoles")
+                .EnumerateArray()
+                .Select(role => role.GetString())
+        );
+        Assert.Contains(
+            principal.GetProperty("claims").EnumerateArray(),
+            claim => claim.GetProperty("val").GetString() == "owner@dev.invalid"
+        );
     }
 
     [Fact]
@@ -140,11 +181,18 @@ public class DevSignInFacts
     [Theory]
     [InlineData("Local")]
     [InlineData("Test")]
-    public async Task APrincipalHeaderFromTheBrowserNeverCounts(string environment)
+    public async Task APrincipalHeaderFromTheBrowserNeverCounts(
+        string environment
+    )
     {
         await using WebApplication app = await StartAsync(environment);
         using HttpClient client = ClientFor(app);
-        string forged = ClientPrincipalHeader.Encode(SignInProviders.Entra, "x", OwnerOid, [Role.Owner]);
+        string forged = ClientPrincipalHeader.Encode(
+            SignInProviders.Entra,
+            "x",
+            OwnerOid,
+            [Role.Owner]
+        );
 
         MeResponse me = await MeAsync(client, forgedHeader: forged);
 
@@ -158,16 +206,22 @@ public class DevSignInFacts
         await using WebApplication app = await StartAsync("Test");
         using HttpClient client = ClientFor(app);
 
-        using HttpResponseMessage login = await client.GetAsync("/.auth/login/dev?user=owner");
+        using HttpResponseMessage login = await client.GetAsync(
+            "/.auth/login/dev?user=owner"
+        );
         using HttpResponseMessage authMe = await client.GetAsync("/.auth/me");
 
         Assert.Equal(HttpStatusCode.NotFound, login.StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, authMe.StatusCode);
         Assert.False(login.Headers.Contains("Set-Cookie"));
 
-        IEnumerable<string> routes = ((IEndpointRouteBuilder)app).DataSources.SelectMany(source => source.Endpoints)
-            .OfType<RouteEndpoint>().Select(endpoint => endpoint.RoutePattern.RawText ?? string.Empty);
-        Assert.DoesNotContain(routes, route => route.StartsWith("/.auth", StringComparison.Ordinal));
+        IEnumerable<string> routes = ((IEndpointRouteBuilder)app)
+            .DataSources.SelectMany(source => source.Endpoints)
+            .OfType<RouteEndpoint>()
+            .Select(endpoint => endpoint.RoutePattern.RawText ?? string.Empty);
+        Assert.DoesNotContain(routes, route =>
+            route.StartsWith("/.auth", StringComparison.Ordinal)
+        );
     }
 
     [Fact]
@@ -196,7 +250,9 @@ public class DevSignInFacts
         await using WebApplication app = await StartAsync("Local");
         using HttpClient client = ClientFor(app);
 
-        using HttpResponseMessage response = await client.GetAsync($"/.auth/login/dev?user=crew&post_login_redirect_uri={Uri.EscapeDataString(target)}");
+        using HttpResponseMessage response = await client.GetAsync(
+            $"/.auth/login/dev?user=crew&post_login_redirect_uri={Uri.EscapeDataString(target)}"
+        );
 
         Assert.Equal("/account/", response.Headers.Location?.OriginalString);
     }
@@ -207,22 +263,33 @@ public class DevSignInFacts
         await using WebApplication app = await StartAsync("Local");
         using HttpClient client = ClientFor(app);
 
-        using HttpResponseMessage response = await client.GetAsync("/.auth/login/entra?post_login_redirect_uri=/logbook/");
+        using HttpResponseMessage response = await client.GetAsync(
+            "/.auth/login/entra?post_login_redirect_uri=/logbook/"
+        );
         string html = await response.Content.ReadAsStringAsync();
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
-        Assert.Equal("text/html", response.Content.Headers.ContentType?.MediaType);
+        Assert.Equal(
+            "text/html",
+            response.Content.Headers.ContentType?.MediaType
+        );
         Assert.Contains("no-store", response.Headers.CacheControl?.ToString());
         Assert.Contains("<h1>Development sign-in</h1>", html);
         Assert.Contains("Local only, not real sign-in", html);
         Assert.Contains("action=\"/.auth/login/dev\"", html);
         foreach (string user in new[] { "owner", "editor", "crew", "lookout" })
         {
-            Assert.Contains($"name=\"user\" id=\"user-{user}\" value=\"{user}\"", html);
+            Assert.Contains(
+                $"name=\"user\" id=\"user-{user}\" value=\"{user}\"",
+                html
+            );
         }
 
         Assert.Contains("name=\"name\"", html);
-        Assert.Contains("name=\"post_login_redirect_uri\" value=\"/logbook/\"", html);
+        Assert.Contains(
+            "name=\"post_login_redirect_uri\" value=\"/logbook/\"",
+            html
+        );
     }
 
     [Theory]
@@ -236,7 +303,9 @@ public class DevSignInFacts
         await using WebApplication app = await StartAsync("Local");
         using HttpClient client = ClientFor(app);
 
-        using HttpResponseMessage response = await client.GetAsync($"/.auth/login/entra?post_login_redirect_uri={Uri.EscapeDataString(target)}");
+        using HttpResponseMessage response = await client.GetAsync(
+            $"/.auth/login/entra?post_login_redirect_uri={Uri.EscapeDataString(target)}"
+        );
         string html = await response.Content.ReadAsStringAsync();
 
         Assert.Equal(HttpStatusCode.OK, response.StatusCode);
@@ -251,7 +320,9 @@ public class DevSignInFacts
         await using WebApplication app = await StartAsync("Test");
         using HttpClient client = ClientFor(app);
 
-        using HttpResponseMessage response = await client.GetAsync("/.auth/login/entra?post_login_redirect_uri=/");
+        using HttpResponseMessage response = await client.GetAsync(
+            "/.auth/login/entra?post_login_redirect_uri=/"
+        );
 
         Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
     }
@@ -262,14 +333,24 @@ public class DevSignInFacts
         await using WebApplication app = await StartAsync("Local");
         using HttpClient client = ClientFor(app);
 
-        using HttpResponseMessage login = await client.GetAsync("/.auth/login/dev?user=editor&name=Navin&post_login_redirect_uri=/logbook/");
-        string cookies = string.Join("; ", login.Headers.GetValues("Set-Cookie").Select(cookie => cookie.Split(';')[0]));
+        using HttpResponseMessage login = await client.GetAsync(
+            "/.auth/login/dev?user=editor&name=Navin&post_login_redirect_uri=/logbook/"
+        );
+        string cookies = string.Join(
+            "; ",
+            login
+                .Headers.GetValues("Set-Cookie")
+                .Select(cookie => cookie.Split(';')[0])
+        );
         using HttpRequestMessage request = new(HttpMethod.Get, "/.auth/me");
         request.Headers.Add("Cookie", cookies);
         using HttpResponseMessage me = await client.SendAsync(request);
 
         Assert.Equal("/logbook/", login.Headers.Location?.OriginalString);
-        Assert.Contains("\"authenticated\"", await me.Content.ReadAsStringAsync());
+        Assert.Contains(
+            "\"authenticated\"",
+            await me.Content.ReadAsStringAsync()
+        );
     }
 
     [Theory]
@@ -282,12 +363,17 @@ public class DevSignInFacts
     [InlineData("javascript:alert(1)", "/")]
     [InlineData("/a#frag", "/")]
     [InlineData("/a\nb", "/")]
-    public async Task SignOutRedirectsToASafePath(string target, string expected)
+    public async Task SignOutRedirectsToASafePath(
+        string target,
+        string expected
+    )
     {
         await using WebApplication app = await StartAsync("Local");
         using HttpClient client = ClientFor(app);
 
-        using HttpResponseMessage response = await client.GetAsync($"/.auth/logout?post_logout_redirect_uri={Uri.EscapeDataString(target)}");
+        using HttpResponseMessage response = await client.GetAsync(
+            $"/.auth/logout?post_logout_redirect_uri={Uri.EscapeDataString(target)}"
+        );
 
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
         Assert.Equal(expected, response.Headers.Location?.OriginalString);
@@ -299,7 +385,9 @@ public class DevSignInFacts
         await using WebApplication app = await StartAsync("Local");
         using HttpClient client = ClientFor(app);
 
-        using HttpResponseMessage response = await client.GetAsync("/.auth/logout");
+        using HttpResponseMessage response = await client.GetAsync(
+            "/.auth/logout"
+        );
 
         Assert.Equal("/", response.Headers.Location?.OriginalString);
     }
@@ -310,7 +398,9 @@ public class DevSignInFacts
         await using WebApplication app = await StartAsync("Local");
         using HttpClient client = ClientFor(app);
 
-        using HttpResponseMessage response = await client.GetAsync("/.auth/login/dev?user=admin");
+        using HttpResponseMessage response = await client.GetAsync(
+            "/.auth/login/dev?user=admin"
+        );
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.False(response.Headers.Contains("Set-Cookie"));
@@ -322,10 +412,14 @@ public class DevSignInFacts
         await using WebApplication app = await StartAsync("Local");
         using HttpClient client = ClientFor(app);
 
-        using HttpResponseMessage response = await client.GetAsync("/.auth/logout");
+        using HttpResponseMessage response = await client.GetAsync(
+            "/.auth/logout"
+        );
 
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
-        Assert.Contains(response.Headers.GetValues("Set-Cookie"), cookie => cookie.StartsWith("nasha_dev_user=;", StringComparison.Ordinal));
+        Assert.Contains(response.Headers.GetValues("Set-Cookie"), cookie =>
+            cookie.StartsWith("nasha_dev_user=;", StringComparison.Ordinal)
+        );
     }
 
     [Fact]
@@ -334,28 +428,47 @@ public class DevSignInFacts
         await using WebApplication app = await StartAsync("Local");
         using HttpClient client = ClientFor(app);
         using StringContent content = new(
-            $$"""{"identityProvider":"dev","userDetails":"{{OwnerOid}}","claims":[{"typ":"oid","val":"{{OwnerOid}}"},{"typ":"roles","val":"owner"}]}""");
+            $$"""{"identityProvider":"dev","userDetails":"{{OwnerOid}}","claims":[{"typ":"oid","val":"{{OwnerOid}}"},{"typ":"roles","val":"owner"}]}"""
+        );
 
-        using HttpResponseMessage response = await client.PostAsync("/api/" + RolesApi.Route, content);
+        using HttpResponseMessage response = await client.PostAsync(
+            "/api/" + RolesApi.Route,
+            content
+        );
 
-        Assert.Equal("""{"roles":["owner"]}""", await response.Content.ReadAsStringAsync());
+        Assert.Equal(
+            """{"roles":["owner"]}""",
+            await response.Content.ReadAsStringAsync()
+        );
         Assert.Equal("no-store", response.Headers.CacheControl?.ToString());
     }
 
-    // Security review finding 1: NashaWeb has no Static Web Apps in front of it, so outside Local anyone could post
-    // made-up role claims; the roles function must not be reachable at all.
+    // Security review finding 1: NashaWeb has no Static Web Apps in front of
+    // it, so outside Local anyone could post made-up role claims; the roles
+    // function must not be reachable at all.
     [Fact]
     public async Task TheRolesEndpointIsNotMappedInTest()
     {
         await using WebApplication app = await StartAsync("Test");
         using HttpClient client = ClientFor(app);
         using StringContent content = new(
-            $$"""{"identityProvider":"entra","userDetails":"{{OwnerOid}}","claims":[{"typ":"oid","val":"{{OwnerOid}}"},{"typ":"roles","val":"owner"}]}""");
+            $$"""{"identityProvider":"entra","userDetails":"{{OwnerOid}}","claims":[{"typ":"oid","val":"{{OwnerOid}}"},{"typ":"roles","val":"owner"}]}"""
+        );
 
-        using HttpResponseMessage response = await client.PostAsync("/api/" + RolesApi.Route, content);
+        using HttpResponseMessage response = await client.PostAsync(
+            "/api/" + RolesApi.Route,
+            content
+        );
 
-        Assert.False(response.IsSuccessStatusCode, response.StatusCode.ToString());
-        Assert.DoesNotContain("roles", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.False(
+            response.IsSuccessStatusCode,
+            response.StatusCode.ToString()
+        );
+        Assert.DoesNotContain(
+            "roles",
+            await response.Content.ReadAsStringAsync(),
+            StringComparison.Ordinal
+        );
     }
 
     // Security review finding 4: per-user answers are never cached.
@@ -365,11 +478,18 @@ public class DevSignInFacts
         await using WebApplication app = await StartAsync("Local");
         using HttpClient client = ClientFor(app);
         string cookie = await SignInAsync(client, "owner");
-        using HttpRequestMessage request = new(HttpMethod.Get, "/api/" + MeApi.Route);
+        using HttpRequestMessage request = new(
+            HttpMethod.Get,
+            "/api/" + MeApi.Route
+        );
         request.Headers.Add("Cookie", cookie);
 
         using HttpResponseMessage response = await client.SendAsync(request);
-        MeResponse me = (await response.Content.ReadFromJsonAsync<MeResponse>(new JsonSerializerOptions(JsonSerializerDefaults.Web)))!;
+        MeResponse me = (
+            await response.Content.ReadFromJsonAsync<MeResponse>(
+                new JsonSerializerOptions(JsonSerializerDefaults.Web)
+            )
+        )!;
 
         Assert.Equal("no-store", response.Headers.CacheControl?.ToString());
         Assert.True(me.SignedIn);
@@ -380,35 +500,72 @@ public class DevSignInFacts
     [Fact]
     public async Task ProdRefusesToStartNashaWeb()
     {
-        // Design rule 2: NashaWeb never runs against production, so the dev sign-in can't either.
-        Result<WebApplication> built = NashaWeb.Program.TryBuild(["--Nasha:Environment=Prod", "--Nasha:SiteRoot=/nonexistent-nasha-site"], builder => builder.WebHost.UseTestServer());
+        // Design rule 2: NashaWeb never runs against production, so the dev
+        // sign-in can't either.
+        Result<WebApplication> built = NashaWeb.Program.TryBuild(
+            [
+                "--Nasha:Environment=Prod",
+                "--Nasha:SiteRoot=/nonexistent-nasha-site",
+            ],
+            builder => builder.WebHost.UseTestServer()
+        );
 
         Assert.True(built.IsFailure);
     }
 
-    private static async Task<string> SignInNamedAsync(HttpClient client, string user, string? name)
+    private static async Task<string> SignInNamedAsync(
+        HttpClient client,
+        string user,
+        string? name
+    )
     {
-        string query = name is null ? string.Empty : "&name=" + Uri.EscapeDataString(name);
-        using HttpResponseMessage response = await client.GetAsync($"/.auth/login/dev?user={user}{query}");
+        string query = name is null
+            ? string.Empty
+            : "&name=" + Uri.EscapeDataString(name);
+        using HttpResponseMessage response = await client.GetAsync(
+            $"/.auth/login/dev?user={user}{query}"
+        );
         Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
         // Both cookies travel back, as a browser would send them.
-        return string.Join("; ", response.Headers.GetValues("Set-Cookie").Select(cookie => cookie.Split(';')[0]).Where(cookie => !cookie.EndsWith('=')));
+        return string.Join(
+            "; ",
+            response
+                .Headers.GetValues("Set-Cookie")
+                .Select(cookie => cookie.Split(';')[0])
+                .Where(cookie => !cookie.EndsWith('='))
+        );
     }
 
-    private static async Task<JsonElement> AuthMeAsync(HttpClient client, string cookie)
+    private static async Task<JsonElement> AuthMeAsync(
+        HttpClient client,
+        string cookie
+    )
     {
         using HttpRequestMessage request = new(HttpMethod.Get, "/.auth/me");
         request.Headers.Add("Cookie", cookie);
         using HttpResponseMessage response = await client.SendAsync(request);
-        return JsonDocument.Parse(await response.Content.ReadAsStringAsync()).RootElement.GetProperty("clientPrincipal");
+        return JsonDocument
+            .Parse(await response.Content.ReadAsStringAsync())
+            .RootElement.GetProperty("clientPrincipal");
     }
 
     private static string? ClaimOf(JsonElement principal, string type) =>
-        principal.GetProperty("claims").EnumerateArray()
-            .Where(claim => claim.GetProperty("typ").GetString() == type).Select(claim => claim.GetProperty("val").GetString()).SingleOrDefault();
+        principal
+            .GetProperty("claims")
+            .EnumerateArray()
+            .Where(claim => claim.GetProperty("typ").GetString() == type)
+            .Select(claim => claim.GetProperty("val").GetString())
+            .SingleOrDefault();
 
-    private static async Task<PortalPerson> PersonAsync(WebApplication app, string objectId) =>
-        (await app.Services.GetRequiredService<IPeopleDirectory>().ListAsync(default)).Single(person => person.ObjectId == objectId);
+    private static async Task<PortalPerson> PersonAsync(
+        WebApplication app,
+        string objectId
+    ) =>
+        (
+            await app
+                .Services.GetRequiredService<IPeopleDirectory>()
+                .ListAsync(default)
+        ).Single(person => person.ObjectId == objectId);
 
     [Fact]
     public async Task ANameBecomesTheDisplayNameButNotTheIdentity()
@@ -416,13 +573,19 @@ public class DevSignInFacts
         await using WebApplication app = await StartAsync("Local");
         using HttpClient client = ClientFor(app);
 
-        JsonElement principal = await AuthMeAsync(client, await SignInNamedAsync(client, "owner", "  Navin  "));
+        JsonElement principal = await AuthMeAsync(
+            client,
+            await SignInNamedAsync(client, "owner", "  Navin  ")
+        );
 
         Assert.Equal("Navin", ClaimOf(principal, "name"));
         Assert.Equal(OwnerOid, ClaimOf(principal, "oid"));
         Assert.Equal("owner@dev.invalid", ClaimOf(principal, "email"));
         Assert.Equal("owner", ClaimOf(principal, "roles"));
-        Assert.Equal(OwnerOid, principal.GetProperty("userDetails").GetString());
+        Assert.Equal(
+            OwnerOid,
+            principal.GetProperty("userDetails").GetString()
+        );
         PortalPerson person = await PersonAsync(app, OwnerOid);
         Assert.Equal("Navin", person.DisplayName);
         Assert.Equal(["owner"], person.Roles);
@@ -432,15 +595,23 @@ public class DevSignInFacts
     [InlineData(null)]
     [InlineData("")]
     [InlineData("   ")]
-    public async Task NoNameOrAWhitespaceOnlyNameKeepsTheSampleName(string? name)
+    public async Task NoNameOrAWhitespaceOnlyNameKeepsTheSampleName(
+        string? name
+    )
     {
         await using WebApplication app = await StartAsync("Local");
         using HttpClient client = ClientFor(app);
 
-        JsonElement principal = await AuthMeAsync(client, await SignInNamedAsync(client, "owner", name));
+        JsonElement principal = await AuthMeAsync(
+            client,
+            await SignInNamedAsync(client, "owner", name)
+        );
 
         Assert.Equal("Dev Owner", ClaimOf(principal, "name"));
-        Assert.Equal("Dev Owner", (await PersonAsync(app, OwnerOid)).DisplayName);
+        Assert.Equal(
+            "Dev Owner",
+            (await PersonAsync(app, OwnerOid)).DisplayName
+        );
     }
 
     [Fact]
@@ -449,13 +620,25 @@ public class DevSignInFacts
         await using WebApplication app = await StartAsync("Local");
         using HttpClient client = ClientFor(app);
 
-        await AuthMeAsync(client, await SignInNamedAsync(client, "owner", "Navin"));
+        await AuthMeAsync(
+            client,
+            await SignInNamedAsync(client, "owner", "Navin")
+        );
         Assert.Equal("Navin", (await PersonAsync(app, OwnerOid)).DisplayName);
-        await AuthMeAsync(client, await SignInNamedAsync(client, "owner", "Shannon"));
+        await AuthMeAsync(
+            client,
+            await SignInNamedAsync(client, "owner", "Shannon")
+        );
         Assert.Equal("Shannon", (await PersonAsync(app, OwnerOid)).DisplayName);
-        await AuthMeAsync(client, await SignInNamedAsync(client, "owner", null));
+        await AuthMeAsync(
+            client,
+            await SignInNamedAsync(client, "owner", null)
+        );
 
-        Assert.Equal("Dev Owner", (await PersonAsync(app, OwnerOid)).DisplayName);
+        Assert.Equal(
+            "Dev Owner",
+            (await PersonAsync(app, OwnerOid)).DisplayName
+        );
     }
 
     [Theory]
@@ -469,7 +652,10 @@ public class DevSignInFacts
         await using WebApplication app = await StartAsync("Local");
         using HttpClient client = ClientFor(app);
 
-        JsonElement principal = await AuthMeAsync(client, await SignInNamedAsync(client, "crew", name));
+        JsonElement principal = await AuthMeAsync(
+            client,
+            await SignInNamedAsync(client, "crew", name)
+        );
 
         Assert.Equal(name, ClaimOf(principal, "name"));
     }
@@ -480,12 +666,21 @@ public class DevSignInFacts
         await using WebApplication app = await StartAsync("Local");
         using HttpClient client = ClientFor(app);
 
-        JsonElement principal = await AuthMeAsync(client, await SignInNamedAsync(client, "crew", new string('a', 60)));
-        using HttpResponseMessage tooLong = await client.GetAsync($"/.auth/login/dev?user=crew&name={new string('a', 61)}");
+        JsonElement principal = await AuthMeAsync(
+            client,
+            await SignInNamedAsync(client, "crew", new string('a', 60))
+        );
+        using HttpResponseMessage tooLong = await client.GetAsync(
+            $"/.auth/login/dev?user=crew&name={new string('a', 61)}"
+        );
 
         Assert.Equal(new string('a', 60), ClaimOf(principal, "name"));
         Assert.Equal(HttpStatusCode.BadRequest, tooLong.StatusCode);
-        Assert.Contains("1 to 60", await tooLong.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.Contains(
+            "1 to 60",
+            await tooLong.Content.ReadAsStringAsync(),
+            StringComparison.Ordinal
+        );
         Assert.False(tooLong.Headers.Contains("Set-Cookie"));
     }
 
@@ -510,11 +705,17 @@ public class DevSignInFacts
         await using WebApplication app = await StartAsync("Local");
         using HttpClient client = ClientFor(app);
 
-        using HttpResponseMessage response = await client.GetAsync($"/.auth/login/dev?user=editor&name={Uri.EscapeDataString(name)}");
+        using HttpResponseMessage response = await client.GetAsync(
+            $"/.auth/login/dev?user=editor&name={Uri.EscapeDataString(name)}"
+        );
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.False(response.Headers.Contains("Set-Cookie"));
-        Assert.Contains("name", await response.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        Assert.Contains(
+            "name",
+            await response.Content.ReadAsStringAsync(),
+            StringComparison.Ordinal
+        );
     }
 
     [Fact]
@@ -523,7 +724,9 @@ public class DevSignInFacts
         await using WebApplication app = await StartAsync("Local");
         using HttpClient client = ClientFor(app);
 
-        using HttpResponseMessage response = await client.GetAsync("/.auth/login/dev?user=editor&name=A&name=B");
+        using HttpResponseMessage response = await client.GetAsync(
+            "/.auth/login/dev?user=editor&name=A&name=B"
+        );
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
@@ -533,9 +736,14 @@ public class DevSignInFacts
     {
         await using WebApplication app = await StartAsync("Local");
         using HttpClient client = ClientFor(app);
-        string forged = Uri.EscapeDataString("x\",\"roles\":[\"owner\"],\"a\":\"");
+        string forged = Uri.EscapeDataString(
+            "x\",\"roles\":[\"owner\"],\"a\":\""
+        );
 
-        JsonElement principal = await AuthMeAsync(client, $"{DevSignIn.CookieName}=crew; {DevSignIn.NameCookieName}={forged}");
+        JsonElement principal = await AuthMeAsync(
+            client,
+            $"{DevSignIn.CookieName}=crew; {DevSignIn.NameCookieName}={forged}"
+        );
 
         Assert.Equal("Dev Crew", ClaimOf(principal, "name"));
         Assert.Equal("crew", ClaimOf(principal, "roles"));
@@ -547,9 +755,16 @@ public class DevSignInFacts
         await using WebApplication app = await StartAsync("Local");
         using HttpClient client = ClientFor(app);
 
-        JsonElement principal = await AuthMeAsync(client, await SignInNamedAsync(client, "crew", "Sam"));
-        using HttpResponseMessage extra = await client.GetAsync("/.auth/login/dev?user=crew&colour=blue");
-        using HttpResponseMessage noUser = await client.GetAsync("/.auth/login/dev?name=%3Cscript%3E");
+        JsonElement principal = await AuthMeAsync(
+            client,
+            await SignInNamedAsync(client, "crew", "Sam")
+        );
+        using HttpResponseMessage extra = await client.GetAsync(
+            "/.auth/login/dev?user=crew&colour=blue"
+        );
+        using HttpResponseMessage noUser = await client.GetAsync(
+            "/.auth/login/dev?name=%3Cscript%3E"
+        );
 
         Assert.Equal("Sam", ClaimOf(principal, "name"));
         Assert.Equal(HttpStatusCode.Redirect, extra.StatusCode);
@@ -563,8 +778,13 @@ public class DevSignInFacts
         await using WebApplication app = await StartAsync("Test");
         using HttpClient client = ClientFor(app);
 
-        using HttpResponseMessage login = await client.GetAsync("/.auth/login/dev?user=owner&name=Navin");
-        MeResponse me = await MeAsync(client, cookie: $"{DevSignIn.CookieName}=owner; {DevSignIn.NameCookieName}=Navin");
+        using HttpResponseMessage login = await client.GetAsync(
+            "/.auth/login/dev?user=owner&name=Navin"
+        );
+        MeResponse me = await MeAsync(
+            client,
+            cookie: $"{DevSignIn.CookieName}=owner; {DevSignIn.NameCookieName}=Navin"
+        );
 
         Assert.Equal(HttpStatusCode.NotFound, login.StatusCode);
         Assert.False(login.Headers.Contains("Set-Cookie"));
@@ -577,9 +797,16 @@ public class DevSignInFacts
     [InlineData(" Navin ", "Navin", true)]
     [InlineData("a b", "a b", true)]
     [InlineData("a\u00A0b", null, false)]
-    public void TryNormalizeNameFollowsTheRules(string? raw, string? expected, bool valid)
+    public void TryNormalizeNameFollowsTheRules(
+        string? raw,
+        string? expected,
+        bool valid
+    )
     {
-        Assert.Equal(valid, DevSignIn.TryNormalizeName(raw, out string? name, out string? error));
+        Assert.Equal(
+            valid,
+            DevSignIn.TryNormalizeName(raw, out string? name, out string? error)
+        );
         Assert.Equal(expected, name);
         Assert.Equal(valid, error is null);
     }
@@ -589,8 +816,15 @@ public class DevSignInFacts
     {
         Assert.All(DevSignIn.Users, user =>
         {
-            List<string> roleClaims = DevSignIn.ClaimsOf(user).Where(claim => claim.Type == "roles").Select(claim => claim.Value).ToList();
-            Assert.Equal(user.Role is { } role ? [RoleRules.ToSiteRoleName(role)] : [], roleClaims);
+            List<string> roleClaims = DevSignIn
+                .ClaimsOf(user)
+                .Where(claim => claim.Type == "roles")
+                .Select(claim => claim.Value)
+                .ToList();
+            Assert.Equal(
+                user.Role is { } role ? [RoleRules.ToSiteRoleName(role)] : [],
+                roleClaims
+            );
         });
     }
 }

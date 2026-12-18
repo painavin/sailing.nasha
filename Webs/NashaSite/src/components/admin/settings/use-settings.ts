@@ -5,8 +5,8 @@
  *
  * Abstract
  *
- *      The page's state: every setting from the API, a per-row save state, and the recent changes. Saves go one
- *      setting at a time.
+ *      The page's state: every setting from the API, a per-row save state, and
+ *      the recent changes. Saves go one setting at a time.
  *
  * Author
  *
@@ -23,7 +23,8 @@ import {
 } from './settings-api';
 import type { CategoryView, ChangeView, Json, SettingView } from './model';
 
-export type SaveState = 'idle' | 'saving' | 'saved' | 'error' | 'conflict' | 'confirm';
+export type SaveState =
+  'idle' | 'saving' | 'saved' | 'error' | 'conflict' | 'confirm';
 
 export interface RowStatus {
   state: SaveState;
@@ -36,7 +37,8 @@ export interface RowStatus {
   reset?: boolean;
 }
 
-export type LoadState = 'loading' | 'ready' | 'unauthorized' | 'forbidden' | 'failed';
+export type LoadState =
+  'loading' | 'ready' | 'unauthorized' | 'forbidden' | 'failed';
 
 export interface SettingsModel {
   load: LoadState;
@@ -57,7 +59,8 @@ export interface SettingsModel {
 
 export const SAVED_MS = 3500;
 
-const NO_ANSWER = 'Not saved. The server did not answer. Your change is still here; try again.';
+const NO_ANSWER =
+  'Not saved. The server did not answer. Your change is still here; try again.';
 
 export function useSettings(): SettingsModel {
   const [load, setLoad] = useState<LoadState>('loading');
@@ -123,7 +126,9 @@ export function useSettings(): SettingsModel {
     if (next.state === 'saved') {
       timers.current[key] = window.setTimeout(() => {
         setStatus((previous) =>
-          previous[key]?.state === 'saved' ? { ...previous, [key]: { state: 'idle' } } : previous,
+          previous[key]?.state === 'saved'
+            ? { ...previous, [key]: { state: 'idle' } }
+            : previous,
         );
       }, SAVED_MS);
     }
@@ -137,10 +142,17 @@ export function useSettings(): SettingsModel {
   }, []);
 
   const apply = useCallback(
-    (key: string, outcome: SaveOutcome, pending: RowStatus['pending'], reset: boolean) => {
+    (
+      key: string,
+      outcome: SaveOutcome,
+      pending: RowStatus['pending'],
+      reset: boolean,
+    ) => {
       if (outcome.ok) {
         setSettings((previous) =>
-          previous.map((setting) => (setting.key === key ? outcome.setting : setting)),
+          previous.map((setting) =>
+            setting.key === key ? outcome.setting : setting,
+          ),
         );
         put(key, reset ? { state: 'saved', reset: true } : { state: 'saved' });
         void refreshChanges();
@@ -151,15 +163,24 @@ export function useSettings(): SettingsModel {
           put(
             key,
             outcome.current
-              ? { state: 'conflict', theirs: outcome.current, ...(pending ? { pending } : {}) }
+              ? {
+                  state: 'conflict',
+                  theirs: outcome.current,
+                  ...(pending ? { pending } : {}),
+                }
               : {
                   state: 'error',
-                  message: 'Someone else changed this. Reload the page to see their version.',
+                  message:
+                    'Someone else changed this. Reload the page to see their version.',
                 },
           );
           return;
         case 'confirm':
-          put(key, { state: 'confirm', message: outcome.message, ...(pending ? { pending } : {}) });
+          put(key, {
+            state: 'confirm',
+            message: outcome.message,
+            ...(pending ? { pending } : {}),
+          });
           return;
         case 'invalid':
           put(key, {
@@ -174,13 +195,23 @@ export function useSettings(): SettingsModel {
           });
           return;
         case 'forbidden':
-          put(key, { state: 'error', message: 'Only the owner can change this.' });
+          put(key, {
+            state: 'error',
+            message: 'Only the owner can change this.',
+          });
           return;
         case 'notFound':
-          put(key, { state: 'error', message: 'This setting no longer exists. Reload the page.' });
+          put(key, {
+            state: 'error',
+            message: 'This setting no longer exists. Reload the page.',
+          });
           return;
         default:
-          put(key, { state: 'error', message: NO_ANSWER, ...(pending ? { pending } : {}) });
+          put(key, {
+            state: 'error',
+            message: NO_ANSWER,
+            ...(pending ? { pending } : {}),
+          });
       }
     },
     [put, refreshChanges],
@@ -203,7 +234,12 @@ export function useSettings(): SettingsModel {
       const outcome =
         'reset' in pending
           ? await resetSetting(setting.key, eTag ?? row.eTag, confirmed)
-          : await saveSetting(setting.key, pending.value, eTag ?? row.eTag, confirmed);
+          : await saveSetting(
+              setting.key,
+              pending.value,
+              eTag ?? row.eTag,
+              confirmed,
+            );
       apply(setting.key, outcome, pending, 'reset' in pending);
     },
     [apply, current, put],
@@ -212,7 +248,8 @@ export function useSettings(): SettingsModel {
   const save = useCallback(
     (setting: SettingView, value: Json) => {
       const pending = { value };
-      // An alarm setting always asks first; the server asks again if the page forgot (it answers a confirm error).
+      // An alarm setting always asks first; the server asks again if the page
+      // forgot (it answers a confirm error).
       if (setting.confirmation === 'always') {
         put(setting.key, {
           state: 'confirm',
@@ -260,7 +297,12 @@ export function useSettings(): SettingsModel {
       const row = status[setting.key];
       if (row?.pending && row.theirs) {
         // Their ETag, so the write is knowingly on top of what they saved.
-        void send(setting, row.pending, setting.confirmation === 'always', row.theirs.eTag);
+        void send(
+          setting,
+          row.pending,
+          setting.confirmation === 'always',
+          row.theirs.eTag,
+        );
       }
     },
     [send, status],

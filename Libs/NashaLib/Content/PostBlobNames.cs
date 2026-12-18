@@ -9,8 +9,8 @@
  *
  * Abstract
  *
- *      The one place that makes the blob name of a post photo, so the upload and the API agree: the server
- *      chooses it, never the caller.
+ *      The one place that makes the blob name of a post photo, so the upload
+ *      and the API agree: the server chooses it, never the caller.
  *
  * Author
  *
@@ -21,8 +21,11 @@ namespace NashaLib.Content;
 
 public static class PostBlobNames
 {
-    // "<vesselId>/posts/<postId>/<mediaId>" in the private media container; the prefix of one post is For(vessel, post).
-    public static string For(string vesselId, string postId, string mediaId) => $"{vesselId}/posts/{postId}/{mediaId}";
+    // "<vesselId>/posts/<postId>/<mediaId>" in the private media container; the
+    // prefix of one post is For(vessel, post).
+    public static string For(string vesselId, string postId, string mediaId) =>
+        $"{vesselId}/posts/{postId}/{mediaId}";
 
-    public static string PrefixOf(string vesselId, string postId) => $"{vesselId}/posts/{postId}/";
+    public static string PrefixOf(string vesselId, string postId) =>
+        $"{vesselId}/posts/{postId}/";
 }

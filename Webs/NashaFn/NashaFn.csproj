@@ -20,7 +20,15 @@
   </ItemGroup>
   <!-- The Worker SDK treats *.json as Content; the example is a template, never deployed -->
   <ItemGroup>
-    <Content Update="local.settings.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="Never" />
-    <Content Update="local.settings.example.json" CopyToOutputDirectory="Never" CopyToPublishDirectory="Never" />
+    <Content
+      Update="local.settings.json"
+      CopyToOutputDirectory="PreserveNewest"
+      CopyToPublishDirectory="Never"
+    />
+    <Content
+      Update="local.settings.example.json"
+      CopyToOutputDirectory="Never"
+      CopyToPublishDirectory="Never"
+    />
   </ItemGroup>
 </Project>

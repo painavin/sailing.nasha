@@ -5,8 +5,9 @@
  *
  * Abstract
  *
- *      Adds the time of every Cosmos and Blob operation to the running call's RequestTimer as the "cosmos"
- *      and "blob" phases, from the SDKs' own Activity sources, so no store code needs instrumenting.
+ *      Adds the time of every Cosmos and Blob operation to the running call's
+ *      RequestTimer as the "cosmos" and "blob" phases, from the SDKs' own
+ *      Activity sources, so no store code needs instrumenting.
  *
  * Author
  *
@@ -20,7 +21,8 @@ namespace NashaApi.Helpers;
 
 public sealed class DependencyTimingListener : IDisposable
 {
-    // The Cosmos SDK's operation-level source (one activity per SDK call, not per HTTP or TCP request).
+    // The Cosmos SDK's operation-level source (one activity per SDK call, not
+    // per HTTP or TCP request).
     public const string CosmosSource = "Azure.Cosmos.Operation";
     public const string BlobSourcePrefix = "Azure.Storage.Blobs";
 
@@ -31,7 +33,8 @@ public sealed class DependencyTimingListener : IDisposable
         _listener = new ActivityListener
         {
             ShouldListenTo = source => PhaseFor(source.Name) is not null,
-            // Duration is measured for any created activity; no tags are needed, so no full recording.
+            // Duration is measured for any created activity; no tags are
+            // needed, so no full recording.
             Sample = (ref _) => ActivitySamplingResult.PropagationData,
             ActivityStopped = Record,
         };
@@ -40,7 +43,8 @@ public sealed class DependencyTimingListener : IDisposable
 
     public static string? PhaseFor(string sourceName) =>
         sourceName == CosmosSource ? "cosmos"
-        : sourceName.StartsWith(BlobSourcePrefix, StringComparison.Ordinal) ? "blob"
+        : sourceName.StartsWith(BlobSourcePrefix, StringComparison.Ordinal)
+            ? "blob"
         : null;
 
     public void Dispose() => _listener.Dispose();

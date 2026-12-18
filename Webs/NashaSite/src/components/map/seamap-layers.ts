@@ -9,8 +9,9 @@
  *
  * Abstract
  *
- *      The Seamap seamark chart (@openwaters/seamap): its source, layers and sprite sheet, all served by us (NashaWeb
- *      locally, the basemap container in Azure), so a visitor's browser never asks openwaters.io.
+ *      The Seamap seamark chart (@openwaters/seamap): its source, layers and
+ *      sprite sheet, all served by us (NashaWeb locally, the basemap container
+ *      in Azure), so a visitor's browser never asks openwaters.io.
  *
  * Author
  *
@@ -22,9 +23,11 @@ import { darkSeamapLayers } from './dark-palette';
 import type { MapTheme } from './types';
 
 export const SEAMAP_SOURCE = 'seamap';
-export const SEAMAP_CREDIT = '© Open Waters: Seamap, © OpenStreetMap contributors';
+export const SEAMAP_CREDIT =
+  '© Open Waters: Seamap, © OpenStreetMap contributors';
 
-// Our basemap fonts folder has Noto Sans Regular, Italic and Medium but no Medium Italic (hazard depths), so those use Italic.
+// Our basemap fonts folder has Noto Sans Regular, Italic and Medium but no
+// Medium Italic (hazard depths), so those use Italic.
 const FONT_FALLBACK: Readonly<Record<string, string>> = {
   'Noto Sans Medium Italic': 'Noto Sans Italic',
 };
@@ -40,11 +43,13 @@ export const SERVED_FONTS: readonly string[] = [
   'Noto Sans Medium',
 ];
 
-// The chart's draw order around the base map: areas under the land fill, symbols above everything of the base map.
-// SYMBOLS_BEFORE is the analyzer's first own layer; a site map passes its first overlay layer instead.
+// The chart's draw order around the base map: areas under the land fill,
+// symbols above everything of the base map. SYMBOLS_BEFORE is the analyzer's
+// first own layer; a site map passes its first overlay layer instead.
 export const AREAS_BEFORE = 'earth';
 export const SYMBOLS_BEFORE = 'raw-line';
-// The name of the sprite sheet under a sprite base (the package's sheet is freenauticalchart.{json,png}).
+// The name of the sprite sheet under a sprite base (the package's sheet is
+// freenauticalchart.{json,png}).
 export const SEAMAP_SPRITE_NAME = 'freenauticalchart';
 
 export interface SeamapParts {
@@ -54,7 +59,8 @@ export interface SeamapParts {
   sprite: { id: string; url: string };
 }
 
-// `base` is where the files are served ("/basemap" or the container), `spriteBase` the folder holding the sprite sheet.
+// `base` is where the files are served ("/basemap" or the container),
+// `spriteBase` the folder holding the sprite sheet.
 export function seamapParts(
   base: string,
   file: string,
@@ -62,7 +68,8 @@ export function seamapParts(
   theme: MapTheme = 'light',
 ): SeamapParts {
   const chart = layers({ font: seamapFont });
-  // The chart is drawn for a light map; the dark map recolours its text, lines and halos.
+  // The chart is drawn for a light map; the dark map recolours its text, lines
+  // and halos.
   const dark = theme === 'dark';
   const areas = dark ? darkSeamapLayers(chart.areas) : chart.areas;
   const symbols = dark ? darkSeamapLayers(chart.symbols) : chart.symbols;
@@ -76,7 +83,8 @@ export function seamapParts(
   };
 }
 
-// The few MapLibre calls used, so the wiring can be tested with a recording fake.
+// The few MapLibre calls used, so the wiring can be tested with a recording
+// fake.
 export interface SeamapTarget {
   addSource(id: string, source: never): unknown;
   addLayer(layer: never, beforeId?: string): unknown;
@@ -98,7 +106,8 @@ export function addSeamap(
   }
   map.addSprite(parts.sprite.id, parts.sprite.url);
   map.addSource(SEAMAP_SOURCE, parts.source as never);
-  const before = (id: string): string | undefined => (map.getLayer(id) ? id : undefined);
+  const before = (id: string): string | undefined =>
+    map.getLayer(id) ? id : undefined;
   for (const layer of parts.areas) {
     map.addLayer(layer as never, before(AREAS_BEFORE));
   }

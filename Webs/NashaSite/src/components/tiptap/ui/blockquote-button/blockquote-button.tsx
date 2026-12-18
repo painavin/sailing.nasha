@@ -36,7 +36,8 @@ import type { ButtonProps } from '@site/components/tiptap/ui-primitive/button';
 import { Button } from '@site/components/tiptap/ui-primitive/button';
 import { Badge } from '@site/components/tiptap/ui-primitive/badge';
 
-export interface BlockquoteButtonProps extends Omit<ButtonProps, 'type'>, UseBlockquoteConfig {
+export interface BlockquoteButtonProps
+  extends Omit<ButtonProps, 'type'>, UseBlockquoteConfig {
   /**
    * Optional text to display alongside the icon.
    */
@@ -61,7 +62,10 @@ export function BlockquoteShortcutBadge({
  *
  * For custom button implementations, use the `useBlockquote` hook instead.
  */
-export const BlockquoteButton = forwardRef<HTMLButtonElement, BlockquoteButtonProps>(
+export const BlockquoteButton = forwardRef<
+  HTMLButtonElement,
+  BlockquoteButtonProps
+>(
   (
     {
       editor: providedEditor,
@@ -76,12 +80,19 @@ export const BlockquoteButton = forwardRef<HTMLButtonElement, BlockquoteButtonPr
     ref,
   ) => {
     const { editor } = useTiptapEditor(providedEditor);
-    const { isVisible, canToggle, isActive, handleToggle, label, shortcutKeys, Icon } =
-      useBlockquote({
-        editor,
-        hideWhenUnavailable,
-        onToggled,
-      });
+    const {
+      isVisible,
+      canToggle,
+      isActive,
+      handleToggle,
+      label,
+      shortcutKeys,
+      Icon,
+    } = useBlockquote({
+      editor,
+      hideWhenUnavailable,
+      onToggled,
+    });
 
     const handleClick = useCallback(
       (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -116,7 +127,9 @@ export const BlockquoteButton = forwardRef<HTMLButtonElement, BlockquoteButtonPr
           <>
             <Icon className="tiptap-button-icon" />
             {text && <span className="tiptap-button-text">{text}</span>}
-            {showShortcut && <BlockquoteShortcutBadge shortcutKeys={shortcutKeys} />}
+            {showShortcut && (
+              <BlockquoteShortcutBadge shortcutKeys={shortcutKeys} />
+            )}
           </>
         )}
       </Button>

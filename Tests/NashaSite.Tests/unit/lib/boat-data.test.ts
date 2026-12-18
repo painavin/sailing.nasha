@@ -75,7 +75,10 @@ describe('haversineKm', () => {
   });
 
   it('measures one degree of latitude as about 111 km', () => {
-    expect(haversineKm({ lat: 0, lon: 0 }, { lat: 1, lon: 0 })).toBeCloseTo(111.2, 0);
+    expect(haversineKm({ lat: 0, lon: 0 }, { lat: 1, lon: 0 })).toBeCloseTo(
+      111.2,
+      0,
+    );
   });
 });
 

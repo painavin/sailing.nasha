@@ -10,7 +10,8 @@
  *
  * Abstract
  *
- *      Add or edit a task (Editor and Owner); assignees come from the logbook settings.
+ *      Add or edit a task (Editor and Owner); assignees come from the logbook
+ *      settings.
  *
  * Author
  *
@@ -46,10 +47,20 @@ interface Props {
 }
 
 export function TaskFormDialog(props: Props) {
-  const { api, settings, timeZone, projectId, task, onSaved, onClose, onReload } = props;
+  const {
+    api,
+    settings,
+    timeZone,
+    projectId,
+    task,
+    onSaved,
+    onClose,
+    onReload,
+  } = props;
   const draftKey = `task:${projectId}:${task?.id ?? 'new'}`;
   const [form, setForm] = useState<TaskForm>(() => {
-    const blank = task === null ? emptyTaskForm(settings) : taskFormFrom(task, timeZone);
+    const blank =
+      task === null ? emptyTaskForm(settings) : taskFormFrom(task, timeZone);
     const draft = loadDraft(draftKey);
     return typeof draft === 'object' && draft !== null
       ? { ...blank, ...(draft as Partial<TaskForm>) }
@@ -60,10 +71,12 @@ export function TaskFormDialog(props: Props) {
   const [busy, setBusy] = useState(false);
   const formRef = useRef<HTMLFormElement>(null);
 
-  // A stored assignee who has left stays choosable, so saving other changes keeps them.
+  // A stored assignee who has left stays choosable, so saving other changes
+  // keeps them.
   const keptKey = task?.assignedTo ?? null;
   const kept =
-    keptKey !== null && !assigneesOf(settings).some((person) => person.key === keptKey)
+    keptKey !== null &&
+    !assigneesOf(settings).some((person) => person.key === keptKey)
       ? {
           key: keptKey,
           name: `${task?.assignedToName ?? 'Former member'}${task?.assignedToFormer === true ? ' (former)' : ''}`,
@@ -97,7 +110,10 @@ export function TaskFormDialog(props: Props) {
       onSaved(result.data);
       return;
     }
-    const view = writeFailure(result, TASK_FIELDS, { key: draftKey, value: form });
+    const view = writeFailure(result, TASK_FIELDS, {
+      key: draftKey,
+      value: form,
+    });
     setErrors(view.fieldErrors);
     setFailure(view);
     requestAnimationFrame(() => {
@@ -105,7 +121,11 @@ export function TaskFormDialog(props: Props) {
     });
   };
 
-  const input = (key: keyof TaskForm, describedBy: string | undefined, invalid: boolean) => ({
+  const input = (
+    key: keyof TaskForm,
+    describedBy: string | undefined,
+    invalid: boolean,
+  ) => ({
     id: `tf-${key}`,
     name: key,
     value: form[key],
@@ -119,7 +139,12 @@ export function TaskFormDialog(props: Props) {
       onClose={onClose}
       className="lb-form-dialog"
     >
-      <form ref={formRef} noValidate onSubmit={(event) => void submit(event)} className="lb-form">
+      <form
+        ref={formRef}
+        noValidate
+        onSubmit={(event) => void submit(event)}
+        className="lb-form"
+      >
         <Field id="tf-name" label="Task" error={errors.name}>
           {(describedBy, invalid) => (
             <input
@@ -150,7 +175,11 @@ export function TaskFormDialog(props: Props) {
               </select>
             )}
           </Field>
-          <Field id="tf-assignedTo" label="Assigned to" error={errors.assignedTo}>
+          <Field
+            id="tf-assignedTo"
+            label="Assigned to"
+            error={errors.assignedTo}
+          >
             {(describedBy, invalid) => (
               <select
                 {...input('assignedTo', describedBy, invalid)}

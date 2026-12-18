@@ -10,8 +10,9 @@
  *
  * Abstract
  *
- *      Which extra layers a site map draws: the Owner's display switches (GET /api/public/site) and the files the map
- *      token names. A switch is on only when its file is chosen; with no file the switch does nothing.
+ *      Which extra layers a site map draws: the Owner's display switches (GET
+ *      /api/public/site) and the files the map token names. A switch is on only
+ *      when its file is chosen; with no file the switch does nothing.
  *
  * Author
  *
@@ -44,8 +45,10 @@ export function chosenOverlays(
   if (access === null) {
     return NO_OVERLAYS;
   }
-  const wantGeoNames = audience === 'public' ? values.geoNamesPublic : values.geoNamesPrivate;
-  const wantSeamap = audience === 'public' ? values.seamapPublic : values.seamapPrivate;
+  const wantGeoNames =
+    audience === 'public' ? values.geoNamesPublic : values.geoNamesPrivate;
+  const wantSeamap =
+    audience === 'public' ? values.seamapPublic : values.seamapPrivate;
   return {
     geoNames: wantGeoNames ? named(access.geoNamesFile) : null,
     seamap: wantSeamap ? named(access.seamapFile) : null,

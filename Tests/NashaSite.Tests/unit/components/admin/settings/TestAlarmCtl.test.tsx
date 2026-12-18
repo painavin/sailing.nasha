@@ -81,16 +81,26 @@ describe('TestAlarmCardView', () => {
 
   it('names an email-only person without counting them, and never prints an address', () => {
     const html = render({
-      response: { current: sampleFinishedWithEmailOnly, previous: [], cooldownSeconds: 120 },
+      response: {
+        current: sampleFinishedWithEmailOnly,
+        previous: [],
+        cooldownSeconds: 120,
+      },
     });
-    expect(html).toContain('Everyone acknowledged the test alarm. Email only, not rung: Lars.');
+    expect(html).toContain(
+      'Everyone acknowledged the test alarm. Email only, not rung: Lars.',
+    );
     expect(html).toContain('Lars: email only, not rung.');
     expect(html).not.toMatch(/@/);
   });
 
   it('names a listed person who was not rung, with the reason, and never an id', () => {
     const html = render({
-      response: { current: sampleFinishedWithNotRung, previous: [], cooldownSeconds: 120 },
+      response: {
+        current: sampleFinishedWithNotRung,
+        previous: [],
+        cooldownSeconds: 120,
+      },
     });
     expect(html).toContain('Not rung: Lars.');
     expect(html).toContain('could not be rung: No longer on the team.');
@@ -106,7 +116,9 @@ describe('TestAlarmCardView', () => {
         text: 'Nobody on the alert list has a working Pushover subscription, so no test alarm was sent.',
       },
     });
-    expect(html).toContain('Nobody on the alert list has a working Pushover subscription');
+    expect(html).toContain(
+      'Nobody on the alert list has a working Pushover subscription',
+    );
     expect(html).toContain('The test alarm status could not be loaded.');
   });
 
@@ -116,7 +128,13 @@ describe('TestAlarmCardView', () => {
         current: {
           ...sampleFinishedTestAlarm,
           clearedKeys: ['Cy'],
-          emails: [{ label: 'Ada', sent: false, failure: 'The alarm email is not set up.' }],
+          emails: [
+            {
+              label: 'Ada',
+              sent: false,
+              failure: 'The alarm email is not set up.',
+            },
+          ],
           problems: [
             "Pushover's receipt could not be read, so an acknowledgement may be missing here.",
           ],
@@ -125,7 +143,9 @@ describe('TestAlarmCardView', () => {
         cooldownSeconds: 120,
       },
     });
-    expect(html).toContain('Cy: the Pushover subscription no longer works and was removed');
+    expect(html).toContain(
+      'Cy: the Pushover subscription no longer works and was removed',
+    );
     expect(html).toContain('The information email to Ada could not be sent');
     expect(html).toContain('The alarm email is not set up.');
     expect(html).toContain('receipt could not be read');

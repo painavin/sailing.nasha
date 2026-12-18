@@ -5,8 +5,10 @@
  *
  * Abstract
  *
- *      Local development only: what an analyzer request asks for (a window of GPS fixes, by time range or by a stored segment's
- *      span) and the threshold overrides, parsed from the query string. Overrides are applied to a copy and never saved.
+ *      Local development only: what an analyzer request asks for (a window of
+ *      GPS fixes, by time range or by a stored segment's span) and the
+ *      threshold overrides, parsed from the query string. Overrides are applied
+ *      to a copy and never saved.
  *
  * Author
  *
@@ -38,10 +40,14 @@ public sealed record ThresholdOverrides
 
     public int? MinLegGpsFixes { get; init; }
 
-    public string Key => string.Create(
-        CultureInfo.InvariantCulture, $"{MovingSpeedKn}/{MovingMinutes}/{StayDiameterM}/{StayMinMinutes}/{GapHours}/{MinLegGpsFixes}");
+    public string Key =>
+        string.Create(
+            CultureInfo.InvariantCulture,
+            $"{MovingSpeedKn}/{MovingMinutes}/{StayDiameterM}/{StayMinMinutes}/{GapHours}/{MinLegGpsFixes}"
+        );
 
-    // A copy of the options with the overrides on it; the settings themselves are never touched. Out of range is a validation error.
+    // A copy of the options with the overrides on it; the settings themselves
+    // are never touched. Out of range is a validation error.
     public Result<SegmentOptions> ApplyTo(SegmentOptions settings)
     {
         ArgumentNullException.ThrowIfNull(settings);
@@ -58,8 +64,13 @@ public sealed record ThresholdOverrides
             ApiMaxRangeDays = settings.ApiMaxRangeDays,
             ApiMaxSegments = settings.ApiMaxSegments,
         };
-        Microsoft.Extensions.Options.ValidateOptionsResult checkedCopy = new SegmentOptionsValidator().Validate(null, copy);
-        return checkedCopy.Failed ? Error.Validation(checkedCopy.FailureMessage ?? "The thresholds are out of range.") : copy;
+        Microsoft.Extensions.Options.ValidateOptionsResult checkedCopy =
+            new SegmentOptionsValidator().Validate(null, copy);
+        return checkedCopy.Failed
+            ? Error.Validation(
+                checkedCopy.FailureMessage ?? "The thresholds are out of range."
+            )
+            : copy;
     }
 
     public IReadOnlyList<string> Names()
@@ -83,7 +94,8 @@ public sealed record ThresholdOverrides
     }
 }
 
-// Either From and To (inclusive start, exclusive end) or a stored segment with Context neighbours each side.
+// Either From and To (inclusive start, exclusive end) or a stored segment with
+// Context neighbours each side.
 public sealed record WindowSpec(string VesselId)
 {
     public DateTimeOffset? From { get; init; }
@@ -94,19 +106,26 @@ public sealed record WindowSpec(string VesselId)
 
     public int Context { get; init; } = 1;
 
-    public ThresholdOverrides Overrides { get; init; } = ThresholdOverrides.None;
+    public ThresholdOverrides Overrides { get; init; } =
+        ThresholdOverrides.None;
 
-    public string WindowKey => $"{VesselId}|{From?.ToUnixTimeMilliseconds()}|{To?.ToUnixTimeMilliseconds()}|{SegmentId}|{Context}";
+    public string WindowKey =>
+        $"{VesselId}|{From?.ToUnixTimeMilliseconds()}|{To?.ToUnixTimeMilliseconds()}|{SegmentId}|{Context}";
 
     public string RunKey => $"{WindowKey}|{Overrides.Key}";
 
     public const int MaxContext = 5;
 
-    public static Result<WindowSpec> Parse(IQueryCollection query, bool windowRequired = true)
+    public static Result<WindowSpec> Parse(
+        IQueryCollection query,
+        bool windowRequired = true
+    )
     {
         ArgumentNullException.ThrowIfNull(query);
 
-        string vessel = query["vessel"].ToString() is { Length: > 0 } given ? given : Vessels.Nasha;
+        string vessel = query["vessel"].ToString() is { Length: > 0 } given
+            ? given
+            : Vessels.Nasha;
         if (!Vessels.IsKnown(vessel))
         {
             return Error.NotFound("There is no such vessel.");
@@ -130,10 +149,20 @@ public sealed record WindowSpec(string VesselId)
             GapHours = Decimal(query, "gapHours", problems),
             MinLegGpsFixes = Whole(query, "minLegGpsFixes", problems),
         };
-        string? segment = query["segment"].ToString() is { Length: > 0 } id ? id : null;
-        if (windowRequired && segment is null && (from is null || to is null) && problems.Count == 0)
+        string? segment = query["segment"].ToString() is { Length: > 0 } id
+            ? id
+            : null;
+        if (
+            windowRequired
+            && segment is null
+            && (from is null || to is null)
+            && problems.Count == 0
+        )
         {
-            problems["window"] = ["Give from and to, or the id of a stored segment."];
+            problems["window"] =
+            [
+                "Give from and to, or the id of a stored segment.",
+            ];
         }
 
         if (from is { } start && to is { } end && end <= start)
@@ -143,11 +172,22 @@ public sealed record WindowSpec(string VesselId)
 
         return problems.Count > 0
             ? Error.Validation(problems)
-            : new WindowSpec(vessel) { From = from, To = to, SegmentId = segment, Context = context, Overrides = overrides };
+            : new WindowSpec(vessel)
+            {
+                From = from,
+                To = to,
+                SegmentId = segment,
+                Context = context,
+                Overrides = overrides,
+            };
     }
 
     // ISO 8601 with an offset, or epoch milliseconds.
-    private static DateTimeOffset? Instant(IQueryCollection query, string name, Dictionary<string, string[]> problems)
+    private static DateTimeOffset? Instant(
+        IQueryCollection query,
+        string name,
+        Dictionary<string, string[]> problems
+    )
     {
         string text = query[name].ToString();
         if (text.Length == 0)
@@ -155,12 +195,28 @@ public sealed record WindowSpec(string VesselId)
             return null;
         }
 
-        if (long.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out long milliseconds) && milliseconds <= DateTimeOffset.MaxValue.ToUnixTimeMilliseconds())
+        if (
+            long.TryParse(
+                text,
+                NumberStyles.None,
+                CultureInfo.InvariantCulture,
+                out long milliseconds
+            )
+            && milliseconds <= DateTimeOffset.MaxValue.ToUnixTimeMilliseconds()
+        )
         {
             return DateTimeOffset.FromUnixTimeMilliseconds(milliseconds);
         }
 
-        if (DateTimeOffset.TryParse(text, CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal | DateTimeStyles.AdjustToUniversal, out DateTimeOffset parsed))
+        if (
+            DateTimeOffset.TryParse(
+                text,
+                CultureInfo.InvariantCulture,
+                DateTimeStyles.AssumeUniversal
+                    | DateTimeStyles.AdjustToUniversal,
+                out DateTimeOffset parsed
+            )
+        )
         {
             return parsed;
         }
@@ -169,7 +225,11 @@ public sealed record WindowSpec(string VesselId)
         return null;
     }
 
-    private static double? Decimal(IQueryCollection query, string name, Dictionary<string, string[]> problems)
+    private static double? Decimal(
+        IQueryCollection query,
+        string name,
+        Dictionary<string, string[]> problems
+    )
     {
         string text = query[name].ToString();
         if (text.Length == 0)
@@ -177,7 +237,14 @@ public sealed record WindowSpec(string VesselId)
             return null;
         }
 
-        if (double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out double value) && double.IsFinite(value))
+        if (
+            double.TryParse(
+                text,
+                NumberStyles.Float,
+                CultureInfo.InvariantCulture,
+                out double value
+            ) && double.IsFinite(value)
+        )
         {
             return value;
         }
@@ -186,7 +253,11 @@ public sealed record WindowSpec(string VesselId)
         return null;
     }
 
-    private static int? Whole(IQueryCollection query, string name, Dictionary<string, string[]> problems)
+    private static int? Whole(
+        IQueryCollection query,
+        string name,
+        Dictionary<string, string[]> problems
+    )
     {
         string text = query[name].ToString();
         if (text.Length == 0)
@@ -194,7 +265,14 @@ public sealed record WindowSpec(string VesselId)
             return null;
         }
 
-        if (int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out int value))
+        if (
+            int.TryParse(
+                text,
+                NumberStyles.Integer,
+                CultureInfo.InvariantCulture,
+                out int value
+            )
+        )
         {
             return value;
         }

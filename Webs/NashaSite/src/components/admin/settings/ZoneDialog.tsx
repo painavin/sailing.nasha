@@ -5,19 +5,31 @@
  *
  * Abstract
  *
- *      The dialog that adds or changes a privacy zone: a map to click the centre on, with the same position as plain
- *      number fields (a keyboard or screen-reader user cannot click a map).
+ *      The dialog that adds or changes a privacy zone: a map to click the
+ *      centre on, with the same position as plain number fields (a keyboard or
+ *      screen-reader user cannot click a map).
  *
  * Author
  *
  *      Navin Pai
  *
  */
-// The position is the owner's own and is shown only here, to the signed-in Owner; it is never
-// logged, put in a URL or stored beyond the settings save.
-import { useEffect, useId, useRef, useState, type ChangeEvent, type ReactNode } from 'react';
+// The position is the owner's own and is shown only here, to the signed-in
+// Owner; it is never logged, put in a URL or stored beyond the settings save.
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ChangeEvent,
+  type ReactNode,
+} from 'react';
 import type { BasemapAccess } from '../../map/basemap-access';
-import { browserPosition, pageGeolocation, type StartView } from '../../map/browser-position';
+import {
+  browserPosition,
+  pageGeolocation,
+  type StartView,
+} from '../../map/browser-position';
 import { sharedBasemapAccess } from '../../map/basemap-warm';
 import type { ZonePickerProps } from '../../map/types';
 import { useTheme } from '../../map/use-environment';
@@ -38,7 +50,8 @@ import {
   type Draft,
 } from './zone-draft';
 
-export const MAP_UNAVAILABLE = 'The map could not load; enter the position as numbers.';
+export const MAP_UNAVAILABLE =
+  'The map could not load; enter the position as numbers.';
 export const MAP_PARTIAL =
   'The map could not load all of its pieces. You can still enter the position as numbers.';
 
@@ -57,9 +70,20 @@ export interface ZoneDialogViewProps {
 
 const FIELD_ID = (base: string, part: string) => `${base}-${part}`;
 
-// Everything the dialog shows, as markup only, so it renders in a test with a stand-in for the map.
+// Everything the dialog shows, as markup only, so it renders in a test with a
+// stand-in for the map.
 export function ZoneDialogView(props: ZoneDialogViewProps) {
-  const { title, draft, problem, mapSlot, mapNote, onChange, onSlide, onSubmit, onCancel } = props;
+  const {
+    title,
+    draft,
+    problem,
+    mapSlot,
+    mapNote,
+    onChange,
+    onSlide,
+    onSubmit,
+    onCancel,
+  } = props;
   const base = useId();
   const shape = shapeOf(draft);
   const set = (part: keyof Draft) => (event: ChangeEvent<HTMLInputElement>) => {
@@ -78,8 +102,8 @@ export function ZoneDialogView(props: ZoneDialogViewProps) {
         {mapSlot}
       </div>
       <p id={FIELD_ID(base, 'hint')} className="text-sm text-ink-muted">
-        Click the map to place the centre, and click again to move it. The circle shows the radius
-        to scale. You can also type the position below.
+        Click the map to place the centre, and click again to move it. The
+        circle shows the radius to scale. You can also type the position below.
       </p>
       {mapNote === null ? null : (
         <p role="status" className="text-sm font-semibold text-ink">
@@ -88,7 +112,10 @@ export function ZoneDialogView(props: ZoneDialogViewProps) {
       )}
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="flex flex-col gap-1 sm:col-span-2">
-          <label htmlFor={FIELD_ID(base, 'name')} className="text-sm font-semibold">
+          <label
+            htmlFor={FIELD_ID(base, 'name')}
+            className="text-sm font-semibold"
+          >
             Name
           </label>
           <input
@@ -103,7 +130,10 @@ export function ZoneDialogView(props: ZoneDialogViewProps) {
           />
         </div>
         <div className="flex flex-col gap-1">
-          <label htmlFor={FIELD_ID(base, 'lat')} className="text-sm font-semibold">
+          <label
+            htmlFor={FIELD_ID(base, 'lat')}
+            className="text-sm font-semibold"
+          >
             Latitude (-90 to 90)
           </label>
           <input
@@ -117,7 +147,10 @@ export function ZoneDialogView(props: ZoneDialogViewProps) {
           />
         </div>
         <div className="flex flex-col gap-1">
-          <label htmlFor={FIELD_ID(base, 'lon')} className="text-sm font-semibold">
+          <label
+            htmlFor={FIELD_ID(base, 'lon')}
+            className="text-sm font-semibold"
+          >
             Longitude (-180 to 180)
           </label>
           <input
@@ -131,7 +164,10 @@ export function ZoneDialogView(props: ZoneDialogViewProps) {
           />
         </div>
         <div className="flex flex-col gap-1 sm:col-span-2">
-          <label htmlFor={FIELD_ID(base, 'radius')} className="text-sm font-semibold">
+          <label
+            htmlFor={FIELD_ID(base, 'radius')}
+            className="text-sm font-semibold"
+          >
             Radius (nautical miles)
           </label>
           <div className="flex items-center gap-3">
@@ -155,18 +191,27 @@ export function ZoneDialogView(props: ZoneDialogViewProps) {
               }}
               aria-label="Radius slider"
               aria-describedby={FIELD_ID(base, 'radius-help')}
-              {...(shape === null ? {} : { 'aria-valuetext': radiusText(shape.radiusNm) })}
+              {...(shape === null
+                ? {}
+                : { 'aria-valuetext': radiusText(shape.radiusNm) })}
               className="min-w-0 flex-1 accent-teal-700 dark:accent-teal-300"
             />
           </div>
-          <p id={FIELD_ID(base, 'radius-help')} className="text-xs text-ink-muted">
-            From {String(ZONE_MIN_RADIUS_NM)} to {String(ZONE_MAX_RADIUS_NM)} nautical miles; the
-            slider moves in coarse steps, so type for an exact value.
+          <p
+            id={FIELD_ID(base, 'radius-help')}
+            className="text-xs text-ink-muted"
+          >
+            From {String(ZONE_MIN_RADIUS_NM)} to {String(ZONE_MAX_RADIUS_NM)}{' '}
+            nautical miles; the slider moves in coarse steps, so type for an
+            exact value.
           </p>
         </div>
       </div>
       {problem === null ? null : (
-        <p role="alert" className="font-semibold text-red-800 dark:text-red-300">
+        <p
+          role="alert"
+          className="font-semibold text-red-800 dark:text-red-300"
+        >
           {problem}
         </p>
       )}
@@ -182,9 +227,13 @@ export function ZoneDialogView(props: ZoneDialogViewProps) {
   );
 }
 
-type Access = { phase: 'loading' } | { phase: 'failed' } | { phase: 'ready'; first: BasemapAccess };
+type Access =
+  | { phase: 'loading' }
+  | { phase: 'failed' }
+  | { phase: 'ready'; first: BasemapAccess };
 
-// The basemap token is fetched when the dialog opens, never before; a failure leaves the number fields working.
+// The basemap token is fetched when the dialog opens, never before; a failure
+// leaves the number fields working.
 function useAccess(): Access {
   const [access, setAccess] = useState<Access>({ phase: 'loading' });
   useEffect(() => {
@@ -193,7 +242,11 @@ function useAccess(): Access {
       if (gone) {
         return;
       }
-      setAccess(result.ok ? { phase: 'ready', first: result.data } : { phase: 'failed' });
+      setAccess(
+        result.ok
+          ? { phase: 'ready', first: result.data }
+          : { phase: 'failed' },
+      );
     });
     return () => {
       gone = true;
@@ -209,14 +262,23 @@ export interface ZoneDialogProps {
   others: readonly Zone[];
   onSave: (zone: Zone) => void;
   onCancel: () => void;
-  // True for a new zone: ask the browser where it is, once, to start the map there. Never for an edit.
+  // True for a new zone: ask the browser where it is, once, to start the map
+  // there. Never for an edit.
   startNearBrowser?: boolean;
   // The map to show; a test passes a stand-in.
   renderMap?: (props: ZonePickerProps) => ReactNode;
 }
 
 export function ZoneDialog(props: ZoneDialogProps) {
-  const { title, initial, others, onSave, onCancel, startNearBrowser = false, renderMap } = props;
+  const {
+    title,
+    initial,
+    others,
+    onSave,
+    onCancel,
+    startNearBrowser = false,
+    renderMap,
+  } = props;
   const ref = useRef<HTMLDialogElement>(null);
   const cancelRef = useRef(onCancel);
   useEffect(() => {
@@ -224,15 +286,20 @@ export function ZoneDialog(props: ZoneDialogProps) {
   });
   const [draft, setDraft] = useState<Draft>(initial);
   const [problem, setProblem] = useState<string | null>(null);
-  const [mapProblem, setMapProblem] = useState<'none' | 'partial' | 'fatal'>('none');
+  const [mapProblem, setMapProblem] = useState<'none' | 'partial' | 'fatal'>(
+    'none',
+  );
   // The map mounts after the dialog is open, so it measures a visible box.
   const [opened, setOpened] = useState(false);
   const theme = useTheme();
   const access = useAccess();
   const [start, setStart] = useState<StartView | null>(null);
-  const basemap = useRenewedBasemap(access.phase === 'ready' ? access.first : null);
+  const basemap = useRenewedBasemap(
+    access.phase === 'ready' ? access.first : null,
+  );
 
-  // Once, after the dialog is open, so the browser's prompt never comes before it; the answer only sets the map's view.
+  // Once, after the dialog is open, so the browser's prompt never comes before
+  // it; the answer only sets the map's view.
   useEffect(() => {
     if (!startNearBrowser) {
       return undefined;
@@ -253,10 +320,14 @@ export function ZoneDialog(props: ZoneDialogProps) {
     if (dialog === null) {
       return undefined;
     }
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const opener =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
     dialog.showModal();
     setOpened(true);
-    // Escape asks to close; the editor owns whether the dialog is there, so the browser is not left to close it.
+    // Escape asks to close; the editor owns whether the dialog is there, so the
+    // browser is not left to close it.
     const handleCancel = (event: Event) => {
       event.preventDefault();
       cancelRef.current();
@@ -297,11 +368,18 @@ export function ZoneDialog(props: ZoneDialogProps) {
             'Map for placing the zone centre. Click to set it. The latitude and longitude fields below do the same.',
         };
   const unavailable = access.phase === 'failed' || mapProblem === 'fatal';
-  let mapSlot: ReactNode = <p className="p-3 text-sm text-ink-muted">Loading the map…</p>;
+  let mapSlot: ReactNode = (
+    <p className="p-3 text-sm text-ink-muted">Loading the map…</p>
+  );
   if (unavailable) {
     mapSlot = <p className="p-3 text-sm text-ink-muted">No map.</p>;
   } else if (opened && mapProps !== null) {
-    mapSlot = renderMap === undefined ? <ZonePickerMap {...mapProps} /> : renderMap(mapProps);
+    mapSlot =
+      renderMap === undefined ? (
+        <ZonePickerMap {...mapProps} />
+      ) : (
+        renderMap(mapProps)
+      );
   }
   let mapNote: string | null = null;
   if (unavailable) {
@@ -326,7 +404,10 @@ export function ZoneDialog(props: ZoneDialogProps) {
           setDraft((current) => ({ ...current, [part]: value }));
         }}
         onSlide={(position) => {
-          setDraft((current) => ({ ...current, radius: String(sliderToRadius(position)) }));
+          setDraft((current) => ({
+            ...current,
+            radius: String(sliderToRadius(position)),
+          }));
         }}
         onSubmit={() => {
           const found = problemOf(draft, others);

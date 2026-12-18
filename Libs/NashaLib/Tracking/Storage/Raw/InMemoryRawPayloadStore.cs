@@ -27,7 +27,9 @@ public sealed class InMemoryRawPayloadStore : RawPayloadStoreBase
 {
     private readonly object _gate = new();
 
-    private readonly Dictionary<string, byte[]> _blobs = new(System.StringComparer.Ordinal);
+    private readonly Dictionary<string, byte[]> _blobs = new(
+        System.StringComparer.Ordinal
+    );
 
     public int Count
     {
@@ -40,7 +42,10 @@ public sealed class InMemoryRawPayloadStore : RawPayloadStoreBase
         }
     }
 
-    protected override Task<bool> ExistsCoreAsync(string name, CancellationToken cancellationToken)
+    protected override Task<bool> ExistsCoreAsync(
+        string name,
+        CancellationToken cancellationToken
+    )
     {
         lock (_gate)
         {
@@ -48,7 +53,11 @@ public sealed class InMemoryRawPayloadStore : RawPayloadStoreBase
         }
     }
 
-    protected override Task<bool> CreateIfAbsentCoreAsync(string name, byte[] compressed, CancellationToken cancellationToken)
+    protected override Task<bool> CreateIfAbsentCoreAsync(
+        string name,
+        byte[] compressed,
+        CancellationToken cancellationToken
+    )
     {
         lock (_gate)
         {
@@ -56,11 +65,18 @@ public sealed class InMemoryRawPayloadStore : RawPayloadStoreBase
         }
     }
 
-    protected override Task<Stream?> OpenCoreAsync(string name, CancellationToken cancellationToken)
+    protected override Task<Stream?> OpenCoreAsync(
+        string name,
+        CancellationToken cancellationToken
+    )
     {
         lock (_gate)
         {
-            return Task.FromResult<Stream?>(_blobs.TryGetValue(name, out byte[]? bytes) ? new MemoryStream(bytes, writable: false) : null);
+            return Task.FromResult<Stream?>(
+                _blobs.TryGetValue(name, out byte[]? bytes)
+                    ? new MemoryStream(bytes, writable: false)
+                    : null
+            );
         }
     }
 }

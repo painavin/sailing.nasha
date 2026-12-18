@@ -26,13 +26,20 @@ async function stubHealth(page: import('@playwright/test').Page) {
   await page.route('**/api/health', async (route) => {
     counter.calls++;
     await route.fulfill({
-      json: { status: 'ok', service: 'NashaWeb', version: '0.0.0', environment: 'Local' },
+      json: {
+        status: 'ok',
+        service: 'NashaWeb',
+        version: '0.0.0',
+        environment: 'Local',
+      },
     });
   });
   return counter;
 }
 
-test('the footer badge checks again every interval and stays calm', async ({ page }) => {
+test('the footer badge checks again every interval and stays calm', async ({
+  page,
+}) => {
   const counter = await stubHealth(page);
   await page.clock.install();
   await page.goto('/');

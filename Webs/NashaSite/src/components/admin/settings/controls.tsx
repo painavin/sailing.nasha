@@ -9,7 +9,8 @@
  *
  * Abstract
  *
- *      The row controls: one per setting type, saving through the callbacks the page passes in.
+ *      The row controls: one per setting type, saving through the callbacks the
+ *      page passes in.
  *
  * Author
  *
@@ -61,7 +62,8 @@ export function ComingSoon() {
   );
 }
 
-// The line under a run-time file choice: information, or a warning when nothing valid is chosen.
+// The line under a run-time file choice: information, or a warning when nothing
+// valid is chosen.
 export function NoticeLine({ setting }: { setting: SettingView }) {
   const notice = setting.notice;
   if (!notice) {
@@ -122,7 +124,8 @@ function hasProblem(status: RowStatus | undefined): boolean {
 function TextCtl({ setting, model }: CtlProps) {
   const value = typeof setting.value === 'string' ? setting.value : '';
   const [draft, setDraft] = useState(value);
-  // The saved value changed (a save, a reload): show it. Adjusting state while rendering is React's own pattern for this.
+  // The saved value changed (a save, a reload): show it. Adjusting state while
+  // rendering is React's own pattern for this.
   const [seen, setSeen] = useState(value);
   if (seen !== value) {
     setSeen(value);
@@ -197,19 +200,29 @@ function StepperCtl({ setting, model }: CtlProps) {
   const status = model.status[setting.key];
   const editable = isEditable(setting);
   const step = isWhole ? 1 : 0.5;
-  const parse = (text: string) => (text.trim() === '' ? Number.NaN : Number(text));
+  const parse = (text: string) =>
+    text.trim() === '' ? Number.NaN : Number(text);
   const commit = (text: string) => {
     const number = parse(text);
     if (!Number.isFinite(number) || (isWhole && !Number.isInteger(number))) {
-      model.invalid(setting.key, isWhole ? 'Enter a whole number.' : 'Enter a number.');
+      model.invalid(
+        setting.key,
+        isWhole ? 'Enter a whole number.' : 'Enter a number.',
+      );
       return;
     }
     if (min !== null && number < min) {
-      model.invalid(setting.key, `Must be at least ${String(min)} ${setting.unit ?? ''}.`.trim());
+      model.invalid(
+        setting.key,
+        `Must be at least ${String(min)} ${setting.unit ?? ''}.`.trim(),
+      );
       return;
     }
     if (max !== null && number > max) {
-      model.invalid(setting.key, `Must be at most ${String(max)} ${setting.unit ?? ''}.`.trim());
+      model.invalid(
+        setting.key,
+        `Must be at most ${String(max)} ${setting.unit ?? ''}.`.trim(),
+      );
       return;
     }
     if (number !== value) {
@@ -218,7 +231,10 @@ function StepperCtl({ setting, model }: CtlProps) {
   };
   const bump = (direction: 1 | -1) => {
     const current = Number.isFinite(parse(draft)) ? parse(draft) : value;
-    const next = Math.min(max ?? Infinity, Math.max(min ?? -Infinity, current + direction * step));
+    const next = Math.min(
+      max ?? Infinity,
+      Math.max(min ?? -Infinity, current + direction * step),
+    );
     setDraft(String(next));
     window.clearTimeout(timer.current);
     timer.current = window.setTimeout(() => {
@@ -235,7 +251,8 @@ function StepperCtl({ setting, model }: CtlProps) {
   ]
     .filter((id) => id !== '')
     .join(' ');
-  // The unit sits under the number so the minus, number and plus keep one line on a phone.
+  // The unit sits under the number so the minus, number and plus keep one line
+  // on a phone.
   return (
     <div className="inline-flex flex-col items-center gap-1" data-stepper>
       <div className="inline-flex items-center gap-1.5">
@@ -304,13 +321,18 @@ const CHOICE_NONE = 'Not chosen';
 function ChoiceCtl({ setting, model }: CtlProps) {
   const value = typeof setting.value === 'string' ? setting.value : '';
   const choices = setting.choices ?? [];
-  // A run-time list with nothing in it is a control with nothing to pick, so it is shown but disabled.
+  // A run-time list with nothing in it is a control with nothing to pick, so it
+  // is shown but disabled.
   const editable = isEditable(setting) && setting.notice?.locked !== true;
-  const describedBy = [idOf(setting.key, 'help'), setting.notice ? idOf(setting.key, 'notice') : '']
+  const describedBy = [
+    idOf(setting.key, 'help'),
+    setting.notice ? idOf(setting.key, 'notice') : '',
+  ]
     .filter((id) => id !== '')
     .join(' ');
   const label = (choice: string) => (choice === '' ? CHOICE_NONE : choice);
-  // A short fixed list reads best as a segmented control; a long or run-time list is a menu.
+  // A short fixed list reads best as a segmented control; a long or run-time
+  // list is a menu.
   if (
     choices.length > 1 &&
     choices.length <= 3 &&
@@ -398,14 +420,23 @@ function StringListCtl({ setting, model }: CtlProps) {
   };
   return (
     <div className="w-full">
-      {items.length === 0 ? <p className="text-sm text-ink-muted">None yet.</p> : null}
-      <ul aria-labelledby={idOf(setting.key, 'label')} className="flex flex-wrap gap-2">
+      {items.length === 0 ? (
+        <p className="text-sm text-ink-muted">None yet.</p>
+      ) : null}
+      <ul
+        aria-labelledby={idOf(setting.key, 'label')}
+        className="flex flex-wrap gap-2"
+      >
         {items.map((item) => (
           <li
             key={item.name}
             className="inline-flex items-center gap-1 rounded-full border border-ink-muted/60 bg-surface py-1 pr-1 pl-3 text-sm text-ink"
           >
-            {setting.sensitive ? <span translate="no">{item.name}</span> : item.name}
+            {setting.sensitive ? (
+              <span translate="no">{item.name}</span>
+            ) : (
+              item.name
+            )}
             <button
               type="button"
               disabled={!editable}
@@ -444,7 +475,9 @@ function StringListCtl({ setting, model }: CtlProps) {
             setAdding(event.target.value);
           }}
           placeholder="Add"
-          aria-describedby={hasProblem(status) ? idOf(setting.key, 'status') : undefined}
+          aria-describedby={
+            hasProblem(status) ? idOf(setting.key, 'status') : undefined
+          }
           className={`${field} w-56`}
         />
         <button type="submit" disabled={!editable} className={button}>
@@ -469,7 +502,10 @@ function ToggleListCtl({ setting, model }: CtlProps) {
       {items.map((item) => {
         const labelId = idOf(setting.key, `item-${item.name}`);
         return (
-          <li key={item.name} className="flex items-center justify-between gap-3 px-3 py-2">
+          <li
+            key={item.name}
+            className="flex items-center justify-between gap-3 px-3 py-2"
+          >
             <span id={labelId} className="text-sm text-ink">
               {item.name}
             </span>
@@ -493,7 +529,9 @@ function ToggleListCtl({ setting, model }: CtlProps) {
   );
 }
 
-// Who has which role, from the sign-in records: read-only, names only (admin settings guide, the people list). The first answer rides on the settings call.
+// Who has which role, from the sign-in records: read-only, names only (admin
+// settings guide, the people list). The first answer rides on the settings
+// call.
 function RoleListCtl({ setting }: CtlProps) {
   return <PeopleListCtl value={setting.value} />;
 }
@@ -511,22 +549,44 @@ export function Control({ setting, model }: CtlProps): ReactNode {
   const editable = isEditable(setting);
   const props = { setting, model };
   if (setting.kind === 'link') {
-    return <EntraLink text={typeof setting.value === 'string' ? setting.value : 'Open'} />;
-  }
-  if (setting.kind === 'action' && setting.key === PROCESS_KEY && setting.wired) {
     return (
-      <ProcessPositionsCtl
-        settingKey={setting.key}
-        label={typeof setting.value === 'string' ? setting.value : 'Process positions'}
+      <EntraLink
+        text={typeof setting.value === 'string' ? setting.value : 'Open'}
       />
     );
   }
-  if (setting.kind === 'action' && setting.key === TEST_ALARM_KEY && setting.wired) {
-    const zone = model.settings.find((candidate) => candidate.key === BOAT_TIME_ZONE_KEY)?.value;
+  if (
+    setting.kind === 'action' &&
+    setting.key === PROCESS_KEY &&
+    setting.wired
+  ) {
+    return (
+      <ProcessPositionsCtl
+        settingKey={setting.key}
+        label={
+          typeof setting.value === 'string'
+            ? setting.value
+            : 'Process positions'
+        }
+      />
+    );
+  }
+  if (
+    setting.kind === 'action' &&
+    setting.key === TEST_ALARM_KEY &&
+    setting.wired
+  ) {
+    const zone = model.settings.find(
+      (candidate) => candidate.key === BOAT_TIME_ZONE_KEY,
+    )?.value;
     return (
       <TestAlarmCtl
         settingKey={setting.key}
-        label={typeof setting.value === 'string' ? setting.value : 'Send test alarm now'}
+        label={
+          typeof setting.value === 'string'
+            ? setting.value
+            : 'Send test alarm now'
+        }
         timeZone={typeof zone === 'string' && zone !== '' ? zone : 'UTC'}
       />
     );
@@ -599,14 +659,22 @@ export function Control({ setting, model }: CtlProps): ReactNode {
   }
 }
 
-// Saving, Saved, an error in plain words, a confirmation, or "someone else changed this".
+// Saving, Saved, an error in plain words, a confirmation, or "someone else
+// changed this".
 export function StatusLine({ setting, model }: CtlProps) {
   const status = model.status[setting.key];
   const message = status?.message;
   const pending = status?.pending;
   return (
-    <div role="status" aria-live="polite" id={idOf(setting.key, 'status')} className="text-sm">
-      {status?.state === 'saving' ? <p className="mt-1 text-ink-muted">Saving…</p> : null}
+    <div
+      role="status"
+      aria-live="polite"
+      id={idOf(setting.key, 'status')}
+      className="text-sm"
+    >
+      {status?.state === 'saving' ? (
+        <p className="mt-1 text-ink-muted">Saving…</p>
+      ) : null}
       {status?.state === 'saved' ? (
         <p className="mt-1 flex items-center gap-1 font-semibold text-emerald-800 dark:text-emerald-300">
           <Icon name="check" size={14} />
@@ -650,7 +718,9 @@ export function StatusLine({ setting, model }: CtlProps) {
       ) : null}
       {status?.state === 'conflict' ? (
         <div className="mt-1 rounded-md border border-amber-700 bg-amber-50 p-2 text-amber-950 dark:border-amber-300 dark:bg-amber-950/40 dark:text-amber-100">
-          <p className="font-semibold">Someone else changed this while you were editing.</p>
+          <p className="font-semibold">
+            Someone else changed this while you were editing.
+          </p>
           {setting.sensitive ? null : (
             <p className="mt-0.5">
               Theirs: “{display(status.theirs?.value)}”

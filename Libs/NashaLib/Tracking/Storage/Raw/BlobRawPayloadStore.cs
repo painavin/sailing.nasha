@@ -10,9 +10,10 @@
  *
  * Abstract
  *
- *      Raw payloads in the private `raw` container of the storage account. Each blob is created once with
- *      If-None-Match: * and never overwritten. Retention and an immutability policy are an open decision
- *      so none is set yet. Not exercised against Azure: tests use a fake container.
+ *      Raw payloads in the private `raw` container of the storage account. Each
+ *      blob is created once with If-None-Match: * and never overwritten.
+ *      Retention and an immutability policy are an open decision so none is set
+ *      yet. Not exercised against Azure: tests use a fake container.
  *
  * Author
  *
@@ -23,7 +24,6 @@ using System;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
-
 using Azure;
 using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
@@ -36,28 +36,54 @@ internal interface IRawBlobContainer
     Task<bool> ExistsAsync(string name, CancellationToken cancellationToken);
 
     // False when the blob already exists (409 or 412); never overwrites.
-    Task<bool> CreateIfAbsentAsync(string name, byte[] compressed, CancellationToken cancellationToken);
+    Task<bool> CreateIfAbsentAsync(
+        string name,
+        byte[] compressed,
+        CancellationToken cancellationToken
+    );
 
-    Task<Stream?> OpenReadAsync(string name, CancellationToken cancellationToken);
+    Task<Stream?> OpenReadAsync(
+        string name,
+        CancellationToken cancellationToken
+    );
 }
 
-internal sealed class AzureRawBlobContainer(BlobContainerClient container) : IRawBlobContainer
+internal sealed class AzureRawBlobContainer(BlobContainerClient container)
+    : IRawBlobContainer
 {
-    public async Task<bool> ExistsAsync(string name, CancellationToken cancellationToken) =>
-        (await container.GetBlobClient(name).ExistsAsync(cancellationToken)).Value;
+    public async Task<bool> ExistsAsync(
+        string name,
+        CancellationToken cancellationToken
+    ) =>
+        (
+            await container.GetBlobClient(name).ExistsAsync(cancellationToken)
+        ).Value;
 
-    public async Task<bool> CreateIfAbsentAsync(string name, byte[] compressed, CancellationToken cancellationToken)
+    public async Task<bool> CreateIfAbsentAsync(
+        string name,
+        byte[] compressed,
+        CancellationToken cancellationToken
+    )
     {
         try
         {
-            await container.GetBlobClient(name).UploadAsync(
-                BinaryData.FromBytes(compressed),
-                new BlobUploadOptions
-                {
-                    HttpHeaders = new BlobHttpHeaders { ContentType = "application/gzip" },
-                    Conditions = new BlobRequestConditions { IfNoneMatch = ETag.All },
-                },
-                cancellationToken);
+            await container
+                .GetBlobClient(name)
+                .UploadAsync(
+                    BinaryData.FromBytes(compressed),
+                    new BlobUploadOptions
+                    {
+                        HttpHeaders = new BlobHttpHeaders
+                        {
+                            ContentType = "application/gzip",
+                        },
+                        Conditions = new BlobRequestConditions
+                        {
+                            IfNoneMatch = ETag.All,
+                        },
+                    },
+                    cancellationToken
+                );
             return true;
         }
         catch (RequestFailedException exists) when (exists.Status is 409 or 412)
@@ -66,11 +92,22 @@ internal sealed class AzureRawBlobContainer(BlobContainerClient container) : IRa
         }
     }
 
-    public async Task<Stream?> OpenReadAsync(string name, CancellationToken cancellationToken)
+    public async Task<Stream?> OpenReadAsync(
+        string name,
+        CancellationToken cancellationToken
+    )
     {
         try
         {
-            return (await container.GetBlobClient(name).DownloadStreamingAsync(cancellationToken: cancellationToken)).Value.Content;
+            return (
+                await container
+                    .GetBlobClient(name)
+                    .DownloadStreamingAsync(
+                        cancellationToken: cancellationToken
+                    )
+            )
+                .Value
+                .Content;
         }
         catch (RequestFailedException missing) when (missing.Status == 404)
         {
@@ -84,21 +121,31 @@ public sealed class BlobRawPayloadStore : RawPayloadStoreBase
     private readonly IRawBlobContainer _container;
 
     public BlobRawPayloadStore(BlobContainerClient container)
-        : this(new AzureRawBlobContainer(container ?? throw new ArgumentNullException(nameof(container))))
-    {
-    }
+        : this(
+            new AzureRawBlobContainer(
+                container ?? throw new ArgumentNullException(nameof(container))
+            )
+        ) { }
 
     internal BlobRawPayloadStore(IRawBlobContainer container)
     {
-        _container = container ?? throw new ArgumentNullException(nameof(container));
+        _container = container
+            ?? throw new ArgumentNullException(nameof(container));
     }
 
-    protected override Task<bool> ExistsCoreAsync(string name, CancellationToken cancellationToken) =>
-        _container.ExistsAsync(name, cancellationToken);
+    protected override Task<bool> ExistsCoreAsync(
+        string name,
+        CancellationToken cancellationToken
+    ) => _container.ExistsAsync(name, cancellationToken);
 
-    protected override Task<bool> CreateIfAbsentCoreAsync(string name, byte[] compressed, CancellationToken cancellationToken) =>
-        _container.CreateIfAbsentAsync(name, compressed, cancellationToken);
+    protected override Task<bool> CreateIfAbsentCoreAsync(
+        string name,
+        byte[] compressed,
+        CancellationToken cancellationToken
+    ) => _container.CreateIfAbsentAsync(name, compressed, cancellationToken);
 
-    protected override Task<Stream?> OpenCoreAsync(string name, CancellationToken cancellationToken) =>
-        _container.OpenReadAsync(name, cancellationToken);
+    protected override Task<Stream?> OpenCoreAsync(
+        string name,
+        CancellationToken cancellationToken
+    ) => _container.OpenReadAsync(name, cancellationToken);
 }

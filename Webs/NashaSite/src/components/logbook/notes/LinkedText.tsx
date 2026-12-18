@@ -5,8 +5,8 @@
  *
  * Abstract
  *
- *      A note's text, with its https addresses as links (autolink.ts). Parts are React nodes, so the text is always
- *      escaped.
+ *      A note's text, with its https addresses as links (autolink.ts). Parts
+ *      are React nodes, so the text is always escaped.
  *
  * Author
  *

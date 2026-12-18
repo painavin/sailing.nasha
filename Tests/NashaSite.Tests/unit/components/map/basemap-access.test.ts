@@ -30,9 +30,13 @@ afterEach(() => {
 
 describe('withBasemapToken', () => {
   it('adds the token to glyph and sprite requests under the base', () => {
-    expect(withBasemapToken(`${BASE}/fonts/Noto Sans Regular/0-255.pbf`, BASE, TOKEN)).toBe(
-      `${BASE}/fonts/Noto Sans Regular/0-255.pbf?${TOKEN}`,
-    );
+    expect(
+      withBasemapToken(
+        `${BASE}/fonts/Noto Sans Regular/0-255.pbf`,
+        BASE,
+        TOKEN,
+      ),
+    ).toBe(`${BASE}/fonts/Noto Sans Regular/0-255.pbf?${TOKEN}`);
     expect(withBasemapToken(`${BASE}/sprites/light@2x.json`, BASE, TOKEN)).toBe(
       `${BASE}/sprites/light@2x.json?${TOKEN}`,
     );
@@ -45,15 +49,15 @@ describe('withBasemapToken', () => {
   });
 
   it('leaves other addresses, look-alike prefixes and an empty token alone', () => {
-    expect(withBasemapToken('https://elsewhere.example/a.pbf', BASE, TOKEN)).toBe(
-      'https://elsewhere.example/a.pbf',
-    );
-    expect(withBasemapToken(`${BASE}-copy/sprites/light.json`, BASE, TOKEN)).toBe(
-      `${BASE}-copy/sprites/light.json`,
-    );
-    expect(withBasemapToken('pmtiles://x/tiles.pmtiles/1/2/3', BASE, TOKEN)).toBe(
-      'pmtiles://x/tiles.pmtiles/1/2/3',
-    );
+    expect(
+      withBasemapToken('https://elsewhere.example/a.pbf', BASE, TOKEN),
+    ).toBe('https://elsewhere.example/a.pbf');
+    expect(
+      withBasemapToken(`${BASE}-copy/sprites/light.json`, BASE, TOKEN),
+    ).toBe(`${BASE}-copy/sprites/light.json`);
+    expect(
+      withBasemapToken('pmtiles://x/tiles.pmtiles/1/2/3', BASE, TOKEN),
+    ).toBe('pmtiles://x/tiles.pmtiles/1/2/3');
     expect(
       withBasemapToken(
         'http://localhost:7180/basemap/sprites/light.json',
@@ -86,7 +90,10 @@ describe('TokenisedSource', () => {
       vi.fn((url: string, init: { headers: Headers }) => {
         calls.push({ url, range: init.headers.get('range') });
         return Promise.resolve(
-          new Response(new Uint8Array(4), { status: 206, headers: { 'Content-Length': '4' } }),
+          new Response(new Uint8Array(4), {
+            status: 206,
+            headers: { 'Content-Length': '4' },
+          }),
         );
       }),
     );
@@ -110,17 +117,20 @@ describe('TokenisedSource', () => {
 
     expect(calls).toEqual([
       { url: `${BASE}/tiles.pmtiles?${TOKEN}`, range: 'bytes=0-3' },
-      { url: `${BASE}/tiles.pmtiles?sv=2024-11-04&sig=renewed`, range: 'bytes=16-19' },
+      {
+        url: `${BASE}/tiles.pmtiles?sv=2024-11-04&sig=renewed`,
+        range: 'bytes=16-19',
+      },
     ]);
   });
 
   it('asks for the plain file when there is no token (Local)', async () => {
     const calls = stubFetch();
 
-    await new TokenisedSource('http://localhost:7180/basemap/tiles.pmtiles', () => '').getBytes(
-      0,
-      4,
-    );
+    await new TokenisedSource(
+      'http://localhost:7180/basemap/tiles.pmtiles',
+      () => '',
+    ).getBytes(0, 4);
 
     expect(calls[0]?.url).toBe('http://localhost:7180/basemap/tiles.pmtiles');
   });
@@ -141,7 +151,9 @@ describe('fetchBasemapAccess', () => {
 
   function stub(response: Response) {
     vi.stubGlobal('location', { origin: 'http://localhost:7180' });
-    const send = vi.fn<(request: Request) => Promise<Response>>(() => Promise.resolve(response));
+    const send = vi.fn<(request: Request) => Promise<Response>>(() =>
+      Promise.resolve(response),
+    );
     vi.stubGlobal('fetch', send);
     return send;
   }
@@ -152,8 +164,12 @@ describe('fetchBasemapAccess', () => {
     const result = await fetchBasemapAccess();
 
     const asked = send.mock.calls[0]?.[0];
-    expect(asked && new URL(asked.url).pathname).toBe('/api/public-files/token');
-    expect(asked && new URL(asked.url).searchParams.get('container')).toBe('basemap');
+    expect(asked && new URL(asked.url).pathname).toBe(
+      '/api/public-files/token',
+    );
+    expect(asked && new URL(asked.url).searchParams.get('container')).toBe(
+      'basemap',
+    );
     expect(result).toEqual({
       ok: true,
       data: {
@@ -168,7 +184,12 @@ describe('fetchBasemapAccess', () => {
   });
 
   it('maps a choice the server left out to null', async () => {
-    stub(Response.json({ ...answer, selected: { tiles: 'tiles-20261209.pmtiles' } }));
+    stub(
+      Response.json({
+        ...answer,
+        selected: { tiles: 'tiles-20261209.pmtiles' },
+      }),
+    );
 
     const result = await fetchBasemapAccess();
 

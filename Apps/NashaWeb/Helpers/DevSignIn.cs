@@ -9,10 +9,12 @@
  *
  * Abstract
  *
- *      Development-only sign-in for NashaWeb: /.auth/login/dev?user=owner|editor|crew|lookout|public sets a cookie,
- *      and API requests then carry an x-ms-client-principal header shaped like Static Web Apps'. Registered only
- *      when Nasha:Environment is Local (design rule 2). The sample users carry their roles the way Entra app roles
- *      arrive, through the real roles function code.
+ *      Development-only sign-in for NashaWeb:
+ *      /.auth/login/dev?user=owner|editor|crew|lookout|public sets a cookie,
+ *      and API requests then carry an x-ms-client-principal header shaped like
+ *      Static Web Apps'. Registered only when Nasha:Environment is Local
+ *      (design rule 2). The sample users carry their roles the way Entra app
+ *      roles arrive, through the real roles function code.
  *
  * Author
  *
@@ -29,34 +31,39 @@ using System.Text.Json;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 using System.Threading;
-
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Routing;
-
 using NashaApi.Apis;
 using NashaApi.Helpers;
-
 using NashaLib.Common;
-
 
 namespace NashaWeb.Helpers;
 
 // Fixed, obviously fake identities: the .invalid domain can never receive mail.
-internal sealed record DevUser(string Name, Guid ObjectId, string DisplayName, Role? Role)
+internal sealed record DevUser(
+    string Name,
+    Guid ObjectId,
+    string DisplayName,
+    Role? Role
+)
 {
     public string Email => $"{Name}@dev.invalid";
 }
 
 // Serialised as {"typ","val"}, the claim shape Static Web Apps uses.
-internal sealed record DevClaim([property: JsonPropertyName("typ")] string Type, [property: JsonPropertyName("val")] string Value);
+internal sealed record DevClaim(
+    [property: JsonPropertyName("typ")] string Type,
+    [property: JsonPropertyName("val")] string Value
+);
 
 internal static partial class DevSignIn
 {
     public const string LoginPath = "/.auth/login/" + SignInProviders.Dev;
 
-    // The live Static Web Apps sign-in path the site links to; locally it opens the chooser below.
+    // The live Static Web Apps sign-in path the site links to; locally it opens
+    // the chooser below.
     public const string ChooserPath = "/.auth/login/" + SignInProviders.Entra;
 
     public const string LogoutPath = "/.auth/logout";
@@ -71,111 +78,223 @@ internal static partial class DevSignIn
 
     public static readonly IReadOnlyList<DevUser> Users =
     [
-        new("owner", new Guid("00000000-0000-4000-8000-00000000d001"), "Dev Owner", Role.Owner),
-        new("editor", new Guid("00000000-0000-4000-8000-00000000d002"), "Dev Editor", Role.Editor),
-        new("crew", new Guid("00000000-0000-4000-8000-00000000d003"), "Dev Crew", Role.Crew),
-        new("lookout", new Guid("00000000-0000-4000-8000-00000000d004"), "Dev Lookout", Role.Lookout),
-        new("public", new Guid("00000000-0000-4000-8000-00000000d005"), "Dev Visitor", null),
+        new(
+            "owner",
+            new Guid("00000000-0000-4000-8000-00000000d001"),
+            "Dev Owner",
+            Role.Owner
+        ),
+        new(
+            "editor",
+            new Guid("00000000-0000-4000-8000-00000000d002"),
+            "Dev Editor",
+            Role.Editor
+        ),
+        new(
+            "crew",
+            new Guid("00000000-0000-4000-8000-00000000d003"),
+            "Dev Crew",
+            Role.Crew
+        ),
+        new(
+            "lookout",
+            new Guid("00000000-0000-4000-8000-00000000d004"),
+            "Dev Lookout",
+            Role.Lookout
+        ),
+        new(
+            "public",
+            new Guid("00000000-0000-4000-8000-00000000d005"),
+            "Dev Visitor",
+            null
+        ),
     ];
 
     public static WebApplication UseDevSignIn(this WebApplication app)
     {
-        // Static Web Apps adds the header at its edge; here the cookie stands in for its session.
-        app.Use(async (context, next) =>
-        {
-            if (TryGetUser(context.Request, out DevUser? user))
+        // Static Web Apps adds the header at its edge; here the cookie stands
+        // in for its session.
+        app.Use(
+            async (context, next) =>
             {
-                context.Request.Headers[ClientPrincipalHeader.Name] = EncodePrincipal(user);
-            }
-
-            await next(context);
-        });
-
-        app.MapGet(ChooserPath, (HttpContext context, string? post_login_redirect_uri) =>
-        {
-            context.Response.Headers.CacheControl = "no-store";
-            return Results.Content(ChooserHtml(SafeReturnPath(post_login_redirect_uri, "/")), "text/html", Encoding.UTF8);
-        });
-
-        app.MapGet(LoginPath, (HttpContext context, string? user, string? name, string? post_login_redirect_uri) =>
-        {
-            if (string.IsNullOrEmpty(user))
-            {
-                return Results.Text(
-                    "Development sign-in. Choose a user: " + string.Join(", ", Users.Select(candidate => $"{LoginPath}?user={candidate.Name}")) + "\n");
-            }
-
-            if (Find(user) is null)
-            {
-                return Results.BadRequest($"Unknown development user '{user}'. Use one of: {string.Join(", ", Users.Select(candidate => candidate.Name))}.");
-            }
-
-            // Validated, never cleaned up: a bad name is refused rather than turned into a different one.
-            if (!TryNormalizeName(name, out string? displayName, out string? nameError))
-            {
-                return Results.BadRequest(nameError);
-            }
-
-            CookieOptions cookieOptions = new() { HttpOnly = true, SameSite = SameSiteMode.Lax, Path = "/" };
-            context.Response.Cookies.Append(CookieName, user, cookieOptions);
-            if (displayName is null)
-            {
-                if (context.Request.Cookies.ContainsKey(NameCookieName))
+                if (TryGetUser(context.Request, out DevUser? user))
                 {
-                    context.Response.Cookies.Delete(NameCookieName, new CookieOptions { Path = "/" });
+                    context.Request.Headers[ClientPrincipalHeader.Name] =
+                        EncodePrincipal(user);
                 }
+
+                await next(context);
             }
-            else
+        );
+
+        app.MapGet(
+            ChooserPath,
+            (HttpContext context, string? post_login_redirect_uri) =>
             {
-                context.Response.Cookies.Append(NameCookieName, Uri.EscapeDataString(displayName), cookieOptions);
+                context.Response.Headers.CacheControl = "no-store";
+                return Results.Content(
+                    ChooserHtml(SafeReturnPath(post_login_redirect_uri, "/")),
+                    "text/html",
+                    Encoding.UTF8
+                );
             }
+        );
 
-            return Results.LocalRedirect(SafeReturnPath(post_login_redirect_uri, "/account/"));
-        });
-
-        app.MapGet(LogoutPath, (HttpContext context, string? post_logout_redirect_uri) =>
-        {
-            context.Response.Cookies.Delete(CookieName, new CookieOptions { Path = "/" });
-            context.Response.Cookies.Delete(NameCookieName, new CookieOptions { Path = "/" });
-            return Results.LocalRedirect(SafeReturnPath(post_logout_redirect_uri, "/"));
-        });
-
-        // Same shape as Static Web Apps' /.auth/me; the roles come from the real roles function code.
-        app.MapGet(MePath, async (HttpRequest request, RolesApi rolesApi, CancellationToken cancellationToken) =>
-        {
-            if (!TryGetUser(request, out DevUser? user))
+        app.MapGet(
+            LoginPath,
+            (
+                HttpContext context,
+                string? user,
+                string? name,
+                string? post_login_redirect_uri
+            ) =>
             {
-                return Results.Json(new { clientPrincipal = (object?)null });
-            }
-
-            IReadOnlyList<DevClaim> claims = ClaimsOf(user);
-            byte[] signIn = JsonSerializer.SerializeToUtf8Bytes(new
-            {
-                identityProvider = SignInProviders.Dev,
-                userId = UserIdOf(user),
-                userDetails = user.ObjectId.ToString("D"),
-                claims,
-            });
-            using MemoryStream body = new(signIn);
-            GetRolesResponse roles = await rolesApi.GetRolesAsync(body, cancellationToken);
-
-            return Results.Json(new
-            {
-                clientPrincipal = new
+                if (string.IsNullOrEmpty(user))
                 {
-                    identityProvider = SignInProviders.Dev,
-                    userId = UserIdOf(user),
-                    userDetails = user.ObjectId.ToString("D"),
-                    userRoles = new[] { "anonymous", "authenticated" }.Concat(roles.Roles),
-                    claims,
-                },
-            });
-        });
+                    return Results.Text(
+                        "Development sign-in. Choose a user: "
+                            + string.Join(
+                                ", ",
+                                Users.Select(candidate =>
+                                    $"{LoginPath}?user={candidate.Name}"
+                                )
+                            )
+                            + "\n"
+                    );
+                }
+
+                if (Find(user) is null)
+                {
+                    return Results.BadRequest(
+                        $"Unknown development user '{user}'. Use one of: {string.Join(", ", Users.Select(candidate => candidate.Name))}."
+                    );
+                }
+
+                // Validated, never cleaned up: a bad name is refused rather than
+                // turned into a different one.
+                if (
+                    !TryNormalizeName(
+                        name,
+                        out string? displayName,
+                        out string? nameError
+                    )
+                )
+                {
+                    return Results.BadRequest(nameError);
+                }
+
+                CookieOptions cookieOptions = new()
+                {
+                    HttpOnly = true,
+                    SameSite = SameSiteMode.Lax,
+                    Path = "/",
+                };
+                context.Response.Cookies.Append(
+                    CookieName,
+                    user,
+                    cookieOptions
+                );
+                if (displayName is null)
+                {
+                    if (context.Request.Cookies.ContainsKey(NameCookieName))
+                    {
+                        context.Response.Cookies.Delete(
+                            NameCookieName,
+                            new CookieOptions { Path = "/" }
+                        );
+                    }
+                }
+                else
+                {
+                    context.Response.Cookies.Append(
+                        NameCookieName,
+                        Uri.EscapeDataString(displayName),
+                        cookieOptions
+                    );
+                }
+
+                return Results.LocalRedirect(
+                    SafeReturnPath(post_login_redirect_uri, "/account/")
+                );
+            }
+        );
+
+        app.MapGet(
+            LogoutPath,
+            (HttpContext context, string? post_logout_redirect_uri) =>
+            {
+                context.Response.Cookies.Delete(
+                    CookieName,
+                    new CookieOptions { Path = "/" }
+                );
+                context.Response.Cookies.Delete(
+                    NameCookieName,
+                    new CookieOptions { Path = "/" }
+                );
+                return Results.LocalRedirect(
+                    SafeReturnPath(post_logout_redirect_uri, "/")
+                );
+            }
+        );
+
+        // Same shape as Static Web Apps' /.auth/me; the roles come from the
+        // real roles function code.
+        app.MapGet(
+            MePath,
+            async (
+                HttpRequest request,
+                RolesApi rolesApi,
+                CancellationToken cancellationToken
+            ) =>
+            {
+                if (!TryGetUser(request, out DevUser? user))
+                {
+                    return Results.Json(
+                        new { clientPrincipal = (object?)null }
+                    );
+                }
+
+                IReadOnlyList<DevClaim> claims = ClaimsOf(user);
+                byte[] signIn = JsonSerializer.SerializeToUtf8Bytes(
+                    new
+                    {
+                        identityProvider = SignInProviders.Dev,
+                        userId = UserIdOf(user),
+                        userDetails = user.ObjectId.ToString("D"),
+                        claims,
+                    }
+                );
+                using MemoryStream body = new(signIn);
+                GetRolesResponse roles = await rolesApi.GetRolesAsync(
+                    body,
+                    cancellationToken
+                );
+
+                return Results.Json(
+                    new
+                    {
+                        clientPrincipal = new
+                        {
+                            identityProvider = SignInProviders.Dev,
+                            userId = UserIdOf(user),
+                            userDetails = user.ObjectId.ToString("D"),
+                            userRoles = new[]
+                            {
+                                "anonymous",
+                                "authenticated",
+                            }.Concat(roles.Roles),
+                            claims,
+                        },
+                    }
+                );
+            }
+        );
 
         return app;
     }
 
-    // Shaped like the ID token claims Static Web Apps passes on, with the app role in a roles claim.
+    // Shaped like the ID token claims Static Web Apps passes on, with the app
+    // role in a roles claim.
     internal static IReadOnlyList<DevClaim> ClaimsOf(DevUser user)
     {
         List<DevClaim> claims = new()
@@ -194,30 +313,54 @@ internal static partial class DevSignIn
 
     internal static string EncodePrincipal(DevUser user) =>
         ClientPrincipalHeader.Encode(
-            SignInProviders.Dev, UserIdOf(user), user.ObjectId.ToString("D"), user.Role is { } role ? [role] : []);
+            SignInProviders.Dev,
+            UserIdOf(user),
+            user.ObjectId.ToString("D"),
+            user.Role is { } role ? [role] : []
+        );
 
     private static DevUser? Find(string name) =>
-        Users.FirstOrDefault(user => string.Equals(user.Name, name, StringComparison.Ordinal));
+        Users.FirstOrDefault(user =>
+            string.Equals(user.Name, name, StringComparison.Ordinal)
+        );
 
     private static bool TryGetUser(HttpRequest request, out DevUser user)
     {
         user = null!;
-        if (!request.Cookies.TryGetValue(CookieName, out string? name) || Find(name) is not { } found)
+        if (
+            !request.Cookies.TryGetValue(CookieName, out string? name)
+            || Find(name) is not { } found
+        )
         {
             return false;
         }
 
-        // The cookie is the browser's, so the name is checked again; a bad one falls back to the sample name.
-        user = request.Cookies.TryGetValue(NameCookieName, out string? stored)
-            && TryNormalizeName(Uri.UnescapeDataString(stored), out string? displayName, out _) && displayName is not null
-            ? found with { DisplayName = displayName }
-            : found;
+        // The cookie is the browser's, so the name is checked again; a bad one
+        // falls back to the sample name.
+        user =
+            request.Cookies.TryGetValue(NameCookieName, out string? stored)
+            && TryNormalizeName(
+                Uri.UnescapeDataString(stored),
+                out string? displayName,
+                out _
+            )
+            && displayName is not null
+                ? found with
+                {
+                    DisplayName = displayName,
+                }
+                : found;
         return true;
     }
 
-    // Null name (missing or whitespace only) is fine. Only letters, space, hyphen, apostrophe and full stop pass, so
-    // no claim separator, quote, markup or control character can reach the sign-in claims.
-    internal static bool TryNormalizeName(string? raw, out string? name, out string? error)
+    // Null name (missing or whitespace only) is fine. Only letters, space,
+    // hyphen, apostrophe and full stop pass, so no claim separator, quote,
+    // markup or control character can reach the sign-in claims.
+    internal static bool TryNormalizeName(
+        string? raw,
+        out string? name,
+        out string? error
+    )
     {
         name = null;
         error = null;
@@ -235,7 +378,8 @@ internal static partial class DevSignIn
 
         if (!AllowedName().IsMatch(trimmed))
         {
-            error = "The name may only contain letters, spaces, hyphens, apostrophes and full stops.";
+            error =
+                "The name may only contain letters, spaces, hyphens, apostrophes and full stops.";
             return false;
         }
 
@@ -248,8 +392,9 @@ internal static partial class DevSignIn
 
     private static string UserIdOf(DevUser user) => user.ObjectId.ToString("N");
 
-    // Same rule as safeReturnPath in site-tabs.ts: one of our own paths with at most a plain query, else the
-    // fallback. An open redirect would make the dev sign-in a phishing aid.
+    // Same rule as safeReturnPath in site-tabs.ts: one of our own paths with at
+    // most a plain query, else the fallback. An open redirect would make the
+    // dev sign-in a phishing aid.
     internal static string SafeReturnPath(string? requested, string fallback)
     {
         if (string.IsNullOrEmpty(requested))
@@ -260,7 +405,10 @@ internal static partial class DevSignIn
         int queryAt = requested.IndexOf('?', StringComparison.Ordinal);
         string path = queryAt == -1 ? requested : requested[..queryAt];
         string query = queryAt == -1 ? string.Empty : requested[queryAt..];
-        if (!SafePath().IsMatch(path) || (query.Length > 0 && !SafeQuery().IsMatch(query)))
+        if (
+            !SafePath().IsMatch(path)
+            || (query.Length > 0 && !SafeQuery().IsMatch(query))
+        )
         {
             return fallback;
         }
@@ -278,7 +426,8 @@ internal static partial class DevSignIn
     {
         HtmlEncoder encoder = HtmlEncoder.Default;
         StringBuilder html = new();
-        html.Append("""
+        html.Append(
+            """
             <!doctype html>
             <html lang="en">
             <head>
@@ -304,25 +453,56 @@ internal static partial class DevSignIn
             <h1>Development sign-in</h1>
             <p class="notice" role="note"><strong>Local only, not real sign-in.</strong> This page exists only when NashaWeb runs with Nasha__Environment=Local.</p>
             <form method="get" action="
-            """.TrimEnd());
-        html.Append(encoder.Encode(LoginPath)).Append("\">\n<fieldset>\n<legend>Sample user</legend>\n");
+            """.TrimEnd()
+        );
+        html.Append(encoder.Encode(LoginPath))
+            .Append("\">\n<fieldset>\n<legend>Sample user</legend>\n");
         (string Name, string Label)[] labels = new (string Name, string Label)[]
         {
-            ("owner", "Owner"), ("editor", "Editor"), ("crew", "Crew"), ("lookout", "Lookout"),
+            ("owner", "Owner"),
+            ("editor", "Editor"),
+            ("crew", "Crew"),
+            ("lookout", "Lookout"),
         };
         foreach ((string? name, string? label) in labels)
         {
             string id = "user-" + name;
-            html.Append("<label for=\"").Append(encoder.Encode(id)).Append("\"><input type=\"radio\" name=\"user\" id=\"")
-                .Append(encoder.Encode(id)).Append("\" value=\"").Append(encoder.Encode(name)).Append('"')
-                .Append(name == "owner" ? " checked" : string.Empty).Append("> ").Append(encoder.Encode(label)).Append("</label>\n");
+            html.Append("<label for=\"")
+                .Append(encoder.Encode(id))
+                .Append("\"><input type=\"radio\" name=\"user\" id=\"")
+                .Append(encoder.Encode(id))
+                .Append("\" value=\"")
+                .Append(encoder.Encode(name))
+                .Append('"')
+                .Append(name == "owner" ? " checked" : string.Empty)
+                .Append("> ")
+                .Append(encoder.Encode(label))
+                .Append("</label>\n");
         }
 
-        html.Append("</fieldset>\n<p><label for=\"name\">Display name (optional)</label>\n");
-        html.Append("<input type=\"text\" id=\"name\" name=\"name\" maxlength=\"").Append(MaxNameLength).Append("\" autocomplete=\"off\" aria-describedby=\"name-hint\">\n");
-        html.Append("<small id=\"name-hint\">Up to ").Append(MaxNameLength).Append(" letters, spaces, hyphens, apostrophes or full stops. Blank keeps the sample name.</small></p>\n");
-        html.Append("<input type=\"hidden\" name=\"post_login_redirect_uri\" value=\"").Append(encoder.Encode(returnTo)).Append("\">\n");
-        html.Append("<button type=\"submit\">Sign in</button>\n</form>\n</main>\n</body>\n</html>\n");
+        html.Append(
+            "</fieldset>\n<p><label for=\"name\">Display name (optional)</label>\n"
+        );
+        html.Append(
+                "<input type=\"text\" id=\"name\" name=\"name\" maxlength=\""
+            )
+            .Append(MaxNameLength)
+            .Append(
+                "\" autocomplete=\"off\" aria-describedby=\"name-hint\">\n"
+            );
+        html.Append("<small id=\"name-hint\">Up to ")
+            .Append(MaxNameLength)
+            .Append(
+                " letters, spaces, hyphens, apostrophes or full stops. Blank keeps the sample name.</small></p>\n"
+            );
+        html.Append(
+                "<input type=\"hidden\" name=\"post_login_redirect_uri\" value=\""
+            )
+            .Append(encoder.Encode(returnTo))
+            .Append("\">\n");
+        html.Append(
+            "<button type=\"submit\">Sign in</button>\n</form>\n</main>\n</body>\n</html>\n"
+        );
         return html.ToString();
     }
 }

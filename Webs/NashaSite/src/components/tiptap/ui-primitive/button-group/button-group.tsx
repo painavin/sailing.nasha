@@ -58,10 +58,17 @@ function ButtonGroup({
   );
 }
 
-function ButtonGroupText({ className, render, ...props }: useRender.ComponentProps<'div'>) {
+function ButtonGroupText({
+  className,
+  render,
+  ...props
+}: useRender.ComponentProps<'div'>) {
   return useRender({
     defaultTagName: 'div',
-    props: mergeProps<'div'>({ className: cn('tiptap-button-group-text', className) }, props),
+    props: mergeProps<'div'>(
+      { className: cn('tiptap-button-group-text', className) },
+      props,
+    ),
     render,
     state: { slot: 'tiptap-button-group-text' },
   });
@@ -82,4 +89,9 @@ function ButtonGroupSeparator({
   );
 }
 
-export { ButtonGroup, ButtonGroupSeparator, ButtonGroupText, buttonGroupVariants };
+export {
+  ButtonGroup,
+  ButtonGroupSeparator,
+  ButtonGroupText,
+  buttonGroupVariants,
+};

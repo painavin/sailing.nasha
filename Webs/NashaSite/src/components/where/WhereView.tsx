@@ -10,19 +10,21 @@
  *
  * Abstract
  *
- *      The Where we are view, for crew and for the public: the Map, Passages and Play cards (and the Live card over
- *      the map, where the data has the boat's last GPS fix).
+ *      The Where we are view, for crew and for the public: the Map, Passages
+ *      and Play cards (and the Live card over the map, where the data has the
+ *      boat's last GPS fix).
  *
  * Author
  *
  *      Navin Pai
  *
  */
-// One set of components and one data shape (where-data.ts); the public gets the same data with some
-// of it left out by the server's privacy rules, so nothing here asks who is looking. The Owner's eye
-// and kind choice appear only on a Leg or Stay whose data carries the Owner-only flag. The crew's
-// data is fetched after sign-in and never built into the page; both audiences fill the same grid
-// slots and frames (layout.ts).
+// One set of components and one data shape (where-data.ts); the public gets the
+// same data with some of it left out by the server's privacy rules, so nothing
+// here asks who is looking. The Owner's eye and kind choice appear only on a
+// Leg or Stay whose data carries the Owner-only flag. The crew's data is
+// fetched after sign-in and never built into the page; both audiences fill the
+// same grid slots and frames (layout.ts).
 import { useId, useMemo, useReducer, useState, type ReactNode } from 'react';
 import { createApiClient } from '../../api/client';
 import { createRequestScope } from '../../api/resilient-fetch';
@@ -34,8 +36,20 @@ import { usePublicSite } from '../../lib/public-site/use-public-site';
 import { legTitle } from '../map/geo';
 import { withKind } from '../map/stay-kind';
 import TrackMap from '../map/TrackMap';
-import type { Bounds, MapMarker, MapPadding, StayKind, StayPoint } from '../map/types';
-import { CREW_CARDS_ATTRIBUTE, FRAME, PUBLIC_CARDS_ATTRIBUTE, SLOT, TITLED_CARD } from './layout';
+import type {
+  Bounds,
+  MapMarker,
+  MapPadding,
+  StayKind,
+  StayPoint,
+} from '../map/types';
+import {
+  CREW_CARDS_ATTRIBUTE,
+  FRAME,
+  PUBLIC_CARDS_ATTRIBUTE,
+  SLOT,
+  TITLED_CARD,
+} from './layout';
 import { LiveCard } from './LiveCard';
 import { LoadOlder } from './LoadOlder';
 import { MapErrorBoundary } from './MapErrorBoundary';
@@ -45,7 +59,13 @@ import { PassagePicker } from './PassagePicker';
 import { requestVisibility } from './passage-visibility';
 import { PlayCard } from './PlayCard';
 import { PlayRibbon } from './PlayRibbon';
-import { boatTime, lastStep, motionAt, pointsOf, type Motion } from './playback';
+import {
+  boatTime,
+  lastStep,
+  motionAt,
+  pointsOf,
+  type Motion,
+} from './playback';
 import {
   pickFromMap,
   pickFromRow,
@@ -54,7 +74,11 @@ import {
   STAY_HAS_NOTHING_TO_PLAY,
   type Pick,
 } from './selection';
-import { INITIAL_STAY_KIND, requestStayKind, stayKindReducer } from './stay-kind-api';
+import {
+  INITIAL_STAY_KIND,
+  requestStayKind,
+  stayKindReducer,
+} from './stay-kind-api';
 import { usePlayer } from './use-player';
 import { useWrapperShown } from './use-shown';
 import { useCrewData, usePublicData, type WhereData } from './where-data';
@@ -67,10 +91,12 @@ export const NO_PASSAGES = 'No passages yet.';
 const NO_GPS_FIX_TEXT = 'No position has been received yet.';
 const LOADING_GPS_FIX_TEXT = 'Loading the last known GPS fix…';
 const LOADING = 'Loading the passages…';
-// Pixels the fit keeps clear above the track for the Live card: open, or the one-line strip.
+// Pixels the fit keeps clear above the track for the Live card: open, or the
+// one-line strip.
 const OVERLAY_TOP_OPEN = 190;
 const OVERLAY_TOP_STRIP = 70;
-// Pixels the fit keeps clear along the bottom for the Play ribbon (phones only), and the map's default padding.
+// Pixels the fit keeps clear along the bottom for the Play ribbon (phones
+// only), and the map's default padding.
 const RIBBON_BOTTOM = 120;
 const DEFAULT_PAD = 48;
 
@@ -89,7 +115,8 @@ function mapLabel(audience: Audience, rulesOff: boolean): string {
     : 'Map of past passages and stays, shared after a delay. The Past passages list has the same ones.';
 }
 
-// Only the Owner can process the positions, so only the Owner is told where; read from the roles the header remembers.
+// Only the Owner can process the positions, so only the Owner is told where;
+// read from the roles the header remembers.
 function ownerHint(): ReactNode {
   const roles = readRolesCache(browserStorage(), Date.now());
   return roles?.includes('owner') === true ? (
@@ -104,7 +131,8 @@ function ownerHint(): ReactNode {
   ) : null;
 }
 
-// The speed and course at the newest GPS fix, when the newest leg really ends there.
+// The speed and course at the newest GPS fix, when the newest leg really ends
+// there.
 function liveMotion(data: WhereData): Motion | null {
   const leg = data.tracks.features[data.tracks.features.length - 1];
   const latest = data.live?.latest ?? null;
@@ -112,11 +140,17 @@ function liveMotion(data: WhereData): Motion | null {
     return null;
   }
   const lastTime = Date.parse(leg.properties.endedAt);
-  return Math.abs(lastTime - Date.parse(latest.time)) <= 1000 ? lastStep(pointsOf(leg)) : null;
+  return Math.abs(lastTime - Date.parse(latest.time)) <= 1000
+    ? lastStep(pointsOf(leg))
+    : null;
 }
 
-// With no passage in the window the map still opens on the Stays, or failing those on the last known GPS fix.
-function boundsWithNoLegs(data: WhereData | null, stays: readonly StayPoint[]): Bounds | undefined {
+// With no passage in the window the map still opens on the Stays, or failing
+// those on the last known GPS fix.
+function boundsWithNoLegs(
+  data: WhereData | null,
+  stays: readonly StayPoint[],
+): Bounds | undefined {
   if (data === null || data.tracks.features.length > 0) {
     return undefined;
   }
@@ -137,7 +171,8 @@ function boundsWithNoLegs(data: WhereData | null, stays: readonly StayPoint[]): 
 export default function WhereView({ audience }: { audience: Audience }) {
   const copy = AUDIENCES[audience];
   const shown = useWrapperShown(copy.attribute);
-  // Both fetchers are hooks, so both are called; only the audience's own is switched on.
+  // Both fetchers are hooks, so both are called; only the audience's own is
+  // switched on.
   const crewState = useCrewData(shown && audience === 'crew');
   const publicState = usePublicData(shown && audience === 'public');
   const state = audience === 'crew' ? crewState : publicState;
@@ -149,42 +184,57 @@ export default function WhereView({ audience }: { audience: Audience }) {
   const live = ready?.live;
   const legs = useMemo(() => ready?.tracks.features ?? [], [ready]);
 
-  // The kinds the server confirmed, over what the page loaded with, so the list and the map agree.
-  const [kindState, kindDispatch] = useReducer(stayKindReducer, INITIAL_STAY_KIND);
+  // The kinds the server confirmed, over what the page loaded with, so the list
+  // and the map agree.
+  const [kindState, kindDispatch] = useReducer(
+    stayKindReducer,
+    INITIAL_STAY_KIND,
+  );
   const stays = useMemo(
     () =>
       (ready?.stays ?? []).map((stay) => {
         const confirmed = kindState.confirmed[stay.id];
-        return confirmed === undefined ? stay : withKind(stay, confirmed.kind, confirmed.source);
+        return confirmed === undefined
+          ? stay
+          : withKind(stay, confirmed.kind, confirmed.source);
       }),
     [ready, kindState.confirmed],
   );
   const items = useMemo(() => passageItems(legs, stays), [legs, stays]);
 
   const [pick, setPick] = useState<Pick>(undefined);
-  // The newest leg is the one open on arrival; a second click on it puts it away (see selection.ts).
+  // The newest leg is the one open on arrival; a second click on it puts it
+  // away (see selection.ts).
   const selectedId = resolveSelectedId(legs, stays, pick);
   const selectedLeg = legs.find((leg) => leg.id === selectedId) ?? null;
   const selectedStay = stays.find((stay) => stay.id === selectedId) ?? null;
   const [colourBySpeed, setColourBySpeed] = useState(false);
-  // Phones: the Play ribbon lies over the bottom of the map whenever a Leg is picked.
+  // Phones: the Play ribbon lies over the bottom of the map whenever a Leg is
+  // picked.
   const ribbon = narrow && selectedLeg !== null;
   const [followRequest, setFollowRequest] = useState(0);
-  // Phones and tablets start with the one-line strip; a wide screen starts open.
-  // Whoever toggles it decides until the screen size class changes.
-  const [chosen, setChosen] = useState<{ narrow: boolean; open: boolean } | null>(null);
+  // Phones and tablets start with the one-line strip; a wide screen starts
+  // open. Whoever toggles it decides until the screen size class changes.
+  const [chosen, setChosen] = useState<{
+    narrow: boolean;
+    open: boolean;
+  } | null>(null);
   const liveOpen = chosen?.narrow === narrow ? chosen.open : !narrow;
   const setLiveOpen = (open: boolean) => {
     setChosen({ narrow, open });
   };
 
-  const points = useMemo(() => (selectedLeg === null ? [] : pointsOf(selectedLeg)), [selectedLeg]);
+  const points = useMemo(
+    () => (selectedLeg === null ? [] : pointsOf(selectedLeg)),
+    [selectedLeg],
+  );
   const startMs = points[0]?.tMs ?? 0;
   const endMs = points[points.length - 1]?.tMs ?? 0;
   const player = usePlayer(startMs, endMs);
   const motion = motionAt(points, player.timeMs);
   const basemap = useRenewedBasemap(ready?.basemap ?? null);
-  // The Owner's display switches for this map: the crew and Owner map is the private one, the Where we are page of visitors the public one.
+  // The Owner's display switches for this map: the crew and Owner map is the
+  // private one, the Where we are page of visitors the public one.
   const overlays = chosenOverlays(
     basemap,
     usePublicSite().values,
@@ -192,8 +242,12 @@ export default function WhereView({ audience }: { audience: Audience }) {
   );
   const timeZone = ready?.timeZone ?? 'UTC';
   const rulesOff = ready?.rulesOff === true;
-  const newestMotion = useMemo(() => (ready === null ? null : liveMotion(ready)), [ready]);
-  const mapSetupFailed = ready !== null && ready.basemap === null && items.length > 0;
+  const newestMotion = useMemo(
+    () => (ready === null ? null : liveMotion(ready)),
+    [ready],
+  );
+  const mapSetupFailed =
+    ready !== null && ready.basemap === null && items.length > 0;
 
   const markers: MapMarker[] = [];
   if (live?.latest) {
@@ -206,22 +260,37 @@ export default function WhereView({ audience }: { audience: Audience }) {
     });
   }
   if ((player.playing || player.timeMs > startMs) && motion !== null) {
-    markers.push({ id: 'playhead', kind: 'playhead', lon: motion.lon, lat: motion.lat });
+    markers.push({
+      id: 'playhead',
+      kind: 'playhead',
+      lon: motion.lon,
+      lat: motion.lat,
+    });
   }
-  // Keep the fitted track clear of the Live card so it can never sit on the boat.
+  // Keep the fitted track clear of the Live card so it can never sit on the
+  // boat.
   const padding: MapPadding | undefined =
     live === undefined && !ribbon
       ? undefined
       : {
-          top: live === undefined ? DEFAULT_PAD : liveOpen ? OVERLAY_TOP_OPEN : OVERLAY_TOP_STRIP,
+          top:
+            live === undefined
+              ? DEFAULT_PAD
+              : liveOpen
+                ? OVERLAY_TOP_OPEN
+                : OVERLAY_TOP_STRIP,
           right: live === undefined ? DEFAULT_PAD : 50,
-          bottom: ribbon ? RIBBON_BOTTOM : live === undefined ? DEFAULT_PAD : 50,
+          bottom: ribbon
+            ? RIBBON_BOTTOM
+            : live === undefined
+              ? DEFAULT_PAD
+              : 50,
           left: live === undefined ? DEFAULT_PAD : 50,
         };
   const bounds = boundsWithNoLegs(ready, stays);
 
-  // The calls are offered to every card; a card shows its eye and its kind choice only if the server sent it the
-  // Owner-only flag.
+  // The calls are offered to every card; a card shows its eye and its kind
+  // choice only if the server sent it the Owner-only flag.
   const setVisible = (id: string, visible: boolean) =>
     requestVisibility(createApiClient(createRequestScope()), id, visible);
   const stayKind: StayKindControl = {
@@ -232,7 +301,11 @@ export default function WhereView({ audience }: { audience: Audience }) {
         return;
       }
       kindDispatch({ type: 'start', id, kind });
-      void requestStayKind(createApiClient(createRequestScope()), id, kind).then((outcome) => {
+      void requestStayKind(
+        createApiClient(createRequestScope()),
+        id,
+        kind,
+      ).then((outcome) => {
         kindDispatch(
           outcome.ok
             ? { type: 'done', id, kind: outcome.kind, source: outcome.source }
@@ -288,7 +361,12 @@ export default function WhereView({ audience }: { audience: Audience }) {
             colorBy={colourBySpeed ? 'speed' : 'none'}
             {...(live === undefined
               ? {}
-              : { follow: { markerId: 'last-gps-fix', requestId: followRequest } })}
+              : {
+                  follow: {
+                    markerId: 'last-gps-fix',
+                    requestId: followRequest,
+                  },
+                })}
             {...(padding === undefined ? {} : { padding })}
             label={mapLabel(audience, rulesOff)}
           />
@@ -306,7 +384,9 @@ export default function WhereView({ audience }: { audience: Audience }) {
           }}
           narrow={narrow}
           timeZone={timeZone}
-          emptyText={state.phase === 'loading' ? LOADING_GPS_FIX_TEXT : NO_GPS_FIX_TEXT}
+          emptyText={
+            state.phase === 'loading' ? LOADING_GPS_FIX_TEXT : NO_GPS_FIX_TEXT
+          }
         />
       )}
       {ribbon && (
@@ -355,7 +435,8 @@ export default function WhereView({ audience }: { audience: Audience }) {
                 items={items}
                 selectedId={selectedId}
                 onSelect={(id) => {
-                  // As a second click on the open row in the list: null puts it away (selection.ts).
+                  // As a second click on the open row in the list: null puts it
+                  // away (selection.ts).
                   setPick(id);
                 }}
                 timeZone={timeZone}

@@ -9,8 +9,9 @@
  *
  * Abstract
  *
- *      The editor's list of posts with their state (read with state=All, newest first), a filter by state, and the
- *      buttons that start a new post of each kind.
+ *      The editor's list of posts with their state (read with state=All, newest
+ *      first), a filter by state, and the buttons that start a new post of each
+ *      kind.
  *
  * Author
  *
@@ -26,19 +27,30 @@ import { editHref, postDateTime, idHref } from '../post-format';
 import { usePostList } from '../use-post-list';
 import { KINDS, listTitle } from './editor-model';
 
-const STATES: readonly ('All' | PostState)[] = ['All', 'Draft', 'Published', 'Unpublished'];
+const STATES: readonly ('All' | PostState)[] = [
+  'All',
+  'Draft',
+  'Published',
+  'Unpublished',
+];
 
 export default function EditorList() {
   const list = usePostList({ state: 'All' }, { limit: 20 });
   const [show, setShow] = useState<'All' | PostState>('All');
-  const shown = list.posts.filter((post) => show === 'All' || post.state === show);
+  const shown = list.posts.filter(
+    (post) => show === 'All' || post.state === show,
+  );
 
   return (
     <div>
       <h1 className="display text-3xl">Write a post</h1>
       <p className="mt-4 flex flex-wrap gap-2" aria-label="Start a new post">
         {KINDS.map((kind) => (
-          <a key={kind.id} className={`${button} min-h-11`} href={`/journal/edit/?new=${kind.id}`}>
+          <a
+            key={kind.id}
+            className={`${button} min-h-11`}
+            href={`/journal/edit/?new=${kind.id}`}
+          >
             New {kind.label.toLowerCase()}
           </a>
         ))}
@@ -66,7 +78,11 @@ export default function EditorList() {
       ) : list.phase === 'failed' ? (
         <div className="mt-6" role="alert">
           <p className="font-semibold">The posts could not be loaded.</p>
-          <button type="button" className={`${button} mt-2`} onClick={list.reload}>
+          <button
+            type="button"
+            className={`${button} mt-2`}
+            onClick={list.reload}
+          >
             Try again
           </button>
         </div>
@@ -75,7 +91,10 @@ export default function EditorList() {
       ) : (
         <ul className="mt-6 divide-y divide-line rounded-2xl border border-line bg-surface">
           {shown.map((post) => (
-            <li key={post.postId} className="flex flex-wrap items-center gap-x-4 gap-y-2 p-4">
+            <li
+              key={post.postId}
+              className="flex flex-wrap items-center gap-x-4 gap-y-2 p-4"
+            >
               <span className="min-w-0 grow">
                 <span className="block font-semibold">{listTitle(post)}</span>
                 <span className="mt-1 flex flex-wrap items-center gap-2">
@@ -83,7 +102,10 @@ export default function EditorList() {
                   <StateChip state={post.state} />
                   <AudienceWord audience={post.audience} />
                   <span className="text-sm text-ink-muted">
-                    Updated <time dateTime={post.updatedAt}>{postDateTime(post.updatedAt)}</time>
+                    Updated{' '}
+                    <time dateTime={post.updatedAt}>
+                      {postDateTime(post.updatedAt)}
+                    </time>
                   </span>
                 </span>
               </span>

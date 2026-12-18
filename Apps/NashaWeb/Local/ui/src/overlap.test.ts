@@ -44,12 +44,14 @@ const gpsFixes = (count: number, timeOf = at): GpsFix[] =>
     id: String(idx),
   }));
 
-// GPS track 0 to 5 are five minutes apart; the one after them comes 100 intervals later (a long silence).
+// GPS track 0 to 5 are five minutes apart; the one after them comes 100
+// intervals later (a long silence).
 const afterGap = (idx: number): string => (idx < 6 ? at(idx) : at(idx + 100));
 
 describe('counting GPS track when segments overlap', () => {
   it('counts a shared GPS fix once in the total and in both kinds it is in', () => {
-    // Stay 0 to 5, Leg 5 to 9, Stay 9 to 12: idx 5 and 9 are each in two segments.
+    // Stay 0 to 5, Leg 5 to 9, Stay 9 to 12: idx 5 and 9 are each in two
+    // segments.
     const counted = coverage([segment('Stay', 0, 5), segment('Leg', 5, 9), segment('Stay', 9, 12)]);
 
     expect(counted).toEqual({
@@ -227,7 +229,8 @@ describe('when overlapping segments are decided', () => {
     confirmedAtIdx: 11,
     moving: true,
   };
-  // Stay 0 to 5, Leg 5 to 11, Stay 11 to 14 (the last one stays open, so it is never decided).
+  // Stay 0 to 5, Leg 5 to 11, Stay 11 to 14 (the last one stays open, so it is
+  // never decided).
   const events: TraceEvent[] = [
     ...Array.from({ length: 15 }, (_, idx) =>
       label(idx, idx >= 6 && idx < 11 ? { fast: true, candidateFirstIdx: 6 } : {}),

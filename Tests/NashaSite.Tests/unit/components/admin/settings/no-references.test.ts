@@ -5,8 +5,8 @@
  *
  * Abstract
  *
- *      Developer references (decision numbers, requirement ids, "see the guide") belong in code comments and the
- *      docs, never on the page.
+ *      Developer references (decision numbers, requirement ids, "see the
+ *      guide") belong in code comments and the docs, never on the page.
  *
  * Author
  *
@@ -18,8 +18,10 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { sampleChanges, sampleResponse } from './fixtures';
 
-const WORDS = /decisions?\s*#?\s*\d|\bdocs?\/|see the (guide|doc|plan)|\bguide\b/i;
-// A requirement id (a capital letter or two followed by digits); lower-case words with digits (720p) are not.
+const WORDS =
+  /decisions?\s*#?\s*\d|\bdocs?\/|see the (guide|doc|plan)|\bguide\b/i;
+// A requirement id (a capital letter or two followed by digits); lower-case
+// words with digits (720p) are not.
 const REQUIREMENT_ID = /\b[A-Z]{1,2}\d{1,2}\b/;
 
 function strings(value: unknown): string[] {
@@ -35,7 +37,8 @@ function strings(value: unknown): string[] {
   return [];
 }
 
-const isReference = (text: string) => WORDS.test(text) || REQUIREMENT_ID.test(text);
+const isReference = (text: string) =>
+  WORDS.test(text) || REQUIREMENT_ID.test(text);
 
 describe('the settings page shows no developer references', () => {
   it('has none in the sample API answers the page and the e2e specs use', () => {
@@ -59,13 +62,17 @@ describe('the settings page shows no developer references', () => {
       'admin',
       'settings',
     );
-    const files = readdirSync(dir).filter((name) => name.endsWith('.tsx') && name !== 'icons.tsx');
+    const files = readdirSync(dir).filter(
+      (name) => name.endsWith('.tsx') && name !== 'icons.tsx',
+    );
     expect(files.length).toBeGreaterThanOrEqual(3);
     for (const file of files) {
       const code = readFileSync(join(dir, file), 'utf8')
         .replace(/\/\*[\s\S]*?\*\//g, '')
         .replace(/(^|\s)\/\/.*$/gm, '');
-      expect(code.match(new RegExp(WORDS.source, 'gi')) ?? [], file).toEqual([]);
+      expect(code.match(new RegExp(WORDS.source, 'gi')) ?? [], file).toEqual(
+        [],
+      );
     }
   });
 

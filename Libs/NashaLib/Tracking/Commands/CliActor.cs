@@ -9,7 +9,8 @@
  *
  * Abstract
  *
- *      The person named in the audit entry and the run record of an applied hand run.
+ *      The person named in the audit entry and the run record of an applied
+ *      hand run.
  *
  * Author
  *
@@ -17,9 +18,7 @@
  *
  */
 using System;
-
 using NashaLib.Common;
-
 
 namespace NashaLib.Tracking;
 
@@ -29,8 +28,12 @@ internal static class CliActor
 
     public const string OwnerPrefix = "owner:";
 
-    // Prod is the owner id the sign-in check just verified; Local is the machine's user. Never a placeholder.
-    public static Result<string> For(NashaEnvironment environment, ProductionGuard guard)
+    // Prod is the owner id the sign-in check just verified; Local is the
+    // machine's user. Never a placeholder.
+    public static Result<string> For(
+        NashaEnvironment environment,
+        ProductionGuard guard
+    )
     {
         ArgumentNullException.ThrowIfNull(guard);
 
@@ -40,7 +43,9 @@ internal static class CliActor
         }
 
         return string.IsNullOrEmpty(guard.VerifiedObjectId)
-            ? Error.Forbidden("The owner sign-in was not verified, so the audit entry has no one to name; nothing was written.")
+            ? Error.Forbidden(
+                "The owner sign-in was not verified, so the audit entry has no one to name; nothing was written."
+            )
             : $"{OwnerPrefix}{guard.VerifiedObjectId}";
     }
 }

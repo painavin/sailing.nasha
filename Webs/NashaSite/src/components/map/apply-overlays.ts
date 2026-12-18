@@ -9,18 +9,25 @@
  *
  * Abstract
  *
- *      Draws or removes the Owner's extra layers on a site map (GeoNames places, Seamap seamarks) from the overlays
- *      the page worked out (map-overlays.ts).
+ *      Draws or removes the Owner's extra layers on a site map (GeoNames
+ *      places, Seamap seamarks) from the overlays the page worked out
+ *      (map-overlays.ts).
  *
  * Author
  *
  *      Navin Pai
  *
  */
-// Kept apart from the map component so it is tested with a recording fake and no browser.
+// Kept apart from the map component so it is tested with a recording fake and
+// no browser.
 import { NO_OVERLAYS, type MapOverlays } from './map-overlays';
 import { addPlaces, removePlaces, type PlacesTarget } from './place-layers';
-import { addSeamap, removeSeamap, seamapParts, type SeamapTarget } from './seamap-layers';
+import {
+  addSeamap,
+  removeSeamap,
+  seamapParts,
+  type SeamapTarget,
+} from './seamap-layers';
 import type { MapTheme } from './types';
 
 export type OverlayTarget = PlacesTarget & SeamapTarget;
@@ -35,14 +42,16 @@ export interface OverlayRequest {
   before: string;
 }
 
-// `register` makes the archive known to the map's pmtiles protocol with the token (register-pmtiles.ts).
+// `register` makes the archive known to the map's pmtiles protocol with the
+// token (register-pmtiles.ts).
 export function applyOverlays(
   map: OverlayTarget,
   request: OverlayRequest,
   register: (base: string, file: string, token: string) => void,
 ): void {
   const wanted = request.overlays ?? NO_OVERLAYS;
-  // The chart's sprite sheet and glyphs are under the same base, never another site.
+  // The chart's sprite sheet and glyphs are under the same base, never another
+  // site.
   const parts = seamapParts(
     request.base,
     wanted.seamap ?? '',

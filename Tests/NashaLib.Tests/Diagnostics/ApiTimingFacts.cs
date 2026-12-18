@@ -9,8 +9,9 @@
  *
  * Abstract
  *
- *      Request timing: phases, the Server-Timing format, the cold-start flag once per process,
- *      the slow-call warning at its threshold, the Cosmos and Blob activity listener, and no user data.
+ *      Request timing: phases, the Server-Timing format, the cold-start flag
+ *      once per process, the slow-call warning at its threshold, the Cosmos and
+ *      Blob activity listener, and no user data.
  *
  * Author
  *
@@ -33,9 +34,22 @@ namespace NashaLib.Tests;
 
 public class ApiTimingFacts
 {
-    private static readonly DateTimeOffset _processStart = new(2026, 12, 9, 12, 0, 0, TimeSpan.Zero);
+    private static readonly DateTimeOffset _processStart = new(
+        2026,
+        12,
+        9,
+        12,
+        0,
+        0,
+        TimeSpan.Zero
+    );
 
-    private sealed record Rig(FakeTimeProvider Clock, ProcessInfo Process, FakeLogger<ApiTiming> Log, ApiTiming Timing);
+    private sealed record Rig(
+        FakeTimeProvider Clock,
+        ProcessInfo Process,
+        FakeLogger<ApiTiming> Log,
+        ApiTiming Timing
+    );
 
     private static Rig CreateRig(TimeSpan processAge)
     {
@@ -52,7 +66,10 @@ public class ApiTimingFacts
         rig.Process.TryClaimFirstRequest(); // the cold start is spent
 
         RequestTimer timer = rig.Timing.Begin("ListProjects");
-        using (timer.Phase("store")) { rig.Clock.Advance(TimeSpan.FromMilliseconds(120)); }
+        using (timer.Phase("store"))
+        {
+            rig.Clock.Advance(TimeSpan.FromMilliseconds(120));
+        }
         rig.Clock.Advance(TimeSpan.FromMilliseconds(30));
 
         Assert.False(timer.IsColdStart);
@@ -69,8 +86,16 @@ public class ApiTimingFacts
 
         Assert.True(first.IsColdStart);
         Assert.False(second.IsColdStart);
-        Assert.StartsWith("coldstart;dur=812, ", first.ToServerTiming(), StringComparison.Ordinal);
-        Assert.DoesNotContain("coldstart", second.ToServerTiming(), StringComparison.Ordinal);
+        Assert.StartsWith(
+            "coldstart;dur=812, ",
+            first.ToServerTiming(),
+            StringComparison.Ordinal
+        );
+        Assert.DoesNotContain(
+            "coldstart",
+            second.ToServerTiming(),
+            StringComparison.Ordinal
+        );
     }
 
     [Fact]
@@ -78,7 +103,11 @@ public class ApiTimingFacts
     {
         Rig rig = CreateRig(TimeSpan.FromSeconds(1));
 
-        bool[] claims = await Task.WhenAll(Enumerable.Range(0, 64).Select(_ => Task.Run(() => rig.Process.TryClaimFirstRequest())));
+        bool[] claims = await Task.WhenAll(
+            Enumerable
+                .Range(0, 64)
+                .Select(_ => Task.Run(() => rig.Process.TryClaimFirstRequest()))
+        );
 
         Assert.Equal(1, claims.Count(claimed => claimed));
     }
@@ -94,8 +123,14 @@ public class ApiTimingFacts
         timer.AddPhase("COSMOS", TimeSpan.FromMilliseconds(60));
         timer.AddPhase("bad name;dur=1, x\r\ny", TimeSpan.FromMilliseconds(5));
 
-        Assert.Equal("badnamedur1xy=5ms/1,cosmos=100ms/2", timer.PhaseSummary());
-        Assert.Equal("badnamedur1xy;dur=5, cosmos;dur=100, total;dur=0", timer.ToServerTiming());
+        Assert.Equal(
+            "badnamedur1xy=5ms/1,cosmos=100ms/2",
+            timer.PhaseSummary()
+        );
+        Assert.Equal(
+            "badnamedur1xy;dur=5, cosmos;dur=100, total;dur=0",
+            timer.ToServerTiming()
+        );
     }
 
     [Fact]
@@ -119,14 +154,31 @@ public class ApiTimingFacts
         rig.Process.TryClaimFirstRequest();
         RequestTimer timer = rig.Timing.Begin("ListProjects");
         timer.AddPhase("cosmos", TimeSpan.FromSeconds(2));
-        rig.Clock.Advance(ApiTiming.SlowThreshold + TimeSpan.FromMilliseconds(1));
+        rig.Clock.Advance(
+            ApiTiming.SlowThreshold + TimeSpan.FromMilliseconds(1)
+        );
 
         rig.Timing.Finish(timer, 200);
 
-        FakeLogRecord warning = Assert.Single(rig.Log.Collector.GetSnapshot(), record => record.Level == LogLevel.Warning);
-        Assert.StartsWith("ApiSlow ListProjects took 3001 ms", warning.Message, StringComparison.Ordinal);
-        Assert.Contains("coldStart False", warning.Message, StringComparison.Ordinal);
-        Assert.Contains("cosmos=2000ms/1", warning.Message, StringComparison.Ordinal);
+        FakeLogRecord warning = Assert.Single(
+            rig.Log.Collector.GetSnapshot(),
+            record => record.Level == LogLevel.Warning
+        );
+        Assert.StartsWith(
+            "ApiSlow ListProjects took 3001 ms",
+            warning.Message,
+            StringComparison.Ordinal
+        );
+        Assert.Contains(
+            "coldStart False",
+            warning.Message,
+            StringComparison.Ordinal
+        );
+        Assert.Contains(
+            "cosmos=2000ms/1",
+            warning.Message,
+            StringComparison.Ordinal
+        );
     }
 
     [Fact]
@@ -139,7 +191,9 @@ public class ApiTimingFacts
 
         rig.Timing.Finish(timer, 200);
 
-        Assert.DoesNotContain(rig.Log.Collector.GetSnapshot(), record => record.Level == LogLevel.Warning);
+        Assert.DoesNotContain(rig.Log.Collector.GetSnapshot(), record =>
+            record.Level == LogLevel.Warning
+        );
     }
 
     [Fact]
@@ -153,7 +207,11 @@ public class ApiTimingFacts
 
         FakeLogRecord line = Assert.Single(rig.Log.Collector.GetSnapshot());
         Assert.Equal(LogLevel.Information, line.Level);
-        Assert.StartsWith("ApiColdStart Health first request of the process took 20 ms, 900 ms after process start", line.Message, StringComparison.Ordinal);
+        Assert.StartsWith(
+            "ApiColdStart Health first request of the process took 20 ms, 900 ms after process start",
+            line.Message,
+            StringComparison.Ordinal
+        );
     }
 
     [Fact]
@@ -167,8 +225,16 @@ public class ApiTimingFacts
 
         rig.Timing.Finish(timer, 200);
 
-        Assert.Matches(new Regex(@"^(coldstart|[a-z0-9]+|total);dur=\d+(, (coldstart|[a-z0-9]+|total);dur=\d+)*$"), timer.ToServerTiming());
-        string text = string.Join(" ", rig.Log.Collector.GetSnapshot().Select(record => record.Message));
+        Assert.Matches(
+            new Regex(
+                @"^(coldstart|[a-z0-9]+|total);dur=\d+(, (coldstart|[a-z0-9]+|total);dur=\d+)*$"
+            ),
+            timer.ToServerTiming()
+        );
+        string text = string.Join(
+            " ",
+            rig.Log.Collector.GetSnapshot().Select(record => record.Message)
+        );
         Assert.DoesNotContain("@", text, StringComparison.Ordinal);
         Assert.DoesNotContain("/api", text, StringComparison.Ordinal);
     }
@@ -178,20 +244,37 @@ public class ApiTimingFacts
     {
         Rig rig = CreateRig(TimeSpan.FromMinutes(5));
         rig.Process.TryClaimFirstRequest();
-        using DependencyTimingListener listener = new DependencyTimingListener();
-        using ActivitySource cosmos = new ActivitySource(DependencyTimingListener.CosmosSource);
-        using ActivitySource blob = new ActivitySource(DependencyTimingListener.BlobSourcePrefix + ".BlobClient");
+        using DependencyTimingListener listener =
+            new DependencyTimingListener();
+        using ActivitySource cosmos = new ActivitySource(
+            DependencyTimingListener.CosmosSource
+        );
+        using ActivitySource blob = new ActivitySource(
+            DependencyTimingListener.BlobSourcePrefix + ".BlobClient"
+        );
         using ActivitySource other = new ActivitySource("Some.Other.Source");
 
         RequestTimer timer = rig.Timing.Begin("GetProject");
         using (timer.MakeCurrent())
         {
-            using (cosmos.StartActivity("ReadItemAsync", ActivityKind.Client)) { Pause(); }
-            using (blob.StartActivity("Download", ActivityKind.Client)) { Pause(); }
-            using (other.StartActivity("Ignored", ActivityKind.Client)) { Pause(); }
+            using (cosmos.StartActivity("ReadItemAsync", ActivityKind.Client))
+            {
+                Pause();
+            }
+            using (blob.StartActivity("Download", ActivityKind.Client))
+            {
+                Pause();
+            }
+            using (other.StartActivity("Ignored", ActivityKind.Client))
+            {
+                Pause();
+            }
         }
 
-        using (cosmos.StartActivity("AfterTheCall", ActivityKind.Client)) { Pause(); }
+        using (cosmos.StartActivity("AfterTheCall", ActivityKind.Client))
+        {
+            Pause();
+        }
 
         Assert.Equal(["blob", "cosmos"], timer.Phases.Keys.Order());
         Assert.Equal(1, timer.Phases["cosmos"].Count);
@@ -224,10 +307,18 @@ public class ApiTimingFacts
         Rig rig = CreateRig(TimeSpan.FromSeconds(3));
         FakeLogger<HostStartLogger> log = new();
 
-        await new HostStartLogger(rig.Process, new ServiceIdentity("NashaFn", "1.2.3"), log).StartAsync(default);
+        await new HostStartLogger(
+            rig.Process,
+            new ServiceIdentity("NashaFn", "1.2.3"),
+            log
+        ).StartAsync(default);
 
         FakeLogRecord line = Assert.Single(log.Collector.GetSnapshot());
-        Assert.StartsWith("HostStart NashaFn 1.2.3 instance instance-1 process started 2026-12-09T12:00:00.0000000+00:00, 3000 ms ago", line.Message, StringComparison.Ordinal);
+        Assert.StartsWith(
+            "HostStart NashaFn 1.2.3 instance instance-1 process started 2026-12-09T12:00:00.0000000+00:00, 3000 ms ago",
+            line.Message,
+            StringComparison.Ordinal
+        );
     }
 
     // Gives the activity a measurable, non-zero duration.

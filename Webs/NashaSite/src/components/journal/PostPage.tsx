@@ -9,15 +9,22 @@
  *
  * Abstract
  *
- *      The island of the post view: reads ?id= from the address, asks the API for that one post and draws it. A
- *      post that is missing or above the reader's role is "not found" (the API answers 404 for both).
+ *      The island of the post view: reads ?id= from the address, asks the API
+ *      for that one post and draws it. A post that is missing or above the
+ *      reader's role is "not found" (the API answers 404 for both).
  *
  * Author
  *
  *      Navin Pai
  *
  */
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { createRequestScope } from '../../api/resilient-fetch';
 import { browserStorage, readRolesCache } from '../../lib/roles-cache';
 import type { PostResponse } from './post-model';
@@ -44,7 +51,8 @@ function noopSubscribe(): () => void {
   return () => undefined;
 }
 
-// True once the page runs in the browser: the shell is built with no address to read.
+// True once the page runs in the browser: the shell is built with no address to
+// read.
 export function useMounted(): boolean {
   return useSyncExternalStore(
     noopSubscribe,
@@ -68,7 +76,9 @@ export default function PostPage({ api: given }: PostPageProps) {
   const mounted = useMounted();
   const search = useSyncExternalStore(noopSubscribe, readSearch, () => '');
   const id = idFromSearch(search);
-  const [answer, setAnswer] = useState<{ id: string; phase: Phase } | null>(null);
+  const [answer, setAnswer] = useState<{ id: string; phase: Phase } | null>(
+    null,
+  );
   const [tries, setTries] = useState(0);
 
   useEffect(() => {
@@ -80,7 +90,10 @@ export default function PostPage({ api: given }: PostPageProps) {
         if (result.aborted !== true) {
           setAnswer({
             id,
-            phase: result.kind === 'notFound' ? { name: 'notFound' } : { name: 'failed' },
+            phase:
+              result.kind === 'notFound'
+                ? { name: 'notFound' }
+                : { name: 'failed' },
           });
         }
         return;
@@ -88,7 +101,8 @@ export default function PostPage({ api: given }: PostPageProps) {
       const post = result.data.posts[0];
       setAnswer({
         id,
-        phase: post === undefined ? { name: 'notFound' } : { name: 'ready', post },
+        phase:
+          post === undefined ? { name: 'notFound' } : { name: 'ready', post },
       });
     });
     return () => {
@@ -101,8 +115,13 @@ export default function PostPage({ api: given }: PostPageProps) {
     setTries((count) => count + 1);
   }, []);
 
-  // Cosmetic: the Edit link; the editor page and the API check the role themselves.
-  const canEdit = useSyncExternalStore(noopSubscribe, rememberedEditRight, () => false);
+  // Cosmetic: the Edit link; the editor page and the API check the role
+  // themselves.
+  const canEdit = useSyncExternalStore(
+    noopSubscribe,
+    rememberedEditRight,
+    () => false,
+  );
   const phase: Phase = !mounted
     ? { name: 'loading' }
     : id === null
@@ -119,7 +138,9 @@ export default function PostPage({ api: given }: PostPageProps) {
     );
   }
   if (phase.name === 'ready') {
-    return <PostArticle post={phase.post} canEdit={canEdit} onReloadPhoto={load} />;
+    return (
+      <PostArticle post={phase.post} canEdit={canEdit} onReloadPhoto={load} />
+    );
   }
   return (
     <div
@@ -127,7 +148,9 @@ export default function PostPage({ api: given }: PostPageProps) {
       role={phase.name === 'failed' ? 'alert' : 'status'}
     >
       <h1 className="display text-3xl">
-        {phase.name === 'notFound' ? 'We can’t find that post' : 'The post could not be loaded'}
+        {phase.name === 'notFound'
+          ? 'We can’t find that post'
+          : 'The post could not be loaded'}
       </h1>
       <p className="mt-2 text-ink-muted">
         {phase.name === 'notFound'
@@ -144,7 +167,10 @@ export default function PostPage({ api: given }: PostPageProps) {
             Try again
           </button>
         ) : null}
-        <a className="font-semibold text-accent underline underline-offset-4" href="/journal/">
+        <a
+          className="font-semibold text-accent underline underline-offset-4"
+          href="/journal/"
+        >
           Back to the journal
         </a>
       </p>

@@ -23,12 +23,16 @@ namespace NashaLib.Content;
 
 public static partial class PostRules
 {
-    // A link always has at least this long to live, so a page that loads it late still works.
-    public static readonly TimeSpan MinReadLinkLifetime = TimeSpan.FromMinutes(10);
+    // A link always has at least this long to live, so a page that loads it
+    // late still works.
+    public static readonly TimeSpan MinReadLinkLifetime = TimeSpan.FromMinutes(
+        10
+    );
 
     private static readonly TimeSpan _readLinkStep = TimeSpan.FromMinutes(30);
 
-    // The next half-hour boundary at least MinReadLinkLifetime away: the same photo has the same address within a window.
+    // The next half-hour boundary at least MinReadLinkLifetime away: the same
+    // photo has the same address within a window.
     public static DateTimeOffset ReadLinkExpiry(DateTimeOffset now)
     {
         long stepTicks = _readLinkStep.Ticks;

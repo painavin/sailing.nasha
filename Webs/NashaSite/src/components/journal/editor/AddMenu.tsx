@@ -9,8 +9,9 @@
  *
  * Abstract
  *
- *      The toolbar's Add menu, built on the template's dropdown primitive: a photo uploaded in place (the template's
- *      upload block), a photo already uploaded to this post, and a YouTube video.
+ *      The toolbar's Add menu, built on the template's dropdown primitive: a
+ *      photo uploaded in place (the template's upload block), a photo already
+ *      uploaded to this post, and a YouTube video.
  *
  * Author
  *
@@ -33,11 +34,23 @@ const TABLE_ITEMS: readonly {
   label: string;
   run: (chain: ChainedCommands | undefined) => void;
 }[] = [
-  { label: 'Table: add a row below', run: (chain) => chain?.addRowAfter().run() },
-  { label: 'Table: add a column after', run: (chain) => chain?.addColumnAfter().run() },
+  {
+    label: 'Table: add a row below',
+    run: (chain) => chain?.addRowAfter().run(),
+  },
+  {
+    label: 'Table: add a column after',
+    run: (chain) => chain?.addColumnAfter().run(),
+  },
   { label: 'Table: delete the row', run: (chain) => chain?.deleteRow().run() },
-  { label: 'Table: delete the column', run: (chain) => chain?.deleteColumn().run() },
-  { label: 'Table: delete the table', run: (chain) => chain?.deleteTable().run() },
+  {
+    label: 'Table: delete the column',
+    run: (chain) => chain?.deleteColumn().run(),
+  },
+  {
+    label: 'Table: delete the table',
+    run: (chain) => chain?.deleteTable().run(),
+  },
 ];
 
 export interface AddMenuProps {
@@ -48,7 +61,12 @@ export interface AddMenuProps {
   onVideo: () => void;
 }
 
-export function AddMenu({ editor, uploadedCount, onUploaded, onVideo }: AddMenuProps) {
+export function AddMenu({
+  editor,
+  uploadedCount,
+  onUploaded,
+  onVideo,
+}: AddMenuProps) {
   return (
     <DropdownMenu modal={false}>
       <DropdownMenuTrigger asChild>
@@ -72,13 +90,23 @@ export function AddMenu({ editor, uploadedCount, onUploaded, onVideo }: AddMenuP
           >
             Upload a photo
           </DropdownMenuItem>
-          <DropdownMenuItem disabled={uploadedCount === 0} onSelect={onUploaded}>
-            A photo already uploaded{uploadedCount === 0 ? '' : ` (${String(uploadedCount)})`}
+          <DropdownMenuItem
+            disabled={uploadedCount === 0}
+            onSelect={onUploaded}
+          >
+            A photo already uploaded
+            {uploadedCount === 0 ? '' : ` (${String(uploadedCount)})`}
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={onVideo}>A YouTube video</DropdownMenuItem>
+          <DropdownMenuItem onSelect={onVideo}>
+            A YouTube video
+          </DropdownMenuItem>
           <DropdownMenuItem
             onSelect={() => {
-              editor?.chain().focus().insertTable({ rows: 3, cols: 3, withHeaderRow: true }).run();
+              editor
+                ?.chain()
+                .focus()
+                .insertTable({ rows: 3, cols: 3, withHeaderRow: true })
+                .run();
             }}
           >
             A table

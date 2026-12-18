@@ -12,8 +12,9 @@
  *
  * Abstract
  *
- *      The project detail page (/logbook/project/?id=…): prototype D's full-width view, fetched after sign-in. Crew
- *      read it; Editor and Owner also edit it.
+ *      The project detail page (/logbook/project/?id=…): prototype D's
+ *      full-width view, fetched after sign-in. Crew read it; Editor and Owner
+ *      also edit it.
  *
  * Author
  *
@@ -63,7 +64,15 @@ import {
   taskTiming,
 } from '../data/model';
 import { NOTES_HEADING_ID, NotesLog, noteDomId } from '../notes/NotesLog';
-import { Bar, PriorityTag, StatusChip, TaskIcon, TaskStatusTag, TimingTag, Who } from './Parts';
+import {
+  Bar,
+  PriorityTag,
+  StatusChip,
+  TaskIcon,
+  TaskStatusTag,
+  TimingTag,
+  Who,
+} from './Parts';
 import { DeleteProjectDialog, ProjectFormDialog } from './ProjectForm';
 import {
   leaveSignedOutPage,
@@ -116,7 +125,8 @@ async function fetchProjectPage(
   projectId: string,
   withAllNotes: boolean,
 ): Promise<Loaded | ApiFailure> {
-  // The settings hardly ever change, so a fresh copy from this tab's last visit stands in for the request.
+  // The settings hardly ever change, so a fresh copy from this tab's last visit
+  // stands in for the request.
   const cached = cachedSettings();
   const [settings, detail, notes] = await Promise.all([
     cached === null ? api.settings() : confirmSettings(api, cached),
@@ -147,7 +157,9 @@ function focusTarget(target: FocusTarget, heading: HTMLElement | null): void {
   if (target === 'heading') {
     heading?.focus();
   } else if (target === 'tasks' || target === 'notes') {
-    document.getElementById(target === 'tasks' ? TASKS_HEADING_ID : NOTES_HEADING_ID)?.focus();
+    document
+      .getElementById(target === 'tasks' ? TASKS_HEADING_ID : NOTES_HEADING_ID)
+      ?.focus();
   } else if (target !== null) {
     document.getElementById(noteDomId(target.note))?.focus();
   }
@@ -162,9 +174,11 @@ export default function ProjectPage({ api: injected }: { api?: LogbookApi }) {
     },
     [api],
   );
-  // One sequence for every load of this page, so an older answer arriving late is dropped.
+  // One sequence for every load of this page, so an older answer arriving late
+  // is dropped.
   const [requests] = useState(createRequestSequence);
-  // Read after hydration: the built page knows neither the id nor where the list was.
+  // Read after hydration: the built page knows neither the id nor where the
+  // list was.
   const search = useSyncExternalStore(
     noSubscription,
     () => window.location.search,
@@ -175,7 +189,10 @@ export default function ProjectPage({ api: injected }: { api?: LogbookApi }) {
     () => sessionStorage.getItem(LIST_RETURN_KEY),
     () => null,
   );
-  const projectId = search === null ? null : (new URLSearchParams(search).get('id') ?? '').trim();
+  const projectId =
+    search === null
+      ? null
+      : (new URLSearchParams(search).get('id') ?? '').trim();
   const backHref = listHref(parseListReturn(savedList));
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
   const [allNotes, setAllNotes] = useState<Note[] | null>(null);
@@ -184,7 +201,8 @@ export default function ProjectPage({ api: injected }: { api?: LogbookApi }) {
   const [notesFailure, setNotesFailure] = useState<FailureView | null>(null);
   const [editing, setEditing] = useState<Editing>({ kind: 'none' });
   const [now, setNow] = useState(() => new Date());
-  // The task being ticked or unticked (one at a time), what went wrong, and what screen readers are told.
+  // The task being ticked or unticked (one at a time), what went wrong, and
+  // what screen readers are told.
   const [togglingTask, setTogglingTask] = useState<string | null>(null);
   const [toggleFailure, setToggleFailure] = useState<FailureView | null>(null);
   const [announcement, setAnnouncement] = useState('');
@@ -204,7 +222,11 @@ export default function ProjectPage({ api: injected }: { api?: LogbookApi }) {
           const failure = await readFailure(result);
           if (isLatest()) {
             setReloading(false);
-            setPhase({ kind: 'failed', failure, notFound: result.kind === 'notFound' });
+            setPhase({
+              kind: 'failed',
+              failure,
+              notFound: result.kind === 'notFound',
+            });
           }
           return;
         }
@@ -216,7 +238,11 @@ export default function ProjectPage({ api: injected }: { api?: LogbookApi }) {
         setLoadingOlder(false);
         setNow(new Date());
         setAllNotes(result.notes);
-        setPhase({ kind: 'ready', settings: result.settings, detail: result.detail });
+        setPhase({
+          kind: 'ready',
+          settings: result.settings,
+          detail: result.detail,
+        });
       });
     },
     [api, requests],
@@ -233,8 +259,9 @@ export default function ProjectPage({ api: injected }: { api?: LogbookApi }) {
     allNotesShown.current = allNotes !== null;
   }, [allNotes]);
 
-  // A page restored from the back/forward cache: check the person is still signed in, then bring the
-  // project up to date in place (a project can have been changed from another tab or by someone else).
+  // A page restored from the back/forward cache: check the person is still
+  // signed in, then bring the project up to date in place (a project can have
+  // been changed from another tab or by someone else).
   useEffect(() => {
     const onPageShow = (event: PageTransitionEvent) => {
       if (!event.persisted || projectId === null || projectId === '') {
@@ -255,7 +282,8 @@ export default function ProjectPage({ api: injected }: { api?: LogbookApi }) {
     };
   }, [fetchPage, projectId]);
 
-  // After a load: the heading on first arrival, or what the last change points at.
+  // After a load: the heading on first arrival, or what the last change points
+  // at.
   useEffect(() => {
     if (phase.kind !== 'ready') {
       return;
@@ -276,8 +304,9 @@ export default function ProjectPage({ api: injected }: { api?: LogbookApi }) {
     fetchPage(projectId, allNotes !== null);
   };
 
-  // The mark is a checkbox. The tick shows at once and is put back if the save is refused;
-  // the task's own If-Match and its loaded fields go in the one PUT, and the page reloads after a save.
+  // The mark is a checkbox. The tick shows at once and is put back if the save
+  // is refused; the task's own If-Match and its loaded fields go in the one
+  // PUT, and the page reloads after a save.
   const toggleTask = (task: Task) => {
     if (phase.kind !== 'ready' || togglingTask !== null || reloading) {
       return;
@@ -293,7 +322,9 @@ export default function ProjectPage({ api: injected }: { api?: LogbookApi }) {
       ...phase,
       detail: {
         ...before,
-        tasks: before.tasks.map((each) => (each.id === task.id ? { ...each, status: next } : each)),
+        tasks: before.tasks.map((each) =>
+          each.id === task.id ? { ...each, status: next } : each,
+        ),
       },
     });
     const body: TaskRequest = {
@@ -303,23 +334,27 @@ export default function ProjectPage({ api: injected }: { api?: LogbookApi }) {
       assignedTo: task.assignedTo ?? null,
       notes: task.notes,
     };
-    void api.updateTask(before.project.id, task.id, task.etag, body).then((result) => {
-      if (!isLatest()) {
-        return;
-      }
-      setTogglingTask(null);
-      if (result.ok) {
-        setAnnouncement(reopening ? 'Task reopened' : 'Task marked done');
-        reload();
-        return;
-      }
-      setPhase((current) => (current.kind === 'ready' ? { ...current, detail: before } : current));
-      const failure = writeFailure(result);
-      setToggleFailure(failure);
-      if (failure.action === 'reload') {
-        reload();
-      }
-    });
+    void api
+      .updateTask(before.project.id, task.id, task.etag, body)
+      .then((result) => {
+        if (!isLatest()) {
+          return;
+        }
+        setTogglingTask(null);
+        if (result.ok) {
+          setAnnouncement(reopening ? 'Task reopened' : 'Task marked done');
+          reload();
+          return;
+        }
+        setPhase((current) =>
+          current.kind === 'ready' ? { ...current, detail: before } : current,
+        );
+        const failure = writeFailure(result);
+        setToggleFailure(failure);
+        if (failure.action === 'reload') {
+          reload();
+        }
+      });
   };
 
   const showOlder = () => {
@@ -352,9 +387,13 @@ export default function ProjectPage({ api: injected }: { api?: LogbookApi }) {
     setAllNotes(null);
   };
 
-  // Straight back through history when we came from the list, so the browser restores it as it was.
+  // Straight back through history when we came from the list, so the browser
+  // restores it as it was.
   const goBack = (event: MouseEvent<HTMLAnchorElement>) => {
-    if (cameFromList(document.referrer, window.location.origin) && window.history.length > 1) {
+    if (
+      cameFromList(document.referrer, window.location.origin) &&
+      window.history.length > 1
+    ) {
       event.preventDefault();
       window.history.back();
     }
@@ -366,7 +405,11 @@ export default function ProjectPage({ api: injected }: { api?: LogbookApi }) {
       ? {
           kind: 'failed',
           notFound: true,
-          failure: { message: 'No project was chosen.', action: 'none', fieldErrors: {} },
+          failure: {
+            message: 'No project was chosen.',
+            action: 'none',
+            fieldErrors: {},
+          },
         }
       : phase;
     return (
@@ -378,7 +421,9 @@ export default function ProjectPage({ api: injected }: { api?: LogbookApi }) {
         <div className="lb-dhead">
           <p className="lb-eyebrow eyebrow">Logbook</p>
           <h1 className="lb-dh1 display" ref={headingRef} tabIndex={-1}>
-            {view.kind === 'failed' && view.notFound ? 'Project not found' : 'Project'}
+            {view.kind === 'failed' && view.notFound
+              ? 'Project not found'
+              : 'Project'}
           </h1>
         </div>
         {view.kind === 'loading' ? (
@@ -443,7 +488,9 @@ export default function ProjectPage({ api: injected }: { api?: LogbookApi }) {
         }}
         notes={
           <>
-            {notesFailure !== null && <FailureNote failure={notesFailure} onReload={showOlder} />}
+            {notesFailure !== null && (
+              <FailureNote failure={notesFailure} onReload={showOlder} />
+            )}
             <NotesLog
               api={api}
               settings={settings}
@@ -544,7 +591,8 @@ interface ViewProps {
   detail: ProjectDetail;
   timeZone: string;
   now: Date;
-  // A reload is on its way: edits wait for it, so nobody edits what is about to change.
+  // A reload is on its way: edits wait for it, so nobody edits what is about to
+  // change.
   busy?: boolean;
   headingRef?: Ref<HTMLHeadingElement>;
   notes?: ReactNode;
@@ -560,11 +608,31 @@ interface ViewProps {
   taskFailure?: FailureView | null;
 }
 
-// What the page draws for one project; edit controls only when settings say so (canEdit).
+// What the page draws for one project; edit controls only when settings say so
+// (canEdit).
 export function ProjectView(props: ViewProps) {
-  const { settings, detail, timeZone, now, headingRef, notes, busy = false } = props;
-  const { onEditProject, onDeleteProject, onAddTask, onEditTask, onDeleteTask } = props;
-  const { onToggleTask, togglingTask = null, announcement = '', taskFailure = null } = props;
+  const {
+    settings,
+    detail,
+    timeZone,
+    now,
+    headingRef,
+    notes,
+    busy = false,
+  } = props;
+  const {
+    onEditProject,
+    onDeleteProject,
+    onAddTask,
+    onEditTask,
+    onDeleteTask,
+  } = props;
+  const {
+    onToggleTask,
+    togglingTask = null,
+    announcement = '',
+    taskFailure = null,
+  } = props;
   const project = detail.project;
   const tasks = sortTasks(detail.tasks);
   const today = todayOnBoat(now, timeZone);
@@ -575,7 +643,12 @@ export function ProjectView(props: ViewProps) {
     <article aria-labelledby="lb-d-title">
       <div className="lb-dhead">
         <p className="lb-eyebrow eyebrow">{project.category}</p>
-        <h1 className="lb-dh1 display" id="lb-d-title" tabIndex={-1} ref={headingRef}>
+        <h1
+          className="lb-dh1 display"
+          id="lb-d-title"
+          tabIndex={-1}
+          ref={headingRef}
+        >
           {project.title}
         </h1>
         <div className="lb-chips">
@@ -594,7 +667,8 @@ export function ProjectView(props: ViewProps) {
           <p className="lb-blocked-box">
             <Icon name="paused" />
             <span>
-              <b>Blocked because</b> {project.blockedReason ?? 'no reason given'}
+              <b>Blocked because</b>{' '}
+              {project.blockedReason ?? 'no reason given'}
             </span>
           </p>
         )}
@@ -648,9 +722,14 @@ export function ProjectView(props: ViewProps) {
             </p>
             {taskFailure !== null && <FailureNote failure={taskFailure} />}
             <ul className="lb-tasklist">
-              {tasks.length === 0 && <li className="lb-muted">No tasks yet.</li>}
+              {tasks.length === 0 && (
+                <li className="lb-muted">No tasks yet.</li>
+              )}
               {tasks.map((task) => (
-                <li key={task.id} className={task.status === 'Done' ? 'lb-done' : ''}>
+                <li
+                  key={task.id}
+                  className={task.status === 'Done' ? 'lb-done' : ''}
+                >
                   <span className="lb-ti">
                     {canEdit ? (
                       <button
@@ -688,7 +767,9 @@ export function ProjectView(props: ViewProps) {
                       tone={assigneeTone(settings, task.assignedTo)}
                       former={task.assignedToFormer === true}
                     />
-                    <TimingTag timing={taskTiming(task, project, today, timeZone)} />
+                    <TimingTag
+                      timing={taskTiming(task, project, today, timeZone)}
+                    />
                   </span>
                   {task.notes !== null && task.notes !== '' && (
                     <span className="lb-tnote">
@@ -711,7 +792,8 @@ export function ProjectView(props: ViewProps) {
                         disabled={busy}
                         onClick={() => onDeleteTask?.(task)}
                       >
-                        Delete<span className="sr-only"> task: {task.name}</span>
+                        Delete
+                        <span className="sr-only"> task: {task.name}</span>
                       </button>
                     </span>
                   )}
@@ -759,7 +841,8 @@ function ProjectFacts({
   today,
   lastActivity,
 }: FactsProps) {
-  // The API sends money only to Editor and Owner; the page checks canSeeMoney too.
+  // The API sends money only to Editor and Owner; the page checks canSeeMoney
+  // too.
   const money = settings.canSeeMoney ? project.money : null;
   return (
     <section className="lb-panel" aria-labelledby="lb-d-facts">
@@ -830,11 +913,14 @@ function MoneyBox({ money }: { money: NonNullable<Project['money']> }) {
   return (
     <div className="lb-moneybox" data-money="true">
       <h3>
-        <Icon name="lock" /> Money <span className="sr-only">(Editor and Owner only)</span>
+        <Icon name="lock" /> Money{' '}
+        <span className="sr-only">(Editor and Owner only)</span>
       </h3>
       <div className="lb-row">
         <span>Budget</span>
-        <span>{money.budget === null ? 'Not set' : formatMoney(budget, currency)}</span>
+        <span>
+          {money.budget === null ? 'Not set' : formatMoney(budget, currency)}
+        </span>
       </div>
       <div className="lb-row">
         <span>Spent so far</span>

@@ -10,8 +10,10 @@
  *
  * Abstract
  *
- *      The Our story photo box. The page draws the built-in photo as this island's children; when the `our-story/`
- *      folder of the site container has images, they are drawn over it in a Swiper coverflow that turns by itself.
+ *      The Our story photo box. The page draws the built-in photo as this
+ *      island's children; when the `our-story/` folder of the site container
+ *      has images, they are drawn over it in a Swiper coverflow that turns by
+ *      itself.
  *
  * Author
  *
@@ -20,20 +22,32 @@
  */
 import { useEffect, useState, type ReactNode } from 'react';
 import type { Swiper as SwiperInstance } from 'swiper';
-import { A11y, Autoplay, EffectCoverflow, Keyboard, Pagination } from 'swiper/modules';
+import {
+  A11y,
+  Autoplay,
+  EffectCoverflow,
+  Keyboard,
+  Pagination,
+} from 'swiper/modules';
 import { Swiper, SwiperSlide } from 'swiper/react';
 import 'swiper/css';
 import 'swiper/css/a11y';
 import 'swiper/css/effect-coverflow';
 import 'swiper/css/pagination';
 import './SiteCarousel.css';
-import { describePhoto, isImageName, publicFiles, type PublicFile } from '../../lib/public-files';
+import {
+  describePhoto,
+  isImageName,
+  publicFiles,
+  type PublicFile,
+} from '../../lib/public-files';
 
 export const SLIDE_MS = 5000;
 const FOLDER = 'our-story';
 const REDUCED_MOTION = '(prefers-reduced-motion: reduce)';
 
-// The first photo that loads, so nothing replaces the built-in photo until there is something to show.
+// The first photo that loads, so nothing replaces the built-in photo until
+// there is something to show.
 function loadable(photo: PublicFile): Promise<boolean> {
   return new Promise((resolve) => {
     const probe = new Image();
@@ -83,7 +97,9 @@ export default function SiteCarousel({ children }: { children?: ReactNode }) {
   useEffect(() => {
     let gone = false;
     void publicFiles('site', FOLDER)
-      .then((files) => firstLoadable(files.filter((file) => isImageName(file.name))))
+      .then((files) =>
+        firstLoadable(files.filter((file) => isImageName(file.name))),
+      )
       .then((usable) => {
         if (!gone) {
           setPhotos(usable);
@@ -98,7 +114,8 @@ export default function SiteCarousel({ children }: { children?: ReactNode }) {
   // Pause, focus anywhere inside and reduced motion each stop the turning.
   const turning = many && !reduced && !paused && !focusInside;
   useEffect(() => {
-    // With reduced motion the Autoplay module is not loaded, so there is nothing to start or stop.
+    // With reduced motion the Autoplay module is not loaded, so there is
+    // nothing to start or stop.
     if (swiper === null || swiper.destroyed || reduced) {
       return;
     }
@@ -114,7 +131,8 @@ export default function SiteCarousel({ children }: { children?: ReactNode }) {
     setPhotos((all) => all.filter((photo) => photo.name !== name));
   };
 
-  // Coverflow needs a photo on each side: a loop from three photos, a rewind for two, nothing for one.
+  // Coverflow needs a photo on each side: a loop from three photos, a rewind
+  // for two, nothing for one.
   const loop = photos.length >= 3;
 
   return (
@@ -133,7 +151,8 @@ export default function SiteCarousel({ children }: { children?: ReactNode }) {
           }}
         >
           <Swiper
-            // A new set of modules when the motion setting changes, so nothing keeps animating.
+            // A new set of modules when the motion setting changes, so nothing
+            // keeps animating.
             key={`${String(reduced)}-${String(photos.length)}`}
             onSwiper={setSwiper}
             modules={
@@ -171,7 +190,11 @@ export default function SiteCarousel({ children }: { children?: ReactNode }) {
             {photos.map((photo) => (
               <SwiperSlide
                 key={photo.name}
-                className={reduced ? 'our-story-slide our-story-slide-full' : 'our-story-slide'}
+                className={
+                  reduced
+                    ? 'our-story-slide our-story-slide-full'
+                    : 'our-story-slide'
+                }
               >
                 <img
                   src={photo.url}

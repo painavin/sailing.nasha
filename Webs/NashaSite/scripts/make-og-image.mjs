@@ -9,8 +9,9 @@
  *
  * Abstract
  *
- *      Renders the default link-preview image from an SVG with sharp, no outside services. Run from Webs/NashaSite:
- *      node scripts/make-og-image.mjs.
+ *      Renders the default link-preview image from an SVG with sharp, no
+ *      outside services. Run from Webs/NashaSite: node
+ *      scripts/make-og-image.mjs.
  *
  * Author
  *

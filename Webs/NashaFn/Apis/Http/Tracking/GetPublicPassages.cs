@@ -5,7 +5,8 @@
  *
  * Abstract
  *
- *      GET /api/public/passages on the Functions host; PublicPassagesApi does the work. Anonymous.
+ *      GET /api/public/passages on the Functions host; PublicPassagesApi does
+ *      the work. Anonymous.
  *
  * Author
  *
@@ -14,11 +15,9 @@
  */
 using System.Threading;
 using System.Threading.Tasks;
-
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Azure.Functions.Worker;
-
 using NashaApi.Apis;
 using NashaApi.Helpers;
 using NashaLib.Common;
@@ -29,13 +28,25 @@ public sealed class GetPublicPassages(PublicPassagesApi publicApi)
 {
     [Function(nameof(GetPublicPassages))]
     public async Task<IActionResult> Run(
-        [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = PublicPassagesRoutes.Passages)] HttpRequest request,
-        CancellationToken cancellationToken)
+        [HttpTrigger(
+            AuthorizationLevel.Anonymous,
+            "get",
+            Route = PublicPassagesRoutes.Passages
+        )]
+            HttpRequest request,
+        CancellationToken cancellationToken
+    )
     {
-        Result<PublicPassagesResponse> result = await publicApi.GetAsync(ClientAddress.From(request), cancellationToken);
+        Result<PublicPassagesResponse> result = await publicApi.GetAsync(
+            ClientAddress.From(request),
+            cancellationToken
+        );
         if (result.IsSuccess)
         {
-            PublicPassagesApi.MarkPublicCache(request.HttpContext.Response, result.Value.PrivacyRulesOff);
+            PublicPassagesApi.MarkPublicCache(
+                request.HttpContext.Response,
+                result.Value.PrivacyRulesOff
+            );
         }
         else
         {

@@ -10,9 +10,11 @@
  *
  * Abstract
  *
- *      Settings for photos and PDFs on project notes: how long upload and read links live, the block size
- *      the browser uploads in, the largest photo and PDF, and when an unfinished upload counts as stale. Bound from Nasha:Media, validated at startup.
- *      The values are owned by storage section 2.
+ *      Settings for photos and PDFs on project notes: how long upload and read
+ *      links live, the block size the browser uploads in, the largest photo and
+ *      PDF, and when an unfinished upload counts as stale. Bound from
+ *      Nasha:Media, validated at startup. The values are owned by storage
+ *      section 2.
  *
  * Author
  *
@@ -21,9 +23,7 @@
  */
 using System;
 using System.Collections.Generic;
-
 using Microsoft.Extensions.Options;
-
 
 namespace NashaLib.Common;
 
@@ -43,13 +43,16 @@ public sealed class MediaOptions
     // A Pending file older than this is what `logbook clean-pending` removes.
     public int StalePendingHours { get; set; } = 24;
 
-    // Applies to new uploads only; a stored file is checked against the range ends (MediaLimits.Ceiling).
+    // Applies to new uploads only; a stored file is checked against the range
+    // ends (MediaLimits.Ceiling).
     public int MaxPhotoBytes { get; set; } = MediaLimits.DefaultMaxPhotoBytes;
 
     public int MaxPdfMiB { get; set; } = MediaLimits.DefaultMaxPdfMiB;
 
-    // Served to the browser as the top rung of its shrink ladder; the server does no image processing.
-    public int PhotoLongEdgePx { get; set; } = MediaLimits.DefaultPhotoLongEdgePx;
+    // Served to the browser as the top rung of its shrink ladder; the server
+    // does no image processing.
+    public int PhotoLongEdgePx { get; set; } =
+        MediaLimits.DefaultPhotoLongEdgePx;
 
     public MediaLimits Limits => new(MaxPhotoBytes, MaxPdfMiB * 1024L * 1024);
 
@@ -67,21 +70,73 @@ public sealed class MediaOptionsValidator : IValidateOptions<MediaOptions>
         ArgumentNullException.ThrowIfNull(options);
 
         List<string> failures = new();
-        AddRange(failures, nameof(MediaOptions.UploadUrlMinutes), options.UploadUrlMinutes, 1, 120);
-        AddRange(failures, nameof(MediaOptions.ReadUrlMinutes), options.ReadUrlMinutes, 1, 60);
-        AddRange(failures, nameof(MediaOptions.BlockSizeBytes), options.BlockSizeBytes, 256 * 1024, 16 * 1024 * 1024);
-        AddRange(failures, nameof(MediaOptions.StalePendingHours), options.StalePendingHours, 1, 168);
-        AddRange(failures, nameof(MediaOptions.MaxPhotoBytes), options.MaxPhotoBytes, MediaLimits.MinMaxPhotoBytes, MediaLimits.CeilingMaxPhotoBytes);
-        AddRange(failures, nameof(MediaOptions.MaxPdfMiB), options.MaxPdfMiB, MediaLimits.MinMaxPdfMiB, MediaLimits.CeilingMaxPdfMiB);
-        AddRange(failures, nameof(MediaOptions.PhotoLongEdgePx), options.PhotoLongEdgePx, MediaLimits.MinPhotoLongEdgePx, MediaLimits.CeilingPhotoLongEdgePx);
-        return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
+        AddRange(
+            failures,
+            nameof(MediaOptions.UploadUrlMinutes),
+            options.UploadUrlMinutes,
+            1,
+            120
+        );
+        AddRange(
+            failures,
+            nameof(MediaOptions.ReadUrlMinutes),
+            options.ReadUrlMinutes,
+            1,
+            60
+        );
+        AddRange(
+            failures,
+            nameof(MediaOptions.BlockSizeBytes),
+            options.BlockSizeBytes,
+            256 * 1024,
+            16 * 1024 * 1024
+        );
+        AddRange(
+            failures,
+            nameof(MediaOptions.StalePendingHours),
+            options.StalePendingHours,
+            1,
+            168
+        );
+        AddRange(
+            failures,
+            nameof(MediaOptions.MaxPhotoBytes),
+            options.MaxPhotoBytes,
+            MediaLimits.MinMaxPhotoBytes,
+            MediaLimits.CeilingMaxPhotoBytes
+        );
+        AddRange(
+            failures,
+            nameof(MediaOptions.MaxPdfMiB),
+            options.MaxPdfMiB,
+            MediaLimits.MinMaxPdfMiB,
+            MediaLimits.CeilingMaxPdfMiB
+        );
+        AddRange(
+            failures,
+            nameof(MediaOptions.PhotoLongEdgePx),
+            options.PhotoLongEdgePx,
+            MediaLimits.MinPhotoLongEdgePx,
+            MediaLimits.CeilingPhotoLongEdgePx
+        );
+        return failures.Count == 0
+            ? ValidateOptionsResult.Success
+            : ValidateOptionsResult.Fail(failures);
     }
 
-    private static void AddRange(List<string> failures, string name, int value, int min, int max)
+    private static void AddRange(
+        List<string> failures,
+        string name,
+        int value,
+        int min,
+        int max
+    )
     {
         if (value < min || value > max)
         {
-            failures.Add($"{MediaOptions.SectionName}:{name} must be from {min} to {max}.");
+            failures.Add(
+                $"{MediaOptions.SectionName}:{name} must be from {min} to {max}."
+            );
         }
     }
 }

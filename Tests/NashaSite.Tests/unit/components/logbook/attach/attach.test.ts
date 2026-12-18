@@ -41,7 +41,11 @@ const pdf = (name = 'manual.pdf', size = 1000) =>
 const ready = (items: AttachItem[]) =>
   items.map((item) =>
     item.phase === 'preparing'
-      ? { ...item, phase: 'ready' as const, data: new Blob([new Uint8Array(10)]) }
+      ? {
+          ...item,
+          phase: 'ready' as const,
+          data: new Blob([new Uint8Array(10)]),
+        }
       : item,
   );
 
@@ -59,7 +63,10 @@ const attachment = (patch: Partial<Attachment>): Attachment => ({
 describe('the list', () => {
   it('adds photos, PDFs and links as one list, in the order they were added', () => {
     let items: AttachItem[] = [];
-    items = attachReducer(items, { type: 'add', items: [photoItem(new File([], 'a.heic'))] });
+    items = attachReducer(items, {
+      type: 'add',
+      items: [photoItem(new File([], 'a.heic'))],
+    });
     items = attachReducer(items, { type: 'add', items: [pdf(), linkItem()] });
     expect(items.map((item) => item.kind)).toEqual(['photo', 'pdf', 'link']);
     expect(countOf(items)).toBe(3);
@@ -68,7 +75,12 @@ describe('the list', () => {
   it('removes a new item at once, and only marks a file the note already has', () => {
     const [stored, link] = existingItems([
       attachment({ id: 'a1' }),
-      attachment({ id: 'l1', kind: 'Link', url: 'https://example.com', title: 'T' }),
+      attachment({
+        id: 'l1',
+        kind: 'Link',
+        url: 'https://example.com',
+        title: 'T',
+      }),
     ]) as [AttachItem, AttachItem];
     const fresh = pdf();
     let items = [stored, link, fresh];
@@ -76,11 +88,14 @@ describe('the list', () => {
     expect(items).toHaveLength(2);
     items = attachReducer(items, { type: 'remove', key: stored.key });
     expect(items).toHaveLength(2);
-    expect(filesToRemove(items).map((item) => item.existing?.id)).toEqual(['a1']);
+    expect(filesToRemove(items).map((item) => item.existing?.id)).toEqual([
+      'a1',
+    ]);
     expect(countOf(items)).toBe(1);
     items = attachReducer(items, { type: 'restore', key: stored.key });
     expect(filesToRemove(items)).toEqual([]);
-    // A link on the list is just taken off it: the list is what the note's links become.
+    // A link on the list is just taken off it: the list is what the note's
+    // links become.
     items = attachReducer(items, { type: 'remove', key: link.key });
     expect(linksBody(items)).toEqual([]);
   });
@@ -109,7 +124,11 @@ describe('what a file may be', () => {
   });
 
   it('checks a PDF against the served limit, in words', () => {
-    const file = { name: 'a.pdf', size: 21 * 1024 * 1024, type: 'application/pdf' } as File;
+    const file = {
+      name: 'a.pdf',
+      size: 21 * 1024 * 1024,
+      type: 'application/pdf',
+    } as File;
     expect(pdfItem(file, 20 * 1024 * 1024).message).toMatch(/over 20 MB/);
     expect(pdfItem(file, 25 * 1024 * 1024).phase).toBe('ready');
   });
@@ -128,11 +147,17 @@ describe('saving', () => {
     expect(saveProblem([bad])?.message).toMatch(/Remove the files/);
     expect(saveProblem(ready([photo]))).toBeNull();
     // A removed item no longer blocks.
-    expect(saveProblem([{ ...bad, removed: true, existing: attachment({}) }])).toBeNull();
+    expect(
+      saveProblem([{ ...bad, removed: true, existing: attachment({}) }]),
+    ).toBeNull();
   });
 
   it('sends links as the note’s whole list, with an empty title as null', () => {
-    const items = [linkItem(' https://example.com ', '  '), linkItem('https://a.b', ' T '), pdf()];
+    const items = [
+      linkItem(' https://example.com ', '  '),
+      linkItem('https://a.b', ' T '),
+      pdf(),
+    ];
     expect(linksBody(items)).toEqual([
       { url: 'https://example.com', title: null },
       { url: 'https://a.b', title: 'T' },
@@ -160,7 +185,11 @@ describe('saving', () => {
   });
 
   it('builds the upload request: a photo has a caption and capture, a PDF has neither', () => {
-    const capture = { capturedAt: '2026-12-03T23:02:11.000Z', latitude: 24.5, longitude: -81.8 };
+    const capture = {
+      capturedAt: '2026-12-03T23:02:11.000Z',
+      latitude: 24.5,
+      longitude: -81.8,
+    };
     const photo: AttachItem = {
       ...photoItem(new File([], 'IMG.heic')),
       phase: 'ready',
@@ -180,7 +209,11 @@ describe('saving', () => {
       capture,
     });
     expect(
-      uploadRequestOf({ ...pdf('receipt.pdf', 50), caption: 'ignored', capture }),
+      uploadRequestOf({
+        ...pdf('receipt.pdf', 50),
+        caption: 'ignored',
+        capture,
+      }),
     ).toMatchObject({
       kind: 'Document',
       contentType: 'application/pdf',
@@ -195,8 +228,17 @@ describe('saving', () => {
     const [stored] = existingItems([attachment({})]) as [AttachItem];
     const failed: AttachItem = { ...pdf('b.pdf'), phase: 'failed' };
     const done: AttachItem = { ...pdf('c.pdf'), phase: 'uploaded' };
-    const items = [stored, pdf('a.pdf'), failed, done, linkItem('https://example.com')];
-    expect(filesToUpload(items).map((item) => item.fileName)).toEqual(['a.pdf', 'b.pdf']);
+    const items = [
+      stored,
+      pdf('a.pdf'),
+      failed,
+      done,
+      linkItem('https://example.com'),
+    ];
+    expect(filesToUpload(items).map((item) => item.fileName)).toEqual([
+      'a.pdf',
+      'b.pdf',
+    ]);
   });
 });
 
@@ -217,7 +259,10 @@ describe('runUploads', () => {
         await Promise.resolve();
         running -= 1;
         return item.fileName === 'b.pdf'
-          ? ({ ok: false, message: 'Lost the connection.' } satisfies UploadOutcome)
+          ? ({
+              ok: false,
+              message: 'Lost the connection.',
+            } satisfies UploadOutcome)
           : ({ ok: true, note: {} as never } satisfies UploadOutcome);
       },
       (key, change) => {

@@ -9,7 +9,8 @@
  *
  * Abstract
  *
- *      Dates in the boat's time zone: the API stores UTC, the logbook reads as it does aboard.
+ *      Dates in the boat's time zone: the API stores UTC, the logbook reads as
+ *      it does aboard.
  *
  * Author
  *
@@ -17,14 +18,29 @@
  *
  */
 
-// The settings response has no time zone yet, so the boat's current one (Florida) stands in.
+// The settings response has no time zone yet, so the boat's current one
+// (Florida) stands in.
 export const BOAT_TIME_ZONE_FALLBACK = 'America/New_York';
 
 const MS_PER_DAY = 86_400_000;
-// A date picked in a form is stored as noon boat time, so a later time-zone change can't move its day.
+// A date picked in a form is stored as noon boat time, so a later time-zone
+// change can't move its day.
 const DATE_ONLY_HOUR = 12;
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const MONTHS = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
 
 interface ZonedParts {
   year: number;
@@ -94,7 +110,10 @@ export function todayOnBoat(now: Date, timeZone: string): string {
 
 // Whole days from one YYYY-MM-DD to another; negative when `to` is earlier.
 export function daysBetween(from: string, to: string): number {
-  return Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / MS_PER_DAY);
+  return Math.round(
+    (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) /
+      MS_PER_DAY,
+  );
 }
 
 function dayLabel(dayKey: string, withYear: boolean): string {
@@ -107,12 +126,19 @@ function dayLabel(dayKey: string, withYear: boolean): string {
 }
 
 // "8 Dec", or "8 Dec 2027" outside the boat's current year.
-export function formatDay(iso: string | null, timeZone: string, now: Date): string {
+export function formatDay(
+  iso: string | null,
+  timeZone: string,
+  now: Date,
+): string {
   if (iso === null) {
     return '—';
   }
   const day = boatDay(iso, timeZone);
-  return dayLabel(day, day.slice(0, 4) !== todayOnBoat(now, timeZone).slice(0, 4));
+  return dayLabel(
+    day,
+    day.slice(0, 4) !== todayOnBoat(now, timeZone).slice(0, 4),
+  );
 }
 
 export function formatFullDay(iso: string, timeZone: string): string {
@@ -129,7 +155,8 @@ export function formatStamp(iso: string, timeZone: string): string {
   return `${formatFullDay(iso, timeZone)}, ${pad(hour)}:${pad(minute)}`;
 }
 
-// "today 14:20", "yesterday", "3 days ago"; a time still to come (a skewed clock) says so.
+// "today 14:20", "yesterday", "3 days ago"; a time still to come (a skewed
+// clock) says so.
 export function agoText(iso: string, timeZone: string, now: Date): string {
   const days = daysBetween(boatDay(iso, timeZone), todayOnBoat(now, timeZone));
   if (days < 0) {
@@ -154,19 +181,31 @@ export function toDateInput(iso: string | null, timeZone: string): string {
   return iso === null ? '' : boatDay(iso, timeZone);
 }
 
-// An <input type="date"> value as an instant: noon that day in boat time, in UTC.
+// An <input type="date"> value as an instant: noon that day in boat time, in
+// UTC.
 export function fromDateInput(value: string, timeZone: string): string | null {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value.trim());
   if (match === null) {
     return null;
   }
-  const [year, month, day] = [Number(match[1]), Number(match[2]), Number(match[3])];
+  const [year, month, day] = [
+    Number(match[1]),
+    Number(match[2]),
+    Number(match[3]),
+  ];
   const wanted = Date.UTC(year, month - 1, day, DATE_ONLY_HOUR);
-  // The zone's offset at that moment, found by comparing the wall clock there with UTC.
+  // The zone's offset at that moment, found by comparing the wall clock there
+  // with UTC.
   let guess = wanted;
   for (let pass = 0; pass < 2; pass++) {
     const shown = zonedParts(new Date(guess), timeZone);
-    const shownAsUtc = Date.UTC(shown.year, shown.month - 1, shown.day, shown.hour, shown.minute);
+    const shownAsUtc = Date.UTC(
+      shown.year,
+      shown.month - 1,
+      shown.day,
+      shown.hour,
+      shown.minute,
+    );
     guess += wanted - shownAsUtc;
   }
   return new Date(guess).toISOString();

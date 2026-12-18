@@ -1,5 +1,7 @@
-// The Event Grid system topic (svnasha-evgt) for blob events on svnashastorage: Flex blob triggers need the Event Grid source.
-// Its event subscription is added with the blob-trigger function, which supplies the webhook endpoint and key.
+// The Event Grid system topic (svnasha-evgt) for blob events on svnashastorage:
+// Flex blob triggers need the Event Grid source. Its event subscription is
+// added with the blob-trigger function, which supplies the webhook endpoint and
+// key.
 param name string
 param location string
 param tags object

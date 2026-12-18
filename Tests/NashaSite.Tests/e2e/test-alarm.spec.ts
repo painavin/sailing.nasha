@@ -5,8 +5,9 @@
  *
  * Abstract
  *
- *      The Test alarm row on the Owner's settings page, against a stubbed /api: CI has no API behind the site. The
- *      server rings real phones; here the whole conversation is made up (names only, as the server sends them).
+ *      The Test alarm row on the Owner's settings page, against a stubbed /api:
+ *      CI has no API behind the site. The server rings real phones; here the
+ *      whole conversation is made up (names only, as the server sends them).
  *
  * Author
  *
@@ -22,7 +23,13 @@ import {
   sampleResponse,
   sampleRunningTestAlarm,
 } from '../unit/components/admin/settings/fixtures';
-import { expect, expectNoBlockingAxeViolations, stubSignIn, test, waitForAccount } from './support';
+import {
+  expect,
+  expectNoBlockingAxeViolations,
+  stubSignIn,
+  test,
+  waitForAccount,
+} from './support';
 
 type Phase = 'idle' | 'running' | 'finished';
 
@@ -38,7 +45,10 @@ interface StubOptions {
   running?: boolean;
 }
 
-async function stubAlarm(page: Page, options: StubOptions = {}): Promise<AlarmStub> {
+async function stubAlarm(
+  page: Page,
+  options: StubOptions = {},
+): Promise<AlarmStub> {
   let phase: Phase = options.running ? 'running' : 'idle';
   const stub: AlarmStub = {
     posts: [],
@@ -53,7 +63,12 @@ async function stubAlarm(page: Page, options: StubOptions = {}): Promise<AlarmSt
         : phase === 'finished'
           ? sampleFinishedTestAlarm
           : null,
-    previous: phase === 'idle' ? [] : phase === 'finished' ? [] : [sampleFinishedTestAlarm],
+    previous:
+      phase === 'idle'
+        ? []
+        : phase === 'finished'
+          ? []
+          : [sampleFinishedTestAlarm],
     cooldownSeconds: 120,
   });
   await page.route('**/api/alerts/test', async (route: Route) => {
@@ -95,7 +110,10 @@ async function openRow(page: Page) {
   await waitForAccount(page, 'owner');
   const phone = (page.viewportSize()?.width ?? 1280) < 768;
   if (phone) {
-    await page.getByRole('button', { name: 'Alerts and devices', exact: true }).first().click();
+    await page
+      .getByRole('button', { name: 'Alerts and devices', exact: true })
+      .first()
+      .click();
   } else {
     await page
       .getByRole('navigation', { name: 'Settings categories' })
@@ -114,11 +132,17 @@ test.describe('Test alarm row, desktop', () => {
     await stubAlarm(page);
     const row = await openRow(page);
 
-    await expect(row.getByRole('button', { name: 'Send test alarm now' })).toBeEnabled();
-    await expect(row.getByText('No test alarm has been sent yet.')).toBeVisible();
+    await expect(
+      row.getByRole('button', { name: 'Send test alarm now' }),
+    ).toBeEnabled();
+    await expect(
+      row.getByText('No test alarm has been sent yet.'),
+    ).toBeVisible();
     await expect(row.getByText('Coming soon')).toHaveCount(0);
     await expect(
-      page.locator('#settings-row-Nasha-Alerts-WeeklyTest').getByText('Coming soon'),
+      page
+        .locator('#settings-row-Nasha-Alerts-WeeklyTest')
+        .getByText('Coming soon'),
     ).toBeVisible();
   });
 
@@ -129,7 +153,9 @@ test.describe('Test alarm row, desktop', () => {
     const row = await openRow(page);
 
     await row.getByRole('button', { name: 'Send test alarm now' }).click();
-    await expect(row.getByText(/ring the phones of everyone on the alert list/)).toBeVisible();
+    await expect(
+      row.getByText(/ring the phones of everyone on the alert list/),
+    ).toBeVisible();
     await row.getByRole('button', { name: 'Cancel' }).click();
     await expect(row.getByText(/ring the phones of everyone/)).toHaveCount(0);
     expect(alarm.posts).toEqual([]);
@@ -143,7 +169,9 @@ test.describe('Test alarm row, desktop', () => {
     const running = row.getByRole('region', { name: 'Test alarm running' });
     await expect(running.getByText(/acknowledged at 12:00/)).toBeVisible();
     await expect(running.getByText('rung, not acknowledged yet')).toBeVisible();
-    await expect(row.getByRole('button', { name: 'Send test alarm now' })).toBeDisabled();
+    await expect(
+      row.getByRole('button', { name: 'Send test alarm now' }),
+    ).toBeDisabled();
     expect(alarm.posts).toEqual([{ confirm: true }]);
   });
 
@@ -156,25 +184,42 @@ test.describe('Test alarm row, desktop', () => {
 
     alarm.setPhase('finished');
 
-    // The page looks again every few seconds; the earlier test is already listed while this one runs.
-    await expect(row.getByText('Running now')).toHaveCount(0, { timeout: 20_000 });
+    // The page looks again every few seconds; the earlier test is already
+    // listed while this one runs.
+    await expect(row.getByText('Running now')).toHaveCount(0, {
+      timeout: 20_000,
+    });
     await expect(row.getByText('Last results')).toBeVisible();
-    await expect(row.getByText(/1 of 2 acknowledged. No acknowledgement from Ben./)).toBeVisible();
+    await expect(
+      row.getByText(/1 of 2 acknowledged. No acknowledgement from Ben./),
+    ).toBeVisible();
     await expect(row.getByText('did not acknowledge')).toBeVisible();
-    await expect(row.getByRole('button', { name: 'Send test alarm now' })).toBeEnabled();
+    await expect(
+      row.getByRole('button', { name: 'Send test alarm now' }),
+    ).toBeEnabled();
   });
 
-  test('names a listed person who was not rung, with the reason', async ({ page }) => {
+  test('names a listed person who was not rung, with the reason', async ({
+    page,
+  }) => {
     await page.route('**/api/alerts/test', (route: Route) =>
       route.fulfill({
-        json: { current: sampleFinishedWithNotRung, previous: [], cooldownSeconds: 120 },
+        json: {
+          current: sampleFinishedWithNotRung,
+          previous: [],
+          cooldownSeconds: 120,
+        },
       }),
     );
     const row = await openRow(page);
 
     await expect(row.getByText(/Not rung: Lars\./)).toBeVisible();
-    await expect(row.getByText('could not be rung: No longer on the team.')).toBeVisible();
-    await expect(row.getByRole('button', { name: 'Send test alarm now' })).toBeEnabled();
+    await expect(
+      row.getByText('could not be rung: No longer on the team.'),
+    ).toBeVisible();
+    await expect(
+      row.getByRole('button', { name: 'Send test alarm now' }),
+    ).toBeEnabled();
   });
 
   test('names an email-only person as not rung and the result still says everyone acknowledged', async ({
@@ -182,13 +227,21 @@ test.describe('Test alarm row, desktop', () => {
   }) => {
     await page.route('**/api/alerts/test', (route: Route) =>
       route.fulfill({
-        json: { current: sampleFinishedWithEmailOnly, previous: [], cooldownSeconds: 120 },
+        json: {
+          current: sampleFinishedWithEmailOnly,
+          previous: [],
+          cooldownSeconds: 120,
+        },
       }),
     );
     const row = await openRow(page);
 
-    await expect(row.getByText(/Everyone acknowledged the test alarm\./)).toBeVisible();
-    await expect(row.getByText('Lars: email only, not rung.', { exact: false })).toBeVisible();
+    await expect(
+      row.getByText(/Everyone acknowledged the test alarm\./),
+    ).toBeVisible();
+    await expect(
+      row.getByText('Lars: email only, not rung.', { exact: false }),
+    ).toBeVisible();
     await expect(row.getByText('@')).toHaveCount(0);
   });
 
@@ -211,10 +264,14 @@ test.describe('Test alarm row, desktop', () => {
         'Nobody on the alert list has a working Pushover subscription, so no test alarm was sent.',
       ),
     ).toBeVisible();
-    await expect(row.getByRole('button', { name: 'Send test alarm now' })).toBeEnabled();
+    await expect(
+      row.getByRole('button', { name: 'Send test alarm now' }),
+    ).toBeEnabled();
   });
 
-  test('says a test is already running when the server answers 409', async ({ page }) => {
+  test('says a test is already running when the server answers 409', async ({
+    page,
+  }) => {
     await stubAlarm(page, {
       refuse: {
         status: 409,
@@ -238,7 +295,9 @@ test.describe('Test alarm row, desktop', () => {
 
     await row.getByRole('button', { name: 'Send test alarm now' }).focus();
     await page.keyboard.press('Enter');
-    await expect(row.getByRole('button', { name: 'Ring the phones' })).toBeVisible();
+    await expect(
+      row.getByRole('button', { name: 'Ring the phones' }),
+    ).toBeVisible();
     await row.getByRole('button', { name: 'Ring the phones' }).focus();
     await page.keyboard.press('Enter');
 
@@ -270,7 +329,9 @@ for (const scheme of ['light', 'dark'] as const) {
       await stubAlarm(page);
       const row = await openRow(page);
       await row.getByRole('button', { name: 'Send test alarm now' }).click();
-      await expect(row.getByText(/ring the phones of everyone on the alert list/)).toBeVisible();
+      await expect(
+        row.getByText(/ring the phones of everyone on the alert list/),
+      ).toBeVisible();
 
       await expectNoBlockingAxeViolations(page);
     });

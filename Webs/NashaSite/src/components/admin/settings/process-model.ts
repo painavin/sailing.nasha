@@ -5,24 +5,31 @@
  *
  * Abstract
  *
- *      What the Process positions row says, from the server's answers. Plain words and counts only; the server
- *      composes the result.
+ *      What the Process positions row says, from the server's answers. Plain
+ *      words and counts only; the server composes the result.
  *
  * Author
  *
  *      Navin Pai
  *
  */
-import type { ProcessLast, ProcessOutcome, ProcessQueued, ProcessRun } from './process-api';
+import type {
+  ProcessLast,
+  ProcessOutcome,
+  ProcessQueued,
+  ProcessRun,
+} from './process-api';
 
-export const REBUILD_QUESTION = 'Rebuild all stored segments with the current settings?';
+export const REBUILD_QUESTION =
+  'Rebuild all stored segments with the current settings?';
 
 export interface Notice {
   tone: 'good' | 'neutral' | 'bad';
   text: string;
 }
 
-// How often the card asks for the last run after a press, and how many asks it makes (about three minutes) before it stops.
+// How often the card asks for the last run after a press, and how many asks it
+// makes (about three minutes) before it stops.
 export const POLL_MS = 5000;
 
 export const MAX_POLLS = 36;
@@ -37,14 +44,22 @@ export function noticeOfQueued(queued: ProcessQueued): Notice {
   return { tone: 'neutral', text: queued.message };
 }
 
-// A press has finished once nothing is running or queued and the finished time is not the one the card saw when it was pressed.
-export function finishedSince(last: ProcessLast, baseline: string | null): boolean {
+// A press has finished once nothing is running or queued and the finished time
+// is not the one the card saw when it was pressed.
+export function finishedSince(
+  last: ProcessLast,
+  baseline: string | null,
+): boolean {
   return (
-    !last.running && !last.requested && last.last !== null && last.last.finishedAt !== baseline
+    !last.running &&
+    !last.requested &&
+    last.last !== null &&
+    last.last.finishedAt !== baseline
   );
 }
 
-// What a followed press does after each answer: stop with the result, stop after MAX_POLLS asks, or keep asking.
+// What a followed press does after each answer: stop with the result, stop
+// after MAX_POLLS asks, or keep asking.
 export function watchStep(
   last: ProcessLast,
   baseline: string | null,
@@ -62,21 +77,37 @@ export function noticeOfFinished(last: ProcessLast): Notice {
 
 export function noticeOfRun(run: ProcessRun): Notice {
   return {
-    tone: run.status === 'failed' ? 'bad' : run.status === 'done' ? 'good' : 'neutral',
+    tone:
+      run.status === 'failed'
+        ? 'bad'
+        : run.status === 'done'
+          ? 'good'
+          : 'neutral',
     text: run.message,
   };
 }
 
-export function noticeOfFailure(outcome: Exclude<ProcessOutcome, { ok: true }>): Notice {
+export function noticeOfFailure(
+  outcome: Exclude<ProcessOutcome, { ok: true }>,
+): Notice {
   switch (outcome.kind) {
     case 'unauthorized':
-      return { tone: 'bad', text: 'You are signed out. Sign in again, then try again.' };
+      return {
+        tone: 'bad',
+        text: 'You are signed out. Sign in again, then try again.',
+      };
     case 'forbidden':
       return { tone: 'bad', text: 'Only the owner can do this.' };
     case 'confirm':
-      return { tone: 'bad', text: 'A rebuild has to be confirmed first. Nothing was changed.' };
+      return {
+        tone: 'bad',
+        text: 'A rebuild has to be confirmed first. Nothing was changed.',
+      };
     case 'confirmHidden':
-      return { tone: 'bad', text: 'A rebuild has to be confirmed first. Nothing was changed.' };
+      return {
+        tone: 'bad',
+        text: 'A rebuild has to be confirmed first. Nothing was changed.',
+      };
     default:
       return {
         tone: 'bad',
@@ -86,13 +117,19 @@ export function noticeOfFailure(outcome: Exclude<ProcessOutcome, { ok: true }>):
 }
 
 const when = (iso: string) =>
-  new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  new Date(iso).toLocaleString(undefined, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
 
-// The status line: whether a run is going or queued, the last run with its counts, and the delay in words.
+// The status line: whether a run is going or queued, the last run with its
+// counts, and the delay in words.
 export function statusLines(last: ProcessLast): string[] {
   const lines: string[] = [];
   if (last.running) {
-    lines.push(last.rebuildRequested ? 'A rebuild is going now.' : 'A run is going now.');
+    lines.push(
+      last.rebuildRequested ? 'A rebuild is going now.' : 'A run is going now.',
+    );
   } else if (last.requested) {
     lines.push(
       last.rebuildRequested
@@ -100,7 +137,8 @@ export function statusLines(last: ProcessLast): string[] {
         : 'A run is queued: it starts when the queue picks it up.',
     );
   }
-  // The API sends a whole number; the generated type allows a numeric string too.
+  // The API sends a whole number; the generated type allows a numeric string
+  // too.
   const n = Number(last.lateGpsFixes);
   if (n > 0) {
     lines.push(

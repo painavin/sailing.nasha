@@ -1,5 +1,7 @@
-// An alert for a processing request that failed three times and went to the poison queue (docs/architecture/tracking/gps-fix-processing.md section 12).
-// The Functions handler writes one "ProcessRequestPoisoned" line (vessel and step, counts only) on the last try; this rule watches for it.
+// An alert for a processing request that failed three times and went to the
+// poison queue (docs/architecture/tracking/gps-fix-processing.md section 12).
+// The Functions handler writes one "ProcessRequestPoisoned" line (vessel and
+// step, counts only) on the last try; this rule watches for it.
 param name string
 param location string
 param tags object

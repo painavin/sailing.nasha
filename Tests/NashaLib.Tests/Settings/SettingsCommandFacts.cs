@@ -1,18 +1,15 @@
-// Facts about the NashaApp settings verbs: the audit actor, the ETag check, --file for lists and no echo of a bad value.
+// Facts about the NashaApp settings verbs: the audit actor, the ETag check,
+// --file for lists and no echo of a bad value.
 using System;
 using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
-
 using NashaLib.Common;
 using NashaLib.Settings;
-
 using Xunit;
-
 
 namespace NashaLib.Tests;
 
@@ -26,89 +23,235 @@ public sealed class SettingsCommandFacts
 
     private readonly FakeConsole _console = new(false);
 
-    private SettingsCommand Command(NashaEnvironment environment = NashaEnvironment.Local, string? owner = null)
+    private SettingsCommand Command(
+        NashaEnvironment environment = NashaEnvironment.Local,
+        string? owner = null
+    )
     {
-        FakeTimeProvider time = new(new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero));
-        SettingsService service = new(_store, new SettingsReader(_store, time), _audit, [], [], time);
+        FakeTimeProvider time = new(
+            new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero)
+        );
+        SettingsService service = new(
+            _store,
+            new SettingsReader(_store, time),
+            _audit,
+            [],
+            [],
+            time
+        );
         return new SettingsCommand(
             service,
             _console,
             Options.Create(new NashaOptions { Environment = environment }),
-            Options.Create(new ProductionGuardOptions { OwnerObjectId = owner }));
+            Options.Create(new ProductionGuardOptions { OwnerObjectId = owner })
+        );
     }
 
     [Fact]
     public async Task ADryRunWritesNothingAndPrintsTheETagTheApplyNeedsBack()
     {
-        Result result = await Command().SetAsync(SettingKeys.PublicDelayMinutes, "2160", null, apply: false, null, None);
+        Result result = await Command()
+            .SetAsync(
+                SettingKeys.PublicDelayMinutes,
+                "2160",
+                null,
+                apply: false,
+                null,
+                None
+            );
 
         Assert.True(result.IsSuccess);
-        Assert.Contains("--if-match \"default\"", _console.OutWriter.ToString(), StringComparison.Ordinal);
+        Assert.Contains(
+            "--if-match \"default\"",
+            _console.OutWriter.ToString(),
+            StringComparison.Ordinal
+        );
         Assert.Empty(_audit.Entries);
     }
 
     [Fact]
     public async Task ApplyNeedsTheETagAndAStaleOneIsAConflict()
     {
-        Result missing = await Command().SetAsync(SettingKeys.PublicDelayMinutes, "2160", null, apply: true, null, None);
+        Result missing = await Command()
+            .SetAsync(
+                SettingKeys.PublicDelayMinutes,
+                "2160",
+                null,
+                apply: true,
+                null,
+                None
+            );
         Assert.Equal(ErrorKind.Validation, missing.Error!.Kind);
 
-        Result applied = await Command().SetAsync(SettingKeys.PublicDelayMinutes, "2160", null, apply: true, SettingsCodec.DefaultETag, None);
+        Result applied = await Command()
+            .SetAsync(
+                SettingKeys.PublicDelayMinutes,
+                "2160",
+                null,
+                apply: true,
+                SettingsCodec.DefaultETag,
+                None
+            );
         Assert.True(applied.IsSuccess, applied.ToString());
 
-        Result stale = await Command().SetAsync(SettingKeys.PublicDelayMinutes, "2880", null, apply: true, SettingsCodec.DefaultETag, None);
+        Result stale = await Command()
+            .SetAsync(
+                SettingKeys.PublicDelayMinutes,
+                "2880",
+                null,
+                apply: true,
+                SettingsCodec.DefaultETag,
+                None
+            );
         Assert.Equal(ErrorKind.Conflict, stale.Error!.Kind);
     }
 
     [Fact]
     public async Task TheAuditActorIsTheLocalUserLocallyAndTheOwnersObjectIdOnProd()
     {
-        await Command().SetAsync(SettingKeys.PublicDelayMinutes, "2160", null, apply: true, SettingsCodec.DefaultETag, None);
-        Assert.All(_audit.Entries, entry => Assert.Equal($"local:{Environment.UserName}", entry.Actor));
+        await Command()
+            .SetAsync(
+                SettingKeys.PublicDelayMinutes,
+                "2160",
+                null,
+                apply: true,
+                SettingsCodec.DefaultETag,
+                None
+            );
+        Assert.All(_audit.Entries, entry =>
+            Assert.Equal($"local:{Environment.UserName}", entry.Actor)
+        );
 
-        string etag = SettingsCodec.ETagOf(System.Text.Json.Nodes.JsonValue.Create(2160));
-        await Command(NashaEnvironment.Prod, "00000000-0000-4000-8000-00000000d001").SetAsync(SettingKeys.PublicDelayMinutes, "2880", null, apply: true, etag, None);
-        Assert.Equal("00000000-0000-4000-8000-00000000d001", _audit.Entries.Last().Actor);
-        Assert.DoesNotContain(_audit.Entries, entry => entry.Actor == "nashaapp");
+        string etag = SettingsCodec.ETagOf(
+            System.Text.Json.Nodes.JsonValue.Create(2160)
+        );
+        await Command(
+                NashaEnvironment.Prod,
+                "00000000-0000-4000-8000-00000000d001"
+            )
+            .SetAsync(
+                SettingKeys.PublicDelayMinutes,
+                "2880",
+                null,
+                apply: true,
+                etag,
+                None
+            );
+        Assert.Equal(
+            "00000000-0000-4000-8000-00000000d001",
+            _audit.Entries.Last().Actor
+        );
+        Assert.DoesNotContain(_audit.Entries, entry =>
+            entry.Actor == "nashaapp"
+        );
     }
 
     [Fact]
     public async Task AProdWriteWithNoOwnerObjectIdFailsLoudly()
     {
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            Command(NashaEnvironment.Prod, owner: null).SetAsync(SettingKeys.PublicDelayMinutes, "2160", null, apply: true, SettingsCodec.DefaultETag, None));
+            Command(NashaEnvironment.Prod, owner: null)
+                .SetAsync(
+                    SettingKeys.PublicDelayMinutes,
+                    "2160",
+                    null,
+                    apply: true,
+                    SettingsCodec.DefaultETag,
+                    None
+                )
+        );
     }
 
     [Fact]
     public async Task ABadValueIsDescribedNeverEchoed()
     {
-        Result result = await Command().SetAsync(SettingKeys.PublicHoldBackNm, "secret-123-value", null, apply: false, null, None);
+        Result result = await Command()
+            .SetAsync(
+                SettingKeys.PublicHoldBackNm,
+                "secret-123-value",
+                null,
+                apply: false,
+                null,
+                None
+            );
 
         Assert.Equal(ErrorKind.Validation, result.Error!.Kind);
-        Assert.DoesNotContain("secret", result.Error.Message, StringComparison.OrdinalIgnoreCase);
-        Assert.DoesNotContain("secret", _console.OutWriter.ToString(), StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(
+            "secret",
+            result.Error.Message,
+            StringComparison.OrdinalIgnoreCase
+        );
+        Assert.DoesNotContain(
+            "secret",
+            _console.OutWriter.ToString(),
+            StringComparison.OrdinalIgnoreCase
+        );
     }
 
     [Fact]
     public async Task AListValueComesFromAFileNotTheArgument()
     {
-        Result inline = await Command().SetAsync(SettingKeys.PublicPrivacyZones, "[]", null, apply: false, null, None);
-        Assert.Contains("--file", inline.Error!.Message, StringComparison.Ordinal);
+        Result inline = await Command()
+            .SetAsync(
+                SettingKeys.PublicPrivacyZones,
+                "[]",
+                null,
+                apply: false,
+                null,
+                None
+            );
+        Assert.Contains(
+            "--file",
+            inline.Error!.Message,
+            StringComparison.Ordinal
+        );
 
         string path = Path.GetTempFileName();
         try
         {
-            await File.WriteAllTextAsync(path, "[{\"name\":\"Test zone\",\"lat\":10,\"lon\":20,\"radiusNm\":25}]", None);
-            Result applied = await Command().SetAsync(SettingKeys.PublicPrivacyZones, null, new FileInfo(path), apply: true, SettingsCodec.DefaultETag, None);
+            await File.WriteAllTextAsync(
+                path,
+                "[{\"name\":\"Test zone\",\"lat\":10,\"lon\":20,\"radiusNm\":25}]",
+                None
+            );
+            Result applied = await Command()
+                .SetAsync(
+                    SettingKeys.PublicPrivacyZones,
+                    null,
+                    new FileInfo(path),
+                    apply: true,
+                    SettingsCodec.DefaultETag,
+                    None
+                );
             Assert.True(applied.IsSuccess, applied.ToString());
 
             // A zone is never printed, only counted.
             await Command().GetAsync(SettingKeys.PublicPrivacyZones, None);
-            Assert.Contains("1 entries (hidden)", _console.OutWriter.ToString(), StringComparison.Ordinal);
-            Assert.DoesNotContain("Test zone", _console.OutWriter.ToString(), StringComparison.Ordinal);
+            Assert.Contains(
+                "1 entries (hidden)",
+                _console.OutWriter.ToString(),
+                StringComparison.Ordinal
+            );
+            Assert.DoesNotContain(
+                "Test zone",
+                _console.OutWriter.ToString(),
+                StringComparison.Ordinal
+            );
 
-            await File.WriteAllTextAsync(path, new string(' ', SettingsCommands.MaxFileBytes + 1), None);
-            Result big = await Command().SetAsync(SettingKeys.PublicPrivacyZones, null, new FileInfo(path), apply: false, null, None);
+            await File.WriteAllTextAsync(
+                path,
+                new string(' ', SettingsCommands.MaxFileBytes + 1),
+                None
+            );
+            Result big = await Command()
+                .SetAsync(
+                    SettingKeys.PublicPrivacyZones,
+                    null,
+                    new FileInfo(path),
+                    apply: false,
+                    null,
+                    None
+                );
             Assert.Equal(ErrorKind.Validation, big.Error!.Kind);
         }
         finally

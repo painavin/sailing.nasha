@@ -28,7 +28,9 @@ describe('admin display preferences (this browser only)', () => {
   });
 
   it('read a saved choice and ignore anything malformed', () => {
-    expect(parsePrefs('{"rememberPlace":true}')).toEqual({ rememberPlace: true });
+    expect(parsePrefs('{"rememberPlace":true}')).toEqual({
+      rememberPlace: true,
+    });
     expect(parsePrefs('{"rememberPlace":"yes"}')).toEqual(DEFAULT_PREFS);
     expect(parsePrefs('not json')).toEqual(DEFAULT_PREFS);
     expect(parsePrefs('42')).toEqual(DEFAULT_PREFS);

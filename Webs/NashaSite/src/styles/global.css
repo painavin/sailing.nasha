@@ -2,11 +2,16 @@
 @import './fonts.css';
 
 /*
- * Design tokens. Values and contrast ratios are owned by docs/architecture/site/site-design.md.
- * Brand colours were sampled from page 4 (and the p1 gradient) of Shannon's concept PDF (docs/architecture/site/site-design.md section 1).
+ * Design tokens. Values and contrast ratios are owned by
+ * docs/architecture/site/site-design.md. Brand colours were sampled from page 4
+ * (and the p1 gradient) of Shannon's concept PDF
+ * (docs/architecture/site/site-design.md section 1).
  */
 
-/* Design: docs/architecture/site/site-design.md section 4: the boot script in BaseLayout sets .light or .dark; without it, follow the device. */
+/*
+ * Design: docs/architecture/site/site-design.md section 4: the boot script in
+ * BaseLayout sets .light or .dark; without it, follow the device.
+ */
 @custom-variant dark {
   &:where(.dark, .dark *) {
     @slot;
@@ -21,9 +26,13 @@
 @theme {
   --font-display: 'Bodoni Moda Variable', 'Bodoni 72', 'Didot', Georgia, serif;
   --font-sans:
-    'Figtree Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+    'Figtree Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI',
+    Roboto, sans-serif;
 
-  /* Brand, fixed in both themes. Teal is decoration only on light backgrounds (2.5:1 on white). */
+  /*
+   * Brand, fixed in both themes. Teal is decoration only on light backgrounds
+   * (2.5:1 on white).
+   */
   --color-nasha-navy: #153066;
   --color-nasha-teal: #00b4c5;
   --color-nasha-teal-light: #73cdd9;
@@ -31,7 +40,10 @@
   --color-nasha-ocean: #0066a1;
   --color-nasha-indigo: #283d91;
   --color-nasha-slate: #213f7d;
-  /* Derived, not in the PDF: text-safe teal for light backgrounds, and the dark-theme night blues. */
+  /*
+   * Derived, not in the PDF: text-safe teal for light backgrounds, and the
+   * dark-theme night blues.
+   */
   --color-nasha-teal-ink: #006b78;
   --color-nasha-sailcloth: #f6fafb;
   --color-nasha-night: #0a1530;
@@ -54,7 +66,10 @@
   }
 }
 
-/* Semantic tokens that switch with the theme: bg-page, text-ink, text-accent, border-line... */
+/*
+ * Semantic tokens that switch with the theme: bg-page, text-ink, text-accent,
+ * border-line...
+ */
 @theme inline {
   --color-page: var(--nasha-page);
   --color-surface: var(--nasha-surface);
@@ -72,7 +87,10 @@
   --nasha-ink-muted: var(--color-nasha-dusk);
   --nasha-accent: var(--color-nasha-teal-ink);
   --nasha-line: var(--color-nasha-pale-blue);
-  /* The second ribbon colour in the emblem and wordmark swash: navy on light, mist on dark. */
+  /*
+   * The second ribbon colour in the emblem and wordmark swash: navy on light,
+   * mist on dark.
+   */
   --nasha-ribbon: var(--color-nasha-navy);
   color-scheme: light;
 
@@ -92,7 +110,10 @@
   html {
     scroll-behavior: smooth;
     -webkit-text-size-adjust: 100%;
-    /* The header is sticky; BaseLayout keeps --header-h at its height (WCAG 2.4.11). */
+    /*
+     * The header is sticky; BaseLayout keeps --header-h at its height (WCAG
+     * 2.4.11).
+     */
     scroll-padding-top: calc(var(--header-h, 112px) + 12px);
   }
 
@@ -106,7 +127,11 @@
     font-optical-sizing: auto;
   }
 
-  /* Design: docs/architecture/site/accessibility-and-performance.md section 1: one focus style everywhere; the accent token keeps it above 3:1 in both themes. */
+  /*
+   * Design: docs/architecture/site/accessibility-and-performance.md section 1:
+   * one focus style everywhere; the accent token keeps it above 3:1 in both
+   * themes.
+   */
   :focus-visible {
     outline: 3px solid var(--color-accent);
     outline-offset: 3px;
@@ -127,16 +152,21 @@
   font-weight: 600;
   letter-spacing: -0.01em;
   line-height: 1.05;
-  /* Bodoni's large optical sizes have hairlines that vanish on screens; page 4's letters are sturdier. */
+  /*
+   * Bodoni's large optical sizes have hairlines that vanish on screens; page
+   * 4's letters are sturdier.
+   */
   font-variation-settings: 'opsz' 10;
 }
 
-/* A returning signed-in visitor: keep the checking-state Sign in link's space but not its look, so it
+/* A returning signed-in visitor: keep the checking-state Sign in link's space
+   but not its look, so it
    never flashes (site-design §7.3). visibility also takes it out of the tab order and the a11y tree. */
 html[data-account-hint] [data-account-checking] {
   visibility: hidden;
 }
-/* With the remembered name the boot script also fills the placeholder chip (docs/architecture/site/site-design.md section 7.3): show it in
+/* With the remembered name the boot script also fills the placeholder chip
+   (docs/architecture/site/site-design.md section 7.3): show it in
    place of the hidden link, so the right size and the name are there at first paint. */
 html[data-account-who] [data-account-checking] {
   display: none;

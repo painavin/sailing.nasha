@@ -1,5 +1,6 @@
-// Log Analytics (svnasha-log) and workspace-based Application Insights (svnasha-appi).
-// The daily cap stops a log storm eating the credit; local auth is off, so ingestion needs an Entra token.
+// Log Analytics (svnasha-log) and workspace-based Application Insights
+// (svnasha-appi). The daily cap stops a log storm eating the credit; local auth
+// is off, so ingestion needs an Entra token.
 param logName string
 param appInsightsName string
 param location string

@@ -1,5 +1,6 @@
 // The Key Vault (svnasha-kv) for app secrets: RBAC only, no access policies.
-// Purge protection can never be turned off, and a deleted vault keeps its name reserved for the retention period.
+// Purge protection can never be turned off, and a deleted vault keeps its name
+// reserved for the retention period.
 param name string
 param location string
 param tags object

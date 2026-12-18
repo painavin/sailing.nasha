@@ -10,8 +10,10 @@
  *
  * Abstract
  *
- *      The editor's logic over the queue and the API: edits, autosave of a Draft or Unpublished post (never of a
- *      Published one), publish, unpublish, delete and the photo upload. Last write wins; calls go one at a time.
+ *      The editor's logic over the queue and the API: edits, autosave of a
+ *      Draft or Unpublished post (never of a Published one), publish,
+ *      unpublish, delete and the photo upload. Last write wins; calls go one at
+ *      a time.
  *
  * Author
  *
@@ -57,14 +59,16 @@ export interface EditorSnapshot {
   status: Status;
   // Something is waiting for or in the queue.
   working: boolean;
-  // The last Publish, Publish changes or Unpublish that succeeded; cleared by the next edit or action.
+  // The last Publish, Publish changes or Unpublish that succeeded; cleared by
+  // the next edit or action.
   done: DoneKind | null;
 }
 
 export type DoneKind = 'published' | 'changesPublished' | 'unpublished';
 
 export type EditorStart =
-  { mode: 'new'; postId: string; kind: string } | { mode: 'open'; post: PostResponse };
+  | { mode: 'new'; postId: string; kind: string }
+  | { mode: 'open'; post: PostResponse };
 
 export interface UseEditorOptions {
   api: JournalApi;
@@ -80,13 +84,15 @@ export interface EditorActions {
   unpublish: () => void;
   remove: () => void;
   retry: () => void;
-  // The template's upload block calls this for each file: it answers the photo's media id, or throws the reason.
+  // The template's upload block calls this for each file: it answers the
+  // photo's media id, or throws the reason.
   uploadPhoto: (
     file: File,
     onProgress?: (event: { progress: number }) => void,
     signal?: AbortSignal,
   ) => Promise<string>;
-  // What the screen-reader line says (events only: first save, failures, published, unpublished, deleted).
+  // What the screen-reader line says (events only: first save, failures,
+  // published, unpublished, deleted).
   announcement: string;
 }
 
@@ -134,7 +140,9 @@ function failureText(failure: ApiFailure): string {
 
 function fieldErrors(failure: ApiFailure): Record<string, string> {
   const errors: Record<string, string> = {};
-  for (const [field, messages] of Object.entries(failure.problem?.errors ?? {})) {
+  for (const [field, messages] of Object.entries(
+    failure.problem?.errors ?? {},
+  )) {
     const first = messages[0];
     if (first !== undefined) {
       errors[field.charAt(0).toLowerCase() + field.slice(1)] = first;
@@ -143,7 +151,9 @@ function fieldErrors(failure: ApiFailure): Record<string, string> {
   return errors;
 }
 
-export function useEditor(options: UseEditorOptions): [EditorSnapshot, EditorActions] {
+export function useEditor(
+  options: UseEditorOptions,
+): [EditorSnapshot, EditorActions] {
   const { api, start, onCreated, onGone } = options;
   const queue = useMemo(() => new SaveQueue(), []);
   const [view, setView] = useState<EditorSnapshot>(() => initial(start));
@@ -162,7 +172,8 @@ export function useEditor(options: UseEditorOptions): [EditorSnapshot, EditorAct
     setAnnouncement(text);
   }, []);
 
-  // One save of the form as it is when the job runs. True when the server has it.
+  // One save of the form as it is when the job runs. True when the server has
+  // it.
   const doSave = useCallback(
     async (wanted: PostState, force: boolean): Promise<boolean> => {
       const before = ref.current;
@@ -180,7 +191,10 @@ export function useEditor(options: UseEditorOptions): [EditorSnapshot, EditorAct
       }
       commit({ status: { kind: 'saving' } });
       const create = !before.exists;
-      const result = await api.save(before.postId, toRequest(sent, wanted, create));
+      const result = await api.save(
+        before.postId,
+        toRequest(sent, wanted, create),
+      );
       if (!result.ok) {
         if (result.kind === 'validation') {
           const fields = fieldErrors(result);
@@ -188,7 +202,8 @@ export function useEditor(options: UseEditorOptions): [EditorSnapshot, EditorAct
           commit({ status: { kind: 'invalid', message, errors: fields } });
           speak(message);
         } else if (result.kind === 'notFound' && !create) {
-          const message = 'This post is no longer on the server. It may have been deleted.';
+          const message =
+            'This post is no longer on the server. It may have been deleted.';
           commit({ status: { kind: 'gone', message } });
           speak(message);
         } else {
@@ -209,7 +224,12 @@ export function useEditor(options: UseEditorOptions): [EditorSnapshot, EditorAct
         ...(changedMeanwhile ? {} : { form: formOf(post) }),
         status: changedMeanwhile
           ? { kind: 'dirty' }
-          : { kind: 'saved', at: new Date().toLocaleTimeString(undefined, { timeStyle: 'short' }) },
+          : {
+              kind: 'saved',
+              at: new Date().toLocaleTimeString(undefined, {
+                timeStyle: 'short',
+              }),
+            },
       });
       if (create) {
         onCreated?.(post.postId);
@@ -237,7 +257,8 @@ export function useEditor(options: UseEditorOptions): [EditorSnapshot, EditorAct
       });
   }, [commit, doSave, queue]);
 
-  // The timer and the tab-hidden handler call the latest saveNow, and must not be cleared by a re-render.
+  // The timer and the tab-hidden handler call the latest saveNow, and must not
+  // be cleared by a re-render.
   const saveNowRef = useRef<() => void>(() => undefined);
   useEffect(() => {
     saveNowRef.current = saveNow;
@@ -246,11 +267,16 @@ export function useEditor(options: UseEditorOptions): [EditorSnapshot, EditorAct
   const edit = useCallback(
     (patch: Partial<PostForm>) => {
       const form = { ...ref.current.form, ...patch };
-      const worthSaving = autosaves(ref.current.state) && (ref.current.exists || hasContent(form));
+      const worthSaving =
+        autosaves(ref.current.state) &&
+        (ref.current.exists || hasContent(form));
       commit({
         form,
         done: null,
-        status: ref.current.exists || worthSaving ? { kind: 'dirty' } : { kind: 'clean' },
+        status:
+          ref.current.exists || worthSaving
+            ? { kind: 'dirty' }
+            : { kind: 'clean' },
       });
       if (timer.current !== null) {
         clearTimeout(timer.current);
@@ -266,7 +292,8 @@ export function useEditor(options: UseEditorOptions): [EditorSnapshot, EditorAct
     [commit],
   );
 
-  // Leaving the tab flushes a waiting autosave (no beforeunload: it would block the back/forward cache).
+  // Leaving the tab flushes a waiting autosave (no beforeunload: it would block
+  // the back/forward cache).
   useEffect(() => {
     const onHidden = () => {
       if (document.visibilityState === 'hidden' && timer.current !== null) {
@@ -333,7 +360,10 @@ export function useEditor(options: UseEditorOptions): [EditorSnapshot, EditorAct
         return;
       }
       speak('Post deleted.');
-      commit({ exists: false, status: { kind: 'gone', message: 'The post was deleted.' } });
+      commit({
+        exists: false,
+        status: { kind: 'gone', message: 'The post was deleted.' },
+      });
       onGone?.();
     });
   }, [api, commit, onGone, run, speak]);
@@ -355,7 +385,9 @@ export function useEditor(options: UseEditorOptions): [EditorSnapshot, EditorAct
       signal?: AbortSignal,
     ): Promise<string> => {
       if (ref.current.media.length >= LIMITS.photos) {
-        throw new Error(`A post can hold ${String(LIMITS.photos)} photos at most.`);
+        throw new Error(
+          `A post can hold ${String(LIMITS.photos)} photos at most.`,
+        );
       }
       // The post must exist before a photo can be added to it.
       if (!ref.current.exists) {
@@ -363,10 +395,13 @@ export function useEditor(options: UseEditorOptions): [EditorSnapshot, EditorAct
           await doSave(wantedForSave(), true);
         });
         if (!postExists()) {
-          throw new Error('The post could not be saved, so the photo was not added.');
+          throw new Error(
+            'The post could not be saved, so the photo was not added.',
+          );
         }
       }
-      // Loaded when a photo is added: the image pipeline is not needed to write text (and not to build the page).
+      // Loaded when a photo is added: the image pipeline is not needed to write
+      // text (and not to build the page).
       const { uploadPostPhoto } = await import('../../../lib/post-media');
       const outcome = await uploadPostPhoto(file, ref.current.postId, {
         api: api.media,
@@ -394,5 +429,8 @@ export function useEditor(options: UseEditorOptions): [EditorSnapshot, EditorAct
     [api, commit, doSave, queue, speak],
   );
 
-  return [view, { edit, publish, unpublish, remove, retry, uploadPhoto, announcement }];
+  return [
+    view,
+    { edit, publish, unpublish, remove, retry, uploadPhoto, announcement },
+  ];
 }

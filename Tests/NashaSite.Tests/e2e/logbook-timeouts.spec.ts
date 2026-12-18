@@ -9,8 +9,9 @@
  *
  * Abstract
  *
- *      A slow logbook read shows a calm note, a failed one offers Try again, and a read that gets no answer is cut
- *      off and asked once more. Against a stub of the API; the 20 s wait is real (AbortSignal.timeout).
+ *      A slow logbook read shows a calm note, a failed one offers Try again,
+ *      and a read that gets no answer is cut off and asked once more. Against a
+ *      stub of the API; the 20 s wait is real (AbortSignal.timeout).
  *
  * Author
  *
@@ -18,8 +19,16 @@
  *
  */
 import type { Page, Route } from '@playwright/test';
-import { sampleDetails, sampleSettings } from '../unit/components/logbook/data/fixtures';
-import { expect, expectNoBlockingAxeViolations, stubSignIn, test } from './support';
+import {
+  sampleDetails,
+  sampleSettings,
+} from '../unit/components/logbook/data/fixtures';
+import {
+  expect,
+  expectNoBlockingAxeViolations,
+  stubSignIn,
+  test,
+} from './support';
 
 const API = '/api/vessels/nasha';
 const PROJECT = '**/api/vessels/nasha/projects/watermaker';
@@ -27,7 +36,8 @@ const PROJECT = '**/api/vessels/nasha/projects/watermaker';
 function json(route: Route, status: number, body: unknown) {
   return route.fulfill({
     status,
-    contentType: status >= 400 ? 'application/problem+json' : 'application/json',
+    contentType:
+      status >= 400 ? 'application/problem+json' : 'application/json',
     body: JSON.stringify(body),
   });
 }
@@ -39,7 +49,8 @@ async function stubSettings(page: Page) {
   );
 }
 
-const heading = (page: Page) => page.getByRole('heading', { level: 1, name: 'Watermaker install' });
+const heading = (page: Page) =>
+  page.getByRole('heading', { level: 1, name: 'Watermaker install' });
 
 test.describe('slow and failing logbook reads', () => {
   test('a slow answer shows "Still waiting for the server…" once, then the page', async ({
@@ -52,14 +63,18 @@ test.describe('slow and failing logbook reads', () => {
     });
     await page.goto('/logbook/project/?id=watermaker');
 
-    const notice = page.getByRole('status').filter({ hasText: 'Still waiting for the server…' });
+    const notice = page
+      .getByRole('status')
+      .filter({ hasText: 'Still waiting for the server…' });
     await expect(notice).toBeVisible({ timeout: 8000 });
     await expectNoBlockingAxeViolations(page);
     await expect(heading(page)).toBeVisible({ timeout: 10000 });
     await expect(notice).toHaveCount(0);
   });
 
-  test('two 503s end in a clear error, and Try again loads the page', async ({ page }) => {
+  test('two 503s end in a clear error, and Try again loads the page', async ({
+    page,
+  }) => {
     await stubSettings(page);
     let healthy = false;
     let calls = 0;
@@ -71,7 +86,9 @@ test.describe('slow and failing logbook reads', () => {
     });
     await page.goto('/logbook/project/?id=watermaker');
 
-    await expect(page.getByRole('alert')).toContainText('The logbook answered with an error');
+    await expect(page.getByRole('alert')).toContainText(
+      'The logbook answered with an error',
+    );
     // One automatic retry, no more.
     expect(calls).toBe(2);
     healthy = true;
@@ -79,7 +96,9 @@ test.describe('slow and failing logbook reads', () => {
     await expect(heading(page)).toBeVisible();
   });
 
-  test('a read that never answers is cut off at 20 s and retried once', async ({ page }) => {
+  test('a read that never answers is cut off at 20 s and retried once', async ({
+    page,
+  }) => {
     test.setTimeout(60_000);
     await stubSettings(page);
     let calls = 0;

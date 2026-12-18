@@ -5,8 +5,10 @@
  *
  * Abstract
  *
- *      "logbook verify": every check flags its seeded bad data and passes a clean set, the report prints ids and counts but no email,
- *      and the verb writes nothing; the command runs against the fake documents and a real SQLite file.
+ *      "logbook verify": every check flags its seeded bad data and passes a
+ *      clean set, the report prints ids and counts but no email, and the verb
+ *      writes nothing; the command runs against the fake documents and a real
+ *      SQLite file.
  *
  * Author
  *
@@ -30,62 +32,111 @@ public class VerifyRulesFacts
 
     internal const string SecretEmail = "private.person@example.invalid";
 
-    private static readonly long _stamp = new DateTimeOffset(2026, 11, 1, 9, 0, 0, TimeSpan.Zero).ToUnixTimeMilliseconds();
+    private static readonly long _stamp = new DateTimeOffset(
+        2026,
+        11,
+        1,
+        9,
+        0,
+        0,
+        TimeSpan.Zero
+    ).ToUnixTimeMilliseconds();
 
     private const string HashedId = "0123456789abcdef0123456789abcdef";
 
-    internal static JsonObject Person(string oid = Oid) => new()
-    {
-        ["id"] = $"person:{oid}",
-        ["type"] = "person",
-        ["vesselId"] = Vessels.Nasha,
-        ["objectId"] = oid,
-        ["displayName"] = "Someone",
-        ["email"] = SecretEmail,
-        ["lastSeen"] = _stamp,
-    };
+    internal static JsonObject Person(string oid = Oid) =>
+        new()
+        {
+            ["id"] = $"person:{oid}",
+            ["type"] = "person",
+            ["vesselId"] = Vessels.Nasha,
+            ["objectId"] = oid,
+            ["displayName"] = "Someone",
+            ["email"] = SecretEmail,
+            ["lastSeen"] = _stamp,
+        };
 
-    internal static JsonObject Project(string projectId = "p1", string status = "Active", string? owner = Oid) => new()
-    {
-        ["id"] = $"project:{projectId}",
-        ["type"] = "project",
-        ["projectId"] = projectId,
-        ["vesselId"] = Vessels.Nasha,
-        ["title"] = "Watermaker",
-        ["status"] = status,
-        ["assignedTo"] = owner,
-        ["money"] = new JsonObject { ["budget"] = 5000m, ["currency"] = "USD" },
-        ["stamp"] = new JsonObject { ["createdBy"] = Oid, ["createdAt"] = _stamp, ["updatedBy"] = Oid, ["updatedAt"] = _stamp },
-    };
+    internal static JsonObject Project(
+        string projectId = "p1",
+        string status = "Active",
+        string? owner = Oid
+    ) =>
+        new()
+        {
+            ["id"] = $"project:{projectId}",
+            ["type"] = "project",
+            ["projectId"] = projectId,
+            ["vesselId"] = Vessels.Nasha,
+            ["title"] = "Watermaker",
+            ["status"] = status,
+            ["assignedTo"] = owner,
+            ["money"] = new JsonObject
+            {
+                ["budget"] = 5000m,
+                ["currency"] = "USD",
+            },
+            ["stamp"] = new JsonObject
+            {
+                ["createdBy"] = Oid,
+                ["createdAt"] = _stamp,
+                ["updatedBy"] = Oid,
+                ["updatedAt"] = _stamp,
+            },
+        };
 
-    internal static JsonObject Task(string projectId = "p1", string taskId = "t1", string? assignee = Oid) => new()
-    {
-        ["id"] = $"task:{projectId}:{taskId}",
-        ["type"] = "task",
-        ["taskId"] = taskId,
-        ["projectId"] = projectId,
-        ["vesselId"] = Vessels.Nasha,
-        ["status"] = "ToDo",
-        ["assignedTo"] = assignee,
-        ["stamp"] = new JsonObject { ["createdBy"] = Oid, ["createdAt"] = _stamp, ["updatedBy"] = Oid, ["updatedAt"] = _stamp },
-    };
+    internal static JsonObject Task(
+        string projectId = "p1",
+        string taskId = "t1",
+        string? assignee = Oid
+    ) =>
+        new()
+        {
+            ["id"] = $"task:{projectId}:{taskId}",
+            ["type"] = "task",
+            ["taskId"] = taskId,
+            ["projectId"] = projectId,
+            ["vesselId"] = Vessels.Nasha,
+            ["status"] = "ToDo",
+            ["assignedTo"] = assignee,
+            ["stamp"] = new JsonObject
+            {
+                ["createdBy"] = Oid,
+                ["createdAt"] = _stamp,
+                ["updatedBy"] = Oid,
+                ["updatedAt"] = _stamp,
+            },
+        };
 
-    internal static JsonObject Note(string projectId = "p1", string noteId = "n1", decimal? cost = 12.5m) => new()
-    {
-        ["id"] = $"note:{projectId}:{noteId}",
-        ["type"] = "note",
-        ["noteId"] = noteId,
-        ["projectId"] = projectId,
-        ["vesselId"] = Vessels.Nasha,
-        ["recordedAt"] = _stamp,
-        ["cost"] = cost,
-        ["stamp"] = new JsonObject { ["createdBy"] = Oid, ["createdAt"] = _stamp, ["updatedBy"] = Oid, ["updatedAt"] = _stamp },
-    };
+    internal static JsonObject Note(
+        string projectId = "p1",
+        string noteId = "n1",
+        decimal? cost = 12.5m
+    ) =>
+        new()
+        {
+            ["id"] = $"note:{projectId}:{noteId}",
+            ["type"] = "note",
+            ["noteId"] = noteId,
+            ["projectId"] = projectId,
+            ["vesselId"] = Vessels.Nasha,
+            ["recordedAt"] = _stamp,
+            ["cost"] = cost,
+            ["stamp"] = new JsonObject
+            {
+                ["createdBy"] = Oid,
+                ["createdAt"] = _stamp,
+                ["updatedBy"] = Oid,
+                ["updatedAt"] = _stamp,
+            },
+        };
 
-    internal static JsonObject[] Clean() => [Person(), Project(), Task(), Note()];
+    internal static JsonObject[] Clean() =>
+        [Person(), Project(), Task(), Note()];
 
     private static VerifyCheck Run(int number, params JsonObject[] documents) =>
-        VerifyRules.Verify(Vessels.Nasha, documents).Checks.Single(check => check.Number == number);
+        VerifyRules
+            .Verify(Vessels.Nasha, documents)
+            .Checks.Single(check => check.Number == number);
 
     [Fact]
     public void ACleanSetPassesEveryCheck()
@@ -110,22 +161,39 @@ public class VerifyRulesFacts
 
     [Fact]
     public void Check1ExplainsTheRetiredNames() =>
-        Assert.Contains("retired", Assert.Single(Run(1, Project("p1", "Testing")).Notes), StringComparison.Ordinal);
+        Assert.Contains(
+            "retired",
+            Assert.Single(Run(1, Project("p1", "Testing")).Notes),
+            StringComparison.Ordinal
+        );
 
     [Fact]
     public void Check2FlagsAMissingOrWrongVesselIdAndAnUnknownTypeAndCountsByType()
     {
         JsonObject noVessel = Project("p1");
         noVessel.Remove("vesselId");
-        JsonObject odd = new() { ["id"] = "mystery:1", ["type"] = "mystery", ["vesselId"] = Vessels.Nasha };
+        JsonObject odd = new()
+        {
+            ["id"] = "mystery:1",
+            ["type"] = "mystery",
+            ["vesselId"] = Vessels.Nasha,
+        };
         JsonObject otherVessel = Project("p3");
         otherVessel["vesselId"] = Vessels.Sim;
 
         VerifyCheck check = Run(2, noVessel, odd, otherVessel, Project("p2"));
 
         Assert.Equal(3, check.Problems);
-        Assert.Contains("mystery 1", Assert.Single(check.Notes), StringComparison.Ordinal);
-        Assert.Contains("project 3", Assert.Single(check.Notes), StringComparison.Ordinal);
+        Assert.Contains(
+            "mystery 1",
+            Assert.Single(check.Notes),
+            StringComparison.Ordinal
+        );
+        Assert.Contains(
+            "project 3",
+            Assert.Single(check.Notes),
+            StringComparison.Ordinal
+        );
     }
 
     [Fact]
@@ -133,10 +201,20 @@ public class VerifyRulesFacts
     {
         string stranger = "bbbbbbbb-0000-4000-8000-0000000000b2";
 
-        VerifyCheck check = Run(3, Person(), Project("p1", owner: stranger), Project("p2", owner: null), Task("p1", "t1", stranger), Task("p1", "t2", null));
+        VerifyCheck check = Run(
+            3,
+            Person(),
+            Project("p1", owner: stranger),
+            Project("p2", owner: null),
+            Task("p1", "t1", stranger),
+            Task("p1", "t2", null)
+        );
 
         Assert.Equal(2, check.Problems);
-        Assert.Equal(["project:p1", "task:p1:t1"], check.Examples.Order(StringComparer.Ordinal));
+        Assert.Equal(
+            ["project:p1", "task:p1:t1"],
+            check.Examples.Order(StringComparer.Ordinal)
+        );
         Assert.Contains("Projects with no owner: 1", check.Notes);
         Assert.Contains("Tasks with no assignee: 1", check.Notes);
     }
@@ -144,15 +222,28 @@ public class VerifyRulesFacts
     [Fact]
     public void Check3ResolvesAPersonFromAnotherPartition()
     {
-        VerifyReport report = VerifyRules.Verify(Vessels.Nasha, [Project()], [Oid]);
+        VerifyReport report = VerifyRules.Verify(
+            Vessels.Nasha,
+            [Project()],
+            [Oid]
+        );
 
-        Assert.Equal(0, report.Checks.Single(check => check.Number == 3).Problems);
+        Assert.Equal(
+            0,
+            report.Checks.Single(check => check.Number == 3).Problems
+        );
     }
 
     [Fact]
     public void Check4FlagsOrphanTasksAndNotes()
     {
-        VerifyCheck check = Run(4, Project("p1"), Task("gone", "t1"), Note("gone", "n1"), Task("p1", "t2"));
+        VerifyCheck check = Run(
+            4,
+            Project("p1"),
+            Task("gone", "t1"),
+            Note("gone", "n1"),
+            Task("p1", "t2")
+        );
 
         Assert.Equal(2, check.Problems);
         Assert.Equal(["task:gone:t1", "note:gone:n1"], check.Examples);
@@ -182,7 +273,15 @@ public class VerifyRulesFacts
         JsonObject noMoney = Project("p2");
         noMoney.Remove("money");
 
-        VerifyCheck check = Run(5, Project("p1"), noMoney, Note("p1", "n1", -1m), Note("p2", "n2", 5m), Note("p1", "n3", 0m), Note("p2", "n4", null));
+        VerifyCheck check = Run(
+            5,
+            Project("p1"),
+            noMoney,
+            Note("p1", "n1", -1m),
+            Note("p2", "n2", 5m),
+            Note("p1", "n3", 0m),
+            Note("p2", "n4", null)
+        );
 
         Assert.Equal(["note:p1:n1", "note:p2:n2"], check.Examples);
     }
@@ -193,7 +292,13 @@ public class VerifyRulesFacts
         JsonObject wrong = Task("p1", "t2");
         wrong["id"] = "task:p1:other";
 
-        VerifyCheck check = Run(6, Project(), Task("p1", "t1"), Task("p1", "t1"), wrong);
+        VerifyCheck check = Run(
+            6,
+            Project(),
+            Task("p1", "t1"),
+            Task("p1", "t1"),
+            wrong
+        );
 
         Assert.Equal(["task:p1:t1", "task:p1:other"], check.Examples);
     }
@@ -241,7 +346,12 @@ public class VerifyRulesFacts
         VerifyCheck check = Run(7, done, dated, open);
 
         Assert.Equal(0, check.Problems);
-        Assert.Equal(["[INFO] Complete projects with no completed date: 1 (the app uses the last update)"], check.Notes);
+        Assert.Equal(
+            [
+                "[INFO] Complete projects with no completed date: 1 (the app uses the last update)",
+            ],
+            check.Notes
+        );
     }
 
     [Fact]
@@ -285,7 +395,10 @@ public class VerifyRulesFacts
     [Fact]
     public void ExamplesAreCappedAtTen()
     {
-        JsonObject[] orphans = Enumerable.Range(0, 25).Select(orphanIdx => Task("gone", $"t{orphanIdx}")).ToArray();
+        JsonObject[] orphans = Enumerable
+            .Range(0, 25)
+            .Select(orphanIdx => Task("gone", $"t{orphanIdx}"))
+            .ToArray();
 
         VerifyCheck check = Run(4, orphans);
 
@@ -310,12 +423,20 @@ public abstract class LogbookVerifyContract
     {
         foreach (JsonObject document in documents)
         {
-            Assert.Equal(DocumentStatus.Ok, (await Documents.CreateAsync(Vessels.Nasha, document, _none)).Status);
+            Assert.Equal(
+                DocumentStatus.Ok,
+                (
+                    await Documents.CreateAsync(Vessels.Nasha, document, _none)
+                ).Status
+            );
         }
     }
 
     private Task<Result> RunAsync(string vesselId = Vessels.Nasha) =>
-        new VerifyCommand(_console, Documents).RunAsync(new VerifyOptions { VesselId = vesselId }, _none);
+        new VerifyCommand(_console, Documents).RunAsync(
+            new VerifyOptions { VesselId = vesselId },
+            _none
+        );
 
     [Fact]
     public async Task ACleanLogbookPasses()
@@ -345,7 +466,11 @@ public abstract class LogbookVerifyContract
         Assert.Contains("2 problems found", text, StringComparison.Ordinal);
         Assert.Contains("project:p2", text, StringComparison.Ordinal);
         Assert.Contains("task:gone:t9", text, StringComparison.Ordinal);
-        Assert.DoesNotContain(VerifyRulesFacts.SecretEmail, text, StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            VerifyRulesFacts.SecretEmail,
+            text,
+            StringComparison.Ordinal
+        );
         Assert.DoesNotContain("Someone", text, StringComparison.Ordinal);
     }
 
@@ -355,7 +480,16 @@ public abstract class LogbookVerifyContract
         JsonObject old = VerifyRulesFacts.Note("p1", "old");
         old["recordedAt"] = "2026-11-01T09:00:00.0000000Z";
         JsonObject nested = VerifyRulesFacts.Note("p1", "nested");
-        nested["attachments"] = new JsonArray(new JsonObject { ["id"] = "a1", ["capture"] = new JsonObject { ["capturedAt"] = "2026-11-01T09:00:00.0000000Z" } });
+        nested["attachments"] = new JsonArray(
+            new JsonObject
+            {
+                ["id"] = "a1",
+                ["capture"] = new JsonObject
+                {
+                    ["capturedAt"] = "2026-11-01T09:00:00.0000000Z",
+                },
+            }
+        );
         await SeedAsync(VerifyRulesFacts.Clean());
         await SeedAsync(old, nested);
 
@@ -374,11 +508,27 @@ public abstract class LogbookVerifyContract
     {
         await SeedAsync(VerifyRulesFacts.Clean());
         await SeedAsync(VerifyRulesFacts.Project("p2", "Testing"));
-        string[] before = (await Documents.QueryAsync(Vessels.Nasha, new LogbookQuery(LogbookQueryKind.All), _none)).Select(stored => stored.ETag).ToArray();
+        string[] before = (
+            await Documents.QueryAsync(
+                Vessels.Nasha,
+                new LogbookQuery(LogbookQueryKind.All),
+                _none
+            )
+        )
+            .Select(stored => stored.ETag)
+            .ToArray();
 
         await RunAsync();
 
-        string[] after = (await Documents.QueryAsync(Vessels.Nasha, new LogbookQuery(LogbookQueryKind.All), _none)).Select(stored => stored.ETag).ToArray();
+        string[] after = (
+            await Documents.QueryAsync(
+                Vessels.Nasha,
+                new LogbookQuery(LogbookQueryKind.All),
+                _none
+            )
+        )
+            .Select(stored => stored.ETag)
+            .ToArray();
         Assert.Equal(before, after);
     }
 
@@ -388,7 +538,10 @@ public abstract class LogbookVerifyContract
         await SeedAsync(VerifyRulesFacts.Person());
         JsonObject project = VerifyRulesFacts.Project("s1");
         project["vesselId"] = Vessels.Sim;
-        Assert.Equal(DocumentStatus.Ok, (await Documents.CreateAsync(Vessels.Sim, project, _none)).Status);
+        Assert.Equal(
+            DocumentStatus.Ok,
+            (await Documents.CreateAsync(Vessels.Sim, project, _none)).Status
+        );
 
         Result result = await RunAsync(Vessels.Sim);
 
@@ -402,7 +555,10 @@ public abstract class LogbookVerifyContract
     [Fact]
     public async Task WithoutStoredDocumentsItRefuses()
     {
-        Result result = await new VerifyCommand(_console).RunAsync(new VerifyOptions(), _none);
+        Result result = await new VerifyCommand(_console).RunAsync(
+            new VerifyOptions(),
+            _none
+        );
 
         Assert.Equal(ErrorKind.Validation, result.Error?.Kind);
     }
@@ -410,14 +566,18 @@ public abstract class LogbookVerifyContract
 
 public sealed class LogbookVerifyFakeFacts : LogbookVerifyContract
 {
-    internal override ILogbookDocuments CreateDocuments() => new FakeLogbookDocuments();
+    internal override ILogbookDocuments CreateDocuments() =>
+        new FakeLogbookDocuments();
 }
 
-public sealed class LogbookVerifySqliteFacts : LogbookVerifyContract, IDisposable
+public sealed class LogbookVerifySqliteFacts
+    : LogbookVerifyContract,
+        IDisposable
 {
     private readonly TempSqliteFile _file = new();
 
-    internal override ILogbookDocuments CreateDocuments() => new SqliteLogbookDocuments(_file.NewDatabase(), TimeProvider.System);
+    internal override ILogbookDocuments CreateDocuments() =>
+        new SqliteLogbookDocuments(_file.NewDatabase(), TimeProvider.System);
 
     public void Dispose() => _file.Dispose();
 }

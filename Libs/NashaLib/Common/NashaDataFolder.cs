@@ -9,8 +9,10 @@
  *
  * Abstract
  *
- *      The one private, git-ignored working folder (<repo root>/.nasha-data/, tech-stack section 8): local database, basemap files,
- *      settings exports. Finds the repository root and resolves relative and "~" paths for local hosts.
+ *      The one private, git-ignored working folder (<repo root>/.nasha-data/,
+ *      tech-stack section 8): local database, basemap files, settings exports.
+ *      Finds the repository root and resolves relative and "~" paths for local
+ *      hosts.
  *
  * Author
  *
@@ -33,12 +35,17 @@ public static class NashaDataFolder
 
     public const string SiteFilesRelative = Name + "/site-files";
 
-    // The folder that holds global.json, looked for from `start` upwards; null when there is none (a published app).
+    // The folder that holds global.json, looked for from `start` upwards; null
+    // when there is none (a published app).
     public static string? FindRepositoryRoot(string start)
     {
         ArgumentNullException.ThrowIfNull(start);
 
-        for (DirectoryInfo? folder = new(start); folder is not null; folder = folder.Parent)
+        for (
+            DirectoryInfo? folder = new(start);
+            folder is not null;
+            folder = folder.Parent
+        )
         {
             if (File.Exists(Path.Combine(folder.FullName, "global.json")))
             {
@@ -50,16 +57,29 @@ public static class NashaDataFolder
     }
 
     public static string? FindRepositoryRoot() =>
-        FindRepositoryRoot(Environment.CurrentDirectory) ?? FindRepositoryRoot(AppContext.BaseDirectory);
+        FindRepositoryRoot(Environment.CurrentDirectory)
+        ?? FindRepositoryRoot(AppContext.BaseDirectory);
 
-    // A leading "~" is the home folder; a relative path is under the repository root; an absolute one is kept.
+    // A leading "~" is the home folder; a relative path is under the repository
+    // root; an absolute one is kept.
     public static string Resolve(string path)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
 
-        if (path == "~" || path.StartsWith("~/", StringComparison.Ordinal) || path.StartsWith("~\\", StringComparison.Ordinal))
+        if (
+            path == "~"
+            || path.StartsWith("~/", StringComparison.Ordinal)
+            || path.StartsWith("~\\", StringComparison.Ordinal)
+        )
         {
-            return Path.GetFullPath(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), path.Length > 2 ? path[2..] : string.Empty));
+            return Path.GetFullPath(
+                Path.Combine(
+                    Environment.GetFolderPath(
+                        Environment.SpecialFolder.UserProfile
+                    ),
+                    path.Length > 2 ? path[2..] : string.Empty
+                )
+            );
         }
 
         if (Path.IsPathRooted(path))
@@ -68,7 +88,9 @@ public static class NashaDataFolder
         }
 
         string root = FindRepositoryRoot()
-            ?? throw new InvalidOperationException($"Can't find the repository root (global.json) above '{Environment.CurrentDirectory}' to place '{path}'; set the path to an absolute one.");
+            ?? throw new InvalidOperationException(
+                $"Can't find the repository root (global.json) above '{Environment.CurrentDirectory}' to place '{path}'; set the path to an absolute one."
+            );
         return Path.GetFullPath(Path.Combine(root, path));
     }
 }

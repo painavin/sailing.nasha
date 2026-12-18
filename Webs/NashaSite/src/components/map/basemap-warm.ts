@@ -10,40 +10,47 @@
  *
  * Abstract
  *
- *      Starts the basemap early for crew (basemap-and-places "Warming"): as soon as the page shows the crew cards,
- *      ask for the token and begin the connection and the PMTiles header read, instead of waiting for the map island
- *      to hydrate.
+ *      Starts the basemap early for crew (basemap-and-places "Warming"): as
+ *      soon as the page shows the crew cards, ask for the token and begin the
+ *      connection and the PMTiles header read, instead of waiting for the map
+ *      island to hydrate.
  *
  * Author
  *
  *      Navin Pai
  *
  */
-// A signed-out visitor never gets here: nothing runs while the crew wrapper is hidden.
+// A signed-out visitor never gets here: nothing runs while the crew wrapper is
+// hidden.
 import { CREW_CARDS_ATTRIBUTE } from '../where/layout';
 import { fetchBasemapAccess, type BasemapAccess } from './basemap-access';
 import { warmArchive } from './pmtiles-registry';
 import { resolveBasemapUrl } from './style';
 import type { ApiResult } from '../logbook/data/logbook-api';
 
-// The blob host the CSP already allows (astro.config.mjs, staticwebapp.config.json; swa-config.test.ts keeps them
-// equal). Using it lets the connection start while the token request is still in flight; the token's own host is
-// added too if it ever differs.
-export const BASEMAP_PRECONNECT_ORIGIN = 'https://svnashastorage.blob.core.windows.net';
+// The blob host the CSP already allows (astro.config.mjs,
+// staticwebapp.config.json; swa-config.test.ts keeps them equal). Using it lets
+// the connection start while the token request is still in flight; the token's
+// own host is added too if it ever differs.
+export const BASEMAP_PRECONNECT_ORIGIN =
+  'https://svnashastorage.blob.core.windows.net';
 
-// A token this close to expiry is not worth reusing; the server always hands out one with at least 15 minutes left.
+// A token this close to expiry is not worth reusing; the server always hands
+// out one with at least 15 minutes left.
 const REUSE_MARGIN_MS = 5 * 60 * 1000;
 
 let shared: Promise<ApiResult<BasemapAccess>> | null = null;
 
-// One token request per page: the early start and the map island both come here, and the second gets the first's
-// promise. A failure is forgotten so the next caller asks again.
+// One token request per page: the early start and the map island both come
+// here, and the second gets the first's promise. A failure is forgotten so the
+// next caller asks again.
 export function sharedBasemapAccess(): Promise<ApiResult<BasemapAccess>> {
   if (shared === null) {
     return refetch();
   }
   return shared.then((result) =>
-    result.ok && Date.parse(result.data.expiresAt) - Date.now() > REUSE_MARGIN_MS
+    result.ok &&
+    Date.parse(result.data.expiresAt) - Date.now() > REUSE_MARGIN_MS
       ? result
       : refetch(),
   );
@@ -65,10 +72,14 @@ export function resetSharedBasemapAccess(): void {
   shared = null;
 }
 
-// The Local host serves the basemap from the same origin, so there is nothing to connect to.
+// The Local host serves the basemap from the same origin, so there is nothing
+// to connect to.
 export function shouldPreconnect(origin: string, pageUrl: string): boolean {
   const page = new URL(pageUrl);
-  return origin !== page.origin && !['localhost', '127.0.0.1', '[::1]'].includes(page.hostname);
+  return (
+    origin !== page.origin &&
+    !['localhost', '127.0.0.1', '[::1]'].includes(page.hostname)
+  );
 }
 
 export function addPreconnect(doc: Document, origin: string): void {
@@ -96,7 +107,8 @@ export async function warmBasemap({ doc, pageUrl }: WarmDeps): Promise<void> {
   }
   const result = await sharedBasemapAccess();
   if (!result.ok) {
-    // The map's own request asks again and shows the failure; there is nothing to report from here.
+    // The map's own request asks again and shows the failure; there is nothing
+    // to report from here.
     return;
   }
   const base = resolveBasemapUrl(result.data.baseUrl, pageUrl);
@@ -107,8 +119,9 @@ export async function warmBasemap({ doc, pageUrl }: WarmDeps): Promise<void> {
   await warmArchive(base, result.data.tilesFile, result.data.token);
 }
 
-// Called once from the page: waits for the crew wrapper to be shown (the roles cache shows it before first paint, a
-// real check shows it a little later), then warms once.
+// Called once from the page: waits for the crew wrapper to be shown (the roles
+// cache shows it before first paint, a real check shows it a little later),
+// then warms once.
 export function startEarlyBasemap(doc: Document, pageUrl: string): void {
   const wrapper = doc.querySelector<HTMLElement>(`[${CREW_CARDS_ATTRIBUTE}]`);
   if (wrapper === null) {

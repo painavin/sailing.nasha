@@ -1,5 +1,7 @@
-// The page's light and dark choice: System (the device's setting, the default), Light or Dark, kept in localStorage.
-// The choice is a class on <html> (dark or light, none for System), which is what the site's useTheme reads, so the map flips with the page.
+// The page's light and dark choice: System (the device's setting, the default),
+// Light or Dark, kept in localStorage. The choice is a class on <html> (dark or
+// light, none for System), which is what the site's useTheme reads, so the map
+// flips with the page.
 import { useState } from 'react';
 
 export type ThemeChoice = 'system' | 'light' | 'dark';

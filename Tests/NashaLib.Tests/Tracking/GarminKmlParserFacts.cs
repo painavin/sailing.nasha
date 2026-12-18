@@ -10,8 +10,9 @@
  *
  * Abstract
  *
- *      The Garmin KML parser: unit conversions, the ISO time over the 12-hour text, every skip reason counted,
- *      events counted by kind, and no device id or message text in what comes out. All input is synthetic.
+ *      The Garmin KML parser: unit conversions, the ISO time over the 12-hour
+ *      text, every skip reason counted, events counted by kind, and no device
+ *      id or message text in what comes out. All input is synthetic.
  *
  * Author
  *
@@ -36,25 +37,62 @@ namespace NashaLib.Tests;
 
 public class GarminKmlParserFacts
 {
-    private static async Task<Result<GarminKmlResult>> ParseAsync(string kml, GpsFixSourceKind kind = GpsFixSourceKind.Import)
+    private static async Task<Result<GarminKmlResult>> ParseAsync(
+        string kml,
+        GpsFixSourceKind kind = GpsFixSourceKind.Import
+    )
     {
         await using MemoryStream stream = new(Encoding.UTF8.GetBytes(kml));
-        return await GarminKmlParser.ParseAsync(stream, new GarminKmlOptions(Vessels.Nasha, "inreach-1") { SourceKind = kind }, CancellationToken.None);
+        return await GarminKmlParser.ParseAsync(
+            stream,
+            new GarminKmlOptions(Vessels.Nasha, "inreach-1")
+            {
+                SourceKind = kind,
+            },
+            CancellationToken.None
+        );
     }
 
-    private static Task<Result<GarminKmlResult>> ParseMarksAsync(params M[] marks) =>
-        ParseAsync(GarminKmlFixtures.Kml(marks.Select(GarminKmlFixtures.Placemark)));
+    private static Task<Result<GarminKmlResult>> ParseMarksAsync(
+        params M[] marks
+    ) =>
+        ParseAsync(
+            GarminKmlFixtures.Kml(marks.Select(GarminKmlFixtures.Placemark))
+        );
 
-    private static int Skipped(GarminKmlResult result, GarminSkipReason reason) => result.Skipped.TryGetValue(reason, out int count) ? count : 0;
+    private static int Skipped(
+        GarminKmlResult result,
+        GarminSkipReason reason
+    ) => result.Skipped.TryGetValue(reason, out int count) ? count : 0;
 
     [Fact]
     public async Task AGpsFixKeepsItsIdentityAndConvertsEveryUnitToSi()
     {
-        GarminKmlResult parsed = (await ParseMarksAsync(new M { Velocity = "36.0 km/h", Course = "123.40 ° True", Elevation = "51.08 m from MSL" })).Value;
+        GarminKmlResult parsed = (
+            await ParseMarksAsync(
+                new M
+                {
+                    Velocity = "36.0 km/h",
+                    Course = "123.40 ° True",
+                    Elevation = "51.08 m from MSL",
+                }
+            )
+        ).Value;
 
         GpsFix gpsFix = Assert.Single(parsed.GpsFixes);
-        Assert.Equal(("nasha", "inreach-1", GpsFixSourceKind.Import, "1001"), (gpsFix.VesselId, gpsFix.Source, gpsFix.SourceKind, gpsFix.SourceGpsFixId));
-        Assert.Equal(new DateTimeOffset(2025, 6, 15, 22, 8, 45, TimeSpan.Zero), gpsFix.Time);
+        Assert.Equal(
+            ("nasha", "inreach-1", GpsFixSourceKind.Import, "1001"),
+            (
+                gpsFix.VesselId,
+                gpsFix.Source,
+                gpsFix.SourceKind,
+                gpsFix.SourceGpsFixId
+            )
+        );
+        Assert.Equal(
+            new DateTimeOffset(2025, 6, 15, 22, 8, 45, TimeSpan.Zero),
+            gpsFix.Time
+        );
         Assert.Equal(-41.234567, gpsFix.Latitude);
         Assert.Equal(83.765432, gpsFix.Longitude);
         Assert.Equal(10.0, gpsFix.SogMps!.Value, precision: 9);
@@ -68,9 +106,14 @@ public class GarminKmlParserFacts
     [InlineData("1.8 km/h", 0.5)]
     [InlineData("18 km/h", 5.0)]
     [InlineData("7.2km/h", 2.0)]
-    public async Task SpeedIsKilometresPerHourConvertedToMetresPerSecond(string text, double expected)
+    public async Task SpeedIsKilometresPerHourConvertedToMetresPerSecond(
+        string text,
+        double expected
+    )
     {
-        GpsFix gpsFix = Assert.Single((await ParseMarksAsync(new M { Velocity = text })).Value.GpsFixes);
+        GpsFix gpsFix = Assert.Single(
+            (await ParseMarksAsync(new M { Velocity = text })).Value.GpsFixes
+        );
 
         Assert.Equal(expected, gpsFix.SogMps!.Value, precision: 9);
     }
@@ -81,7 +124,9 @@ public class GarminKmlParserFacts
     [InlineData("360.00 ° True", 360.0)]
     public async Task CourseIsDegreesTrue(string text, double expected)
     {
-        GpsFix gpsFix = Assert.Single((await ParseMarksAsync(new M { Course = text })).Value.GpsFixes);
+        GpsFix gpsFix = Assert.Single(
+            (await ParseMarksAsync(new M { Course = text })).Value.GpsFixes
+        );
 
         Assert.Equal(expected, gpsFix.CogDegTrue);
     }
@@ -92,7 +137,9 @@ public class GarminKmlParserFacts
     [InlineData("100 m", 100.0)]
     public async Task ElevationIsMetres(string text, double expected)
     {
-        GpsFix gpsFix = Assert.Single((await ParseMarksAsync(new M { Elevation = text })).Value.GpsFixes);
+        GpsFix gpsFix = Assert.Single(
+            (await ParseMarksAsync(new M { Elevation = text })).Value.GpsFixes
+        );
 
         Assert.Equal(expected, gpsFix.AltitudeM);
     }
@@ -100,7 +147,16 @@ public class GarminKmlParserFacts
     [Fact]
     public async Task EmptyOrMissingMeasurementsAreNullNotAnError()
     {
-        GarminKmlResult parsed = (await ParseMarksAsync(new M { Velocity = "", Course = null, Elevation = "  " })).Value;
+        GarminKmlResult parsed = (
+            await ParseMarksAsync(
+                new M
+                {
+                    Velocity = "",
+                    Course = null,
+                    Elevation = "  ",
+                }
+            )
+        ).Value;
 
         GpsFix gpsFix = Assert.Single(parsed.GpsFixes);
         Assert.Null(gpsFix.SogMps);
@@ -112,16 +168,35 @@ public class GarminKmlParserFacts
     [Fact]
     public async Task TheIsoTimeIsUsedAndTheTwelveHourTextIsIgnored()
     {
-        GpsFix gpsFix = Assert.Single((await ParseMarksAsync(new M { When = "2025-12-31T23:59:59Z", TimeUtcText = "1/1/2000 12:00:00 AM" })).Value.GpsFixes);
+        GpsFix gpsFix = Assert.Single(
+            (
+                await ParseMarksAsync(
+                    new M
+                    {
+                        When = "2025-12-31T23:59:59Z",
+                        TimeUtcText = "1/1/2000 12:00:00 AM",
+                    }
+                )
+            )
+                .Value
+                .GpsFixes
+        );
 
-        Assert.Equal(new DateTimeOffset(2025, 12, 31, 23, 59, 59, TimeSpan.Zero), gpsFix.Time);
+        Assert.Equal(
+            new DateTimeOffset(2025, 12, 31, 23, 59, 59, TimeSpan.Zero),
+            gpsFix.Time
+        );
         Assert.Equal(TimeSpan.Zero, gpsFix.Time.Offset);
     }
 
     [Fact]
     public async Task AFractionalSecondIsKept()
     {
-        GpsFix gpsFix = Assert.Single((await ParseMarksAsync(new M { When = "2025-06-15T22:08:45.250Z" })).Value.GpsFixes);
+        GpsFix gpsFix = Assert.Single(
+            (await ParseMarksAsync(new M { When = "2025-06-15T22:08:45.250Z" }))
+                .Value
+                .GpsFixes
+        );
 
         Assert.Equal(250, gpsFix.Time.Millisecond);
     }
@@ -132,7 +207,12 @@ public class GarminKmlParserFacts
     [InlineData("maybe")]
     public async Task AGpsFixThatIsNotValidIsSkippedAndCounted(string valid)
     {
-        GarminKmlResult parsed = (await ParseMarksAsync(new M { ValidGpsFix = valid }, new M { Id = "1002" })).Value;
+        GarminKmlResult parsed = (
+            await ParseMarksAsync(
+                new M { ValidGpsFix = valid },
+                new M { Id = "1002" }
+            )
+        ).Value;
 
         Assert.Equal("1002", Assert.Single(parsed.GpsFixes).SourceGpsFixId);
         Assert.Equal(1, Skipped(parsed, GarminSkipReason.InvalidGpsFix));
@@ -142,16 +222,29 @@ public class GarminKmlParserFacts
     [Fact]
     public async Task ASkippedPlacemarkStillCountsAsAnEvent()
     {
-        GarminKmlResult parsed = (await ParseMarksAsync(new M { ValidGpsFix = "False", Event = "Tracking turned on from device." })).Value;
+        GarminKmlResult parsed = (
+            await ParseMarksAsync(
+                new M
+                {
+                    ValidGpsFix = "False",
+                    Event = "Tracking turned on from device.",
+                }
+            )
+        ).Value;
 
         Assert.Empty(parsed.GpsFixes);
-        Assert.Equal(GarminEventKind.TrackingTurnedOn, Assert.Single(parsed.Events).Kind);
+        Assert.Equal(
+            GarminEventKind.TrackingTurnedOn,
+            Assert.Single(parsed.Events).Kind
+        );
     }
 
     [Fact]
     public async Task APlacemarkWithoutATimestampIsSkippedAndCounted()
     {
-        GarminKmlResult parsed = (await ParseMarksAsync(new M { When = null })).Value;
+        GarminKmlResult parsed = (
+            await ParseMarksAsync(new M { When = null })
+        ).Value;
 
         Assert.Empty(parsed.GpsFixes);
         Assert.Equal(1, Skipped(parsed, GarminSkipReason.NoTimestamp));
@@ -165,7 +258,9 @@ public class GarminKmlParserFacts
     [InlineData("yesterday")]
     public async Task ATimestampThatIsNotUtcIsoIsSkippedAndCounted(string when)
     {
-        GarminKmlResult parsed = (await ParseMarksAsync(new M { When = when })).Value;
+        GarminKmlResult parsed = (
+            await ParseMarksAsync(new M { When = when })
+        ).Value;
 
         Assert.Empty(parsed.GpsFixes);
         Assert.Equal(1, Skipped(parsed, GarminSkipReason.BadTimestamp));
@@ -174,7 +269,10 @@ public class GarminKmlParserFacts
     [Fact]
     public async Task TheTrailingTrackLineIsSkippedAndCountedAsATrackLine()
     {
-        string kml = GarminKmlFixtures.Kml([GarminKmlFixtures.Placemark(new M()), GarminKmlFixtures.TrackLine]);
+        string kml = GarminKmlFixtures.Kml([
+            GarminKmlFixtures.Placemark(new M()),
+            GarminKmlFixtures.TrackLine,
+        ]);
 
         GarminKmlResult parsed = (await ParseAsync(kml)).Value;
 
@@ -189,12 +287,19 @@ public class GarminKmlParserFacts
     [InlineData("83.7,90.5,0")]
     [InlineData("180.0001,-41.2,0")]
     [InlineData("-181,-41.2,0")]
-    public async Task CoordinatesOutOfRangeAreSkippedAndCounted(string coordinates)
+    public async Task CoordinatesOutOfRangeAreSkippedAndCounted(
+        string coordinates
+    )
     {
-        GarminKmlResult parsed = (await ParseMarksAsync(new M { Coordinates = coordinates })).Value;
+        GarminKmlResult parsed = (
+            await ParseMarksAsync(new M { Coordinates = coordinates })
+        ).Value;
 
         Assert.Empty(parsed.GpsFixes);
-        Assert.Equal(1, Skipped(parsed, GarminSkipReason.CoordinatesOutOfRange));
+        Assert.Equal(
+            1,
+            Skipped(parsed, GarminSkipReason.CoordinatesOutOfRange)
+        );
     }
 
     [Theory]
@@ -203,9 +308,13 @@ public class GarminKmlParserFacts
     [InlineData("abc,def,0")]
     [InlineData("NaN,-41.2,0")]
     [InlineData("83.7,Infinity,0")]
-    public async Task CoordinatesThatAreNotFiniteNumbersAreSkippedAndCounted(string coordinates)
+    public async Task CoordinatesThatAreNotFiniteNumbersAreSkippedAndCounted(
+        string coordinates
+    )
     {
-        GarminKmlResult parsed = (await ParseMarksAsync(new M { Coordinates = coordinates })).Value;
+        GarminKmlResult parsed = (
+            await ParseMarksAsync(new M { Coordinates = coordinates })
+        ).Value;
 
         Assert.Empty(parsed.GpsFixes);
         Assert.Equal(1, Skipped(parsed, GarminSkipReason.BadCoordinates));
@@ -214,8 +323,12 @@ public class GarminKmlParserFacts
     [Fact]
     public async Task CoordinatesOnTheEdgesAreKept()
     {
-        GarminKmlResult parsed = (await ParseMarksAsync(
-            new M { Id = "1", Coordinates = "180,90,0" }, new M { Id = "2", Coordinates = "-180,-90,0" })).Value;
+        GarminKmlResult parsed = (
+            await ParseMarksAsync(
+                new M { Id = "1", Coordinates = "180,90,0" },
+                new M { Id = "2", Coordinates = "-180,-90,0" }
+            )
+        ).Value;
 
         Assert.Equal(2, parsed.GpsFixes.Count);
     }
@@ -230,9 +343,22 @@ public class GarminKmlParserFacts
     [InlineData(null, "90 degrees", null)]
     [InlineData(null, null, "high")]
     [InlineData(null, null, "51 ft from MSL")]
-    public async Task MalformedNumbersSkipTheGpsFixAndAreCounted(string? velocity, string? course, string? elevation)
+    public async Task MalformedNumbersSkipTheGpsFixAndAreCounted(
+        string? velocity,
+        string? course,
+        string? elevation
+    )
     {
-        GarminKmlResult parsed = (await ParseMarksAsync(new M { Velocity = velocity ?? "1 km/h", Course = course ?? "1 ° True", Elevation = elevation ?? "1 m" })).Value;
+        GarminKmlResult parsed = (
+            await ParseMarksAsync(
+                new M
+                {
+                    Velocity = velocity ?? "1 km/h",
+                    Course = course ?? "1 ° True",
+                    Elevation = elevation ?? "1 m",
+                }
+            )
+        ).Value;
 
         Assert.Empty(parsed.GpsFixes);
         Assert.Equal(1, Skipped(parsed, GarminSkipReason.BadNumber));
@@ -241,7 +367,13 @@ public class GarminKmlParserFacts
     [Fact]
     public async Task APlacemarkWithoutAnIdAndARepeatedIdAreSkippedAndCounted()
     {
-        GarminKmlResult parsed = (await ParseMarksAsync(new M { Id = null }, new M { Id = "7" }, new M { Id = "7", When = "2025-06-15T23:00:00Z" })).Value;
+        GarminKmlResult parsed = (
+            await ParseMarksAsync(
+                new M { Id = null },
+                new M { Id = "7" },
+                new M { Id = "7", When = "2025-06-15T23:00:00Z" }
+            )
+        ).Value;
 
         Assert.Equal("7", Assert.Single(parsed.GpsFixes).SourceGpsFixId);
         Assert.Equal(1, Skipped(parsed, GarminSkipReason.MissingId));
@@ -251,20 +383,29 @@ public class GarminKmlParserFacts
     [Fact]
     public async Task EveryPlacemarkIsAGpsFixOrCountedUnderAReason()
     {
-        string kml = GarminKmlFixtures.Kml(new[]
-        {
-            GarminKmlFixtures.Placemark(new M { Id = "1" }),
-            GarminKmlFixtures.Placemark(new M { Id = "2", ValidGpsFix = "False" }),
-            GarminKmlFixtures.Placemark(new M { Id = "3", When = null }),
-            GarminKmlFixtures.Placemark(new M { Id = "4", Coordinates = "x,y" }),
-            GarminKmlFixtures.Placemark(new M { Id = "5", Velocity = "?" }),
-            GarminKmlFixtures.TrackLine,
-        });
+        string kml = GarminKmlFixtures.Kml(
+            new[]
+            {
+                GarminKmlFixtures.Placemark(new M { Id = "1" }),
+                GarminKmlFixtures.Placemark(
+                    new M { Id = "2", ValidGpsFix = "False" }
+                ),
+                GarminKmlFixtures.Placemark(new M { Id = "3", When = null }),
+                GarminKmlFixtures.Placemark(
+                    new M { Id = "4", Coordinates = "x,y" }
+                ),
+                GarminKmlFixtures.Placemark(new M { Id = "5", Velocity = "?" }),
+                GarminKmlFixtures.TrackLine,
+            }
+        );
 
         GarminKmlResult parsed = (await ParseAsync(kml)).Value;
 
         Assert.Equal(6, parsed.PlacemarksRead);
-        Assert.Equal(parsed.PlacemarksRead, parsed.GpsFixes.Count + parsed.SkippedTotal);
+        Assert.Equal(
+            parsed.PlacemarksRead,
+            parsed.GpsFixes.Count + parsed.SkippedTotal
+        );
     }
 
     [Fact]
@@ -272,14 +413,27 @@ public class GarminKmlParserFacts
     {
         string[] events = new[]
         {
-            "Tracking message received.", "Tracking message received.", "Tracking interval received.", "Tracking turned on from device.",
-            "Tracking turned off from device.", "Location received.", "Quick Text to MapShare received", "Something new",
+            "Tracking message received.",
+            "Tracking message received.",
+            "Tracking interval received.",
+            "Tracking turned on from device.",
+            "Tracking turned off from device.",
+            "Location received.",
+            "Quick Text to MapShare received",
+            "Something new",
         };
-        M[] marks = events.Select((text, markIdx) => new M { Id = markIdx.ToString(), Event = text }).ToArray();
+        M[] marks = events
+            .Select(
+                (text, markIdx) =>
+                    new M { Id = markIdx.ToString(), Event = text }
+            )
+            .ToArray();
 
         GarminKmlResult parsed = (await ParseMarksAsync(marks)).Value;
 
-        Dictionary<GarminEventKind, int> byKind = parsed.Events.GroupBy(sourceEvent => sourceEvent.Kind).ToDictionary(group => group.Key, group => group.Count());
+        Dictionary<GarminEventKind, int> byKind = parsed
+            .Events.GroupBy(sourceEvent => sourceEvent.Kind)
+            .ToDictionary(group => group.Key, group => group.Count());
         Assert.Equal(2, byKind[GarminEventKind.TrackingMessage]);
         Assert.Equal(1, byKind[GarminEventKind.TrackingInterval]);
         Assert.Equal(1, byKind[GarminEventKind.TrackingTurnedOn]);
@@ -287,27 +441,54 @@ public class GarminKmlParserFacts
         Assert.Equal(1, byKind[GarminEventKind.LocationReceived]);
         Assert.Equal(1, byKind[GarminEventKind.QuickText]);
         Assert.Equal(1, byKind[GarminEventKind.Other]);
-        Assert.Equal(new DateTimeOffset(2025, 6, 15, 22, 8, 45, TimeSpan.Zero), parsed.Events[0].Time);
+        Assert.Equal(
+            new DateTimeOffset(2025, 6, 15, 22, 8, 45, TimeSpan.Zero),
+            parsed.Events[0].Time
+        );
     }
 
     [Fact]
     public async Task TheDeviceIdAndMessageTextNeverReachTheResult()
     {
-        GarminKmlResult parsed = (await ParseMarksAsync(new M(), new M { Id = "2", ValidGpsFix = "False" })).Value;
+        GarminKmlResult parsed = (
+            await ParseMarksAsync(
+                new M(),
+                new M { Id = "2", ValidGpsFix = "False" }
+            )
+        ).Value;
 
-        string everything = JsonSerializer.Serialize(parsed, new JsonSerializerOptions { IncludeFields = true });
+        string everything = JsonSerializer.Serialize(
+            parsed,
+            new JsonSerializerOptions { IncludeFields = true }
+        );
 
-        Assert.DoesNotContain(GarminKmlFixtures.FakeImei, everything, StringComparison.Ordinal);
-        Assert.DoesNotContain(GarminKmlFixtures.FakeText, everything, StringComparison.Ordinal);
-        Assert.DoesNotContain("Synthetic Name", everything, StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            GarminKmlFixtures.FakeImei,
+            everything,
+            StringComparison.Ordinal
+        );
+        Assert.DoesNotContain(
+            GarminKmlFixtures.FakeText,
+            everything,
+            StringComparison.Ordinal
+        );
+        Assert.DoesNotContain(
+            "Synthetic Name",
+            everything,
+            StringComparison.Ordinal
+        );
     }
 
     [Fact]
     public async Task ThePushAndPullKindsAreCarriedThrough()
     {
-        string kml = GarminKmlFixtures.Kml([GarminKmlFixtures.Placemark(new M())]);
+        string kml = GarminKmlFixtures.Kml([
+            GarminKmlFixtures.Placemark(new M()),
+        ]);
 
-        GpsFix gpsFix = Assert.Single((await ParseAsync(kml, GpsFixSourceKind.Pull)).Value.GpsFixes);
+        GpsFix gpsFix = Assert.Single(
+            (await ParseAsync(kml, GpsFixSourceKind.Pull)).Value.GpsFixes
+        );
 
         Assert.Equal(GpsFixSourceKind.Pull, gpsFix.SourceKind);
     }
@@ -315,7 +496,10 @@ public class GarminKmlParserFacts
     [Fact]
     public async Task AFileWithoutTheKmlNamespaceStillParses()
     {
-        string kml = GarminKmlFixtures.Kml([GarminKmlFixtures.Placemark(new M())], namespaced: false);
+        string kml = GarminKmlFixtures.Kml(
+            [GarminKmlFixtures.Placemark(new M())],
+            namespaced: false
+        );
 
         Assert.Single((await ParseAsync(kml)).Value.GpsFixes);
     }
@@ -323,7 +507,9 @@ public class GarminKmlParserFacts
     [Theory]
     [InlineData("this is not xml")]
     [InlineData("<kml><Document><Placemark></Document></kml>")]
-    [InlineData("<?xml version=\"1.0\"?><!DOCTYPE kml [<!ENTITY x \"y\">]><kml/>")]
+    [InlineData(
+        "<?xml version=\"1.0\"?><!DOCTYPE kml [<!ENTITY x \"y\">]><kml/>"
+    )]
     [InlineData("<html><body/></html>")]
     [InlineData("")]
     public async Task AFileThatIsNotKmlIsRefusedWithoutQuotingIt(string text)
@@ -332,7 +518,11 @@ public class GarminKmlParserFacts
 
         Assert.True(result.IsFailure);
         Assert.Equal(ErrorKind.Validation, result.Error.Kind);
-        Assert.DoesNotContain("this is not xml", result.Error.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(
+            "this is not xml",
+            result.Error.Message,
+            StringComparison.Ordinal
+        );
     }
 
     [Fact]
@@ -340,9 +530,18 @@ public class GarminKmlParserFacts
     {
         using CancellationTokenSource cancellation = new();
         await cancellation.CancelAsync();
-        await using MemoryStream stream = new(Encoding.UTF8.GetBytes(GarminKmlFixtures.Kml([GarminKmlFixtures.Placemark(new M())])));
+        await using MemoryStream stream = new(
+            Encoding.UTF8.GetBytes(
+                GarminKmlFixtures.Kml([GarminKmlFixtures.Placemark(new M())])
+            )
+        );
 
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(
-            () => GarminKmlParser.ParseAsync(stream, new GarminKmlOptions(Vessels.Nasha, "inreach-1"), cancellation.Token));
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            GarminKmlParser.ParseAsync(
+                stream,
+                new GarminKmlOptions(Vessels.Nasha, "inreach-1"),
+                cancellation.Token
+            )
+        );
     }
 }

@@ -1,5 +1,6 @@
-// The zone's only apex (@) TXT record set. Every apex TXT value (site validation, email verification, SPF) goes through here,
-// because a second @ TXT deployment would overwrite this one.
+// The zone's only apex (@) TXT record set. Every apex TXT value (site
+// validation, email verification, SPF) goes through here, because a second @
+// TXT deployment would overwrite this one.
 param zoneName string
 
 @minLength(1)

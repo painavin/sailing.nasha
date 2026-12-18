@@ -9,8 +9,9 @@
  *
  * Abstract
  *
- *      Raw payloads as files under a folder (`.nasha-data/localdb/raw`, gitignored), laid out as the names are. Written
- *      through a temporary file and moved into place without overwriting, then marked read-only.
+ *      Raw payloads as files under a folder (`.nasha-data/localdb/raw`,
+ *      gitignored), laid out as the names are. Written through a temporary file
+ *      and moved into place without overwriting, then marked read-only.
  *
  * Author
  *
@@ -34,10 +35,16 @@ public sealed class LocalRawPayloadStore : RawPayloadStoreBase
         _root = Path.GetFullPath(root);
     }
 
-    protected override Task<bool> ExistsCoreAsync(string name, CancellationToken cancellationToken) =>
-        Task.FromResult(File.Exists(FileFor(name)));
+    protected override Task<bool> ExistsCoreAsync(
+        string name,
+        CancellationToken cancellationToken
+    ) => Task.FromResult(File.Exists(FileFor(name)));
 
-    protected override async Task<bool> CreateIfAbsentCoreAsync(string name, byte[] compressed, CancellationToken cancellationToken)
+    protected override async Task<bool> CreateIfAbsentCoreAsync(
+        string name,
+        byte[] compressed,
+        CancellationToken cancellationToken
+    )
     {
         string path = FileFor(name);
         System.IO.Directory.CreateDirectory(Path.GetDirectoryName(path)!);
@@ -53,16 +60,38 @@ public sealed class LocalRawPayloadStore : RawPayloadStoreBase
             return false;
         }
 
-        File.SetAttributes(path, File.GetAttributes(path) | FileAttributes.ReadOnly);
+        File.SetAttributes(
+            path,
+            File.GetAttributes(path) | FileAttributes.ReadOnly
+        );
         return true;
     }
 
-    protected override Task<Stream?> OpenCoreAsync(string name, CancellationToken cancellationToken)
+    protected override Task<Stream?> OpenCoreAsync(
+        string name,
+        CancellationToken cancellationToken
+    )
     {
         string path = FileFor(name);
-        return Task.FromResult<Stream?>(File.Exists(path) ? new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read, 81920, useAsync: true) : null);
+        return Task.FromResult<Stream?>(
+            File.Exists(path)
+                ? new FileStream(
+                    path,
+                    FileMode.Open,
+                    FileAccess.Read,
+                    FileShare.Read,
+                    81920,
+                    useAsync: true
+                )
+                : null
+        );
     }
 
-    // The root is already the `raw` folder, so the name's leading `raw/` is dropped; the name has been checked, so it stays under the root.
-    private string FileFor(string name) => Path.Combine(_root, name["raw/".Length..].Replace('/', Path.DirectorySeparatorChar));
+    // The root is already the `raw` folder, so the name's leading `raw/` is
+    // dropped; the name has been checked, so it stays under the root.
+    private string FileFor(string name) =>
+        Path.Combine(
+            _root,
+            name["raw/".Length..].Replace('/', Path.DirectorySeparatorChar)
+        );
 }

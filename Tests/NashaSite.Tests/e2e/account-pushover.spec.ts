@@ -5,9 +5,10 @@
  *
  * Abstract
  *
- *      The Pushover alarms section of the account page and the page Pushover sends people back to, against stubbed
- *      /api calls: CI has no API. The key is fake, and Pushover itself is never reached: its own address is answered
- *      by the spec.
+ *      The Pushover alarms section of the account page and the page Pushover
+ *      sends people back to, against stubbed /api calls: CI has no API. The key
+ *      is fake, and Pushover itself is never reached: its own address is
+ *      answered by the spec.
  *
  * Author
  *
@@ -15,7 +16,12 @@
  *
  */
 import type { Page, Route } from '@playwright/test';
-import { expect, expectNoBlockingAxeViolations, stubSignIn, test } from './support';
+import {
+  expect,
+  expectNoBlockingAxeViolations,
+  stubSignIn,
+  test,
+} from './support';
 
 const FAKE_KEY = 'uAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
 const PUSHOVER_URL =
@@ -24,18 +30,27 @@ const PUSHOVER_URL =
 interface PushoverStub {
   subscribes: number;
   unsubscribes: number;
-  returns: { rand: string; pushoverUserKey: string; unsubscribed: boolean; declined: boolean }[];
+  returns: {
+    rand: string;
+    pushoverUserKey: string;
+    unsubscribed: boolean;
+    declined: boolean;
+  }[];
 }
 
 interface PushoverOptions {
   subscribed?: boolean;
-  // The subscribe call is refused with this problem text (the Owner has not set the address).
+  // The subscribe call is refused with this problem text (the Owner has not set
+  // the address).
   refuse?: string;
   // How the return call is answered.
   returnAnswer?: { status: number; body: unknown };
 }
 
-async function stubPushover(page: Page, options: PushoverOptions = {}): Promise<PushoverStub> {
+async function stubPushover(
+  page: Page,
+  options: PushoverOptions = {},
+): Promise<PushoverStub> {
   const stub: PushoverStub = { subscribes: 0, unsubscribes: 0, returns: [] };
   await page.route('**/api/alerts/pushover/**', async (route: Route) => {
     const path = new URL(route.request().url()).pathname;
@@ -46,7 +61,10 @@ async function stubPushover(page: Page, options: PushoverOptions = {}): Promise<
           : { subscribed: false, since: null },
       });
     }
-    if (path === '/api/alerts/pushover/subscribe' || path === '/api/alerts/pushover/unsubscribe') {
+    if (
+      path === '/api/alerts/pushover/subscribe' ||
+      path === '/api/alerts/pushover/unsubscribe'
+    ) {
       if (path.endsWith('/subscribe')) stub.subscribes += 1;
       else stub.unsubscribes += 1;
       if (options.refuse) {
@@ -59,11 +77,19 @@ async function stubPushover(page: Page, options: PushoverOptions = {}): Promise<
       return route.fulfill({ json: { url: PUSHOVER_URL } });
     }
     if (path === '/api/alerts/pushover/return') {
-      stub.returns.push(route.request().postDataJSON() as PushoverStub['returns'][number]);
-      const answer = options.returnAnswer ?? { status: 200, body: { outcome: 'subscribed' } };
+      stub.returns.push(
+        route.request().postDataJSON() as PushoverStub['returns'][number],
+      );
+      const answer = options.returnAnswer ?? {
+        status: 200,
+        body: { outcome: 'subscribed' },
+      };
       return route.fulfill({
         status: answer.status,
-        contentType: answer.status === 200 ? 'application/json' : 'application/problem+json',
+        contentType:
+          answer.status === 200
+            ? 'application/json'
+            : 'application/problem+json',
         json: answer.body,
       });
     }
@@ -81,16 +107,24 @@ async function stubPushover(page: Page, options: PushoverOptions = {}): Promise<
 
 test.describe('the Pushover alarms section of the account page', () => {
   for (const state of ['crew', 'lookout', 'editor', 'owner'] as const) {
-    test(`is shown to ${state} with the plain explanation`, async ({ page }) => {
+    test(`is shown to ${state} with the plain explanation`, async ({
+      page,
+    }) => {
       await stubSignIn(page, state);
       await stubPushover(page);
       await page.goto('/account/');
 
       const section = page.getByRole('region', { name: 'Pushover alarms' });
       await expect(section.getByText('Not subscribed')).toBeVisible();
-      await expect(section.getByRole('button', { name: 'Subscribe' })).toBeVisible();
-      await expect(section).toContainText('Pushover will ask you to sign in and confirm');
-      await expect(section).toContainText('every phone on your Pushover account');
+      await expect(
+        section.getByRole('button', { name: 'Subscribe' }),
+      ).toBeVisible();
+      await expect(section).toContainText(
+        'Pushover will ask you to sign in and confirm',
+      );
+      await expect(section).toContainText(
+        'every phone on your Pushover account',
+      );
       await expect(section).toContainText('leave any time');
     });
   }
@@ -104,7 +138,9 @@ test.describe('the Pushover alarms section of the account page', () => {
     expect(stub.subscribes).toBe(0);
   });
 
-  test('Subscribe asks the server and sends the browser to Pushover', async ({ page }) => {
+  test('Subscribe asks the server and sends the browser to Pushover', async ({
+    page,
+  }) => {
     await stubSignIn(page, 'owner');
     const stub = await stubPushover(page);
     await page.goto('/account/');
@@ -123,7 +159,9 @@ test.describe('the Pushover alarms section of the account page', () => {
     await page.goto('/account/');
 
     await expect(page.getByText(/^Subscribed since/)).toBeVisible();
-    await expect(page.getByRole('button', { name: 'Subscribe', exact: true })).toHaveCount(0);
+    await expect(
+      page.getByRole('button', { name: 'Subscribe', exact: true }),
+    ).toHaveCount(0);
     await page.getByRole('button', { name: 'Unsubscribe' }).click();
 
     await page.waitForURL(/^https:\/\/pushover\.net\/subscribe\//);
@@ -148,12 +186,16 @@ test.describe('the Pushover alarms section of the account page', () => {
   });
 
   for (const colorScheme of ['light', 'dark'] as const) {
-    test(`has no blocking accessibility violations, ${colorScheme} theme`, async ({ page }) => {
+    test(`has no blocking accessibility violations, ${colorScheme} theme`, async ({
+      page,
+    }) => {
       await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
       await stubSignIn(page, 'owner');
       await stubPushover(page);
       await page.goto('/account/');
-      await expect(page.getByRole('button', { name: 'Subscribe' })).toBeVisible();
+      await expect(
+        page.getByRole('button', { name: 'Subscribe' }),
+      ).toBeVisible();
 
       await expectNoBlockingAxeViolations(page);
     });
@@ -167,7 +209,9 @@ test.describe('the page Pushover sends people back to', () => {
     await stubSignIn(page, 'crew');
     const stub = await stubPushover(page);
 
-    await page.goto(`/alerts/subscribed/?rand=abc_DEF-123&pushover_user_key=${FAKE_KEY}`);
+    await page.goto(
+      `/alerts/subscribed/?rand=abc_DEF-123&pushover_user_key=${FAKE_KEY}`,
+    );
 
     await expect(page.locator('#subscribed-result')).toHaveText(
       'You are subscribed. Alarms will ring your phone.',
@@ -175,23 +219,33 @@ test.describe('the page Pushover sends people back to', () => {
     expect(page.url()).not.toContain(FAKE_KEY);
     expect(new URL(page.url()).search).toBe('');
     expect(stub.returns).toEqual([
-      { rand: 'abc_DEF-123', pushoverUserKey: FAKE_KEY, unsubscribed: false, declined: false },
+      {
+        rand: 'abc_DEF-123',
+        pushoverUserKey: FAKE_KEY,
+        unsubscribed: false,
+        declined: false,
+      },
     ]);
-    await expect(page.getByRole('link', { name: 'Back to your account' })).toHaveAttribute(
-      'href',
-      '/account/',
-    );
+    await expect(
+      page.getByRole('link', { name: 'Back to your account' }),
+    ).toHaveAttribute('href', '/account/');
   });
 
-  test('leaving Pushover (a blank key) says the person is unsubscribed', async ({ page }) => {
+  test('leaving Pushover (a blank key) says the person is unsubscribed', async ({
+    page,
+  }) => {
     await stubSignIn(page, 'crew');
     const stub = await stubPushover(page, {
       returnAnswer: { status: 200, body: { outcome: 'unsubscribed' } },
     });
 
-    await page.goto('/alerts/subscribed/?rand=abc&pushover_user_key=&pushover_unsubscribed=1');
+    await page.goto(
+      '/alerts/subscribed/?rand=abc&pushover_user_key=&pushover_unsubscribed=1',
+    );
 
-    await expect(page.locator('#subscribed-result')).toHaveText('You are unsubscribed.');
+    await expect(page.locator('#subscribed-result')).toHaveText(
+      'You are unsubscribed.',
+    );
     expect(stub.returns).toEqual([
       { rand: 'abc', pushoverUserKey: '', unsubscribed: true, declined: false },
     ]);
@@ -205,20 +259,30 @@ test.describe('the page Pushover sends people back to', () => {
 
     await page.goto('/alerts/subscribed/?rand=abc&declined=1');
 
-    await expect(page.locator('#subscribed-result')).toHaveText('You did not subscribe.');
+    await expect(page.locator('#subscribed-result')).toHaveText(
+      'You did not subscribe.',
+    );
     expect(stub.returns[0]?.declined).toBe(true);
   });
 
-  test('an expired or forged link is refused with the one plain message', async ({ page }) => {
+  test('an expired or forged link is refused with the one plain message', async ({
+    page,
+  }) => {
     await stubSignIn(page, 'crew');
     await stubPushover(page, {
       returnAnswer: {
         status: 400,
-        body: { title: 'Bad Request', status: 400, detail: 'That link is no longer valid.' },
+        body: {
+          title: 'Bad Request',
+          status: 400,
+          detail: 'That link is no longer valid.',
+        },
       },
     });
 
-    await page.goto(`/alerts/subscribed/?rand=old&pushover_user_key=${FAKE_KEY}`);
+    await page.goto(
+      `/alerts/subscribed/?rand=old&pushover_user_key=${FAKE_KEY}`,
+    );
 
     await expect(page.locator('#subscribed-result')).toHaveText(
       'That link is no longer valid. Go back to your account and press Subscribe again.',
@@ -233,7 +297,9 @@ test.describe('the page Pushover sends people back to', () => {
 
     await page.goto(`/alerts/subscribed/?pushover_user_key=${FAKE_KEY}`);
 
-    await expect(page.locator('#subscribed-result')).toContainText('no longer valid');
+    await expect(page.locator('#subscribed-result')).toContainText(
+      'no longer valid',
+    );
     expect(stub.returns).toEqual([]);
     expect(page.url()).not.toContain(FAKE_KEY);
   });
@@ -249,33 +315,52 @@ test.describe('the page Pushover sends people back to', () => {
       },
     });
 
-    await page.goto(`/alerts/subscribed/?rand=abc&pushover_user_key=${FAKE_KEY}`);
+    await page.goto(
+      `/alerts/subscribed/?rand=abc&pushover_user_key=${FAKE_KEY}`,
+    );
 
     await expect(page.locator('#subscribed-result')).toContainText(
       'You are not signed in, so nothing was saved',
     );
-    await expect(page.locator('#subscribed-result')).toContainText('press Subscribe again');
+    await expect(page.locator('#subscribed-result')).toContainText(
+      'press Subscribe again',
+    );
     expect(page.url()).not.toContain(FAKE_KEY);
   });
 
-  test('a server failure says the subscription may not have been saved', async ({ page }) => {
+  test('a server failure says the subscription may not have been saved', async ({
+    page,
+  }) => {
     await stubSignIn(page, 'crew');
     await stubPushover(page, {
-      returnAnswer: { status: 500, body: { title: 'Server Error', status: 500 } },
+      returnAnswer: {
+        status: 500,
+        body: { title: 'Server Error', status: 500 },
+      },
     });
 
-    await page.goto('/alerts/subscribed/?rand=abc&pushover_user_key=' + FAKE_KEY);
+    await page.goto(
+      '/alerts/subscribed/?rand=abc&pushover_user_key=' + FAKE_KEY,
+    );
 
-    await expect(page.locator('#subscribed-result')).toContainText('may not have been saved');
+    await expect(page.locator('#subscribed-result')).toContainText(
+      'may not have been saved',
+    );
   });
 
   for (const colorScheme of ['light', 'dark'] as const) {
-    test(`has no blocking accessibility violations, ${colorScheme} theme`, async ({ page }) => {
+    test(`has no blocking accessibility violations, ${colorScheme} theme`, async ({
+      page,
+    }) => {
       await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
       await stubSignIn(page, 'crew');
       await stubPushover(page);
-      await page.goto(`/alerts/subscribed/?rand=abc&pushover_user_key=${FAKE_KEY}`);
-      await expect(page.locator('#subscribed-result')).toContainText('You are subscribed');
+      await page.goto(
+        `/alerts/subscribed/?rand=abc&pushover_user_key=${FAKE_KEY}`,
+      );
+      await expect(page.locator('#subscribed-result')).toContainText(
+        'You are subscribed',
+      );
 
       await expectNoBlockingAxeViolations(page);
     });

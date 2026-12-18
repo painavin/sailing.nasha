@@ -15,11 +15,9 @@
  */
 using System.Threading;
 using System.Threading.Tasks;
-
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.Azure.Functions.Worker;
-
 using NashaApi.Apis;
 using NashaApi.Helpers;
 
@@ -29,13 +27,25 @@ public sealed class SearchLogbook(PrincipalReader reader, LogbookApi logbookApi)
 {
     [Function(nameof(SearchLogbook))]
     public async Task<IActionResult> Run(
-        [HttpTrigger(AuthorizationLevel.Anonymous, "get", Route = LogbookRoutes.Search)] HttpRequest request,
+        [HttpTrigger(
+            AuthorizationLevel.Anonymous,
+            "get",
+            Route = LogbookRoutes.Search
+        )]
+            HttpRequest request,
         string vesselId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         PerUserResponse.MarkNoStore(request.HttpContext.Response);
         NashaPrincipal principal = reader.Read(request);
-        SearchLogbookQuery query = new(vesselId, request.Query[LogbookRoutes.QueryParameter]);
-        return LogbookHttp.ToHttp(await logbookApi.SearchAsync(principal, query, cancellationToken), principal);
+        SearchLogbookQuery query = new(
+            vesselId,
+            request.Query[LogbookRoutes.QueryParameter]
+        );
+        return LogbookHttp.ToHttp(
+            await logbookApi.SearchAsync(principal, query, cancellationToken),
+            principal
+        );
     }
 }

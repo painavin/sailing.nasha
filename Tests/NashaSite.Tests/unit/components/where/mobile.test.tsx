@@ -5,8 +5,9 @@
  *
  * Abstract
  *
- *      The phone's Play ribbon and Passage picker (below lg): what they say, what they are called, and that the
- *      picker offers nothing the Passages list does not already show.
+ *      The phone's Play ribbon and Passage picker (below lg): what they say,
+ *      what they are called, and that the picker offers nothing the Passages
+ *      list does not already show.
  *
  * Author
  *
@@ -17,9 +18,16 @@ import { describe, expect, it } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { TrackFeature } from '@site/components/map/types';
 import { passageItems } from '@site/components/where/passage-items';
-import { chosenValue, nextIndex, rowSpeech } from '@site/components/ui/accordion-picker-nav';
+import {
+  chosenValue,
+  nextIndex,
+  rowSpeech,
+} from '@site/components/ui/accordion-picker-nav';
 import { AccordionPicker } from '@site/components/ui/AccordionPicker';
-import { PassagePicker, passageAccordionItems } from '@site/components/where/PassagePicker';
+import {
+  PassagePicker,
+  passageAccordionItems,
+} from '@site/components/where/PassagePicker';
 import { PlayRibbon } from '@site/components/where/PlayRibbon';
 import { sampleStay } from './stay-fixtures';
 import { SLOT, TITLED_CARD } from '@site/components/where/layout';
@@ -36,7 +44,12 @@ function leg(id: string, legIdx: number, startedAt: string): TrackFeature {
         [-29.9, 1.1],
       ],
     },
-    properties: { startedAt, endedAt: startedAt, times: [startedAt, startedAt], legIdx },
+    properties: {
+      startedAt,
+      endedAt: startedAt,
+      times: [startedAt, startedAt],
+      legIdx,
+    },
   };
 }
 
@@ -60,7 +73,9 @@ const ribbonProps = {
 
 describe('the Play ribbon', () => {
   it('has named controls of at least 44 px, shown only below lg', () => {
-    const html = renderToStaticMarkup(<PlayRibbon {...ribbonProps} player={player()} />);
+    const html = renderToStaticMarkup(
+      <PlayRibbon {...ribbonProps} player={player()} />,
+    );
 
     expect(html).toContain('aria-label="Play"');
     expect(html).toContain('aria-label="Voyage time"');
@@ -91,15 +106,26 @@ describe('the Play ribbon', () => {
 
 describe('the Passage picker', () => {
   const items = passageItems(
-    [leg('leg-0', 0, '2026-01-01T00:00:00Z'), leg('leg-1', 1, '2026-01-05T00:00:00Z')],
+    [
+      leg('leg-0', 0, '2026-01-01T00:00:00Z'),
+      leg('leg-1', 1, '2026-01-05T00:00:00Z'),
+    ],
     [sampleStay('stay-0', '2026-01-02T00:00:00Z', { kind: 'Anchor' })],
   );
 
   it('lists the newest first, with the title and the summary line the list rows show', () => {
     const accordion = passageAccordionItems(items, 'UTC');
 
-    expect(accordion.map((item) => item.id)).toEqual(['leg-1', 'stay-0', 'leg-0']);
-    expect(accordion.map((item) => item.label)).toEqual(['Leg 2', 'Stay', 'Leg 1']);
+    expect(accordion.map((item) => item.id)).toEqual([
+      'leg-1',
+      'stay-0',
+      'leg-0',
+    ]);
+    expect(accordion.map((item) => item.label)).toEqual([
+      'Leg 2',
+      'Stay',
+      'Leg 1',
+    ]);
     expect(accordion[0]?.meta).toContain('5 Jan');
     expect(accordion[1]?.meta).toContain('At anchor');
     expect(accordion[1]?.kind).toBe('Stay, at anchor');
@@ -159,7 +185,10 @@ describe('the accordion picker', () => {
   it('reads a short list of years as "Year, 2026, 1 of 3" with no meta line', () => {
     const html = renderToStaticMarkup(
       <AccordionPicker
-        items={['2026', '2025', '2024'].map((year) => ({ id: year, label: year }))}
+        items={['2026', '2025', '2024'].map((year) => ({
+          id: year,
+          label: year,
+        }))}
         selectedId="2026"
         onSelect={() => undefined}
         label="Year"
@@ -209,7 +238,9 @@ describe('the cards the phone does without', () => {
   });
 
   it('wears the same card as the Stats timelapse, whose pieces it shares', () => {
-    expect(TITLED_CARD.box).toBe('rounded-[20px] border border-line bg-surface p-5 sm:p-6');
+    expect(TITLED_CARD.box).toBe(
+      'rounded-[20px] border border-line bg-surface p-5 sm:p-6',
+    );
     expect(TITLED_CARD.header).toContain('justify-between');
   });
 });

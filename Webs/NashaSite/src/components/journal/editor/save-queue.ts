@@ -10,8 +10,9 @@
  *
  * Abstract
  *
- *      The editor's one-at-a-time queue, so an older save never arrives after a newer one. Of the saves waiting only
- *      the newest is kept (a save carries the whole form); a publish also replaces them.
+ *      The editor's one-at-a-time queue, so an older save never arrives after a
+ *      newer one. Of the saves waiting only the newest is kept (a save carries
+ *      the whole form); a publish also replaces them.
  *
  * Author
  *
@@ -37,8 +38,13 @@ export class SaveQueue {
   enqueue(kind: QueueKind, run: () => Promise<void>): Promise<void> {
     return new Promise<void>((resolve) => {
       if (kind === 'save' || kind === 'publish') {
-        // A save or a publish carries the whole form, so any save still waiting is out of date.
-        for (let waitingIdx = this.waiting.length - 1; waitingIdx >= 0; waitingIdx -= 1) {
+        // A save or a publish carries the whole form, so any save still waiting
+        // is out of date.
+        for (
+          let waitingIdx = this.waiting.length - 1;
+          waitingIdx >= 0;
+          waitingIdx -= 1
+        ) {
           const entry = this.waiting[waitingIdx];
           if (entry?.kind === 'save') {
             this.waiting.splice(waitingIdx, 1);
@@ -71,7 +77,11 @@ export class SaveQueue {
     }
     this.running = true;
     try {
-      for (let next = this.waiting.shift(); next !== undefined; next = this.waiting.shift()) {
+      for (
+        let next = this.waiting.shift();
+        next !== undefined;
+        next = this.waiting.shift()
+      ) {
         try {
           await next.run();
         } finally {

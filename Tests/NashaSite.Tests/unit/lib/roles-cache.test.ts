@@ -36,7 +36,9 @@ function entry(roles: unknown, at: unknown, who?: unknown): string {
   return JSON.stringify(who === undefined ? { roles, at } : { roles, at, who });
 }
 
-function memoryStorage(initial?: string): RolesCacheStorage & { value: string | null } {
+function memoryStorage(
+  initial?: string,
+): RolesCacheStorage & { value: string | null } {
   const store = {
     value: initial ?? null,
     getItem: () => store.value,
@@ -52,7 +54,10 @@ function memoryStorage(initial?: string): RolesCacheStorage & { value: string | 
 
 describe('parseRolesCache', () => {
   it('returns the roles of a fresh entry', () => {
-    expect(parseRolesCache(entry(['owner', 'crew'], NOW - 1000), NOW)).toEqual(['owner', 'crew']);
+    expect(parseRolesCache(entry(['owner', 'crew'], NOW - 1000), NOW)).toEqual([
+      'owner',
+      'crew',
+    ]);
   });
 
   it('accepts an entry with no roles (signed in, none yet)', () => {
@@ -60,12 +65,18 @@ describe('parseRolesCache', () => {
   });
 
   it('accepts an entry exactly as old as the lifetime, and refuses one a millisecond older', () => {
-    expect(parseRolesCache(entry(['crew'], NOW - ROLES_CACHE_TTL_MS), NOW)).toEqual(['crew']);
-    expect(parseRolesCache(entry(['crew'], NOW - ROLES_CACHE_TTL_MS - 1), NOW)).toBeNull();
+    expect(
+      parseRolesCache(entry(['crew'], NOW - ROLES_CACHE_TTL_MS), NOW),
+    ).toEqual(['crew']);
+    expect(
+      parseRolesCache(entry(['crew'], NOW - ROLES_CACHE_TTL_MS - 1), NOW),
+    ).toBeNull();
   });
 
   it('refuses an entry dated well ahead of the clock, but allows a little skew', () => {
-    expect(parseRolesCache(entry(['crew'], NOW + 30_000), NOW)).toEqual(['crew']);
+    expect(parseRolesCache(entry(['crew'], NOW + 30_000), NOW)).toEqual([
+      'crew',
+    ]);
     expect(parseRolesCache(entry(['crew'], NOW + 61_000), NOW)).toBeNull();
   });
 
@@ -94,7 +105,10 @@ describe('the cache in storage', () => {
 
     writeRolesCache(storage, ['owner'], NOW);
 
-    expect(JSON.parse(storage.value ?? '')).toEqual({ roles: ['owner'], at: NOW });
+    expect(JSON.parse(storage.value ?? '')).toEqual({
+      roles: ['owner'],
+      at: NOW,
+    });
     expect(readRolesCache(storage, NOW + 1000)).toEqual(['owner']);
   });
 
@@ -160,7 +174,10 @@ interface FakeElement {
   getAttribute(name: string): string | null;
 }
 
-function fakeElement(showFor: string, attribute: string = ROLES_ATTRIBUTE): FakeElement {
+function fakeElement(
+  showFor: string,
+  attribute: string = ROLES_ATTRIBUTE,
+): FakeElement {
   const element: FakeElement = {
     attributes: { [attribute]: showFor },
     hidden: true,
@@ -169,7 +186,8 @@ function fakeElement(showFor: string, attribute: string = ROLES_ATTRIBUTE): Fake
   return element;
 }
 
-// Runs the inline script against a fake page, storage and clock, as the browser would.
+// Runs the inline script against a fake page, storage and clock, as the browser
+// would.
 function runBootScript(options: {
   stored: string | null;
   storageThrows?: boolean;
@@ -196,7 +214,9 @@ function runBootScript(options: {
             },
           },
   };
-  const rootAttributes = new Set<string>(options.checked === true ? [ROLES_CHECKED_ATTRIBUTE] : []);
+  const rootAttributes = new Set<string>(
+    options.checked === true ? [ROLES_CHECKED_ATTRIBUTE] : [],
+  );
   const document = {
     documentElement: {
       hasAttribute: (name: string) => rootAttributes.has(name),
@@ -220,9 +240,12 @@ function runBootScript(options: {
   };
   const clock = { now: () => options.now ?? NOW };
   // eslint-disable-next-line @typescript-eslint/no-implied-eval
-  const boot = new Function('document', 'sessionStorage', 'Date', rolesBootScript) as (
-    ...args: unknown[]
-  ) => void;
+  const boot = new Function(
+    'document',
+    'sessionStorage',
+    'Date',
+    rolesBootScript,
+  ) as (...args: unknown[]) => void;
   boot(document, sessionStorage, clock);
   return {
     logbook,
@@ -237,33 +260,48 @@ function runBootScript(options: {
 
 describe('rolesBootScript', () => {
   it('shows Logbook and Admin for an owner, before the island runs', () => {
-    const { logbook, admin } = runBootScript({ stored: entry(['owner'], NOW - 5000) });
+    const { logbook, admin } = runBootScript({
+      stored: entry(['owner'], NOW - 5000),
+    });
 
     expect(logbook.hidden).toBe(false);
     expect(admin.hidden).toBe(false);
   });
 
   it('shows Logbook but not Admin for crew', () => {
-    const { logbook, admin } = runBootScript({ stored: entry(['crew'], NOW - 5000) });
+    const { logbook, admin } = runBootScript({
+      stored: entry(['crew'], NOW - 5000),
+    });
 
     expect(logbook.hidden).toBe(false);
     expect(admin.hidden).toBe(true);
   });
 
   it('hides the public stand-in for crew, editors and owners but leaves it for everyone else', () => {
-    expect(runBootScript({ stored: entry(['crew'], NOW - 5000) }).standIn.hidden).toBe(true);
-    expect(runBootScript({ stored: entry(['owner'], NOW - 5000) }).standIn.hidden).toBe(true);
-    expect(runBootScript({ stored: entry(['guest'], NOW - 5000) }).standIn.hidden).toBe(false);
-    expect(runBootScript({ stored: entry(['lookout'], NOW - 5000) }).standIn.hidden).toBe(false);
+    expect(
+      runBootScript({ stored: entry(['crew'], NOW - 5000) }).standIn.hidden,
+    ).toBe(true);
+    expect(
+      runBootScript({ stored: entry(['owner'], NOW - 5000) }).standIn.hidden,
+    ).toBe(true);
+    expect(
+      runBootScript({ stored: entry(['guest'], NOW - 5000) }).standIn.hidden,
+    ).toBe(false);
+    expect(
+      runBootScript({ stored: entry(['lookout'], NOW - 5000) }).standIn.hidden,
+    ).toBe(false);
     expect(runBootScript({ stored: null }).standIn.hidden).toBe(false);
   });
 
   it('marks the page as having a returning signed-in visitor only for a fresh, valid cache', () => {
     expect(runBootScript({ stored: entry(['guest'], NOW) }).hinted).toBe(true);
-    expect(runBootScript({ stored: entry(['crew'], NOW - ROLES_CACHE_TTL_MS - 1) }).hinted).toBe(
+    expect(
+      runBootScript({ stored: entry(['crew'], NOW - ROLES_CACHE_TTL_MS - 1) })
+        .hinted,
+    ).toBe(false);
+    expect(runBootScript({ stored: entry(['pirate'], NOW) }).hinted).toBe(
       false,
     );
-    expect(runBootScript({ stored: entry(['pirate'], NOW) }).hinted).toBe(false);
     expect(runBootScript({ stored: null }).hinted).toBe(false);
   });
 
@@ -291,7 +329,9 @@ describe('rolesBootScript', () => {
   });
 
   it('shows neither for a lookout', () => {
-    const { logbook, admin } = runBootScript({ stored: entry(['lookout'], NOW) });
+    const { logbook, admin } = runBootScript({
+      stored: entry(['lookout'], NOW),
+    });
 
     expect(logbook.hidden).toBe(true);
     expect(admin.hidden).toBe(true);
@@ -330,11 +370,18 @@ describe('rolesBootScript', () => {
   });
 
   it('agrees with parseRolesCache at the edges of the lifetime', () => {
-    for (const age of [ROLES_CACHE_TTL_MS, ROLES_CACHE_TTL_MS + 1, -60_000, -60_001]) {
+    for (const age of [
+      ROLES_CACHE_TTL_MS,
+      ROLES_CACHE_TTL_MS + 1,
+      -60_000,
+      -60_001,
+    ]) {
       const stored = entry(['owner'], NOW - age);
       const { admin } = runBootScript({ stored });
 
-      expect(!admin.hidden, `age ${String(age)}`).toBe(parseRolesCache(stored, NOW) !== null);
+      expect(!admin.hidden, `age ${String(age)}`).toBe(
+        parseRolesCache(stored, NOW) !== null,
+      );
     }
   });
 
@@ -346,7 +393,10 @@ describe('rolesBootScript', () => {
     });
     expect(early.admin.hidden).toBe(false);
 
-    const checked = runBootScript({ stored: entry(['owner'], NOW), checked: true });
+    const checked = runBootScript({
+      stored: entry(['owner'], NOW),
+      checked: true,
+    });
     expect(checked.admin.hidden).toBe(true);
   });
 
@@ -358,15 +408,24 @@ describe('rolesBootScript', () => {
 describe('the remembered name', () => {
   it('is stored with the roles and read back while fresh', () => {
     const storage = memoryStorage();
-    writeRolesCache(storage, ['owner'], NOW, { name: 'Navin Pai', initial: 'N' });
+    writeRolesCache(storage, ['owner'], NOW, {
+      name: 'Navin Pai',
+      initial: 'N',
+    });
 
-    expect(readRememberedWho(storage, NOW + 1000)).toEqual({ name: 'Navin Pai', initial: 'N' });
+    expect(readRememberedWho(storage, NOW + 1000)).toEqual({
+      name: 'Navin Pai',
+      initial: 'N',
+    });
     expect(readRolesCache(storage, NOW + 1000)).toEqual(['owner']);
   });
 
   it('is gone once the entry expires, is cleared, or was never stored', () => {
     const storage = memoryStorage();
-    writeRolesCache(storage, ['owner'], NOW, { name: 'Navin Pai', initial: 'N' });
+    writeRolesCache(storage, ['owner'], NOW, {
+      name: 'Navin Pai',
+      initial: 'N',
+    });
     expect(readRememberedWho(storage, NOW + ROLES_CACHE_TTL_MS + 1)).toBeNull();
     clearRolesCache(storage);
     expect(readRememberedWho(storage, NOW)).toBeNull();
@@ -376,7 +435,10 @@ describe('the remembered name', () => {
 
   it('refuses an oversized name instead of storing it', () => {
     const storage = memoryStorage();
-    writeRolesCache(storage, ['owner'], NOW, { name: 'x'.repeat(101), initial: 'N' });
+    writeRolesCache(storage, ['owner'], NOW, {
+      name: 'x'.repeat(101),
+      initial: 'N',
+    });
 
     expect(readRememberedWho(storage, NOW)).toBeNull();
     expect(readRolesCache(storage, NOW)).toEqual(['owner']);

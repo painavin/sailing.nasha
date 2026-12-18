@@ -9,8 +9,9 @@
  *
  * Abstract
  *
- *      The words and dates the journal shows: dates in the reader's own browser time zone (the site's habit), and the
- *      plain-words names of kinds, audiences and states.
+ *      The words and dates the journal shows: dates in the reader's own browser
+ *      time zone (the site's habit), and the plain-words names of kinds,
+ *      audiences and states.
  *
  * Author
  *
@@ -20,7 +21,8 @@
 import { deriveFields } from './post-fields';
 import type { PostAudience, PostResponse, PostState } from './post-model';
 
-// An untitled journal note up to this many characters is drawn in full in the index.
+// An untitled journal note up to this many characters is drawn in full in the
+// index.
 export const JOURNAL_INLINE_MAX_CHARS = 600;
 
 export function postDate(iso: string): string {
@@ -28,7 +30,10 @@ export function postDate(iso: string): string {
 }
 
 export function postDateTime(iso: string): string {
-  return new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  return new Date(iso).toLocaleString(undefined, {
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
 }
 
 // The date a reader sees: when it was published, else when it was last saved.
@@ -64,10 +69,19 @@ export const AUDIENCE_TO: Record<PostAudience, string> = {
   Owner: 'Owner only',
 };
 
-export const AUDIENCES: readonly PostAudience[] = ['Public', 'Crew', 'Editor', 'Owner'];
+export const AUDIENCES: readonly PostAudience[] = [
+  'Public',
+  'Crew',
+  'Editor',
+  'Owner',
+];
 
 export function stateLabel(state: PostState): string {
-  return state === 'Draft' ? 'Draft' : state === 'Published' ? 'Published' : 'Unpublished';
+  return state === 'Draft'
+    ? 'Draft'
+    : state === 'Published'
+      ? 'Published'
+      : 'Unpublished';
 }
 
 // An untitled journal entry is named by its date.

@@ -5,7 +5,8 @@
  *
  * Abstract
  *
- *      Pure helpers over our own map types: extents, leg labels and the API response mapped to the map's types.
+ *      Pure helpers over our own map types: extents, leg labels and the API
+ *      response mapped to the map's types.
  *
  * Author
  *
@@ -14,7 +15,8 @@
  */
 import type { Bounds, TrackCollection, TrackFeature } from './types';
 
-// The extent of every coordinate, or null when there are none. Plain west and east: no antimeridian handling yet.
+// The extent of every coordinate, or null when there are none. Plain west and
+// east: no antimeridian handling yet.
 export function extentOf(tracks: TrackCollection): Bounds | null {
   let west = Infinity;
   let south = Infinity;
@@ -46,7 +48,9 @@ export function haversineM(from: LonLat, to: LonLat): number {
   const toLat = toRadians(to[1]);
   const half =
     Math.sin(toRadians(to[1] - from[1]) / 2) ** 2 +
-    Math.cos(fromLat) * Math.cos(toLat) * Math.sin(toRadians(to[0] - from[0]) / 2) ** 2;
+    Math.cos(fromLat) *
+      Math.cos(toLat) *
+      Math.sin(toRadians(to[0] - from[0]) / 2) ** 2;
   return 2 * EARTH_RADIUS_M * Math.asin(Math.min(1, Math.sqrt(half)));
 }
 
@@ -57,12 +61,14 @@ export function bearingDeg(from: LonLat, to: LonLat): number {
   const deltaLon = toRadians(to[0] - from[0]);
   const y = Math.sin(deltaLon) * Math.cos(toLat);
   const x =
-    Math.cos(fromLat) * Math.sin(toLat) - Math.sin(fromLat) * Math.cos(toLat) * Math.cos(deltaLon);
+    Math.cos(fromLat) * Math.sin(toLat) -
+    Math.sin(fromLat) * Math.cos(toLat) * Math.cos(deltaLon);
   return ((((Math.atan2(y, x) * 180) / Math.PI) % 360) + 360) % 360;
 }
 
-// Speed over the ground in knots for each step between two points, from the distance and the time between them.
-// Zero for a step with no time between its ends (a duplicate time) rather than a division by nothing.
+// Speed over the ground in knots for each step between two points, from the
+// distance and the time between them. Zero for a step with no time between its
+// ends (a duplicate time) rather than a division by nothing.
 export function segmentSpeedsKn(feature: TrackFeature): number[] {
   const { coordinates } = feature.geometry;
   const { times } = feature.properties;
@@ -71,7 +77,9 @@ export function segmentSpeedsKn(feature: TrackFeature): number[] {
     const from = coordinates[pointIdx - 1];
     const to = coordinates[pointIdx];
     const seconds =
-      (Date.parse(times[pointIdx] ?? '') - Date.parse(times[pointIdx - 1] ?? '')) / 1000;
+      (Date.parse(times[pointIdx] ?? '') -
+        Date.parse(times[pointIdx - 1] ?? '')) /
+      1000;
     speeds.push(
       from !== undefined && to !== undefined && seconds > 0
         ? haversineM(from, to) / seconds / (METRES_PER_NAUTICAL_MILE / 3600)
@@ -86,7 +94,9 @@ export function formatDistance(metres: number | undefined): string | null {
     return null;
   }
   const miles = metres / METRES_PER_NAUTICAL_MILE;
-  return miles < 10 ? `${miles.toFixed(1)} nm` : `${Math.round(miles).toString()} nm`;
+  return miles < 10
+    ? `${miles.toFixed(1)} nm`
+    : `${Math.round(miles).toString()} nm`;
 }
 
 export function isTimeZone(timeZone: string): boolean {
@@ -98,7 +108,8 @@ export function isTimeZone(timeZone: string): boolean {
   }
 }
 
-// "8 Dec 2026, 14:20 EST": always names the zone so nobody reads a time as their own.
+// "8 Dec 2026, 14:20 EST": always names the zone so nobody reads a time as
+// their own.
 export function formatLegTime(iso: string, timeZone: string): string {
   const instant = new Date(iso);
   if (Number.isNaN(instant.getTime())) {
@@ -118,7 +129,10 @@ export function formatLegTime(iso: string, timeZone: string): string {
 
 // What a leg is called in the list and the popup: its journey, else "Leg 2".
 export function legTitle(feature: TrackFeature): string {
-  return feature.properties.title ?? `Leg ${(feature.properties.legIdx + 1).toString()}`;
+  return (
+    feature.properties.title ??
+    `Leg ${(feature.properties.legIdx + 1).toString()}`
+  );
 }
 
 // One line a screen reader can take in: "Leg 2, from … to …, 41 nm".
@@ -135,7 +149,8 @@ export function legSummary(feature: TrackFeature, timeZone: string): string {
 
 const METRES_PER_DEGREE = 111_195;
 
-// A closed ring of [lon, lat] around a centre, for drawing a Stay's radius; a flat approximation, plenty at stay scale.
+// A closed ring of [lon, lat] around a centre, for drawing a Stay's radius; a
+// flat approximation, plenty at stay scale.
 export function circleRing(
   lon: number,
   lat: number,
@@ -143,7 +158,8 @@ export function circleRing(
   steps = 48,
 ): [number, number][] {
   const latScale = METRES_PER_DEGREE;
-  const lonScale = METRES_PER_DEGREE * Math.max(Math.cos((lat * Math.PI) / 180), 0.01);
+  const lonScale =
+    METRES_PER_DEGREE * Math.max(Math.cos((lat * Math.PI) / 180), 0.01);
   const ring: [number, number][] = [];
   for (let stepIdx = 0; stepIdx <= steps; stepIdx++) {
     const angle = (stepIdx / steps) * 2 * Math.PI;
@@ -161,10 +177,13 @@ export function formatStayDuration(startedAt: string, endedAt: string): string {
   if (!Number.isFinite(hours) || hours < 0) {
     return '';
   }
-  return hours >= 48 ? `${(hours / 24).toFixed(1)} days` : `${hours.toFixed(hours < 10 ? 1 : 0)} h`;
+  return hours >= 48
+    ? `${(hours / 24).toFixed(1)} days`
+    : `${hours.toFixed(hours < 10 ? 1 : 0)} h`;
 }
 
-// One line a screen reader can take in: "Stay, 8 Dec 2026, 14:20 EST to 9 Dec 2026, 08:05 EST, 18 h".
+// One line a screen reader can take in: "Stay, 8 Dec 2026, 14:20 EST to 9 Dec
+// 2026, 08:05 EST, 18 h".
 export function staySummary(
   stay: { label: string; startedAt: string; endedAt: string },
   timeZone: string,
@@ -173,8 +192,13 @@ export function staySummary(
   return `${stay.label}, ${formatLegTime(stay.startedAt, timeZone)} to ${formatLegTime(stay.endedAt, timeZone)}${duration === '' ? '' : `, ${duration}`}`;
 }
 
-// Local midnights between two instants in the boat's zone: the nights a Stay lasted (8 Dec 14:00 to 9 Dec 08:00 is one).
-export function nightsBetween(startedAt: string, endedAt: string, timeZone: string): number | null {
+// Local midnights between two instants in the boat's zone: the nights a Stay
+// lasted (8 Dec 14:00 to 9 Dec 08:00 is one).
+export function nightsBetween(
+  startedAt: string,
+  endedAt: string,
+  timeZone: string,
+): number | null {
   const zone = isTimeZone(timeZone) ? timeZone : 'UTC';
   const dayNumber = (iso: string): number | null => {
     const instant = new Date(iso);

@@ -5,8 +5,9 @@
  *
  * Abstract
  *
- *      "Who has which role": a summary, the four working roles as groups and Guests collapsed, with a name search and
- *      "Show 10 more" (admin settings guide, the people list).
+ *      "Who has which role": a summary, the four working roles as groups and
+ *      Guests collapsed, with a name search and "Show 10 more" (admin settings
+ *      guide, the people list).
  *
  * Author
  *
@@ -56,10 +57,17 @@ export interface PeopleListViewProps {
   onMore: (group: PeopleGroupPage) => void;
 }
 
-function RowList(props: { group: PeopleGroupPage; role: GroupRole; listId: string }) {
+function RowList(props: {
+  group: PeopleGroupPage;
+  role: GroupRole;
+  listId: string;
+}) {
   const { group, role, listId } = props;
   return (
-    <ul id={listId} className="divide-y divide-line rounded-md border border-line">
+    <ul
+      id={listId}
+      className="divide-y divide-line rounded-md border border-line"
+    >
       {group.people.map((person, rowIdx) => {
         const also = alsoText(person.roles, role);
         return (
@@ -78,14 +86,26 @@ function RowList(props: { group: PeopleGroupPage; role: GroupRole; listId: strin
   );
 }
 
-function Group(props: PeopleListViewProps & { group: PeopleGroupPage; role: GroupRole }) {
-  const { group, role, searching, guestsOpen, busyRole, idPrefix, onToggleGuests, onMore } = props;
+function Group(
+  props: PeopleListViewProps & { group: PeopleGroupPage; role: GroupRole },
+) {
+  const {
+    group,
+    role,
+    searching,
+    guestsOpen,
+    busyRole,
+    idPrefix,
+    onToggleGuests,
+    onMore,
+  } = props;
   const total = toNumber(group.total);
   const matching = toNumber(group.matching);
   const headingId = `${idPrefix}-${role}-heading`;
   const listId = `${idPrefix}-${role}-list`;
   const isGuests = role === 'guest';
-  // A search opens every group that has a match, Guests included; otherwise only Guests are folded away.
+  // A search opens every group that has a match, Guests included; otherwise
+  // only Guests are folded away.
   const open = !isGuests || searching || guestsOpen;
   const remaining = remainingOf(group);
   const busy = busyRole === role;
@@ -122,7 +142,11 @@ function Group(props: PeopleListViewProps & { group: PeopleGroupPage; role: Grou
           {group.people.length > 0 || busy ? (
             <div className="mt-2 flex flex-wrap items-center gap-3">
               <span className="text-xs text-ink-muted">
-                {shownText(group.people.length, searching ? matching : total, role)}
+                {shownText(
+                  group.people.length,
+                  searching ? matching : total,
+                  role,
+                )}
               </span>
               {remaining > 0 && group.next ? (
                 <button
@@ -134,7 +158,10 @@ function Group(props: PeopleListViewProps & { group: PeopleGroupPage; role: Grou
                   className={button}
                 >
                   {showMoreLabel(remaining)}
-                  <span className={SR_ONLY}> {roleLabel(role, 2).toLowerCase()}</span>
+                  <span className={SR_ONLY}>
+                    {' '}
+                    {roleLabel(role, 2).toLowerCase()}
+                  </span>
                 </button>
               ) : null}
             </div>
@@ -146,7 +173,8 @@ function Group(props: PeopleListViewProps & { group: PeopleGroupPage; role: Grou
 }
 
 export function PeopleListView(props: PeopleListViewProps) {
-  const { list, text, searching, error, announcement, idPrefix, onText } = props;
+  const { list, text, searching, error, announcement, idPrefix, onText } =
+    props;
   const inputId = `${idPrefix}-search`;
   const total = toNumber(list.total);
   const groups = GROUP_ORDER.flatMap((role) => {
@@ -154,7 +182,8 @@ export function PeopleListView(props: PeopleListViewProps) {
     if (!group) {
       return [];
     }
-    // No Guests group when there are none; while searching only the groups with a match.
+    // No Guests group when there are none; while searching only the groups with
+    // a match.
     const hidden =
       (role === 'guest' && toNumber(group.total) === 0) ||
       (searching && toNumber(group.matching) === 0);
@@ -189,7 +218,10 @@ export function PeopleListView(props: PeopleListViewProps) {
         {announcement}
       </p>
       {error ? (
-        <p role="alert" className="text-sm font-semibold text-red-700 dark:text-red-300">
+        <p
+          role="alert"
+          className="text-sm font-semibold text-red-700 dark:text-red-300"
+        >
           {error}
         </p>
       ) : null}
@@ -199,7 +231,9 @@ export function PeopleListView(props: PeopleListViewProps) {
         tabIndex={0}
         className="flex max-h-[28rem] flex-col gap-4 overflow-y-auto pr-1"
       >
-        {total === 0 ? <p className="text-sm text-ink-muted">Nobody has signed in yet.</p> : null}
+        {total === 0 ? (
+          <p className="text-sm text-ink-muted">Nobody has signed in yet.</p>
+        ) : null}
         {total > 0 && groups.length === 0 ? (
           <p className="text-sm text-ink-muted">Nobody matches that search.</p>
         ) : null}
@@ -217,11 +251,14 @@ interface Shown {
   searched: string;
 }
 
-// Keeps the search, the folded Guests and the pages already fetched; the server does the filtering and the counting.
+// Keeps the search, the folded Guests and the pages already fetched; the server
+// does the filtering and the counting.
 export function PeopleListCtl({ value }: { value: unknown }) {
   const first = useMemo(() => parsePeopleList(value), [value]);
   const idPrefix = useId().replace(/:/g, '');
-  const [shown, setShown] = useState<Shown | null>(first ? { list: first, searched: '' } : null);
+  const [shown, setShown] = useState<Shown | null>(
+    first ? { list: first, searched: '' } : null,
+  );
   const [text, setText] = useState('');
   const [guestsOpen, setGuestsOpen] = useState(false);
   const [busyRole, setBusyRole] = useState<string | null>(null);
@@ -233,12 +270,14 @@ export function PeopleListCtl({ value }: { value: unknown }) {
   const settled = cleanSearch(text);
   const baseline = useRef(first);
 
-  // The first load is what the settings call carried; it is kept to come back to when the search is cleared.
+  // The first load is what the settings call carried; it is kept to come back
+  // to when the search is cleared.
   useEffect(() => {
     baseline.current = first;
   }, [first]);
 
-  // Waits for a pause in typing, then asks the server for the matches (every group, Guests included).
+  // Waits for a pause in typing, then asks the server for the matches (every
+  // group, Guests included).
   useEffect(() => {
     if (settled === (shown?.searched ?? '')) {
       return undefined;
@@ -255,29 +294,41 @@ export function PeopleListCtl({ value }: { value: unknown }) {
         return;
       }
       setBusyRole('search');
-      void listPeople({ q: settled, take: String(PAGE_SIZE) }).then((result) => {
-        if (ticket !== requestNo.current) {
-          return;
-        }
-        setBusyRole(null);
-        if (!result.ok) {
-          setError(`The search couldn't be run (status ${String(result.status)}). Try again.`);
-          return;
-        }
-        setError(null);
-        setShown({ list: result.data, searched: settled });
-        setAnnouncement(matchText(toNumber(result.data.matching), toNumber(result.data.total)));
-      });
+      void listPeople({ q: settled, take: String(PAGE_SIZE) }).then(
+        (result) => {
+          if (ticket !== requestNo.current) {
+            return;
+          }
+          setBusyRole(null);
+          if (!result.ok) {
+            setError(
+              `The search couldn't be run (status ${String(result.status)}). Try again.`,
+            );
+            return;
+          }
+          setError(null);
+          setShown({ list: result.data, searched: settled });
+          setAnnouncement(
+            matchText(
+              toNumber(result.data.matching),
+              toNumber(result.data.total),
+            ),
+          );
+        },
+      );
     }, SEARCH_DELAY_MS);
     return () => {
       clearTimeout(timer);
     };
   }, [settled, shown?.searched]);
 
-  // After "Show 10 more", focus moves to the first new row so a keyboard user carries on from there.
+  // After "Show 10 more", focus moves to the first new row so a keyboard user
+  // carries on from there.
   useEffect(() => {
     if (focusRow.current) {
-      root.current?.querySelector<HTMLElement>(`[data-row="${focusRow.current}"]`)?.focus();
+      root.current
+        ?.querySelector<HTMLElement>(`[data-row="${focusRow.current}"]`)
+        ?.focus();
       focusRow.current = null;
     }
   }, [shown]);
@@ -286,7 +337,11 @@ export function PeopleListCtl({ value }: { value: unknown }) {
     return <p className="text-sm text-ink-muted">Nobody has signed in yet.</p>;
   }
 
-  const fetchGroup = (group: PeopleGroupPage, after: string | undefined, append: boolean) => {
+  const fetchGroup = (
+    group: PeopleGroupPage,
+    after: string | undefined,
+    append: boolean,
+  ) => {
     const role = group.role;
     if (!isGroupRole(role)) {
       return;
@@ -319,7 +374,11 @@ export function PeopleListCtl({ value }: { value: unknown }) {
           return current;
         }
         const groups = current.list.groups.map((candidate) =>
-          candidate.role === role ? (append ? appendPage(candidate, page) : page) : candidate,
+          candidate.role === role
+            ? append
+              ? appendPage(candidate, page)
+              : page
+            : candidate,
         );
         return { ...current, list: { ...current.list, groups } };
       });
@@ -327,7 +386,13 @@ export function PeopleListCtl({ value }: { value: unknown }) {
         focusRow.current = `${role}-${String(group.people.length)}`;
       }
       const count = (append ? group.people.length : 0) + page.people.length;
-      setAnnouncement(shownText(count, toNumber(searchNow ? page.matching : page.total), role));
+      setAnnouncement(
+        shownText(
+          count,
+          toNumber(searchNow ? page.matching : page.total),
+          role,
+        ),
+      );
     });
   };
 
@@ -344,7 +409,9 @@ export function PeopleListCtl({ value }: { value: unknown }) {
         idPrefix={idPrefix}
         onText={setText}
         onToggleGuests={() => {
-          const guests = shown.list.groups.find((candidate) => candidate.role === 'guest');
+          const guests = shown.list.groups.find(
+            (candidate) => candidate.role === 'guest',
+          );
           setGuestsOpen(!guestsOpen);
           if (!guestsOpen && guests && !guests.included) {
             fetchGroup(guests, undefined, false);

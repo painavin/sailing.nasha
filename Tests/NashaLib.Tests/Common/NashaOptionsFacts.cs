@@ -5,7 +5,8 @@
  *
  * Abstract
  *
- *      The "Nasha" section is validated at startup; a missing Environment fails rather than defaulting.
+ *      The "Nasha" section is validated at startup; a missing Environment fails
+ *      rather than defaulting.
  *
  * Author
  *
@@ -26,23 +27,35 @@ namespace NashaLib.Tests;
 
 public class NashaOptionsFacts
 {
-    private static ServiceProvider BuildServices(IDictionary<string, string?> settings)
+    private static ServiceProvider BuildServices(
+        IDictionary<string, string?> settings
+    )
     {
-        IConfigurationRoot configuration = new ConfigurationBuilder().AddInMemoryCollection(settings).Build();
-        return new ServiceCollection().AddNashaLib(configuration).BuildServiceProvider();
+        IConfigurationRoot configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(settings)
+            .Build();
+        return new ServiceCollection()
+            .AddNashaLib(configuration)
+            .BuildServiceProvider();
     }
 
     [Fact]
     public async Task BindsEnvironmentAndSiteRoot()
     {
-        using ServiceProvider services = BuildServices(new Dictionary<string, string?>
-        {
-            [NashaOptions.EnvironmentKey] = "Test",
-            ["Nasha:SiteRoot"] = "/tmp/site",
-        });
+        using ServiceProvider services = BuildServices(
+            new Dictionary<string, string?>
+            {
+                [NashaOptions.EnvironmentKey] = "Test",
+                ["Nasha:SiteRoot"] = "/tmp/site",
+            }
+        );
 
-        await services.GetRequiredService<IAsyncStartupValidator>().ValidateAsync(CancellationToken.None);
-        NashaOptions options = services.GetRequiredService<IOptions<NashaOptions>>().Value;
+        await services
+            .GetRequiredService<IAsyncStartupValidator>()
+            .ValidateAsync(CancellationToken.None);
+        NashaOptions options = services
+            .GetRequiredService<IOptions<NashaOptions>>()
+            .Value;
 
         Assert.Equal(NashaEnvironment.Test, options.Environment);
         Assert.Equal("/tmp/site", options.SiteRoot);
@@ -51,30 +64,49 @@ public class NashaOptionsFacts
     [Fact]
     public async Task MissingEnvironmentFailsStartupValidation()
     {
-        using ServiceProvider services = BuildServices(new Dictionary<string, string?>());
+        using ServiceProvider services = BuildServices(
+            new Dictionary<string, string?>()
+        );
 
-        OptionsValidationException exception = await Assert.ThrowsAsync<OptionsValidationException>(
-            () => services.GetRequiredService<IAsyncStartupValidator>().ValidateAsync(CancellationToken.None));
+        OptionsValidationException exception =
+            await Assert.ThrowsAsync<OptionsValidationException>(() =>
+                services
+                    .GetRequiredService<IAsyncStartupValidator>()
+                    .ValidateAsync(CancellationToken.None)
+            );
         Assert.Contains(NashaOptions.EnvironmentKey, exception.Message);
     }
 
     [Fact]
     public async Task UnknownEnvironmentFailsStartup()
     {
-        using ServiceProvider services = BuildServices(new Dictionary<string, string?>
-        {
-            [NashaOptions.EnvironmentKey] = "Production",
-        });
+        using ServiceProvider services = BuildServices(
+            new Dictionary<string, string?>
+            {
+                [NashaOptions.EnvironmentKey] = "Production",
+            }
+        );
 
-        await Assert.ThrowsAnyAsync<Exception>(
-            () => services.GetRequiredService<IAsyncStartupValidator>().ValidateAsync(CancellationToken.None));
+        await Assert.ThrowsAnyAsync<Exception>(() =>
+            services
+                .GetRequiredService<IAsyncStartupValidator>()
+                .ValidateAsync(CancellationToken.None)
+        );
     }
 
     [Fact]
     public void RegistersTheSystemClock()
     {
-        using ServiceProvider services = BuildServices(new Dictionary<string, string?> { [NashaOptions.EnvironmentKey] = "Local" });
+        using ServiceProvider services = BuildServices(
+            new Dictionary<string, string?>
+            {
+                [NashaOptions.EnvironmentKey] = "Local",
+            }
+        );
 
-        Assert.Same(TimeProvider.System, services.GetRequiredService<TimeProvider>());
+        Assert.Same(
+            TimeProvider.System,
+            services.GetRequiredService<TimeProvider>()
+        );
     }
 }

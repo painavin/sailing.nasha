@@ -9,8 +9,9 @@
  *
  * Abstract
  *
- *      The Owner's settings page (built to Prototype C): A's sidebar and search, a Home entry, independent pane
- *      scrolling on desktop and an iOS-style drill-in list with a sticky Back on a phone. Docs: settings.
+ *      The Owner's settings page (built to Prototype C): A's sidebar and
+ *      search, a Home entry, independent pane scrolling on desktop and an
+ *      iOS-style drill-in list with a sticky Back on a phone. Docs: settings.
  *
  * Author
  *
@@ -18,7 +19,14 @@
  *
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Control, ComingSoon, NoticeLine, Switch, StatusLine, idOf } from './controls';
+import {
+  Control,
+  ComingSoon,
+  NoticeLine,
+  Switch,
+  StatusLine,
+  idOf,
+} from './controls';
 import { Icon } from './icons';
 import {
   GROUPS,
@@ -54,12 +62,21 @@ const CATEGORY_ICONS: Record<string, string> = {
 
 const iconOf = (category: string) => CATEGORY_ICONS[category] ?? 'info';
 const isPhone = () => window.matchMedia('(max-width: 767px)').matches;
-const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const reducedMotion = () =>
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 const navId = (id: string) => `settings-nav-${id}`;
-const rowId = (key: string) => `settings-row-${key.replace(/[^A-Za-z0-9]/g, '-')}`;
+const rowId = (key: string) =>
+  `settings-row-${key.replace(/[^A-Za-z0-9]/g, '-')}`;
 
-// A switch shown inside another setting's row: its own label, its own saved value and its own status line.
-function Companion({ setting, model }: { setting: SettingView; model: SettingsModel }) {
+// A switch shown inside another setting's row: its own label, its own saved
+// value and its own status line.
+function Companion({
+  setting,
+  model,
+}: {
+  setting: SettingView;
+  model: SettingsModel;
+}) {
   return (
     <div className="w-full text-sm">
       <div className="flex items-center justify-between gap-3">
@@ -85,17 +102,22 @@ export function Row({
 }) {
   const stacked = isStacked(setting);
   const inlineOnPhone =
-    ['bool', 'text'].includes(setting.type) && !stacked && setting.kind !== 'value';
+    ['bool', 'text'].includes(setting.type) &&
+    !stacked &&
+    setting.kind !== 'value';
   const wideToggle = setting.type === 'bool';
-  // A read-only fact is a label and a value on one line at every width, like a table row.
+  // A read-only fact is a label and a value on one line at every width, like a
+  // table row.
   const inlineFact = setting.kind === 'fact' && !stacked;
   const status = model.status[setting.key];
-  // Settings shown inside this row, under its control (a missing one is simply not drawn).
+  // Settings shown inside this row, under its control (a missing one is simply
+  // not drawn).
   const companions = (setting.companions ?? []).flatMap((key) => {
     const found = model.settings.find((candidate) => candidate.key === key);
     return found === undefined ? [] : [found];
   });
-  const canReset = isEditable(setting) && !setting.isDefault && status?.state !== 'saving';
+  const canReset =
+    isEditable(setting) && !setting.isDefault && status?.state !== 'saving';
   return (
     <div
       id={rowId(setting.key)}
@@ -106,7 +128,9 @@ export function Row({
           : inlineFact
             ? 'flex flex-row items-start justify-between gap-3 sm:gap-6'
             : `flex gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-6 ${
-                wideToggle || inlineOnPhone ? 'flex-row items-center justify-between' : 'flex-col'
+                wideToggle || inlineOnPhone
+                  ? 'flex-row items-center justify-between'
+                  : 'flex-col'
               }`
       }`}
     >
@@ -143,7 +167,8 @@ export function Row({
               model.reset(setting);
             }}
           >
-            Reset to default<span className="sr-only"> for {setting.label}</span>
+            Reset to default
+            <span className="sr-only"> for {setting.label}</span>
           </button>
         ) : null}
       </div>
@@ -160,7 +185,11 @@ export function Row({
         {companions.length > 0 ? (
           <div className="mt-2 w-full space-y-2">
             {companions.map((companion) => (
-              <Companion key={companion.key} setting={companion} model={model} />
+              <Companion
+                key={companion.key}
+                setting={companion}
+                model={model}
+              />
             ))}
           </div>
         ) : null}
@@ -183,7 +212,11 @@ function Sections({
   return (
     <>
       {groupBy(rows, (row) => row.section).map(([section, list]) => (
-        <section key={section} aria-labelledby={`${prefix}-${section}`} className="mt-6 first:mt-0">
+        <section
+          key={section}
+          aria-labelledby={`${prefix}-${section}`}
+          className="mt-6 first:mt-0"
+        >
           <h3
             id={`${prefix}-${section}`}
             className="mb-1.5 px-4 text-xs font-bold tracking-wide text-ink-muted uppercase"
@@ -192,7 +225,12 @@ function Sections({
           </h3>
           <div className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
             {list.map((row) => (
-              <Row key={row.key} setting={row} model={model} flash={flashKey === row.key} />
+              <Row
+                key={row.key}
+                setting={row}
+                model={model}
+                flash={flashKey === row.key}
+              />
             ))}
           </div>
         </section>
@@ -201,7 +239,13 @@ function Sections({
   );
 }
 
-function Display({ prefs, onChange }: { prefs: AdminPrefs; onChange: (next: AdminPrefs) => void }) {
+function Display({
+  prefs,
+  onChange,
+}: {
+  prefs: AdminPrefs;
+  onChange: (next: AdminPrefs) => void;
+}) {
   return (
     <section aria-labelledby="settings-display" className="mt-8">
       <h3
@@ -217,8 +261,8 @@ function Display({ prefs, onChange }: { prefs: AdminPrefs; onChange: (next: Admi
               Remember my place in each category
             </span>
             <p id="settings-remember-help" className="text-sm text-ink-muted">
-              Return to where you were when you switch back. Off: the pane starts at the top. Kept
-              in this browser only.
+              Return to where you were when you switch back. Off: the pane
+              starts at the top. Kept in this browser only.
             </p>
           </div>
           <Switch
@@ -242,9 +286,12 @@ export default function SettingsApp() {
   const [query, setQuery] = useState('');
   const [flashKey, setFlashKey] = useState<string | null>(null);
   const [focusHeading, setFocusHeading] = useState(0);
-  // Read on the client only: the first render is the loading state, so nothing here is in the server's markup.
+  // Read on the client only: the first render is the loading state, so nothing
+  // here is in the server's markup.
   const [prefs, setPrefs] = useState<AdminPrefs>(() =>
-    typeof window === 'undefined' ? DEFAULT_PREFS : loadPrefs(window.localStorage),
+    typeof window === 'undefined'
+      ? DEFAULT_PREFS
+      : loadPrefs(window.localStorage),
   );
   const paneRef = useRef<HTMLElement>(null);
   const headingRef = useRef<HTMLHeadingElement>(null);
@@ -255,11 +302,14 @@ export default function SettingsApp() {
   const order = navOrder(model.categories);
   const category = model.categories.find((candidate) => candidate.id === page);
 
-  // Switching pages: back to the top, or to the remembered place when the browser preference says so.
+  // Switching pages: back to the top, or to the remembered place when the
+  // browser preference says so.
   useEffect(() => {
     const pane = paneRef.current;
     if (pane) {
-      pane.scrollTop = prefs.rememberPlace ? (places.current.get(page) ?? 0) : 0;
+      pane.scrollTop = prefs.rememberPlace
+        ? (places.current.get(page) ?? 0)
+        : 0;
     }
     if (isPhone()) {
       window.scrollTo(0, 0);
@@ -279,7 +329,10 @@ export default function SettingsApp() {
       return undefined;
     }
     const row = document.getElementById(rowId(flashKey));
-    row?.scrollIntoView({ block: 'center', behavior: reducedMotion() ? 'auto' : 'smooth' });
+    row?.scrollIntoView({
+      block: 'center',
+      behavior: reducedMotion() ? 'auto' : 'smooth',
+    });
     row?.focus({ preventScroll: true });
     const timer = window.setTimeout(() => {
       setFlashKey(null);
@@ -299,7 +352,8 @@ export default function SettingsApp() {
     [page],
   );
 
-  // From the sidebar on desktop focus stays on the item pressed; on a phone the list goes away, so focus the heading.
+  // From the sidebar on desktop focus stays on the item pressed; on a phone the
+  // list goes away, so focus the heading.
   const openFromNav = (id: Page) => {
     go(id);
     setDrilled(true);
@@ -351,12 +405,16 @@ export default function SettingsApp() {
             }
           }}
           className={`flex w-full items-center gap-3 rounded-lg px-2 py-1.5 text-left text-sm font-semibold ${
-            on ? 'md:bg-accent md:text-page' : 'text-ink hover:bg-surface md:hover:bg-surface'
+            on
+              ? 'md:bg-accent md:text-page'
+              : 'text-ink hover:bg-surface md:hover:bg-surface'
           }`}
         >
           <span
             className={`inline-flex size-7 items-center justify-center rounded-md ${
-              on ? 'bg-accent text-page md:bg-page md:text-accent' : 'bg-accent text-page'
+              on
+                ? 'bg-accent text-page md:bg-page md:text-accent'
+                : 'bg-accent text-page'
             }`}
           >
             <Icon name={icon} size={16} />
@@ -381,7 +439,10 @@ export default function SettingsApp() {
     return (
       <div className="mx-auto max-w-2xl px-5 py-16">
         <h2 className="text-2xl font-bold">Settings</h2>
-        <p role="alert" className="mt-3 font-semibold text-red-800 dark:text-red-300">
+        <p
+          role="alert"
+          className="mt-3 font-semibold text-red-800 dark:text-red-300"
+        >
           {model.load === 'unauthorized'
             ? 'You are signed out. Sign in as the owner to change settings.'
             : model.load === 'forbidden'
@@ -389,7 +450,11 @@ export default function SettingsApp() {
               : 'The settings could not be loaded. Nothing was changed.'}
           {model.loadMessage ? ` ${model.loadMessage}` : ''}
         </p>
-        <button type="button" className={`${button} mt-4`} onClick={model.reload}>
+        <button
+          type="button"
+          className={`${button} mt-4`}
+          onClick={model.reload}
+        >
           Try again
         </button>
       </div>
@@ -401,11 +466,13 @@ export default function SettingsApp() {
     : page === 'home'
       ? 'Home'
       : (category?.label ?? '');
-  const rowsOf = (id: string) => listedRows(model.settings).filter((row) => row.category === id);
+  const rowsOf = (id: string) =>
+    listedRows(model.settings).filter((row) => row.category === id);
 
   return (
     <div className="mx-auto max-w-6xl px-5 pt-4 pb-6 md:pb-4">
-      {/* Desktop: the box is the space under the sticky header; only the category list and the pane scroll, each inside itself. */}
+      {/* Desktop: the box is the space under the sticky header; only the
+          category list and the pane scroll, each inside itself. */}
       <div className="relative mt-4 grid rounded-2xl border border-line bg-page md:mt-0 md:h-[calc(100dvh-var(--header-h,112px)-2rem)] md:min-h-[26rem] md:grid-cols-[17.5rem_1fr] md:grid-rows-[auto_minmax(0,1fr)] md:overflow-hidden">
         <div
           className={`${drilled && !searching ? 'hidden md:block' : 'block'} border-line p-3 md:col-start-1 md:row-start-1 md:border-r md:pb-0`}
@@ -476,7 +543,9 @@ export default function SettingsApp() {
                   {group}
                 </h2>
                 <ul className="rounded-xl bg-surface p-1 md:bg-transparent md:p-0">
-                  {inGroup.map((item) => navButton(item.id, item.label, iconOf(item.id)))}
+                  {inGroup.map((item) =>
+                    navButton(item.id, item.label, iconOf(item.id)),
+                  )}
                 </ul>
               </div>
             );
@@ -501,13 +570,18 @@ export default function SettingsApp() {
               }
               className="inline-flex items-center gap-1 rounded-md py-1 pr-2 text-sm font-semibold text-accent"
             >
-              <Icon name="back" size={18} /> {searching ? 'Clear search' : 'Settings'}
+              <Icon name="back" size={18} />{' '}
+              {searching ? 'Clear search' : 'Settings'}
             </button>
           </div>
 
           {searching ? (
             <>
-              <h2 ref={headingRef} tabIndex={-1} className="mb-4 text-2xl font-bold outline-none">
+              <h2
+                ref={headingRef}
+                tabIndex={-1}
+                className="mb-4 text-2xl font-bold outline-none"
+              >
                 {heading}
               </h2>
               {results.length === 0 ? (
@@ -517,7 +591,8 @@ export default function SettingsApp() {
               ) : null}
               {groupBy(results, (row) => row.category).map(([id, list]) => {
                 const label =
-                  model.categories.find((candidate) => candidate.id === id)?.label ?? id;
+                  model.categories.find((candidate) => candidate.id === id)
+                    ?.label ?? id;
                 return (
                   <section
                     key={id}
@@ -544,7 +619,12 @@ export default function SettingsApp() {
                     </h3>
                     <div className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-surface">
                       {list.map((row) => (
-                        <Row key={row.key} setting={row} model={model} flash={false} />
+                        <Row
+                          key={row.key}
+                          setting={row}
+                          model={model}
+                          flash={false}
+                        />
                       ))}
                     </div>
                   </section>
@@ -553,7 +633,11 @@ export default function SettingsApp() {
             </>
           ) : page === 'home' ? (
             <>
-              <h2 ref={headingRef} tabIndex={-1} className="text-2xl font-bold outline-none">
+              <h2
+                ref={headingRef}
+                tabIndex={-1}
+                className="text-2xl font-bold outline-none"
+              >
                 Home
               </h2>
               <p className="mt-1 mb-6 text-ink-muted">
@@ -573,11 +657,18 @@ export default function SettingsApp() {
                         <Icon name={iconOf(item.id)} size={24} />
                       </span>
                       <span>
-                        <span className="block font-semibold">{item.label}</span>
-                        <span className="block text-sm text-ink-muted">{item.blurb}</span>
+                        <span className="block font-semibold">
+                          {item.label}
+                        </span>
+                        <span className="block text-sm text-ink-muted">
+                          {item.blurb}
+                        </span>
                         <span className="mt-1 block text-xs font-semibold text-ink-muted">
                           {rowsOf(item.id).length}{' '}
-                          {rowsOf(item.id).length === 1 ? 'setting' : 'settings'} · {item.group}
+                          {rowsOf(item.id).length === 1
+                            ? 'setting'
+                            : 'settings'}{' '}
+                          · {item.group}
                         </span>
                       </span>
                     </button>
@@ -586,7 +677,9 @@ export default function SettingsApp() {
               </ul>
               <h3 className="mt-8 mb-2 text-lg font-bold">Recently changed</h3>
               {model.changes.length === 0 ? (
-                <p className="text-sm text-ink-muted">Nothing has been changed yet.</p>
+                <p className="text-sm text-ink-muted">
+                  Nothing has been changed yet.
+                </p>
               ) : (
                 <ul className="flex flex-col gap-1.5">
                   {model.changes.map((entry) => (
@@ -594,7 +687,9 @@ export default function SettingsApp() {
                       <button
                         type="button"
                         onClick={() => {
-                          const target = model.settings.find((row) => row.key === entry.key);
+                          const target = model.settings.find(
+                            (row) => row.key === entry.key,
+                          );
                           if (target) {
                             jump(target);
                           }
@@ -605,12 +700,17 @@ export default function SettingsApp() {
                           <Icon name="clock" size={18} />
                         </span>
                         <span className="min-w-0 flex-1">
-                          <span className="block font-semibold">{entry.label}</span>
+                          <span className="block font-semibold">
+                            {entry.label}
+                          </span>
                           <span className="block truncate text-sm text-ink-muted">
                             {entry.summary}
                           </span>
                         </span>
-                        <time dateTime={entry.at} className="shrink-0 text-sm text-ink-muted">
+                        <time
+                          dateTime={entry.at}
+                          className="shrink-0 text-sm text-ink-muted"
+                        >
                           {new Date(entry.at).toLocaleString(undefined, {
                             dateStyle: 'medium',
                             timeStyle: 'short',
@@ -625,7 +725,11 @@ export default function SettingsApp() {
             </>
           ) : (
             <>
-              <h2 ref={headingRef} tabIndex={-1} className="text-2xl font-bold outline-none">
+              <h2
+                ref={headingRef}
+                tabIndex={-1}
+                className="text-2xl font-bold outline-none"
+              >
                 {category?.label}
               </h2>
               <p className="mt-1 mb-6 text-ink-muted">

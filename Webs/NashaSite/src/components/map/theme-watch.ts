@@ -9,8 +9,9 @@
  *
  * Abstract
  *
- *      Which theme is showing: the.dark /.light class the boot script and the theme toggle set on <html>, or the
- *      device setting when neither is there. Calls back on every change so the map can swap its style.
+ *      Which theme is showing: the.dark /.light class the boot script and the
+ *      theme toggle set on <html>, or the device setting when neither is there.
+ *      Calls back on every change so the map can swap its style.
  *
  * Author
  *
@@ -19,7 +20,10 @@
  */
 import type { MapTheme } from './types';
 
-export function currentTheme(root: HTMLElement, systemPrefersDark: boolean): MapTheme {
+export function currentTheme(
+  root: HTMLElement,
+  systemPrefersDark: boolean,
+): MapTheme {
   if (root.classList.contains('dark')) {
     return 'dark';
   }

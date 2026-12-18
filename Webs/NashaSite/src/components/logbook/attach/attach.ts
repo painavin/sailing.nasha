@@ -10,8 +10,9 @@
  *
  * Abstract
  *
- *      What a note's Attach list holds while the form is open: photos, PDFs and links as one list, the rules for
- *      saving it, and the one-at-a-time upload run. Plain functions, so the form's behaviour is tested without a
+ *      What a note's Attach list holds while the form is open: photos, PDFs and
+ *      links as one list, the rules for saving it, and the one-at-a-time upload
+ *      run. Plain functions, so the form's behaviour is tested without a
  *      browser.
  *
  * Author
@@ -19,7 +20,12 @@
  *      Navin Pai
  *
  */
-import { checkLinkUrl, isLinkAttachment, LINK_LIMITS, type LinkRowErrors } from '../notes/links';
+import {
+  checkLinkUrl,
+  isLinkAttachment,
+  LINK_LIMITS,
+  type LinkRowErrors,
+} from '../notes/links';
 import type { Attachment, NoteLinkBody } from '../data/logbook-api';
 import { toNumber } from '../data/logbook-api';
 import {
@@ -34,7 +40,8 @@ import type { PhotoCapture } from './photo';
 export const ATTACHMENTS_PER_NOTE = LINK_LIMITS.perNote;
 
 export type AttachKind = 'photo' | 'pdf' | 'link';
-export type ItemPhase = 'preparing' | 'ready' | 'unreadable' | 'uploading' | 'uploaded' | 'failed';
+export type ItemPhase =
+  'preparing' | 'ready' | 'unreadable' | 'uploading' | 'uploaded' | 'failed';
 
 export interface AttachItem {
   key: string;
@@ -42,7 +49,8 @@ export interface AttachItem {
   phase: ItemPhase;
   fileName: string;
   sizeBytes: number;
-  // The prepared photo or the PDF; null for a link and for a file already on the note.
+  // The prepared photo or the PDF; null for a link and for a file already on
+  // the note.
   data: Blob | null;
   previewUrl: string | null;
   caption: string;
@@ -59,7 +67,8 @@ export interface AttachItem {
   resume: UploadResume;
   // A link added from the menu takes the focus when it is drawn.
   autoFocus: boolean;
-  // A file or link the note already has (editing); a file marked removed goes when the note is saved.
+  // A file or link the note already has (editing); a file marked removed goes
+  // when the note is saved.
   existing: Attachment | null;
   removed: boolean;
 }
@@ -90,7 +99,11 @@ const blank = (kind: AttachKind): AttachItem => ({
   autoFocus: false,
 });
 
-export const linkItem = (url = '', title = '', autoFocus = false): AttachItem => ({
+export const linkItem = (
+  url = '',
+  title = '',
+  autoFocus = false,
+): AttachItem => ({
   ...blank('link'),
   url,
   title,
@@ -102,7 +115,12 @@ export const pdfItem = (
   file: File,
   maxPdfBytes: number = DEFAULT_MEDIA_LIMITS.maxPdfBytes,
 ): AttachItem => {
-  const item = { ...blank('pdf'), fileName: file.name, sizeBytes: file.size, data: file };
+  const item = {
+    ...blank('pdf'),
+    fileName: file.name,
+    sizeBytes: file.size,
+    data: file,
+  };
   if (!/\.pdf$/i.test(file.name) && file.type !== 'application/pdf') {
     return {
       ...item,
@@ -120,11 +138,17 @@ export const pdfItem = (
     };
   }
   return file.size === 0
-    ? { ...item, phase: 'unreadable', data: null, message: 'This PDF is empty.' }
+    ? {
+        ...item,
+        phase: 'unreadable',
+        data: null,
+        message: 'This PDF is empty.',
+      }
     : item;
 };
 
-// A photo starts "preparing": the pipeline shrinks it, then it becomes ready (or unreadable).
+// A photo starts "preparing": the pipeline shrinks it, then it becomes ready
+// (or unreadable).
 export const photoItem = (file: File): AttachItem => ({
   ...blank('photo'),
   phase: 'preparing',
@@ -132,7 +156,9 @@ export const photoItem = (file: File): AttachItem => ({
   sizeBytes: file.size,
 });
 
-export function existingItems(attachments: readonly Attachment[]): AttachItem[] {
+export function existingItems(
+  attachments: readonly Attachment[],
+): AttachItem[] {
   return attachments.map((attachment) => {
     const link = isLinkAttachment(attachment);
     return {
@@ -153,38 +179,51 @@ export function existingItems(attachments: readonly Attachment[]): AttachItem[] 
 export type AttachAction =
   | { type: 'add'; items: AttachItem[] }
   | { type: 'patch'; key: string; patch: Partial<AttachItem> }
-  // A new item goes; a file already on the note is only marked, and `restore` brings it back.
+  // A new item goes; a file already on the note is only marked, and `restore`
+  // brings it back.
   | { type: 'remove'; key: string }
   | { type: 'restore'; key: string }
   // Gone for good: a file that was removed from the note on the server.
   | { type: 'drop'; key: string };
 
-export function attachReducer(items: AttachItem[], action: AttachAction): AttachItem[] {
+export function attachReducer(
+  items: AttachItem[],
+  action: AttachAction,
+): AttachItem[] {
   switch (action.type) {
     case 'add':
       return [...items, ...action.items];
     case 'patch':
-      return items.map((item) => (item.key === action.key ? { ...item, ...action.patch } : item));
+      return items.map((item) =>
+        item.key === action.key ? { ...item, ...action.patch } : item,
+      );
     case 'remove':
       return items.flatMap((item) => {
         if (item.key !== action.key) {
           return [item];
         }
-        return item.existing !== null && item.kind !== 'link' ? [{ ...item, removed: true }] : [];
+        return item.existing !== null && item.kind !== 'link'
+          ? [{ ...item, removed: true }]
+          : [];
       });
     case 'restore':
-      return items.map((item) => (item.key === action.key ? { ...item, removed: false } : item));
+      return items.map((item) =>
+        item.key === action.key ? { ...item, removed: false } : item,
+      );
     case 'drop':
       return items.filter((item) => item.key !== action.key);
   }
 }
 
-const kept = (items: readonly AttachItem[]) => items.filter((item) => !item.removed);
+const kept = (items: readonly AttachItem[]) =>
+  items.filter((item) => !item.removed);
 
 export const countOf = (items: readonly AttachItem[]) => kept(items).length;
 
 export const isPreparing = (items: readonly AttachItem[]) =>
-  items.some((item) => item.phase === 'preparing' || item.phase === 'uploading');
+  items.some(
+    (item) => item.phase === 'preparing' || item.phase === 'uploading',
+  );
 
 export interface LinkErrors {
   rows: Record<string, LinkRowErrors>;
@@ -193,7 +232,9 @@ export interface LinkErrors {
 
 export function validateLinkItems(items: readonly AttachItem[]): LinkErrors {
   const rows: Record<string, LinkRowErrors> = {};
-  for (const item of kept(items).filter((candidate) => candidate.kind === 'link')) {
+  for (const item of kept(items).filter(
+    (candidate) => candidate.kind === 'link',
+  )) {
     const errors: LinkRowErrors = {};
     const urlProblem = checkLinkUrl(item.url);
     if (urlProblem !== null) {
@@ -207,23 +248,38 @@ export function validateLinkItems(items: readonly AttachItem[]): LinkErrors {
     }
   }
   return countOf(items) > ATTACHMENTS_PER_NOTE
-    ? { rows, total: `A note can have at most ${String(ATTACHMENTS_PER_NOTE)} attachments.` }
+    ? {
+        rows,
+        total: `A note can have at most ${String(ATTACHMENTS_PER_NOTE)} attachments.`,
+      }
     : { rows };
 }
 
-// What stops Save, in words, and which item to put the focus on; null when the list can be saved.
-export function saveProblem(items: readonly AttachItem[]): { message: string; key: string } | null {
-  const busy = kept(items).find((item) => item.phase === 'preparing' || item.phase === 'uploading');
+// What stops Save, in words, and which item to put the focus on; null when the
+// list can be saved.
+export function saveProblem(
+  items: readonly AttachItem[],
+): { message: string; key: string } | null {
+  const busy = kept(items).find(
+    (item) => item.phase === 'preparing' || item.phase === 'uploading',
+  );
   if (busy !== undefined) {
-    return { message: 'Wait for the files to finish getting ready, then save.', key: busy.key };
+    return {
+      message: 'Wait for the files to finish getting ready, then save.',
+      key: busy.key,
+    };
   }
   const unreadable = kept(items).find((item) => item.phase === 'unreadable');
   return unreadable === undefined
     ? null
-    : { message: 'Remove the files that can’t be used, then save.', key: unreadable.key };
+    : {
+        message: 'Remove the files that can’t be used, then save.',
+        key: unreadable.key,
+      };
 }
 
-// The note's links as the API takes them: the whole list, so a link taken off the list is removed.
+// The note's links as the API takes them: the whole list, so a link taken off
+// the list is removed.
 export function linksBody(items: readonly AttachItem[]): NoteLinkBody[] {
   return kept(items)
     .filter((item) => item.kind === 'link')
@@ -233,7 +289,8 @@ export function linksBody(items: readonly AttachItem[]): NoteLinkBody[] {
     }));
 }
 
-// Files to send, in the order they were added; a file that failed is sent again.
+// Files to send, in the order they were added; a file that failed is sent
+// again.
 export const filesToUpload = (items: readonly AttachItem[]) =>
   items.filter(
     (item) =>
@@ -262,11 +319,15 @@ export function uploadRequestOf(item: AttachItem): UploadRequest {
 export const photoSizeText = (sizeBytes: number) =>
   `${String(Math.max(1, Math.round(sizeBytes / 1000)))} KB`;
 
-// Sends the files one after another: each request rewrites the note's document, so they never run side by side.
-// Returns how many failed; each item says why in its message.
+// Sends the files one after another: each request rewrites the note's document,
+// so they never run side by side. Returns how many failed; each item says why
+// in its message.
 export async function runUploads(
   items: readonly AttachItem[],
-  send: (item: AttachItem, onProgress: (sentBytes: number) => void) => Promise<UploadOutcome>,
+  send: (
+    item: AttachItem,
+    onProgress: (sentBytes: number) => void,
+  ) => Promise<UploadOutcome>,
   patch: (key: string, change: Partial<AttachItem>) => void,
 ): Promise<number> {
   let failed = 0;

@@ -9,8 +9,9 @@
  *
  * Abstract
  *
- *      The built Our story page holds the built-in photo and no storage address: the carousel's photos are asked
- *      for after load, never built into the page.
+ *      The built Our story page holds the built-in photo and no storage
+ *      address: the carousel's photos are asked for after load, never built
+ *      into the page.
  *
  * Author
  *
@@ -21,7 +22,9 @@
 import { describe, expect, it } from 'vitest';
 import { builtPages } from './dist-pages';
 
-const page = builtPages().find((built) => built.name === 'our-story/index.html');
+const page = builtPages().find(
+  (built) => built.name === 'our-story/index.html',
+);
 
 describe('the built Our story page', () => {
   it('exists', () => {
@@ -29,12 +32,18 @@ describe('the built Our story page', () => {
   });
 
   it('draws the built-in photo with its description, so it is complete with no storage', () => {
-    expect(page?.html).toContain('Navin and Shannon smiling in a selfie by the water at sunset.');
+    expect(page?.html).toContain(
+      'Navin and Shannon smiling in a selfie by the water at sunset.',
+    );
   });
 
   it('carries no storage address, token or photo of the site container', () => {
-    // The content security policy meta names the storage host on purpose; nothing else may.
-    const html = (page?.html ?? '').replace(/<meta[^>]*content-security-policy[^>]*>/gi, '');
+    // The content security policy meta names the storage host on purpose;
+    // nothing else may.
+    const html = (page?.html ?? '').replace(
+      /<meta[^>]*content-security-policy[^>]*>/gi,
+      '',
+    );
     expect(html).not.toContain('blob.core.windows.net');
     expect(html).not.toContain('site-files');
     expect(html).not.toMatch(/sig=[A-Za-z0-9%]+/);

@@ -20,7 +20,10 @@ import {
   ZoneDialogView,
   type ZoneDialogViewProps,
 } from '@site/components/admin/settings/ZoneDialog';
-import { draftOf, EMPTY_DRAFT } from '@site/components/admin/settings/zone-draft';
+import {
+  draftOf,
+  EMPTY_DRAFT,
+} from '@site/components/admin/settings/zone-draft';
 
 const noop = () => undefined;
 
@@ -88,7 +91,9 @@ describe('ZoneDialogView', () => {
     });
     expect(html).toContain('role="alert"');
     expect(html).toContain('Latitude must be a number from -90 to 90.');
-    expect(html).toContain('The map could not load; enter the position as numbers.');
+    expect(html).toContain(
+      'The map could not load; enter the position as numbers.',
+    );
     expect(MAP_PARTIAL).toContain('enter the position as numbers');
   });
 });

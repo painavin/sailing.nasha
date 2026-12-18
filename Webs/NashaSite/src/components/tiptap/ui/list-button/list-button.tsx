@@ -30,10 +30,17 @@ import { Button } from '@site/components/tiptap/ui-primitive/button';
 import { Badge } from '@site/components/tiptap/ui-primitive/badge';
 
 // --- Tiptap UI ---
-import type { ListType, UseListConfig } from '@site/components/tiptap/ui/list-button';
-import { LIST_SHORTCUT_KEYS, useList } from '@site/components/tiptap/ui/list-button';
+import type {
+  ListType,
+  UseListConfig,
+} from '@site/components/tiptap/ui/list-button';
+import {
+  LIST_SHORTCUT_KEYS,
+  useList,
+} from '@site/components/tiptap/ui/list-button';
 
-export interface ListButtonProps extends Omit<ButtonProps, 'type'>, UseListConfig {
+export interface ListButtonProps
+  extends Omit<ButtonProps, 'type'>, UseListConfig {
   /**
    * Optional text to display alongside the icon.
    */
@@ -76,7 +83,15 @@ export const ListButton = forwardRef<HTMLButtonElement, ListButtonProps>(
     ref,
   ) => {
     const { editor } = useTiptapEditor(providedEditor);
-    const { isVisible, canToggle, isActive, handleToggle, label, shortcutKeys, Icon } = useList({
+    const {
+      isVisible,
+      canToggle,
+      isActive,
+      handleToggle,
+      label,
+      shortcutKeys,
+      Icon,
+    } = useList({
       editor,
       type,
       hideWhenUnavailable,
@@ -116,7 +131,9 @@ export const ListButton = forwardRef<HTMLButtonElement, ListButtonProps>(
           <>
             <Icon className="tiptap-button-icon" />
             {text && <span className="tiptap-button-text">{text}</span>}
-            {showShortcut && <ListShortcutBadge type={type} shortcutKeys={shortcutKeys} />}
+            {showShortcut && (
+              <ListShortcutBadge type={type} shortcutKeys={shortcutKeys} />
+            )}
           </>
         )}
       </Button>

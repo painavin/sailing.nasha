@@ -9,8 +9,9 @@
  *
  * Abstract
  *
- *      Short-lived read links for a note's files: asked for when a thumbnail or a PDF row is about to be seen,
- *      remembered until shortly before they run out, and never kept in storage. The files are private; a link is the
+ *      Short-lived read links for a note's files: asked for when a thumbnail or
+ *      a PDF row is about to be seen, remembered until shortly before they run
+ *      out, and never kept in storage. The files are private; a link is the
  *      only way in.
  *
  * Author
@@ -40,9 +41,14 @@ const asking = new Map<string, Promise<string | null>>();
 
 const keyOf = (target: ReadTarget) => `${target.noteId}/${target.attachmentId}`;
 
-export function cachedLink(target: ReadTarget, now = Date.now()): string | null {
+export function cachedLink(
+  target: ReadTarget,
+  now = Date.now(),
+): string | null {
   const found = cache.get(keyOf(target));
-  return found !== undefined && found.expiresAt - now > REFRESH_BEFORE_MS ? found.url : null;
+  return found !== undefined && found.expiresAt - now > REFRESH_BEFORE_MS
+    ? found.url
+    : null;
 }
 
 export function forgetLinks(): void {
@@ -50,7 +56,8 @@ export function forgetLinks(): void {
   asking.clear();
 }
 
-// The address to read the file from, or null when the API wouldn't give one (404 for a file still processing).
+// The address to read the file from, or null when the API wouldn't give one
+// (404 for a file still processing).
 export function loadLink(
   api: Pick<LogbookApi, 'readLink'>,
   target: ReadTarget,
@@ -70,7 +77,10 @@ export function loadLink(
       if (!result.ok) {
         return null;
       }
-      cache.set(key, { url: result.data.url, expiresAt: Date.parse(result.data.expiresAt) });
+      cache.set(key, {
+        url: result.data.url,
+        expiresAt: Date.parse(result.data.expiresAt),
+      });
       return result.data.url;
     })
     .finally(() => {
@@ -80,18 +90,22 @@ export function loadLink(
   return request;
 }
 
-// The file's read link once `wanted` is true (the row has scrolled into view), renewed before it runs out.
+// The file's read link once `wanted` is true (the row has scrolled into view),
+// renewed before it runs out.
 export function useReadLink(
   api: Pick<LogbookApi, 'readLink'>,
   target: ReadTarget,
   wanted: boolean,
 ): { url: string | null; failed: boolean } {
-  const [state, setState] = useState<{ url: string | null; failed: boolean }>(() => ({
-    url: cachedLink(target),
-    failed: false,
-  }));
+  const [state, setState] = useState<{ url: string | null; failed: boolean }>(
+    () => ({
+      url: cachedLink(target),
+      failed: false,
+    }),
+  );
   const { projectId, noteId, attachmentId } = target;
-  // The page may hand a new api object every render; the link doesn't depend on which.
+  // The page may hand a new api object every render; the link doesn't depend on
+  // which.
   const apiRef = useRef(api);
   useEffect(() => {
     apiRef.current = api;
@@ -103,18 +117,25 @@ export function useReadLink(
     let live = true;
     let timer: ReturnType<typeof setTimeout> | undefined;
     const ask = () => {
-      void loadLink(apiRef.current, { projectId, noteId, attachmentId }).then((url) => {
-        if (!live) {
-          return;
-        }
-        setState((now) =>
-          now.url === url && now.failed === (url === null) ? now : { url, failed: url === null },
-        );
-        const left = cache.get(`${noteId}/${attachmentId}`)?.expiresAt;
-        if (url !== null && left !== undefined) {
-          timer = setTimeout(ask, Math.max(5_000, left - Date.now() - REFRESH_BEFORE_MS));
-        }
-      });
+      void loadLink(apiRef.current, { projectId, noteId, attachmentId }).then(
+        (url) => {
+          if (!live) {
+            return;
+          }
+          setState((now) =>
+            now.url === url && now.failed === (url === null)
+              ? now
+              : { url, failed: url === null },
+          );
+          const left = cache.get(`${noteId}/${attachmentId}`)?.expiresAt;
+          if (url !== null && left !== undefined) {
+            timer = setTimeout(
+              ask,
+              Math.max(5_000, left - Date.now() - REFRESH_BEFORE_MS),
+            );
+          }
+        },
+      );
     };
     ask();
     return () => {
@@ -125,11 +146,13 @@ export function useReadLink(
   return state;
 }
 
-// True once the element has been near the screen; thumbnails and PDF rows ask for their link only then.
+// True once the element has been near the screen; thumbnails and PDF rows ask
+// for their link only then.
 export function useSeen(rootMargin = '300px') {
   const [seen, setSeen] = useState(false);
   const [element, setElement] = useState<Element | null>(null);
-  // Without an observer (an old browser) everything counts as seen, so nothing is left blank.
+  // Without an observer (an old browser) everything counts as seen, so nothing
+  // is left blank.
   const supported = typeof IntersectionObserver !== 'undefined';
   useEffect(() => {
     if (seen || element === null) {

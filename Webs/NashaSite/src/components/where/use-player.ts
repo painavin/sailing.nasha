@@ -9,16 +9,23 @@
  *
  * Abstract
  *
- *      Playback clock for one leg: a time that runs from the leg's start to its end at 1x, 10x, 100x or 1000x.
+ *      Playback clock for one leg: a time that runs from the leg's start to its
+ *      end at 1x, 10x, 100x or 1000x.
  *
  * Author
  *
  *      Navin Pai
  *
  */
-// With reduced motion the time steps once a second instead of every frame, so nothing glides (WCAG
-// 2.3.3, accessibility-and-performance section 1).
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+// With reduced motion the time steps once a second instead of every frame, so
+// nothing glides (WCAG 2.3.3, accessibility-and-performance section 1).
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import type { PlaySpeed } from './playback';
 
 const REDUCED_TICK_MS = 1000;
@@ -47,15 +54,19 @@ export function usePlayer(startMs: number, endMs: number) {
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<PlaySpeed>(DEFAULT_SPEED);
   const timeRef = useRef(startMs);
-  const [legKey, setLegKey] = useState(`${startMs.toString()}-${endMs.toString()}`);
+  const [legKey, setLegKey] = useState(
+    `${startMs.toString()}-${endMs.toString()}`,
+  );
 
   const seek = setTime;
-  // The frame loop reads the newest time here rather than closing over a stale one.
+  // The frame loop reads the newest time here rather than closing over a stale
+  // one.
   useEffect(() => {
     timeRef.current = timeMs;
   });
 
-  // A different leg starts again from its beginning (state adjusted while rendering, not in an effect).
+  // A different leg starts again from its beginning (state adjusted while
+  // rendering, not in an effect).
   const key = `${startMs.toString()}-${endMs.toString()}`;
   if (key !== legKey) {
     setLegKey(key);

@@ -9,7 +9,8 @@
  *
  * Abstract
  *
- *      One fact per route: a role outside the list can neither read nor edit, whatever the post (the matrix of section 10).
+ *      One fact per route: a role outside the list can neither read nor edit,
+ *      whatever the post (the matrix of section 10).
  *
  * Author
  *
@@ -17,12 +18,9 @@
  *
  */
 using System.Threading.Tasks;
-
 using NashaApi.Apis;
-
 using NashaLib.Common;
 using NashaLib.Content;
-
 using Xunit;
 
 namespace NashaLib.Tests;
@@ -36,14 +34,24 @@ public sealed class ContentApiRoleFacts
     [InlineData(LogbookCaller.Guest)]
     [InlineData(LogbookCaller.Lookout)]
     [InlineData(LogbookCaller.Crew)]
-    public async Task ARoleOutsideTheListCannotUseTheReadRouteToReachADraftOrAnotherState(LogbookCaller caller)
+    public async Task ARoleOutsideTheListCannotUseTheReadRouteToReachADraftOrAnotherState(
+        LogbookCaller caller
+    )
     {
         ContentApiFixture fixture = new();
         fixture.Seed(1, PostState.Draft);
 
-        Result<JournalReadResult> list = await fixture.ReadAsync(ContentApiFixture.As(caller));
-        Result<JournalReadResult> byState = await fixture.ReadAsync(ContentApiFixture.As(caller), new JournalQuery(Vessels.Nasha) { State = "Draft" });
-        Result<JournalReadResult> byId = await fixture.ReadAsync(ContentApiFixture.As(caller), new JournalQuery(Vessels.Nasha) { PostId = _id });
+        Result<JournalReadResult> list = await fixture.ReadAsync(
+            ContentApiFixture.As(caller)
+        );
+        Result<JournalReadResult> byState = await fixture.ReadAsync(
+            ContentApiFixture.As(caller),
+            new JournalQuery(Vessels.Nasha) { State = "Draft" }
+        );
+        Result<JournalReadResult> byId = await fixture.ReadAsync(
+            ContentApiFixture.As(caller),
+            new JournalQuery(Vessels.Nasha) { PostId = _id }
+        );
 
         Assert.True(list.IsSuccess);
         Assert.Empty(list.Value.Page.Posts);
@@ -61,9 +69,21 @@ public sealed class ContentApiRoleFacts
         ContentApiFixture fixture = new();
         fixture.Seed(1, PostState.Draft);
 
-        Result<PostWriteResult> save = await fixture.SaveAsync(ContentApiFixture.As(caller), _id, ContentApiFixture.Write(body: "Changed"));
-        Result<PostWriteResult> create = await fixture.SaveAsync(ContentApiFixture.As(caller), ContentApiFixture.PostId(2), ContentApiFixture.Write(create: true));
-        Result access = fixture.Api.CheckAccess(ContentApiFixture.As(caller), Vessels.Nasha, edit: true);
+        Result<PostWriteResult> save = await fixture.SaveAsync(
+            ContentApiFixture.As(caller),
+            _id,
+            ContentApiFixture.Write(body: "Changed")
+        );
+        Result<PostWriteResult> create = await fixture.SaveAsync(
+            ContentApiFixture.As(caller),
+            ContentApiFixture.PostId(2),
+            ContentApiFixture.Write(create: true)
+        );
+        Result access = fixture.Api.CheckAccess(
+            ContentApiFixture.As(caller),
+            Vessels.Nasha,
+            edit: true
+        );
 
         Assert.Equal(ErrorKind.Forbidden, save.Error?.Kind);
         Assert.Equal(ErrorKind.Forbidden, create.Error?.Kind);
@@ -82,13 +102,23 @@ public sealed class ContentApiRoleFacts
     {
         ContentApiFixture fixture = new();
         fixture.Seed(1, PostState.Draft, media: [ContentApiFixture.Photo()]);
-        fixture.Media.Put(ContentApiFixture.BlobOf(_id, ContentApiFixture.PhotoId), [1]);
+        fixture.Media.Put(
+            ContentApiFixture.BlobOf(_id, ContentApiFixture.PhotoId),
+            [1]
+        );
 
-        Result result = await fixture.DeleteAsync(ContentApiFixture.As(caller), _id);
+        Result result = await fixture.DeleteAsync(
+            ContentApiFixture.As(caller),
+            _id
+        );
 
         Assert.Equal(ErrorKind.Forbidden, result.Error?.Kind);
         Assert.NotNull(fixture.Store.Find(_id));
-        Assert.True(fixture.Media.Contains(ContentApiFixture.BlobOf(_id, ContentApiFixture.PhotoId)));
+        Assert.True(
+            fixture.Media.Contains(
+                ContentApiFixture.BlobOf(_id, ContentApiFixture.PhotoId)
+            )
+        );
         Assert.Empty(fixture.Audit.Entries);
     }
 
@@ -100,8 +130,27 @@ public sealed class ContentApiRoleFacts
         ContentApiFixture fixture = new();
         fixture.Seed(1, PostState.Draft);
 
-        Assert.True((await fixture.ReadAsync(ContentApiFixture.As(caller), new JournalQuery(Vessels.Nasha) { State = "All" })).IsSuccess);
-        Assert.True((await fixture.SaveAsync(ContentApiFixture.As(caller), _id, ContentApiFixture.Write())).IsSuccess);
-        Assert.True((await fixture.DeleteAsync(ContentApiFixture.As(caller), _id)).IsSuccess);
+        Assert.True(
+            (
+                await fixture.ReadAsync(
+                    ContentApiFixture.As(caller),
+                    new JournalQuery(Vessels.Nasha) { State = "All" }
+                )
+            ).IsSuccess
+        );
+        Assert.True(
+            (
+                await fixture.SaveAsync(
+                    ContentApiFixture.As(caller),
+                    _id,
+                    ContentApiFixture.Write()
+                )
+            ).IsSuccess
+        );
+        Assert.True(
+            (
+                await fixture.DeleteAsync(ContentApiFixture.As(caller), _id)
+            ).IsSuccess
+        );
     }
 }

@@ -35,12 +35,20 @@ describe('the public delay as a clock time', () => {
     expect(parseClock(text)).toBe(minutes);
   });
 
-  it.each(['72:01', '73:00', '1:5', '24:60', 'ab', '', '24', '-1:00', '1:2:3', '24.5'])(
-    'refuses %j',
-    (text) => {
-      expect(parseClock(text)).toBeNull();
-    },
-  );
+  it.each([
+    '72:01',
+    '73:00',
+    '1:5',
+    '24:60',
+    'ab',
+    '',
+    '24',
+    '-1:00',
+    '1:2:3',
+    '24.5',
+  ])('refuses %j', (text) => {
+    expect(parseClock(text)).toBeNull();
+  });
 
   it('writes two-digit hours and minutes and reads its own output back', () => {
     for (const minutes of [0, 1, 59, 60, 61, 1440, 4319, DELAY_MAX_MINUTES]) {

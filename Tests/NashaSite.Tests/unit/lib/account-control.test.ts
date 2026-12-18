@@ -42,9 +42,12 @@ const crewAuthMe = authMe(['crew'], [{ typ: 'name', val: 'Alex Sample' }]);
 const ownerAuthMe = authMe(['owner'], [{ typ: 'name', val: 'Dev Owner' }]);
 
 describe('accountFrom', () => {
-  it.each([null, {}, { clientPrincipal: null }, 'text'])('reads %j as signed out', (body) => {
-    expect(accountFrom(body, null)).toEqual({ kind: 'signedOut' });
-  });
+  it.each([null, {}, { clientPrincipal: null }, 'text'])(
+    'reads %j as signed out',
+    (body) => {
+      expect(accountFrom(body, null)).toEqual({ kind: 'signedOut' });
+    },
+  );
 
   it('ignores /api/me when /.auth/me says signed out', () => {
     const state = accountFrom(
@@ -57,7 +60,11 @@ describe('accountFrom', () => {
   });
 
   it('reads crew: their name, initial and role, and no Admin role', () => {
-    const state = accountFrom(crewAuthMe, { signedIn: true, id: 'c001', roles: ['crew'] });
+    const state = accountFrom(crewAuthMe, {
+      signedIn: true,
+      id: 'c001',
+      roles: ['crew'],
+    });
 
     expect(state).toEqual({
       kind: 'signedIn',
@@ -69,21 +76,31 @@ describe('accountFrom', () => {
   });
 
   it('reads the owner', () => {
-    const state = accountFrom(ownerAuthMe, { signedIn: true, id: 'd001', roles: ['owner'] });
+    const state = accountFrom(ownerAuthMe, {
+      signedIn: true,
+      id: 'd001',
+      roles: ['owner'],
+    });
 
     expect(state.kind === 'signedIn' && state.roleLabel).toBe('Owner');
     expect(rolesOf(state)).toEqual(['owner']);
   });
 
   it('trusts the roles the server checks over the ones from sign-in', () => {
-    const state = accountFrom(ownerAuthMe, { signedIn: true, id: 'd001', roles: ['crew'] });
+    const state = accountFrom(ownerAuthMe, {
+      signedIn: true,
+      id: 'd001',
+      roles: ['crew'],
+    });
 
     expect(rolesOf(state)).toEqual(['crew']);
   });
 
   it('falls back to the sign-in roles, without the built-in ones, if /api/me is down', () => {
     expect(rolesOf(accountFrom(ownerAuthMe, null))).toEqual(['owner']);
-    expect(rolesOf(accountFrom(ownerAuthMe, { error: 'offline' }))).toEqual(['owner']);
+    expect(rolesOf(accountFrom(ownerAuthMe, { error: 'offline' }))).toEqual([
+      'owner',
+    ]);
   });
 
   it('never shows the object id as a name', () => {
@@ -93,7 +110,10 @@ describe('accountFrom', () => {
   });
 
   it('uses the email when there is no name', () => {
-    const state = accountFrom(authMe([], [{ typ: 'email', val: 'sam@example.invalid' }]), null);
+    const state = accountFrom(
+      authMe([], [{ typ: 'email', val: 'sam@example.invalid' }]),
+      null,
+    );
 
     expect(state.kind === 'signedIn' && [state.name, state.initial]).toEqual([
       'sam@example.invalid',
@@ -138,28 +158,38 @@ describe('menuReducer', () => {
   });
 
   it('closes on a second press, with focus back on the button', () => {
-    expect(run({ type: 'toggle' }, { type: 'toggle' })).toEqual({ open: false, focus: 'button' });
+    expect(run({ type: 'toggle' }, { type: 'toggle' })).toEqual({
+      open: false,
+      focus: 'button',
+    });
   });
 
   it('closes on Esc, with focus back on the button', () => {
-    expect(menuReducer(open, { type: 'escape' })).toEqual({ open: false, focus: 'button' });
+    expect(menuReducer(open, { type: 'escape' })).toEqual({
+      open: false,
+      focus: 'button',
+    });
   });
 
   it('leaves Esc alone while closed, so it does not steal focus', () => {
     expect(menuReducer(MENU_CLOSED, { type: 'escape' })).toBe(MENU_CLOSED);
   });
 
-  it.each(['focus-left', 'click-outside'] as const)('closes on %s without moving focus', (type) => {
-    expect(menuReducer(open, { type })).toEqual({ open: false, focus: null });
-    expect(menuReducer(MENU_CLOSED, { type })).toBe(MENU_CLOSED);
-  });
+  it.each(['focus-left', 'click-outside'] as const)(
+    'closes on %s without moving focus',
+    (type) => {
+      expect(menuReducer(open, { type })).toEqual({ open: false, focus: null });
+      expect(menuReducer(MENU_CLOSED, { type })).toBe(MENU_CLOSED);
+    },
+  );
 });
 
 describe('checkAccount', () => {
   const apiOwner = { signedIn: true, id: 'x', roles: ['owner'] };
   const apiCrew = { signedIn: true, id: 'x', roles: ['crew'] };
 
-  // A fetch whose answers the test releases by hand, so it can say what is on screen in between.
+  // A fetch whose answers the test releases by hand, so it can say what is on
+  // screen in between.
   function setup(
     options: {
       stored?: string;
@@ -237,7 +267,8 @@ describe('checkAccount', () => {
     const run = setup();
 
     await run.answer('/.auth/me', ownerAuthMe);
-    // The account button is shown from /.auth/me at once, before /api/me has answered.
+    // The account button is shown from /.auth/me at once, before /api/me has
+    // answered.
     expect(run.events).toEqual(['tabs:owner', 'account:signedIn:Owner']);
     expect(run.requested).toEqual(['/.auth/me', '/api/me']);
 
@@ -283,7 +314,9 @@ describe('checkAccount', () => {
   });
 
   it('on a signed-out answer clears the cache, hides the tabs and never calls /api/me', async () => {
-    const run = setup({ stored: JSON.stringify({ roles: ['owner'], at: NOW }) });
+    const run = setup({
+      stored: JSON.stringify({ roles: ['owner'], at: NOW }),
+    });
 
     await run.answer('/.auth/me', { clientPrincipal: null });
     await run.done;
@@ -305,14 +338,19 @@ describe('checkAccount', () => {
   });
 
   it('asks both together when the cache is fresh, and ignores an expired cache', async () => {
-    const fresh = setup({ stored: JSON.stringify({ roles: ['crew'], at: NOW - 1000 }) });
+    const fresh = setup({
+      stored: JSON.stringify({ roles: ['crew'], at: NOW - 1000 }),
+    });
     expect(fresh.requested).toEqual(['/api/me', '/.auth/me']);
     await fresh.answer('/.auth/me', crewAuthMe);
     await fresh.answer('/api/me', apiCrew);
     await fresh.done;
 
     const stale = setup({
-      stored: JSON.stringify({ roles: ['crew'], at: NOW - 10 * 60 * 60 * 1000 }),
+      stored: JSON.stringify({
+        roles: ['crew'],
+        at: NOW - 10 * 60 * 60 * 1000,
+      }),
     });
     expect(stale.requested).toEqual(['/.auth/me']);
     await stale.answer('/.auth/me', { clientPrincipal: null });
@@ -363,16 +401,23 @@ describe('checkAccount', () => {
     });
 
     it('does not redirect a Guest from the provisional roles while /api/me is pending', async () => {
-      const run = setup({ arrival: { fromSignIn: true, pathname: '/account/' } });
+      const run = setup({
+        arrival: { fromSignIn: true, pathname: '/account/' },
+      });
 
-      await run.answer('/.auth/me', authMe([], [{ typ: 'name', val: 'Gus Guest' }]));
+      await run.answer(
+        '/.auth/me',
+        authMe([], [{ typ: 'name', val: 'Gus Guest' }]),
+      );
 
       expect(run.events).toEqual(['tabs:', 'account:signedIn:Guest']);
     });
 
     it('does not redirect a Guest when /api/me hangs, since the roles are unconfirmed', async () => {
       vi.useFakeTimers();
-      const run = setup({ arrival: { fromSignIn: true, pathname: '/account/' } });
+      const run = setup({
+        arrival: { fromSignIn: true, pathname: '/account/' },
+      });
 
       run.release('/.auth/me', authMe([], [{ typ: 'name', val: 'Gus Guest' }]));
       await vi.advanceTimersByTimeAsync(0);
@@ -398,7 +443,12 @@ describe('checkAccount', () => {
     const guestAuthMe = authMe([], [{ typ: 'name', val: 'Gus Guest' }]);
     const apiGuest = { signedIn: true, id: 'g', roles: ['guest'] };
 
-    async function arrive(fromSignIn: boolean, pathname: string, auth: unknown, api: unknown) {
+    async function arrive(
+      fromSignIn: boolean,
+      pathname: string,
+      auth: unknown,
+      api: unknown,
+    ) {
       const run = setup({ arrival: { fromSignIn, pathname } });
       await run.answer('/.auth/me', auth);
       await run.answer('/api/me', api);
@@ -417,7 +467,9 @@ describe('checkAccount', () => {
 
     it('also sends a Guest the server reports with no roles at all', async () => {
       const api = { signedIn: true, id: 'g', roles: [] };
-      expect(await arrive(true, '/stats/', guestAuthMe, api)).toContain('redirect:/');
+      expect(await arrive(true, '/stats/', guestAuthMe, api)).toContain(
+        'redirect:/',
+      );
     });
 
     it('leaves a Guest who opened the account page from the menu alone', async () => {
@@ -430,7 +482,9 @@ describe('checkAccount', () => {
     });
 
     it('does not redirect from the home page, so there is no loop', async () => {
-      expect(await arrive(true, '/', guestAuthMe, apiGuest)).not.toContain('redirect:/');
+      expect(await arrive(true, '/', guestAuthMe, apiGuest)).not.toContain(
+        'redirect:/',
+      );
     });
 
     it('leaves an Owner who just signed in where they are', async () => {
@@ -446,7 +500,9 @@ describe('checkAccount', () => {
     });
 
     it('does not redirect a visitor who turns out to be signed out', async () => {
-      const run = setup({ arrival: { fromSignIn: true, pathname: '/account/' } });
+      const run = setup({
+        arrival: { fromSignIn: true, pathname: '/account/' },
+      });
       await run.answer('/.auth/me', { clientPrincipal: null });
       await run.done;
       expect(run.events).toEqual(['tabs:', 'account:signedOut']);

@@ -1,5 +1,8 @@
-// Email sending from the domain (docs/architecture/site/domain-and-email.md sections 2 and 3): svnasha-email with a customer-managed domain, and svnasha-acs that sends through it.
-// Two deployments: the first creates the domain and DNS records; after `az communication email domain initiate-verification`, the second links it.
+// Email sending from the domain (docs/architecture/site/domain-and-email.md
+// sections 2 and 3): svnasha-email with a customer-managed domain, and
+// svnasha-acs that sends through it. Two deployments: the first creates the
+// domain and DNS records; after
+// `az communication email domain initiate-verification`, the second links it.
 param emailServiceName string
 param communicationServiceName string
 param domainName string
@@ -14,10 +17,12 @@ param domainExists bool = false
 @description('Function app whose system identity may send email; empty skips the grant.')
 param functionAppName string = ''
 
-// ACS keeps data at rest in this geography; both resources themselves are global.
+// ACS keeps data at rest in this geography; both resources themselves are
+// global.
 var dataLocation = 'United States'
 
-// Design: docs/architecture/site/domain-and-email.md section 3: one no-reply sender until there's a mailbox.
+// Design: docs/architecture/site/domain-and-email.md section 3: one no-reply
+// sender until there's a mailbox.
 var senderUsername = 'donotreply'
 
 resource emailService 'Microsoft.Communication/emailServices@2025-09-01' = {
@@ -68,7 +73,8 @@ resource communication 'Microsoft.Communication/communicationServices@2025-09-01
   }
 }
 
-// Narrowest set Microsoft documents for sending with Entra; the built-in owner role can also list keys and delete.
+// Narrowest set Microsoft documents for sending with Entra; the built-in owner
+// role can also list keys and delete.
 resource senderRole 'Microsoft.Authorization/roleDefinitions@2022-04-01' = {
   name: guid(resourceGroup().id, 'svnasha-email-sender')
   properties: {
@@ -113,5 +119,6 @@ output senderAddress string = '${senderUsername}@${domainName}'
 output dkim object = { name: records.DKIM.name, value: records.DKIM.value, ttl: records.DKIM.ttl }
 output dkim2 object = { name: records.DKIM2.name, value: records.DKIM2.value, ttl: records.DKIM2.ttl }
 
-// Contract with the apex owner: these TXT values join the single `@` TXT record set; this module never writes `@`.
+// Contract with the apex owner: these TXT values join the single `@` TXT record
+// set; this module never writes `@`.
 output apexTxtValues array = [records.Domain.value, records.SPF.value]

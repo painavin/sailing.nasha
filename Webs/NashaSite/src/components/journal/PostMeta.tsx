@@ -10,7 +10,8 @@
  *
  * Abstract
  *
- *      The small labels of a post: its kind, its audience (a lock and a word, never colour alone) and its state.
+ *      The small labels of a post: its kind, its audience (a lock and a word,
+ *      never colour alone) and its state.
  *
  * Author
  *
@@ -24,7 +25,11 @@ const CHIP =
   'inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold tracking-wider uppercase';
 
 export function KindChip({ kind }: { kind: string }) {
-  return <span className={`${CHIP} border-current text-accent`}>{kindLabel(kind)}</span>;
+  return (
+    <span className={`${CHIP} border-current text-accent`}>
+      {kindLabel(kind)}
+    </span>
+  );
 }
 
 function LockIcon() {
@@ -60,7 +65,9 @@ export function AudienceBadge({ audience }: { audience: PostAudience }) {
 
 // Used by the editor's list, where a public post also says so.
 export function AudienceWord({ audience }: { audience: PostAudience }) {
-  return <span className="text-sm text-ink-muted">{AUDIENCE_LABELS[audience]}</span>;
+  return (
+    <span className="text-sm text-ink-muted">{AUDIENCE_LABELS[audience]}</span>
+  );
 }
 
 export function StateChip({ state }: { state: PostState }) {

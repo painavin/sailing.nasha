@@ -9,8 +9,8 @@
  *
  * Abstract
  *
- *      The one polite live line of a post list ("10 more posts loaded."), always in the page so it is announced when
- *      its words change.
+ *      The one polite live line of a post list ("10 more posts loaded."),
+ *      always in the page so it is announced when its words change.
  *
  * Author
  *

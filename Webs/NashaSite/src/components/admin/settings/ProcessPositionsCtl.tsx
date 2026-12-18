@@ -9,8 +9,8 @@
  *
  * Abstract
  *
- *      The Process positions row: two buttons that queue the work and answer at once, then a status line that follows
- *      it (queued, running, finished).
+ *      The Process positions row: two buttons that queue the work and answer at
+ *      once, then a status line that follows it (queued, running, finished).
  *
  * Author
  *
@@ -40,8 +40,10 @@ import {
 } from './process-model';
 import { button, idOf } from './ui';
 
-// 'sending' is the press in flight; 'watching' is a queued request the card follows until it finishes.
-export type ProcessPhase = 'idle' | 'sending' | 'confirm' | 'confirmHidden' | 'watching';
+// 'sending' is the press in flight; 'watching' is a queued request the card
+// follows until it finishes.
+export type ProcessPhase =
+  'idle' | 'sending' | 'confirm' | 'confirmHidden' | 'watching';
 
 const TONES: Record<Notice['tone'], string> = {
   good: 'text-emerald-800 dark:text-emerald-300',
@@ -56,9 +58,11 @@ export interface ProcessViewProps {
   loadFailed: boolean;
   phase: ProcessPhase;
   notice: Notice | null;
-  // A Rebuild that failed and was aborted: shown as an error until the Owner leaves or presses again.
+  // A Rebuild that failed and was aborted: shown as an error until the Owner
+  // leaves or presses again.
   failure?: ProcessFailure | null;
-  // The server's warning, with the count, shown in the second confirmation (phase 'confirmHidden').
+  // The server's warning, with the count, shown in the second confirmation
+  // (phase 'confirmHidden').
   hiddenWarning?: string | null;
   onProcess: () => void;
   onAskRebuild: () => void;
@@ -68,7 +72,16 @@ export interface ProcessViewProps {
 }
 
 export function ProcessPositionsView(props: ProcessViewProps) {
-  const { settingKey, label, last, loadFailed, phase, notice, hiddenWarning, failure } = props;
+  const {
+    settingKey,
+    label,
+    last,
+    loadFailed,
+    phase,
+    notice,
+    hiddenWarning,
+    failure,
+  } = props;
   const busy = phase === 'sending' || last?.running === true;
   return (
     <div className="flex w-full flex-col gap-2" aria-busy={busy}>
@@ -117,10 +130,19 @@ export function ProcessPositionsView(props: ProcessViewProps) {
           {failure.message}
         </p>
       ) : null}
-      <div role="status" aria-live="polite" id={idOf(settingKey, 'status')} className="text-sm">
-        {phase === 'sending' ? <p className="text-ink-muted">Sending the request…</p> : null}
+      <div
+        role="status"
+        aria-live="polite"
+        id={idOf(settingKey, 'status')}
+        className="text-sm"
+      >
+        {phase === 'sending' ? (
+          <p className="text-ink-muted">Sending the request…</p>
+        ) : null}
         {notice && phase !== 'sending' ? (
-          <p className={`flex items-start gap-1 font-semibold ${TONES[notice.tone]}`}>
+          <p
+            className={`flex items-start gap-1 font-semibold ${TONES[notice.tone]}`}
+          >
             {notice.tone === 'good' ? <Icon name="check" size={14} /> : null}
             {notice.text}
           </p>
@@ -139,7 +161,13 @@ export function ProcessPositionsView(props: ProcessViewProps) {
   );
 }
 
-export function ProcessPositionsCtl({ settingKey, label }: { settingKey: string; label: string }) {
+export function ProcessPositionsCtl({
+  settingKey,
+  label,
+}: {
+  settingKey: string;
+  label: string;
+}) {
   const [last, setLast] = useState<ProcessLast | null>(null);
   const [loadFailed, setLoadFailed] = useState(false);
   const [phase, setPhase] = useState<ProcessPhase>('idle');
@@ -148,11 +176,16 @@ export function ProcessPositionsCtl({ settingKey, label }: { settingKey: string;
   const [failure, setFailure] = useState<ProcessFailure | null>(null);
   // The failure times already shown, so each one is acknowledged once.
   const acknowledged = useRef<Set<string>>(new Set());
-  // Bumped to ask for the last run again: while a press is followed, and while a run started elsewhere is going.
+  // Bumped to ask for the last run again: while a press is followed, and while
+  // a run started elsewhere is going.
   const [reads, setReads] = useState(0);
   const alive = useRef<boolean>(true);
-  // What the card saw when the press was made (the last finished time) and how many times it has asked since.
-  const watch = useRef<{ baseline: string | null; polls: number }>({ baseline: null, polls: 0 });
+  // What the card saw when the press was made (the last finished time) and how
+  // many times it has asked since.
+  const watch = useRef<{ baseline: string | null; polls: number }>({
+    baseline: null,
+    polls: 0,
+  });
 
   useEffect(() => {
     alive.current = true;
@@ -178,7 +211,8 @@ export function ProcessPositionsCtl({ settingKey, label }: { settingKey: string;
     };
   }, [reads]);
 
-  // A failure the server holds is copied into the card; the next effect acknowledges it once it has been rendered.
+  // A failure the server holds is copied into the card; the next effect
+  // acknowledges it once it has been rendered.
   useEffect(() => {
     const held = last?.rebuildFailure ?? null;
     if (held !== null && !acknowledged.current.has(held.at)) {
@@ -193,7 +227,8 @@ export function ProcessPositionsCtl({ settingKey, label }: { settingKey: string;
     }
   }, [failure]);
 
-  // A followed press ends when its run has finished, or after MAX_POLLS asks with a plain "still running".
+  // A followed press ends when its run has finished, or after MAX_POLLS asks
+  // with a plain "still running".
   useEffect(() => {
     if (phase !== 'watching' || last === null) {
       return;
@@ -208,7 +243,8 @@ export function ProcessPositionsCtl({ settingKey, label }: { settingKey: string;
     }
   }, [phase, last, reads]);
 
-  // Asks again every POLL_MS while a followed press is open or a run started elsewhere is going; the timer is cleared on unmount.
+  // Asks again every POLL_MS while a followed press is open or a run started
+  // elsewhere is going; the timer is cleared on unmount.
   const polling = phase === 'watching' || last?.running === true;
   useEffect(() => {
     if (!polling) {
@@ -232,7 +268,8 @@ export function ProcessPositionsCtl({ settingKey, label }: { settingKey: string;
         return;
       }
       if (!outcome.ok && outcome.kind === 'confirmHidden') {
-        // Nothing was queued: ask again, saying how many hidden passages would become visible.
+        // Nothing was queued: ask again, saying how many hidden passages would
+        // become visible.
         setHiddenWarning(outcome.message);
         setPhase('confirmHidden');
         return;
@@ -242,7 +279,8 @@ export function ProcessPositionsCtl({ settingKey, label }: { settingKey: string;
         setNotice(noticeOfFailure(outcome));
         return;
       }
-      // Triggered: say so at once and follow the run in the background; the page is not held.
+      // Triggered: say so at once and follow the run in the background; the
+      // page is not held.
       watch.current = { baseline: last?.last?.finishedAt ?? null, polls: 0 };
       setNotice(noticeOfQueued(outcome.queued));
       setPhase('watching');

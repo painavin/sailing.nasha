@@ -9,9 +9,11 @@
  *
  * Abstract
  *
- *      The local SQLite file behind SqliteLogbookDocuments and SqliteAuditLog: Local only, so
- *      NashaWeb and NashaApp can share data that survives a restart. One short-lived connection per operation
- *      (no pool, so the file can be deleted any time); WAL and a busy timeout let two processes use it at once.
+ *      The local SQLite file behind SqliteLogbookDocuments and SqliteAuditLog:
+ *      Local only, so NashaWeb and NashaApp can share data that survives a
+ *      restart. One short-lived connection per operation (no pool, so the file
+ *      can be deleted any time); WAL and a busy timeout let two processes use
+ *      it at once.
  *
  * Author
  *
@@ -22,9 +24,7 @@ using System;
 using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
-
 using Microsoft.Data.Sqlite;
-
 using NashaLib.Settings;
 
 namespace NashaLib.Common;
@@ -32,7 +32,10 @@ namespace NashaLib.Common;
 internal sealed class SqliteDatabase
 {
     // How long a writer waits for another process's write to finish.
-    [FixedLimit(FixedLimitArea.Retries, "How long a writer waits for another process's write in the local database")]
+    [FixedLimit(
+        FixedLimitArea.Retries,
+        "How long a writer waits for another process's write in the local database"
+    )]
     internal static readonly TimeSpan BusyTimeout = TimeSpan.FromSeconds(30);
 
     // The repo's solution file marks its root.
@@ -100,8 +103,13 @@ internal sealed class SqliteDatabase
 
     public string Path { get; }
 
-    // A relative path is under the repo root (found from the working folder, then the app's folder), so every host agrees.
-    public static string ResolvePath(string path, string workingDirectory, string appDirectory)
+    // A relative path is under the repo root (found from the working folder,
+    // then the app's folder), so every host agrees.
+    public static string ResolvePath(
+        string path,
+        string workingDirectory,
+        string appDirectory
+    )
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(path);
 
@@ -110,13 +118,17 @@ internal sealed class SqliteDatabase
             return path;
         }
 
-        string root = FindRoot(workingDirectory) ?? FindRoot(appDirectory)
+        string root = FindRoot(workingDirectory)
+            ?? FindRoot(appDirectory)
             ?? throw new InvalidOperationException(
-                $"Can't find the repo root ({RootMarker}) above '{workingDirectory}' to place '{path}'; set {StorageOptions.SectionName}:{nameof(StorageOptions.SqlitePath)} to an absolute path.");
+                $"Can't find the repo root ({RootMarker}) above '{workingDirectory}' to place '{path}'; set {StorageOptions.SectionName}:{nameof(StorageOptions.SqlitePath)} to an absolute path."
+            );
         return System.IO.Path.Combine(root, path);
     }
 
-    public async Task<SqliteConnection> OpenAsync(CancellationToken cancellationToken)
+    public async Task<SqliteConnection> OpenAsync(
+        CancellationToken cancellationToken
+    )
     {
         await EnsureSchemaAsync(cancellationToken);
         return await OpenRawAsync(cancellationToken);
@@ -142,8 +154,11 @@ internal sealed class SqliteDatabase
                 System.IO.Directory.CreateDirectory(folder);
             }
 
-            await using SqliteConnection connection = await OpenRawAsync(cancellationToken);
-            // WAL is stored in the file, so it only needs setting once; readers then don't block the writer.
+            await using SqliteConnection connection = await OpenRawAsync(
+                cancellationToken
+            );
+            // WAL is stored in the file, so it only needs setting once; readers
+            // then don't block the writer.
             await using SqliteCommand command = connection.CreateCommand();
             command.CommandText = "PRAGMA journal_mode=WAL;" + Schema;
             await command.ExecuteNonQueryAsync(cancellationToken);
@@ -155,14 +170,17 @@ internal sealed class SqliteDatabase
         }
     }
 
-    private async Task<SqliteConnection> OpenRawAsync(CancellationToken cancellationToken)
+    private async Task<SqliteConnection> OpenRawAsync(
+        CancellationToken cancellationToken
+    )
     {
         SqliteConnection connection = new(_connectionString);
         try
         {
             await connection.OpenAsync(cancellationToken);
             await using SqliteCommand command = connection.CreateCommand();
-            command.CommandText = $"PRAGMA busy_timeout={(int)BusyTimeout.TotalMilliseconds};";
+            command.CommandText =
+                $"PRAGMA busy_timeout={(int)BusyTimeout.TotalMilliseconds};";
             await command.ExecuteNonQueryAsync(cancellationToken);
             return connection;
         }
@@ -175,9 +193,15 @@ internal sealed class SqliteDatabase
 
     private static string? FindRoot(string start)
     {
-        for (DirectoryInfo? folder = new(start); folder is not null; folder = folder.Parent)
+        for (
+            DirectoryInfo? folder = new(start);
+            folder is not null;
+            folder = folder.Parent
+        )
         {
-            if (File.Exists(System.IO.Path.Combine(folder.FullName, RootMarker)))
+            if (
+                File.Exists(System.IO.Path.Combine(folder.FullName, RootMarker))
+            )
             {
                 return folder.FullName;
             }

@@ -9,16 +9,17 @@
  *
  * Abstract
  *
- *      The logbook search: the words typed, and what the last search found, limited to the selected tile's set.
+ *      The logbook search: the words typed, and what the last search found,
+ *      limited to the selected tile's set.
  *
  * Author
  *
  *      Navin Pai
  *
  */
-// A search runs when the form is submitted (Enter or the Search button), not as the person types, so
-// a slow typist never meets the limit of 20 searches a minute; choosing another tile re-applies the
-// same words.
+// A search runs when the form is submitted (Enter or the Search button), not as
+// the person types, so a slow typist never meets the limit of 20 searches a
+// minute; choosing another tile re-applies the same words.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { ApiFailure, LogbookApi } from '../data/logbook-api';
 import { createRequestSequence, type TileId } from '../data/model';
@@ -52,20 +53,30 @@ export interface LogbookSearch {
 
 type SearchApi = Pick<LogbookApi, 'search' | 'loadPane'>;
 
-async function failedState(query: string, failure: ApiFailure): Promise<SearchState> {
-  const message = searchFailureText(failure) ?? (await readFailure(failure)).message;
+async function failedState(
+  query: string,
+  failure: ApiFailure,
+): Promise<SearchState> {
+  const message =
+    searchFailureText(failure) ?? (await readFailure(failure)).message;
   return { kind: 'failed', query, message };
 }
 
-export function useLogbookSearch(api: SearchApi | undefined, tile: TileId | null): LogbookSearch {
+export function useLogbookSearch(
+  api: SearchApi | undefined,
+  tile: TileId | null,
+): LogbookSearch {
   const [text, setText] = useState('');
   const [state, setState] = useState<SearchState>(IDLE);
   const [requests] = useState(createRequestSequence);
-  // The server's answer for the words last searched, before any tile narrows it.
+  // The server's answer for the words last searched, before any tile narrows
+  // it.
   const raw = useRef<{ query: string; hits: SearchHits } | null>(null);
-  // Tile → project ids, so changing the tile back and forth asks once; dropped by every new search.
+  // Tile → project ids, so changing the tile back and forth asks once; dropped
+  // by every new search.
   const members = useRef(new Map<TileId, Set<string>>());
-  // The tile now, for a search that was already on its way when the tile changed.
+  // The tile now, for a search that was already on its way when the tile
+  // changed.
   const currentTile = useRef(tile);
   useEffect(() => {
     currentTile.current = tile;
@@ -79,7 +90,8 @@ export function useLogbookSearch(api: SearchApi | undefined, tile: TileId | null
     setState(IDLE);
   }, [requests]);
 
-  // Shows the words last searched inside the tile's set (all projects with no tile).
+  // Shows the words last searched inside the tile's set (all projects with no
+  // tile).
   const apply = useCallback(
     async (isLatest: () => boolean) => {
       const found = raw.current;
@@ -89,7 +101,12 @@ export function useLogbookSearch(api: SearchApi | undefined, tile: TileId | null
       const chosen = currentTile.current;
       const scope = scopeOf(chosen);
       if (scope === null || chosen === null) {
-        setState({ kind: 'done', query: found.query, hits: found.hits, scope: null });
+        setState({
+          kind: 'done',
+          query: found.query,
+          hits: found.hits,
+          scope: null,
+        });
         return;
       }
       let ids = members.current.get(chosen);
@@ -109,7 +126,12 @@ export function useLogbookSearch(api: SearchApi | undefined, tile: TileId | null
         ids = loaded.data;
         members.current.set(chosen, ids);
       }
-      setState({ kind: 'done', query: found.query, hits: narrow(found.hits, ids), scope });
+      setState({
+        kind: 'done',
+        query: found.query,
+        hits: narrow(found.hits, ids),
+        scope,
+      });
     },
     [api],
   );

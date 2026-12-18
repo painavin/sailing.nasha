@@ -18,7 +18,11 @@ import type { paths } from '@site/api/schema';
 import { renderToStaticMarkup } from 'react-dom/server';
 import type { TrackFeature } from '@site/components/map/types';
 import { LiveCard } from '@site/components/where/LiveCard';
-import { LOAD_OLDER, LoadOlder, OLDER_NOT_SHOWN } from '@site/components/where/LoadOlder';
+import {
+  LOAD_OLDER,
+  LoadOlder,
+  OLDER_NOT_SHOWN,
+} from '@site/components/where/LoadOlder';
 import { PassageCard } from '@site/components/where/PassageCard';
 import { passageItems } from '@site/components/where/passage-items';
 import { sampleStay } from './stay-fixtures';
@@ -65,7 +69,11 @@ function sampleLeg(id: string, legIdx: number): TrackFeature {
     properties: {
       startedAt: '2026-01-01T00:00:00Z',
       endedAt: '2026-01-01T20:00:00Z',
-      times: ['2026-01-01T00:00:00Z', '2026-01-01T10:00:00Z', '2026-01-01T20:00:00Z'],
+      times: [
+        '2026-01-01T00:00:00Z',
+        '2026-01-01T10:00:00Z',
+        '2026-01-01T20:00:00Z',
+      ],
       legIdx,
       distanceM: 111_120,
     },
@@ -228,7 +236,9 @@ describe('LiveCard', () => {
 
   it('collapses to one line and says plainly when there is no GPS fix', () => {
     const strip = renderToStaticMarkup(<LiveCard {...props} open={false} />);
-    const none = renderToStaticMarkup(<LiveCard {...props} gpsFix={null} open />);
+    const none = renderToStaticMarkup(
+      <LiveCard {...props} gpsFix={null} open />,
+    );
 
     expect(strip).toContain('aria-expanded="false"');
     expect(strip).not.toContain('Follow');
@@ -237,8 +247,13 @@ describe('LiveCard', () => {
   });
 });
 
-// Legs as the Owner gets them: the server sent each a publicVisible flag. Everyone else gets none.
-function flagged(id: string, legIdx: number, publicVisible: boolean): TrackFeature {
+// Legs as the Owner gets them: the server sent each a publicVisible flag.
+// Everyone else gets none.
+function flagged(
+  id: string,
+  legIdx: number,
+  publicVisible: boolean,
+): TrackFeature {
   const leg = sampleLeg(id, legIdx);
   return { ...leg, properties: { ...leg.properties, publicVisible } };
 }
@@ -261,7 +276,8 @@ describe('PassageCard visibility overlay', () => {
   it('gives the Owner a real button on every Leg card, collapsed and expanded, with the state and the action in its name', () => {
     const html = render();
 
-    // leg-1 is the picked, expanded card (it shows From/To); leg-0 is collapsed.
+    // leg-1 is the picked, expanded card (it shows From/To); leg-0 is
+    // collapsed.
     expect(html).toContain('From ');
     expect(html.match(/data-visibility="/g)).toHaveLength(2);
     expect(html).toContain(`aria-label="${visibilityLabel(true)}"`);
@@ -270,17 +286,22 @@ describe('PassageCard visibility overlay', () => {
     expect(html).toContain(
       'the places it starts and ends can still show in the passages next to it',
     );
-    // Never inside the row button: no closing tag of a row button sits after an eye without its own opening.
+    // Never inside the row button: no closing tag of a row button sits after an
+    // eye without its own opening.
     expect(html.match(/<button/g)).toHaveLength(4);
     expect(html.match(/<\/button>/g)).toHaveLength(4);
   });
 
   it("puts the eye on the From and To line of the open card, and keeps the collapsed card's own row for it", () => {
     const html = render();
-    const open = html.slice(html.indexOf('From '), html.indexOf('</li>', html.indexOf('From ')));
+    const open = html.slice(
+      html.indexOf('From '),
+      html.indexOf('</li>', html.indexOf('From ')),
+    );
     const rows = html.split('<li ');
 
-    // The open card (leg-1, the first row) has no extra row; its From and To line keeps clear of the eye.
+    // The open card (leg-1, the first row) has no extra row; its From and To
+    // line keeps clear of the eye.
     expect(rows[1]).not.toContain('pb-14');
     expect(rows[1]).toContain('pr-12');
     expect(rows[1]).toContain('data-visibility');
@@ -295,7 +316,11 @@ describe('PassageCard visibility overlay', () => {
       <VisibilityButton visible pending={false} onToggle={() => undefined} />,
     );
     const hidden = renderToStaticMarkup(
-      <VisibilityButton visible={false} pending={false} onToggle={() => undefined} />,
+      <VisibilityButton
+        visible={false}
+        pending={false}
+        onToggle={() => undefined}
+      />,
     );
 
     expect(visible).not.toContain('M4 4l16 16');
@@ -338,7 +363,9 @@ describe('PassageCard visibility overlay', () => {
     expect(visibilityLabel(true)).toMatch(
       /^Not hidden\. The public sees it only when the privacy rules allow\. Hide it\. /,
     );
-    expect(visibilityLabel(false)).toMatch(/^Hidden from the public\. Show it\. /);
+    expect(visibilityLabel(false)).toMatch(
+      /^Hidden from the public\. Show it\. /,
+    );
     expect(visibilityLabel(true)).toContain(VISIBILITY_ENDS_NOTE);
     for (const text of [
       visibilityLabel(true),
@@ -353,17 +380,31 @@ describe('PassageCard visibility overlay', () => {
 
 describe('visibilityReducer', () => {
   it('goes pending on a click, applies only what the server confirmed, and ignores a second click meanwhile', () => {
-    const started = visibilityReducer(INITIAL_VISIBILITY, { type: 'start', id: 'leg-0' });
+    const started = visibilityReducer(INITIAL_VISIBILITY, {
+      type: 'start',
+      id: 'leg-0',
+    });
     const second = visibilityReducer(started, { type: 'start', id: 'leg-1' });
-    const done = visibilityReducer(started, { type: 'done', id: 'leg-0', visible: false });
+    const done = visibilityReducer(started, {
+      type: 'done',
+      id: 'leg-0',
+      visible: false,
+    });
 
     expect(started.pendingId).toBe('leg-0');
     expect(second).toBe(started);
-    expect(done).toEqual({ pendingId: null, confirmed: { 'leg-0': false }, failed: null });
+    expect(done).toEqual({
+      pendingId: null,
+      confirmed: { 'leg-0': false },
+      failed: null,
+    });
   });
 
   it('keeps the old state on a failure and says why in plain words, until the next try', () => {
-    const started = visibilityReducer(INITIAL_VISIBILITY, { type: 'start', id: 'leg-0' });
+    const started = visibilityReducer(INITIAL_VISIBILITY, {
+      type: 'start',
+      id: 'leg-0',
+    });
     const failed = visibilityReducer(started, {
       type: 'failed',
       id: 'leg-0',
@@ -383,23 +424,37 @@ describe('visibilityReducer', () => {
 describe('requestVisibility', () => {
   function clientAnswering(response: Response, data?: unknown) {
     const put = vi.fn(() =>
-      Promise.resolve({ response, data, error: response.ok ? undefined : { title: 'x' } }),
+      Promise.resolve({
+        response,
+        data,
+        error: response.ok ? undefined : { title: 'x' },
+      }),
     );
     return { client: { PUT: put } as unknown as Client<paths>, put };
   }
 
   it('sends the passage id in the path and the wanted state in the body', async () => {
-    const { client, put } = clientAnswering(new Response(null, { status: 200 }), {
-      visible: false,
-    });
+    const { client, put } = clientAnswering(
+      new Response(null, { status: 200 }),
+      {
+        visible: false,
+      },
+    );
 
-    const outcome = await requestVisibility(client, 'segment:nasha:leg:1', false);
+    const outcome = await requestVisibility(
+      client,
+      'segment:nasha:leg:1',
+      false,
+    );
 
     expect(outcome).toEqual({ ok: true, visible: false });
-    expect(put).toHaveBeenCalledWith('/api/tracking/passages/{segmentId}/visibility', {
-      params: { path: { segmentId: 'segment:nasha:leg:1' } },
-      body: { visible: false },
-    });
+    expect(put).toHaveBeenCalledWith(
+      '/api/tracking/passages/{segmentId}/visibility',
+      {
+        params: { path: { segmentId: 'segment:nasha:leg:1' } },
+        body: { visible: false },
+      },
+    );
   });
 
   it('answers a plain message for a refusal, a server error and no answer at all', async () => {
@@ -414,7 +469,9 @@ describe('requestVisibility', () => {
       true,
     );
     const offline = await requestVisibility(
-      { PUT: () => Promise.reject(new TypeError('offline')) } as unknown as Client<paths>,
+      {
+        PUT: () => Promise.reject(new TypeError('offline')),
+      } as unknown as Client<paths>,
       'a',
       true,
     );
@@ -434,9 +491,13 @@ describe('selection', () => {
     expect(resolveSelectedId(legs, [], 'gone')).toBe('leg-1');
     expect(resolveSelectedId(legs, [], null)).toBeNull();
     expect(resolveSelectedId([], [], undefined)).toBeNull();
-    expect(resolveSelectedId(legs, [sampleStay('stay-0', '2026-01-02T00:00:00Z')], 'stay-0')).toBe(
-      'stay-0',
-    );
+    expect(
+      resolveSelectedId(
+        legs,
+        [sampleStay('stay-0', '2026-01-02T00:00:00Z')],
+        'stay-0',
+      ),
+    ).toBe('stay-0');
   });
 
   it('puts the open passage away on a second click and opens any other', () => {

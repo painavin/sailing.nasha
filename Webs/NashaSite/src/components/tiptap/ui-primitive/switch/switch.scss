@@ -50,7 +50,8 @@
 
   &:focus-visible {
     border-color: var(--tiptap-switch-ring);
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--tiptap-switch-ring) 50%, transparent);
+    box-shadow: 0 0 0 3px
+      color-mix(in srgb, var(--tiptap-switch-ring) 50%, transparent);
   }
 
   &[data-disabled] {

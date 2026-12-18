@@ -27,13 +27,19 @@ import {
   locate,
   visitorTimeZone,
 } from '@site/components/timelapse/timeline';
-import { fetchTimelapseYear, fetchTimelapseYears } from '@site/components/timelapse/timelapse-api';
+import {
+  fetchTimelapseYear,
+  fetchTimelapseYears,
+} from '@site/components/timelapse/timelapse-api';
 
-// Made-up open-ocean positions; never a real place. Two four-hour legs three days apart, heading north at about 6 knots.
+// Made-up open-ocean positions; never a real place. Two four-hour legs three
+// days apart, heading north at about 6 knots.
 const HOUR_MS = 3_600_000;
 function leg(id: string, startIso: string, latStart: number): TrackFeature {
   const start = Date.parse(startIso);
-  const times = [0, 2, 4].map((hours) => new Date(start + hours * HOUR_MS).toISOString());
+  const times = [0, 2, 4].map((hours) =>
+    new Date(start + hours * HOUR_MS).toISOString(),
+  );
   return {
     type: 'Feature',
     id,
@@ -41,7 +47,12 @@ function leg(id: string, startIso: string, latStart: number): TrackFeature {
       type: 'LineString',
       coordinates: [0, 1, 2].map((stepIdx) => [10, latStart + stepIdx * 0.2]),
     },
-    properties: { startedAt: times[0] ?? '', endedAt: times[2] ?? '', times, legIdx: 0 },
+    properties: {
+      startedAt: times[0] ?? '',
+      endedAt: times[2] ?? '',
+      times,
+      legIdx: 0,
+    },
   };
 }
 
@@ -69,7 +80,11 @@ describe('buildTimeline', () => {
       id: 'frozen',
       properties: {
         ...first.properties,
-        times: [first.properties.startedAt, first.properties.startedAt, first.properties.startedAt],
+        times: [
+          first.properties.startedAt,
+          first.properties.startedAt,
+          first.properties.startedAt,
+        ],
       },
     };
 
@@ -125,7 +140,10 @@ describe('the timelapse calls', () => {
   function clientAnswering(handler: (path: string) => unknown): Client<paths> {
     return {
       GET: (path: string) =>
-        Promise.resolve({ data: handler(path), response: new Response('{}', { status: 200 }) }),
+        Promise.resolve({
+          data: handler(path),
+          response: new Response('{}', { status: 200 }),
+        }),
     } as unknown as Client<paths>;
   }
 
@@ -166,7 +184,10 @@ describe('the timelapse calls', () => {
           startedAt: item.properties.startedAt,
           endedAt: item.properties.endedAt,
           distanceNm: 14.2,
-          times: idx === 0 ? item.properties.times : item.properties.times.slice(0, 2),
+          times:
+            idx === 0
+              ? item.properties.times
+              : item.properties.times.slice(0, 2),
         })),
       })),
       2026,
@@ -178,10 +199,19 @@ describe('the timelapse calls', () => {
     }
     expect(result.data.source).toBe('public');
     expect(result.data.distanceNm).toBe(28.4);
-    expect(result.data.tracks.features.map((feature) => feature.id)).toEqual(['a', 'b']);
-    // The second leg had a time missing for its last point: that point is dropped, never guessed.
-    expect(result.data.tracks.features[1]?.geometry.coordinates).toHaveLength(2);
-    expect(result.data.tracks.features[0]?.properties.distanceM).toBeCloseTo(14.2 * 1852, 3);
+    expect(result.data.tracks.features.map((feature) => feature.id)).toEqual([
+      'a',
+      'b',
+    ]);
+    // The second leg had a time missing for its last point: that point is
+    // dropped, never guessed.
+    expect(result.data.tracks.features[1]?.geometry.coordinates).toHaveLength(
+      2,
+    );
+    expect(result.data.tracks.features[0]?.properties.distanceM).toBeCloseTo(
+      14.2 * 1852,
+      3,
+    );
   });
 
   it('passes a failure on as a failure', async () => {
@@ -219,7 +249,11 @@ describe('PlayCard in the season timelapse', () => {
 
   it("writes the scrubber in the caller's own time and ticks the joins", () => {
     const html = renderToStaticMarkup(
-      <PlayCard {...props} formatTime={(ms) => `T${ms.toString()}`} marks={[4 * HOUR_MS]} />,
+      <PlayCard
+        {...props}
+        formatTime={(ms) => `T${ms.toString()}`}
+        marks={[4 * HOUR_MS]}
+      />,
     );
 
     expect(html).toContain('T0');
@@ -274,7 +308,9 @@ describe('times in the visitors own zone', () => {
   it('asks the browser for the zone, with no explicit zone', () => {
     const spy = vi
       .spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions')
-      .mockReturnValue({ timeZone: 'Asia/Tokyo' } as Intl.ResolvedDateTimeFormatOptions);
+      .mockReturnValue({
+        timeZone: 'Asia/Tokyo',
+      } as Intl.ResolvedDateTimeFormatOptions);
 
     expect(visitorTimeZone()).toBe('Asia/Tokyo');
     spy.mockRestore();

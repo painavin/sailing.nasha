@@ -13,7 +13,14 @@
  *
  */
 import { countedFetch } from '../../api/in-flight';
-import { useEffect, useId, useReducer, useRef, useState, type FocusEvent } from 'react';
+import {
+  useEffect,
+  useId,
+  useReducer,
+  useRef,
+  useState,
+  type FocusEvent,
+} from 'react';
 import {
   checkAccount,
   GUEST_MENU_NOTE,
@@ -22,7 +29,11 @@ import {
   type AccountState,
   type SignedInAccount,
 } from '../../lib/account-control';
-import { cameFromSignInUrl, markSignIn, takeSignInMarker } from '../../lib/guest-landing';
+import {
+  cameFromSignInUrl,
+  markSignIn,
+  takeSignInMarker,
+} from '../../lib/guest-landing';
 import { isGuest } from '../../pages/account/_account';
 import {
   browserStorage,
@@ -40,7 +51,8 @@ import {
 } from '../../lib/site-tabs';
 
 interface Props {
-  // The page's own path at build time; replaced by the real path and query once the page runs.
+  // The page's own path at build time; replaced by the real path and query once
+  // the page runs.
   returnPath: string;
 }
 
@@ -55,7 +67,8 @@ const iconProps = {
   focusable: false,
 } as const;
 
-// Who is signed in comes from /.auth/me and /api/me after load, so the static page is the same for everyone.
+// Who is signed in comes from /.auth/me and /api/me after load, so the static
+// page is the same for everyone.
 export default function AccountControl({ returnPath }: Props) {
   const [view, setView] = useState<{ account: AccountState; path: string }>({
     account: { kind: 'checking' },
@@ -65,30 +78,41 @@ export default function AccountControl({ returnPath }: Props) {
   useEffect(() => {
     const unmounted = new AbortController();
     const storage = browserStorage();
-    // Taken here, before any await, so it is one-shot per page load whatever the checks do.
+    // Taken here, before any await, so it is one-shot per page load whatever
+    // the checks do.
     const fromSignIn =
-      takeSignInMarker(storage, Date.now()) || cameFromSignInUrl(window.location.search);
+      takeSignInMarker(storage, Date.now()) ||
+      cameFromSignInUrl(window.location.search);
     void checkAccount({
-      // Counted so the footer's health check waits for it; /.auth/me is SWA's, but counting it is harmless.
+      // Counted so the footer's health check waits for it; /.auth/me is SWA's,
+      // but counting it is harmless.
       fetchFn: countedFetch((input, init) => fetch(input, init)),
       storage,
       now: () => Date.now(),
       arrival: {
         fromSignIn,
         pathname: window.location.pathname,
-        // replace, not assign: Back must not return to the page that sent the Guest away.
+        // replace, not assign: Back must not return to the page that sent the
+        // Guest away.
         redirect: (path) => {
           window.location.replace(path);
         },
       },
       showTabs: (roles) => {
-        applyRoleVisibility(document.querySelectorAll<HTMLElement>(ROLE_GATED_SELECTOR), roles);
-        // Tells the inline first-paint script (roles-cache.ts) that a real check has drawn the tabs.
+        applyRoleVisibility(
+          document.querySelectorAll<HTMLElement>(ROLE_GATED_SELECTOR),
+          roles,
+        );
+        // Tells the inline first-paint script (roles-cache.ts) that a real
+        // check has drawn the tabs.
         document.documentElement.setAttribute(ROLES_CHECKED_ATTRIBUTE, '');
         document.dispatchEvent(new Event(TABS_CHANGED_EVENT));
       },
       showAccount: (account) => {
-        setView({ account, path: `${window.location.pathname}${window.location.search}` });
+        setView({
+          account,
+          path: `${window.location.pathname}${window.location.search}`,
+        });
       },
       cancelled: () => unmounted.signal.aborted,
     });
@@ -97,7 +121,9 @@ export default function AccountControl({ returnPath }: Props) {
     };
   }, []);
 
-  return <AccountView account={view.account} signInHref={signInHref(view.path)} />;
+  return (
+    <AccountView account={view.account} signInHref={signInHref(view.path)} />
+  );
 }
 
 interface ViewProps {
@@ -107,13 +133,17 @@ interface ViewProps {
 
 export function AccountView({ account, signInHref: href }: ViewProps) {
   if (account.kind !== 'signedIn') {
-    // While checking too: it works without JavaScript, and most visitors are signed out.
+    // While checking too: it works without JavaScript, and most visitors are
+    // signed out.
     return (
       <>
         <a
           href={href}
-          // global.css hides this one, same size, while the roles cache says someone is signed in.
-          {...(account.kind === 'checking' ? { 'data-account-checking': '' } : {})}
+          // global.css hides this one, same size, while the roles cache says
+          // someone is signed in.
+          {...(account.kind === 'checking'
+            ? { 'data-account-checking': '' }
+            : {})}
           onClick={() => {
             markSignIn(browserStorage(), Date.now());
           }}
@@ -128,7 +158,8 @@ export function AccountView({ account, signInHref: href }: ViewProps) {
   return <AccountMenu account={account} />;
 }
 
-// The empty innerHTML makes React leave the script-filled text alone; with plain empty spans, hydration wipes it.
+// The empty innerHTML makes React leave the script-filled text alone; with
+// plain empty spans, hydration wipes it.
 function PlaceholderChip() {
   return (
     <div
@@ -175,7 +206,10 @@ function AccountMenu({ account }: { account: SignedInAccount }) {
       return;
     }
     const onClick = (event: MouseEvent) => {
-      if (!(event.target instanceof Node) || !containerRef.current?.contains(event.target)) {
+      if (
+        !(event.target instanceof Node) ||
+        !containerRef.current?.contains(event.target)
+      ) {
         dispatch({ type: 'click-outside' });
       }
     };
@@ -238,7 +272,9 @@ function AccountMenu({ account }: { account: SignedInAccount }) {
         <div className="mb-1.5 border-b border-line px-3 pt-2.5 pb-3">
           <p className="font-bold break-words">{account.name}</p>
           <p className="text-ink-muted">Signed in · {account.roleLabel}</p>
-          {isGuest(account.roles) ? <p className="mt-1 text-ink-muted">{GUEST_MENU_NOTE}</p> : null}
+          {isGuest(account.roles) ? (
+            <p className="mt-1 text-ink-muted">{GUEST_MENU_NOTE}</p>
+          ) : null}
         </div>
         <ul>
           <li>
@@ -255,7 +291,8 @@ function AccountMenu({ account }: { account: SignedInAccount }) {
               href={SIGN_OUT_PATH}
               className={menuLinkClass}
               onClick={() => {
-                // Before navigating, so the next page can't draw the last person's tabs.
+                // Before navigating, so the next page can't draw the last
+                // person's tabs.
                 clearRolesCache(browserStorage());
               }}
             >

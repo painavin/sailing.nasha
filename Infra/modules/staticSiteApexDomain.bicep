@@ -1,5 +1,6 @@
-// The apex custom domain, validated by a TXT token (an apex can't hold the CNAME that cname-delegation needs).
-// Its PUT waits until validation succeeds, so main.bicep registers it in a separate first stage (the apex block).
+// The apex custom domain, validated by a TXT token (an apex can't hold the
+// CNAME that cname-delegation needs). Its PUT waits until validation succeeds,
+// so main.bicep registers it in a separate first stage (the apex block).
 param siteName string
 param domainName string
 

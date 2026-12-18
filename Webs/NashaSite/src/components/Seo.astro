@@ -12,8 +12,9 @@
  *
  * Abstract
  *
- *      Head tags for search engines and link previews (site-plumbing section 2 and
- *      docs/features.md#blog-and-journal). BaseLayout renders this inside <head>.
+ *      Head tags for search engines and link previews (site-plumbing section 2
+ *      and docs/features.md#blog-and-journal). BaseLayout renders this inside
+ *      <head>.
  *
  * Author
  *
@@ -42,8 +43,8 @@ interface Props {
 const { title, description, image, path } = Astro.props;
 const site = Astro.site ?? new URL(SITE_URL);
 const pagePath = path ?? Astro.url.pathname;
-// The 404 page is served at whatever address was missing, and signed-in pages hold nothing to index,
-// so neither gets a canonical.
+// The 404 page is served at whatever address was missing, and signed-in pages
+// hold nothing to index, so neither gets a canonical.
 const keptOut = isNotFoundPath(pagePath) || isKeptOutOfIndexPath(pagePath);
 const canonical = canonicalUrl(site, pagePath);
 const isHome = canonical === canonicalUrl(site, '/');
@@ -52,7 +53,11 @@ const shareImage = absoluteUrl(site, image ?? DEFAULT_SHARE_IMAGE.path);
 
 <title>{title}</title>
 <meta name="description" content={description} />
-{keptOut ? <meta name="robots" content="noindex" /> : <link rel="canonical" href={canonical} />}
+{keptOut ? (
+  <meta name="robots" content="noindex" />
+) : (
+  <link rel="canonical" href={canonical} />
+)}
 
 <meta property="og:type" content="website" />
 <meta property="og:site_name" content={SITE_NAME} />
@@ -64,8 +69,14 @@ const shareImage = absoluteUrl(site, image ?? DEFAULT_SHARE_IMAGE.path);
 {image === undefined && (
   <>
     <meta property="og:image:type" content="image/png" />
-    <meta property="og:image:width" content={String(DEFAULT_SHARE_IMAGE.width)} />
-    <meta property="og:image:height" content={String(DEFAULT_SHARE_IMAGE.height)} />
+    <meta
+      property="og:image:width"
+      content={String(DEFAULT_SHARE_IMAGE.width)}
+    />
+    <meta
+      property="og:image:height"
+      content={String(DEFAULT_SHARE_IMAGE.height)}
+    />
     <meta property="og:image:alt" content={DEFAULT_SHARE_IMAGE.alt} />
     <meta name="twitter:image:alt" content={DEFAULT_SHARE_IMAGE.alt} />
   </>

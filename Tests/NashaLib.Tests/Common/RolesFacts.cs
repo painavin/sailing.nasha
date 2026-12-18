@@ -26,7 +26,13 @@ namespace NashaLib.Tests;
 
 public class RolesFacts
 {
-    private static readonly Role[] _appRoles = [Role.Crew, Role.Lookout, Role.Editor, Role.Owner];
+    private static readonly Role[] _appRoles =
+    [
+        Role.Crew,
+        Role.Lookout,
+        Role.Editor,
+        Role.Owner,
+    ];
 
     [Theory]
     [InlineData(Role.Owner, Role.Owner, true)]
@@ -41,19 +47,29 @@ public class RolesFacts
     [InlineData(Role.Lookout, Role.Crew, false)]
     [InlineData(Role.Lookout, Role.Lookout, true)]
     [InlineData(Role.Crew, Role.Public, true)]
-    public void HigherRolesIncludeLowerOnesButCrewAndLookoutAreSeparate(Role held, Role required, bool satisfied)
+    public void HigherRolesIncludeLowerOnesButCrewAndLookoutAreSeparate(
+        Role held,
+        Role required,
+        bool satisfied
+    )
     {
-        Assert.Equal(satisfied, RoleRules.Satisfies(new HashSet<Role> { held }, required));
+        Assert.Equal(
+            satisfied,
+            RoleRules.Satisfies(new HashSet<Role> { held }, required)
+        );
     }
 
-    // Guest holds exactly the public's rights, so it satisfies Public and nothing else.
+    // Guest holds exactly the public's rights, so it satisfies Public and
+    // nothing else.
     [Fact]
     public void GuestSatisfiesOnlyPublic()
     {
         HashSet<Role> guest = new() { Role.Guest };
 
         Assert.True(RoleRules.Satisfies(guest, Role.Public));
-        Assert.All(_appRoles, role => Assert.False(RoleRules.Satisfies(guest, role)));
+        Assert.All(_appRoles, role =>
+            Assert.False(RoleRules.Satisfies(guest, role))
+        );
     }
 
     [Theory]
@@ -72,8 +88,12 @@ public class RolesFacts
         HashSet<Role> none = new();
 
         Assert.True(RoleRules.Satisfies(none, Role.Public));
-        Assert.All(_appRoles, role => Assert.False(RoleRules.Satisfies(none, role)));
-        Assert.False(RoleRules.Satisfies(new HashSet<Role> { Role.Owner }, (Role)99));
+        Assert.All(_appRoles, role =>
+            Assert.False(RoleRules.Satisfies(none, role))
+        );
+        Assert.False(
+            RoleRules.Satisfies(new HashSet<Role> { Role.Owner }, (Role)99)
+        );
     }
 
     [Theory]
@@ -91,29 +111,47 @@ public class RolesFacts
     [InlineData("admin", false, Role.Public)]
     [InlineData("", false, Role.Public)]
     [InlineData(null, false, Role.Public)]
-    [InlineData("\u043Ewner", false, Role.Public)]          // Cyrillic o
-    [InlineData("own\u0435r", false, Role.Public)]          // Cyrillic e
-    [InlineData("\uFF4Fwner", false, Role.Public)]          // fullwidth o
-    [InlineData("ow\u200Bner", false, Role.Public)]         // zero-width space
-    [InlineData("\u200Downer", false, Role.Public)]         // zero-width joiner
-    [InlineData("owner\uFEFF", false, Role.Public)]         // byte-order mark
-    [InlineData("o\u0301wner", false, Role.Public)]         // combining accent
-    [InlineData("ed\u0131tor", false, Role.Public)]         // dotless i
+    [InlineData("\u043Ewner", false, Role.Public)] // Cyrillic o
+    [InlineData("own\u0435r", false, Role.Public)] // Cyrillic e
+    [InlineData("\uFF4Fwner", false, Role.Public)] // fullwidth o
+    [InlineData("ow\u200Bner", false, Role.Public)] // zero-width space
+    [InlineData("\u200Downer", false, Role.Public)] // zero-width joiner
+    [InlineData("owner\uFEFF", false, Role.Public)] // byte-order mark
+    [InlineData("o\u0301wner", false, Role.Public)] // combining accent
+    [InlineData("ed\u0131tor", false, Role.Public)] // dotless i
     [InlineData("EDITOR", false, Role.Public)]
-    public void SiteRoleNamesMatchExactlyLikeEntraRoleValues(string? text, bool parsed, Role expected)
+    public void SiteRoleNamesMatchExactlyLikeEntraRoleValues(
+        string? text,
+        bool parsed,
+        Role expected
+    )
     {
-        Assert.Equal(parsed, RoleRules.TryParseSiteRoleName(text, out Role role));
+        Assert.Equal(
+            parsed,
+            RoleRules.TryParseSiteRoleName(text, out Role role)
+        );
         Assert.Equal(expected, role);
     }
 
     [Fact]
     public void SiteRoleNamesAreTheAppRoleValuesAndRoundTrip()
     {
-        Assert.Equal(["crew", "lookout", "editor", "owner"], _appRoles.Select(RoleRules.ToSiteRoleName));
-        Assert.Equal(_appRoles.Select(RoleRules.ToSiteRoleName).Order(), RoleRules.SiteRoleNames.Order());
+        Assert.Equal(
+            ["crew", "lookout", "editor", "owner"],
+            _appRoles.Select(RoleRules.ToSiteRoleName)
+        );
+        Assert.Equal(
+            _appRoles.Select(RoleRules.ToSiteRoleName).Order(),
+            RoleRules.SiteRoleNames.Order()
+        );
         Assert.All(_appRoles, role =>
         {
-            Assert.True(RoleRules.TryParseSiteRoleName(RoleRules.ToSiteRoleName(role), out Role parsed));
+            Assert.True(
+                RoleRules.TryParseSiteRoleName(
+                    RoleRules.ToSiteRoleName(role),
+                    out Role parsed
+                )
+            );
             Assert.Equal(role, parsed);
         });
     }
@@ -121,6 +159,8 @@ public class RolesFacts
     [Fact]
     public void PublicIsNeverAnAppRole()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => RoleRules.ToSiteRoleName(Role.Public));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            RoleRules.ToSiteRoleName(Role.Public)
+        );
     }
 }

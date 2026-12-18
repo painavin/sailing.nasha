@@ -5,16 +5,17 @@
  *
  * Abstract
  *
- *      One popup menu for the whole site: a button that opens a short list, closes on a pick, Escape (focus back on
- *      the button), Tab or a click outside, and moves with the arrow keys, Home and End.
+ *      One popup menu for the whole site: a button that opens a short list,
+ *      closes on a pick, Escape (focus back on the button), Tab or a click
+ *      outside, and moves with the arrow keys, Home and End.
  *
  * Author
  *
  *      Navin Pai
  *
  */
-// The logbook's Attach control and the Owner's Stay kind button both use it, so they behave alike on
-// a keyboard and on a phone. Styling is passed in.
+// The logbook's Attach control and the Owner's Stay kind button both use it, so
+// they behave alike on a keyboard and on a phone. Styling is passed in.
 import {
   useEffect,
   useRef,
@@ -27,7 +28,8 @@ import {
 export interface PopupMenuItem {
   key: string;
   content: ReactNode;
-  // The pick that is in force, for a menu that chooses a value: marked, and the one focused when the menu opens.
+  // The pick that is in force, for a menu that chooses a value: marked, and the
+  // one focused when the menu opens.
   current?: boolean;
 }
 
@@ -47,13 +49,16 @@ interface Props {
   wrapClassName?: string;
   menuClassName: string;
   itemClassName: string;
-  // A menu that chooses a value uses radio items, so a screen reader says which is current.
+  // A menu that chooses a value uses radio items, so a screen reader says which
+  // is current.
   itemRole?: 'menuitem' | 'menuitemradio';
-  // Put focus back on the button after a pick (a value menu); Attach leaves it, the file dialog takes it.
+  // Put focus back on the button after a pick (a value menu); Attach leaves it,
+  // the file dialog takes it.
   refocusOnPick?: boolean;
   // Extra props the wrapper needs, for example a data attribute for tests.
   wrapProps?: Record<string, string>;
-  // Rendered inside the wrapper after the menu (Attach keeps its hidden file inputs here).
+  // Rendered inside the wrapper after the menu (Attach keeps its hidden file
+  // inputs here).
   children?: ReactNode;
 }
 
@@ -88,11 +93,19 @@ export function PopupMenu({
       return;
     }
     const entries = [
-      ...(wrapRef.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]') ?? []),
+      ...(wrapRef.current?.querySelectorAll<HTMLElement>(
+        '[role^="menuitem"]',
+      ) ?? []),
     ];
-    (entries.find((entry) => entry.getAttribute('aria-checked') === 'true') ?? entries[0])?.focus();
+    (
+      entries.find((entry) => entry.getAttribute('aria-checked') === 'true') ??
+      entries[0]
+    )?.focus();
     const outside = (event: MouseEvent) => {
-      if (!(event.target instanceof Node) || wrapRef.current?.contains(event.target) !== true) {
+      if (
+        !(event.target instanceof Node) ||
+        wrapRef.current?.contains(event.target) !== true
+      ) {
         setOpen(false);
       }
     };
@@ -110,7 +123,11 @@ export function PopupMenu({
   };
 
   const onMenuKey = (event: KeyboardEvent<HTMLUListElement>) => {
-    const entries = [...event.currentTarget.querySelectorAll<HTMLElement>('[role^="menuitem"]')];
+    const entries = [
+      ...event.currentTarget.querySelectorAll<HTMLElement>(
+        '[role^="menuitem"]',
+      ),
+    ];
     const at = entries.indexOf(document.activeElement as HTMLElement);
     if (event.key === 'Escape') {
       event.preventDefault();
@@ -170,7 +187,11 @@ export function PopupMenu({
               <button
                 type="button"
                 role={itemRole}
-                aria-checked={itemRole === 'menuitemradio' ? entry.current === true : undefined}
+                aria-checked={
+                  itemRole === 'menuitemradio'
+                    ? entry.current === true
+                    : undefined
+                }
                 className={itemClassName}
                 onClick={(event) => {
                   event.stopPropagation();

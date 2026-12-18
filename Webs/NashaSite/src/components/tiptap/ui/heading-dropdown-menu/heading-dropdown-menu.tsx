@@ -57,7 +57,10 @@ export interface HeadingDropdownMenuProps
  *
  * For custom dropdown implementations, use the `useHeadingDropdownMenu` hook instead.
  */
-export const HeadingDropdownMenu = forwardRef<HTMLButtonElement, HeadingDropdownMenuProps>(
+export const HeadingDropdownMenu = forwardRef<
+  HTMLButtonElement,
+  HeadingDropdownMenuProps
+>(
   (
     {
       editor: providedEditor,

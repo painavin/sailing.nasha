@@ -11,8 +11,8 @@
  *
  * Abstract
  *
- *      The top of The boat page, with its h1: the cruising area is the Owner's region text from the public site
- *      values, in the browser.
+ *      The top of The boat page, with its h1: the cruising area is the Owner's
+ *      region text from the public site values, in the browser.
  *
  * Author
  *
@@ -24,7 +24,9 @@ import PageHeader from '../PageHeader.astro';
 import PublicText from '../PublicText';
 import { aboutPhoto, site } from '../../content/site';
 
-// The top of The boat page, with its <h1>. gps-fix-privacy section 1: the cruising area is the Owner's region text from the public site values, in the browser.
+// The top of The boat page, with its <h1>. gps-fix-privacy section 1: the
+// cruising area is the Owner's region text from the public site values, in the
+// browser.
 const facts = [
   { term: 'Boat', detail: `${site.boat} sailing catamaran` },
   { term: 'Built', detail: String(site.year) },
@@ -45,7 +47,9 @@ const facts = [
       class="aspect-[4/3] w-full rounded-3xl object-cover object-[45%_50%]"
     />
     {aboutPhoto.caption && (
-      <figcaption class="mt-3 text-sm text-ink-muted">{aboutPhoto.caption}</figcaption>
+      <figcaption class="mt-3 text-sm text-ink-muted">
+        {aboutPhoto.caption}
+      </figcaption>
     )}
   </figure>
   <div>
@@ -71,7 +75,11 @@ const facts = [
           <dt class="eyebrow text-ink-muted">{fact.term}</dt>
           <dd class="display mt-1 text-2xl">
             {fact.detail ?? (
-              <PublicText field="cruisingRegion" empty="Being planned." client:load />
+              <PublicText
+                field="cruisingRegion"
+                empty="Being planned."
+                client:load
+              />
             )}
           </dd>
         </div>

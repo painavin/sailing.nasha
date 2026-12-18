@@ -22,7 +22,8 @@ namespace NashaLib.Tests;
 
 public class ServiceIdentityFacts
 {
-    private static readonly ServiceIdentity _identity = ServiceIdentity.FromAssembly(typeof(HealthApi).Assembly);
+    private static readonly ServiceIdentity _identity =
+        ServiceIdentity.FromAssembly(typeof(HealthApi).Assembly);
 
     [Fact]
     public void UsesTheAssemblyName()
@@ -46,7 +47,12 @@ public class ServiceIdentityFacts
     [Fact]
     public void VersionAndBuildDateComeFromTheSameInstant()
     {
-        string expected = "0." + _identity.BuildDate!.Value.ToString("yy.MMdd.HHmm", CultureInfo.InvariantCulture);
+        string expected =
+            "0."
+            + _identity.BuildDate!.Value.ToString(
+                "yy.MMdd.HHmm",
+                CultureInfo.InvariantCulture
+            );
 
         Assert.Equal(expected, _identity.Version);
     }

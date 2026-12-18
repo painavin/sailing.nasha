@@ -51,7 +51,13 @@ describe('statItems', () => {
   it('uses the singular for one and the plural otherwise, for days and nights', () => {
     const units = statItems(stats).map((item) => item.unit?.short);
 
-    expect(units.slice(2, 7)).toEqual(['day', 'nights', 'nights', 'night', 'nights']);
+    expect(units.slice(2, 7)).toEqual([
+      'day',
+      'nights',
+      'nights',
+      'night',
+      'nights',
+    ]);
   });
 });
 
@@ -59,8 +65,19 @@ describe('statItems with no numbers yet', () => {
   it('is a dash for every counter, so a built page can never hold a count', () => {
     const items = statItems();
 
-    expect(items.map((item) => item.value)).toEqual(['—', '—', '—', '—', '—', '—', '—', '—']);
-    expect(items.map((item) => item.label)).toEqual(statItems(stats).map((item) => item.label));
+    expect(items.map((item) => item.value)).toEqual([
+      '—',
+      '—',
+      '—',
+      '—',
+      '—',
+      '—',
+      '—',
+      '—',
+    ]);
+    expect(items.map((item) => item.label)).toEqual(
+      statItems(stats).map((item) => item.label),
+    );
     expect(items.map((item) => item.unit?.short)).toEqual([
       'nm',
       undefined,
@@ -76,7 +93,11 @@ describe('statItems with no numbers yet', () => {
 
 describe('powerItems', () => {
   it('lists solar, use and batteries with spoken units', () => {
-    const items = powerItems({ solarKwh: 3.4, usedKwh: 12, batteryPercent: 86.4 });
+    const items = powerItems({
+      solarKwh: 3.4,
+      usedKwh: 12,
+      batteryPercent: 86.4,
+    });
 
     expect(items.map((item) => item.label)).toEqual([
       'Solar today',

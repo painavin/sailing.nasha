@@ -10,8 +10,9 @@
  *
  * Abstract
  *
- *      A fetch for the generated client: reads get a per-attempt timeout and one retry; writes pass through
- *      untouched. The numbers are owned by site-design (API calls).
+ *      A fetch for the generated client: reads get a per-attempt timeout and
+ *      one retry; writes pass through untouched. The numbers are owned by
+ *      site-design (API calls).
  *
  * Author
  *
@@ -25,7 +26,8 @@ import { countedFetch } from './in-flight';
 
 const RETRYABLE_STATUS: ReadonlySet<number> = new Set([502, 503, 504]);
 
-// What the page's "Still waiting" notice reads: how many reads have been slower than SLOW_NOTICE_MS so far.
+// What the page's "Still waiting" notice reads: how many reads have been slower
+// than SLOW_NOTICE_MS so far.
 export interface SlowTracker {
   begin: (slowAfterMs: number) => () => void;
   subscribe: (listener: () => void) => () => void;
@@ -69,7 +71,8 @@ export function createSlowTracker(): SlowTracker {
 
 export const slowReads = createSlowTracker();
 
-// One page's reads: abortAll() cancels what is in flight (the page left) and the scope is usable again.
+// One page's reads: abortAll() cancels what is in flight (the page left) and
+// the scope is usable again.
 export interface RequestScope {
   signal(): AbortSignal;
   abortAll(): void;
@@ -110,7 +113,8 @@ export function createResilientFetch(
   } = options;
 
   return async (request) => {
-    // Never auto-retry or time out a write: it may have been applied (uploads have their own resume).
+    // Never auto-retry or time out a write: it may have been applied (uploads
+    // have their own resume).
     if (request.method !== 'GET' && request.method !== 'HEAD') {
       return baseFetch(request);
     }
@@ -122,7 +126,9 @@ export function createResilientFetch(
         if (lifetime !== undefined) {
           signals.push(lifetime);
         }
-        const attempt = new Request(request, { signal: AbortSignal.any(signals) });
+        const attempt = new Request(request, {
+          signal: AbortSignal.any(signals),
+        });
         const lastAttempt = attemptNo >= 2;
         let response: Response;
         try {
@@ -131,8 +137,12 @@ export function createResilientFetch(
           if (request.signal.aborted || lifetime?.aborted === true) {
             throw error;
           }
-          // A timeout or a network failure (fetch's TypeError) gets one more try.
-          if (lastAttempt || !(isTimeoutError(error) || error instanceof TypeError)) {
+          // A timeout or a network failure (fetch's TypeError) gets one more
+          // try.
+          if (
+            lastAttempt ||
+            !(isTimeoutError(error) || error instanceof TypeError)
+          ) {
             throw error;
           }
           continue;

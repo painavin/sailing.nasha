@@ -29,14 +29,18 @@ import type {
   UndoRedoAction,
   UseUndoRedoConfig,
 } from '@site/components/tiptap/ui/undo-redo-button';
-import { UNDO_REDO_SHORTCUT_KEYS, useUndoRedo } from '@site/components/tiptap/ui/undo-redo-button';
+import {
+  UNDO_REDO_SHORTCUT_KEYS,
+  useUndoRedo,
+} from '@site/components/tiptap/ui/undo-redo-button';
 
 // --- UI Primitives ---
 import type { ButtonProps } from '@site/components/tiptap/ui-primitive/button';
 import { Button } from '@site/components/tiptap/ui-primitive/button';
 import { Badge } from '@site/components/tiptap/ui-primitive/badge';
 
-export interface UndoRedoButtonProps extends Omit<ButtonProps, 'type'>, UseUndoRedoConfig {
+export interface UndoRedoButtonProps
+  extends Omit<ButtonProps, 'type'>, UseUndoRedoConfig {
   /**
    * Optional text to display alongside the icon.
    */
@@ -63,7 +67,10 @@ export function HistoryShortcutBadge({
  *
  * For custom button implementations, use the `useHistory` hook instead.
  */
-export const UndoRedoButton = forwardRef<HTMLButtonElement, UndoRedoButtonProps>(
+export const UndoRedoButton = forwardRef<
+  HTMLButtonElement,
+  UndoRedoButtonProps
+>(
   (
     {
       editor: providedEditor,
@@ -79,12 +86,13 @@ export const UndoRedoButton = forwardRef<HTMLButtonElement, UndoRedoButtonProps>
     ref,
   ) => {
     const { editor } = useTiptapEditor(providedEditor);
-    const { isVisible, handleAction, label, canExecute, Icon, shortcutKeys } = useUndoRedo({
-      editor,
-      action,
-      hideWhenUnavailable,
-      onExecuted,
-    });
+    const { isVisible, handleAction, label, canExecute, Icon, shortcutKeys } =
+      useUndoRedo({
+        editor,
+        action,
+        hideWhenUnavailable,
+        onExecuted,
+      });
 
     const handleClick = useCallback(
       (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -117,7 +125,12 @@ export const UndoRedoButton = forwardRef<HTMLButtonElement, UndoRedoButtonProps>
           <>
             <Icon className="tiptap-button-icon" />
             {text && <span className="tiptap-button-text">{text}</span>}
-            {showShortcut && <HistoryShortcutBadge action={action} shortcutKeys={shortcutKeys} />}
+            {showShortcut && (
+              <HistoryShortcutBadge
+                action={action}
+                shortcutKeys={shortcutKeys}
+              />
+            )}
           </>
         )}
       </Button>

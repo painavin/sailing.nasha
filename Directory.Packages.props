@@ -8,34 +8,85 @@
     <PackageVersion Include="Azure.Communication.Email" Version="1.1.0" />
     <PackageVersion Include="Azure.Identity" Version="1.21.0" />
     <PackageVersion Include="Azure.Monitor.Query.Logs" Version="1.0.0" />
-    <PackageVersion Include="Azure.Security.KeyVault.Secrets" Version="4.12.0" />
+    <PackageVersion
+      Include="Azure.Security.KeyVault.Secrets"
+      Version="4.12.0"
+    />
     <PackageVersion Include="Azure.Storage.Blobs" Version="12.30.2" />
     <PackageVersion Include="Azure.Storage.Queues" Version="12.28.2" />
-    <PackageVersion Include="Microsoft.Azure.Functions.Worker.Extensions.Storage.Queues" Version="5.5.6" />
+    <PackageVersion
+      Include="Microsoft.Azure.Functions.Worker.Extensions.Storage.Queues"
+      Version="5.5.6"
+    />
     <PackageVersion Include="CsvHelper" Version="33.1.0" />
     <PackageVersion Include="GeoTimeZone" Version="7.0.0" />
     <PackageVersion Include="Microsoft.ApplicationInsights" Version="2.23.0" />
-    <PackageVersion Include="Microsoft.ApplicationInsights.WorkerService" Version="2.23.0" />
+    <PackageVersion
+      Include="Microsoft.ApplicationInsights.WorkerService"
+      Version="2.23.0"
+    />
     <PackageVersion Include="Microsoft.AspNetCore.OpenApi" Version="11.0.0" />
     <PackageVersion Include="Microsoft.AspNetCore.TestHost" Version="11.0.0" />
     <!-- Pinned above the transitive 10.0.2: CVE-2026-128145 (GHSA-jhxf-6qff-p2jg), patched in 10.0.16 and 11.0.1. Remove when the packages that pull it in move past it. -->
     <PackageVersion Include="Microsoft.Bcl.Cryptography" Version="11.0.1" />
     <PackageVersion Include="Microsoft.Azure.Cosmos" Version="3.64.0" />
-    <PackageVersion Include="Microsoft.Azure.Functions.Worker" Version="2.52.0" />
-    <PackageVersion Include="Microsoft.Azure.Functions.Worker.ApplicationInsights" Version="2.51.0" />
-    <PackageVersion Include="Microsoft.Azure.Functions.Worker.Extensions.Http" Version="3.3.0" />
-    <PackageVersion Include="Microsoft.Azure.Functions.Worker.Extensions.Http.AspNetCore" Version="2.1.1" />
+    <PackageVersion
+      Include="Microsoft.Azure.Functions.Worker"
+      Version="2.52.0"
+    />
+    <PackageVersion
+      Include="Microsoft.Azure.Functions.Worker.ApplicationInsights"
+      Version="2.51.0"
+    />
+    <PackageVersion
+      Include="Microsoft.Azure.Functions.Worker.Extensions.Http"
+      Version="3.3.0"
+    />
+    <PackageVersion
+      Include="Microsoft.Azure.Functions.Worker.Extensions.Http.AspNetCore"
+      Version="2.1.1"
+    />
     <PackageVersion Include="Microsoft.Data.Sqlite" Version="11.0.0" />
-    <PackageVersion Include="Microsoft.Extensions.Configuration" Version="11.0.0" />
-    <PackageVersion Include="Microsoft.Extensions.Configuration.EnvironmentVariables" Version="11.0.0" />
-    <PackageVersion Include="Microsoft.Extensions.Diagnostics.Testing" Version="11.0.0" />
-    <PackageVersion Include="Microsoft.Extensions.DependencyInjection" Version="11.0.0" />
-    <PackageVersion Include="Microsoft.Extensions.TimeProvider.Testing" Version="11.0.1" />
-    <PackageVersion Include="Microsoft.Extensions.Http.Resilience" Version="11.0.1" />
-    <PackageVersion Include="Microsoft.Azure.Functions.Worker.Extensions.Timer" Version="4.3.1" />
-    <PackageVersion Include="Microsoft.Extensions.Options.ConfigurationExtensions" Version="11.0.0" />
-    <PackageVersion Include="Microsoft.IdentityModel.JsonWebTokens" Version="8.25.0" />
-    <PackageVersion Include="Microsoft.IdentityModel.Protocols.OpenIdConnect" Version="8.25.0" />
+    <PackageVersion
+      Include="Microsoft.Extensions.Configuration"
+      Version="11.0.0"
+    />
+    <PackageVersion
+      Include="Microsoft.Extensions.Configuration.EnvironmentVariables"
+      Version="11.0.0"
+    />
+    <PackageVersion
+      Include="Microsoft.Extensions.Diagnostics.Testing"
+      Version="11.0.0"
+    />
+    <PackageVersion
+      Include="Microsoft.Extensions.DependencyInjection"
+      Version="11.0.0"
+    />
+    <PackageVersion
+      Include="Microsoft.Extensions.TimeProvider.Testing"
+      Version="11.0.1"
+    />
+    <PackageVersion
+      Include="Microsoft.Extensions.Http.Resilience"
+      Version="11.0.1"
+    />
+    <PackageVersion
+      Include="Microsoft.Azure.Functions.Worker.Extensions.Timer"
+      Version="4.3.1"
+    />
+    <PackageVersion
+      Include="Microsoft.Extensions.Options.ConfigurationExtensions"
+      Version="11.0.0"
+    />
+    <PackageVersion
+      Include="Microsoft.IdentityModel.JsonWebTokens"
+      Version="8.25.0"
+    />
+    <PackageVersion
+      Include="Microsoft.IdentityModel.Protocols.OpenIdConnect"
+      Version="8.25.0"
+    />
     <PackageVersion Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
     <PackageVersion Include="Newtonsoft.Json" Version="13.0.4" />
     <PackageVersion Include="System.CommandLine" Version="3.0.0" />

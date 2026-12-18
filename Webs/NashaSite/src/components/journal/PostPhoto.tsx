@@ -10,8 +10,9 @@
  *
  * Abstract
  *
- *      A photo of a post, loaded lazily from its short-lived read link, with the width and height of the media item.
- *      A photo that cannot be shown keeps its alt text in a box; an expired link offers Reload photo.
+ *      A photo of a post, loaded lazily from its short-lived read link, with
+ *      the width and height of the media item. A photo that cannot be shown
+ *      keeps its alt text in a box; an expired link offers Reload photo.
  *
  * Author
  *

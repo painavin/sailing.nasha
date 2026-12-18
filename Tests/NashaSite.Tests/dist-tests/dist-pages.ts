@@ -5,7 +5,8 @@
  *
  * Abstract
  *
- *      The built pages in dist/, shared by the checks in this folder. Run `pnpm build` first.
+ *      The built pages in dist/, shared by the checks in this folder. Run
+ *      `pnpm build` first.
  *
  * Author
  *
@@ -15,7 +16,15 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
 
-export const DIST = join(import.meta.dirname, '..', '..', '..', 'Webs', 'NashaSite', 'dist');
+export const DIST = join(
+  import.meta.dirname,
+  '..',
+  '..',
+  '..',
+  'Webs',
+  'NashaSite',
+  'dist',
+);
 
 function findPages(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -43,8 +52,11 @@ export function builtPages(): BuiltPage[] {
   }));
 }
 
-// The address a page is served at: "journal/index.html" → "/journal/", "404.html" → "/404.html".
+// The address a page is served at: "journal/index.html" → "/journal/",
+// "404.html" → "/404.html".
 export function servedPath(name: string): string {
   const path = `/${name.split('\\').join('/')}`;
-  return path.endsWith('/index.html') ? path.slice(0, -'index.html'.length) : path;
+  return path.endsWith('/index.html')
+    ? path.slice(0, -'index.html'.length)
+    : path;
 }

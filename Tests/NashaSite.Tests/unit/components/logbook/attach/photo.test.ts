@@ -31,8 +31,11 @@ interface SharpPhoto extends DecodedPhoto {
   pixels: Buffer;
 }
 
-// A stand-in for the browser's decode and canvas, built on sharp: rotation applied on decode, no metadata written on encode.
-const sharpCodec: PhotoCodec & { encodes: { width: number; height: number; quality: number }[] } = {
+// A stand-in for the browser's decode and canvas, built on sharp: rotation
+// applied on decode, no metadata written on encode.
+const sharpCodec: PhotoCodec & {
+  encodes: { width: number; height: number; quality: number }[];
+} = {
   encodes: [],
   decode: async (file) => {
     const { data, info } = await sharp(Buffer.from(await file.arrayBuffer()))
@@ -43,7 +46,11 @@ const sharpCodec: PhotoCodec & { encodes: { width: number; height: number; quali
       width: info.width,
       height: info.height,
       pixels: await sharp(data, {
-        raw: { width: info.width, height: info.height, channels: info.channels },
+        raw: {
+          width: info.width,
+          height: info.height,
+          channels: info.channels,
+        },
       })
         .png()
         .toBuffer(),
@@ -61,7 +68,10 @@ const sharpCodec: PhotoCodec & { encodes: { width: number; height: number; quali
 };
 
 const EXIF = {
-  IFD2: { DateTimeOriginal: '2026:12:03 18:02:11', OffsetTimeOriginal: '-05:00' },
+  IFD2: {
+    DateTimeOriginal: '2026:12:03 18:02:11',
+    OffsetTimeOriginal: '-05:00',
+  },
   IFD3: {
     GPSLatitudeRef: 'N',
     GPSLatitude: '24/1 33/1 0/1',
@@ -70,7 +80,11 @@ const EXIF = {
   },
 };
 
-async function jpegWithExif(width: number, height: number, noise = false): Promise<File> {
+async function jpegWithExif(
+  width: number,
+  height: number,
+  noise = false,
+): Promise<File> {
   const raw = Buffer.alloc(width * height * 3);
   if (noise) {
     for (let byteIdx = 0; byteIdx < raw.length; byteIdx += 1) {
@@ -84,10 +98,13 @@ async function jpegWithExif(width: number, height: number, noise = false): Promi
     .withMetadata({ orientation: 6 })
     .withExif(EXIF)
     .toBuffer();
-  return new File([new Uint8Array(bytes)], 'IMG_0001.HEIC.jpeg', { type: 'image/jpeg' });
+  return new File([new Uint8Array(bytes)], 'IMG_0001.HEIC.jpeg', {
+    type: 'image/jpeg',
+  });
 }
 
-// Walks the JPEG's segments for an APP1 "Exif" block (what a camera writes its GPS into).
+// Walks the JPEG's segments for an APP1 "Exif" block (what a camera writes its
+// GPS into).
 function hasExifSegment(bytes: Uint8Array): boolean {
   let at = 2;
   while (at + 4 < bytes.length && bytes[at] === 0xff) {
@@ -96,7 +113,10 @@ function hasExifSegment(bytes: Uint8Array): boolean {
       return false;
     }
     const length = ((bytes[at + 2] ?? 0) << 8) | (bytes[at + 3] ?? 0);
-    if (marker === 0xe1 && String.fromCharCode(...bytes.slice(at + 4, at + 8)) === 'Exif') {
+    if (
+      marker === 0xe1 &&
+      String.fromCharCode(...bytes.slice(at + 4, at + 8)) === 'Exif'
+    ) {
       return true;
     }
     at += 2 + length;
@@ -106,8 +126,12 @@ function hasExifSegment(bytes: Uint8Array): boolean {
 
 describe('captureTime', () => {
   it('uses the offset when the photo has one', () => {
-    expect(captureTime('2026:12:03 18:02:11', '-05:00')).toBe('2026-12-03T23:02:11.000Z');
-    expect(captureTime('2026:12:03 18:02:11', '+02:30')).toBe('2026-12-03T15:32:11.000Z');
+    expect(captureTime('2026:12:03 18:02:11', '-05:00')).toBe(
+      '2026-12-03T23:02:11.000Z',
+    );
+    expect(captureTime('2026:12:03 18:02:11', '+02:30')).toBe(
+      '2026-12-03T15:32:11.000Z',
+    );
   });
 
   it('reads a stamp with no offset as the browser’s local time', () => {
@@ -130,7 +154,9 @@ describe('preparePhoto', () => {
     expect(hasExifSegment(original)).toBe(true);
 
     const prepared = await preparePhoto(file, sharpCodec);
-    expect(prepared.capture).toMatchObject({ capturedAt: '2026-12-03T23:02:11.000Z' });
+    expect(prepared.capture).toMatchObject({
+      capturedAt: '2026-12-03T23:02:11.000Z',
+    });
     expect(prepared.capture?.latitude).toBeCloseTo(24.55, 3);
     expect(prepared.capture?.longitude).toBeCloseTo(-81.8, 3);
 
@@ -144,24 +170,36 @@ describe('preparePhoto', () => {
   });
 
   it('applies the rotation the camera recorded', async () => {
-    const prepared = await preparePhoto(await jpegWithExif(300, 200), sharpCodec);
+    const prepared = await preparePhoto(
+      await jpegWithExif(300, 200),
+      sharpCodec,
+    );
     // Orientation 6 turns a landscape file upright.
     expect([prepared.width, prepared.height]).toEqual([200, 300]);
-    const meta = await sharp(Buffer.from(await prepared.blob.arrayBuffer())).metadata();
+    const meta = await sharp(
+      Buffer.from(await prepared.blob.arrayBuffer()),
+    ).metadata();
     expect([meta.width, meta.height]).toEqual([200, 300]);
   });
 
   it('shrinks a large photo under the size limit, never past the long-edge steps', async () => {
     sharpCodec.encodes.length = 0;
-    const prepared = await preparePhoto(await jpegWithExif(3000, 2000, true), sharpCodec);
+    const prepared = await preparePhoto(
+      await jpegWithExif(3000, 2000, true),
+      sharpCodec,
+    );
     expect(prepared.blob.size).toBeLessThan(DEFAULT_MEDIA_LIMITS.maxPhotoBytes);
-    expect(Math.max(prepared.width, prepared.height)).toBeLessThanOrEqual(PHOTO.lowerEdges[0]);
+    expect(Math.max(prepared.width, prepared.height)).toBeLessThanOrEqual(
+      PHOTO.lowerEdges[0],
+    );
     expect(Math.max(prepared.width, prepared.height)).toBeGreaterThanOrEqual(
       PHOTO.lowerEdges[PHOTO.lowerEdges.length - 1] ?? 0,
     );
     const first = sharpCodec.encodes[0];
     expect(first?.quality).toBe(PHOTO.qualities[0]);
-    expect(Math.max(first?.width ?? 0, first?.height ?? 0)).toBe(PHOTO.lowerEdges[0]);
+    expect(Math.max(first?.width ?? 0, first?.height ?? 0)).toBe(
+      PHOTO.lowerEdges[0],
+    );
   }, 60_000);
 
   it('lowers the quality before it reduces the size', async () => {
@@ -174,7 +212,10 @@ describe('preparePhoto', () => {
         return Promise.resolve(new Blob([new Uint8Array(sizes.shift() ?? 1)]));
       },
     };
-    const prepared = await preparePhoto(new File([new Uint8Array([1])], 'a.jpg'), codec);
+    const prepared = await preparePhoto(
+      new File([new Uint8Array([1])], 'a.jpg'),
+      codec,
+    );
     expect(prepared.blob.size).toBe(900_000);
     expect(calls).toEqual([
       { width: 2048, quality: 0.85 },
@@ -182,7 +223,10 @@ describe('preparePhoto', () => {
       { width: 2048, quality: 0.65 },
     ]);
     // Past the quality floor, the next long edge is tried.
-    sizes = [...Array.from({ length: PHOTO.qualities.length }, () => 2_000_000), 500_000];
+    sizes = [
+      ...Array.from({ length: PHOTO.qualities.length }, () => 2_000_000),
+      500_000,
+    ];
     calls.length = 0;
     await preparePhoto(new File([new Uint8Array([1])], 'a.jpg'), codec);
     expect(calls.at(-1)).toEqual({ width: 1792, quality: 0.85 });
@@ -211,16 +255,23 @@ describe('preparePhoto', () => {
       decode: () => Promise.resolve({ width: 4000, height: 3000 }),
       encode: () => Promise.resolve(new Blob([new Uint8Array(1_200_000)])),
     };
-    const prepared = await preparePhoto(new File([new Uint8Array([1])], 'a.jpg'), codec, {
-      limits: { maxPhotoBytes: 1_500_000, photoLongEdgePx: 2048 },
-    });
+    const prepared = await preparePhoto(
+      new File([new Uint8Array([1])], 'a.jpg'),
+      codec,
+      {
+        limits: { maxPhotoBytes: 1_500_000, photoLongEdgePx: 2048 },
+      },
+    );
     expect(prepared.blob.size).toBe(1_200_000);
   });
 
   it('refuses a photo that stays too large at the smallest size', async () => {
     const codec: PhotoCodec = {
       decode: () => Promise.resolve({ width: 4000, height: 3000 }),
-      encode: () => Promise.resolve(new Blob([new Uint8Array(DEFAULT_MEDIA_LIMITS.maxPhotoBytes)])),
+      encode: () =>
+        Promise.resolve(
+          new Blob([new Uint8Array(DEFAULT_MEDIA_LIMITS.maxPhotoBytes)]),
+        ),
     };
     await expect(
       preparePhoto(new File([new Uint8Array([1])], 'a.jpg'), codec),
@@ -232,20 +283,26 @@ describe('preparePhoto', () => {
   it('says so, and uploads nothing, when the browser can’t decode the file', async () => {
     let encoded = false;
     const codec: PhotoCodec = {
-      decode: () => Promise.reject(new Error('The source image cannot be decoded.')),
+      decode: () =>
+        Promise.reject(new Error('The source image cannot be decoded.')),
       encode: () => {
         encoded = true;
         return Promise.resolve(new Blob());
       },
     };
-    const result = preparePhoto(new File([new Uint8Array([1, 2, 3])], 'IMG_2231.heic'), codec);
+    const result = preparePhoto(
+      new File([new Uint8Array([1, 2, 3])], 'IMG_2231.heic'),
+      codec,
+    );
     await expect(result).rejects.toBeInstanceOf(PhotoError);
     await expect(result).rejects.toThrow(UNREADABLE_PHOTO);
     expect(encoded).toBe(false);
   });
 
   it('reads nothing from a photo with no metadata', async () => {
-    const bytes = await sharp({ create: { width: 8, height: 8, channels: 3, background: '#fff' } })
+    const bytes = await sharp({
+      create: { width: 8, height: 8, channels: 3, background: '#fff' },
+    })
       .jpeg()
       .toBuffer();
     expect(await readCapture(new Uint8Array(bytes).buffer)).toBeNull();

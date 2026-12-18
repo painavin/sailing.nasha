@@ -76,16 +76,24 @@ describe('personLine', () => {
 
 describe('times', () => {
   it('shows a time in the boat zone and falls back to UTC, saying so, for an unknown zone', () => {
-    expect(formatBoatClock('2026-12-11T17:00:00+00:00', 'America/New_York')).toMatch(/12:00/);
-    expect(formatBoatClock('2026-12-11T17:00:00+00:00', 'Not/AZone')).toMatch(/UTC$/);
-    expect(formatBoatTime('2026-12-11T17:00:00+00:00', 'Not/AZone')).toMatch(/UTC$/);
+    expect(
+      formatBoatClock('2026-12-11T17:00:00+00:00', 'America/New_York'),
+    ).toMatch(/12:00/);
+    expect(formatBoatClock('2026-12-11T17:00:00+00:00', 'Not/AZone')).toMatch(
+      /UTC$/,
+    );
+    expect(formatBoatTime('2026-12-11T17:00:00+00:00', 'Not/AZone')).toMatch(
+      /UTC$/,
+    );
   });
 });
 
 describe('failureNotice', () => {
   it("shows the server's own words for a refusal", () => {
     expect(
-      failureNotice(failure(409, 'A test alarm is already running. Wait for it to finish.')),
+      failureNotice(
+        failure(409, 'A test alarm is already running. Wait for it to finish.'),
+      ),
     ).toEqual({
       tone: 'neutral',
       text: 'A test alarm is already running. Wait for it to finish.',
@@ -111,7 +119,9 @@ describe('failureNotice', () => {
   it('says plainly when signed out, when not the owner, and when nothing answered', () => {
     expect(failureNotice(failure(401, null)).text).toContain('signed out');
     expect(failureNotice(failure(403, null)).text).toContain('Only the owner');
-    expect(failureNotice(failure(0, null)).text).toContain('may or may not have been sent');
+    expect(failureNotice(failure(0, null)).text).toContain(
+      'may or may not have been sent',
+    );
   });
 });
 
@@ -119,7 +129,9 @@ describe('outcomes and cleared subscriptions', () => {
   it('is good only when everyone acknowledged', () => {
     expect(outcomeTone(sampleRunningTestAlarm)).toBe('neutral');
     expect(outcomeTone(sampleFinishedTestAlarm)).toBe('bad');
-    expect(outcomeTone({ ...sampleFinishedTestAlarm, outcome: 'allAcknowledged' })).toBe('good');
+    expect(
+      outcomeTone({ ...sampleFinishedTestAlarm, outcome: 'allAcknowledged' }),
+    ).toBe('good');
   });
 
   it('names whose subscription was removed', () => {
@@ -128,6 +140,8 @@ describe('outcomes and cleared subscriptions', () => {
       'Lars, Ola: email only, not rung. An email cannot be acknowledged, so it is not part of the result.',
     );
     expect(clearedLine([])).toBeNull();
-    expect(clearedLine(['Cy'])).toContain('Cy: the Pushover subscription no longer works');
+    expect(clearedLine(['Cy'])).toContain(
+      'Cy: the Pushover subscription no longer works',
+    );
   });
 });

@@ -5,29 +5,33 @@
  *
  * Abstract
  *
- *      The Owner's choice of what kind of stop a Stay was: a button the size of the eye's, to its left, showing the
- *      current kind's icon and opening a short menu of the kinds (the same PopupMenu as the logbook's Attach).
+ *      The Owner's choice of what kind of stop a Stay was: a button the size of
+ *      the eye's, to its left, showing the current kind's icon and opening a
+ *      short menu of the kinds (the same PopupMenu as the logbook's Attach).
  *
  * Author
  *
  *      Navin Pai
  *
  */
-// One pick saves at once; the parent restores the old kind if the save fails. Everyone else is shown
-// the kind as plain text, not this.
+// One pick saves at once; the parent restores the old kind if the save fails.
+// Everyone else is shown the kind as plain text, not this.
 import { PopupMenu } from '../ui/PopupMenu';
 import { STAY_KIND_LABEL, STAY_KINDS } from '../map/stay-kind';
 import { StayKindIcon } from '../map/stay-kind-icons';
 import type { StayKind } from '../map/types';
 
-// The eye's box, so the two buttons are one size (VisibilityButton uses the same classes).
+// The eye's box, so the two buttons are one size (VisibilityButton uses the
+// same classes).
 export const CARD_BUTTON_BOX =
   'grid size-9 place-items-center rounded-xl border border-line bg-surface text-ink hover:border-ink hover:bg-page focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-accent disabled:cursor-wait disabled:opacity-60 aria-busy:cursor-wait aria-busy:opacity-60';
 
 interface Props {
   stayId: string;
   kind: StayKind;
-  // The kind being saved, when a save is in flight; the button shows it meanwhile, says it is busy and ignores clicks (it stays focusable, so focus is kept).
+  // The kind being saved, when a save is in flight; the button shows it
+  // meanwhile, says it is busy and ignores clicks (it stays focusable, so focus
+  // is kept).
   pendingKind: StayKind | null;
   onChange: (kind: StayKind) => void;
 }

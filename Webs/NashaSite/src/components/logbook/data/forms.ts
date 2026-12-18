@@ -14,8 +14,9 @@
  *
  * Abstract
  *
- *      The logbook forms: what the person typed, checked before sending, turned into the API's request, and the API's
- *      refusals turned into words next to the right field.
+ *      The logbook forms: what the person typed, checked before sending, turned
+ *      into the API's request, and the API's refusals turned into words next to
+ *      the right field.
  *
  * Author
  *
@@ -36,7 +37,8 @@ import { withReference } from '../../../lib/trace-reference';
 import { assigneesOf } from './model';
 import { fromDateInput, toDateInput } from './time';
 
-// The values are owned by logbook section 9 (LogbookLimits); the server checks them again.
+// The values are owned by logbook section 9 (LogbookLimits); the server checks
+// them again.
 export const LIMITS = {
   title: 200,
   description: 4000,
@@ -46,7 +48,8 @@ export const LIMITS = {
   noteText: 4000,
 } as const;
 
-// The API's default (ProjectMoney.currency); a project keeps the currency it was saved with.
+// The API's default (ProjectMoney.currency); a project keeps the currency it
+// was saved with.
 export const DEFAULT_CURRENCY = 'USD';
 
 export type FieldErrors<K extends string = string> = Partial<Record<K, string>>;
@@ -58,7 +61,8 @@ export type FailureAction = 'signIn' | 'reload' | 'none';
 export interface FailureView {
   message: string;
   action: FailureAction;
-  // The button's words when the action is 'reload'; a read that failed says "Try again".
+  // The button's words when the action is 'reload'; a read that failed says
+  // "Try again".
   actionLabel?: string;
   fieldErrors: FieldErrors;
 }
@@ -66,7 +70,8 @@ export interface FailureView {
 export interface FieldSpec {
   // The form's own name for the field, which is also the request property.
   name: string;
-  // Words the API's message may use for it, for problem details that carry only a `detail`.
+  // Words the API's message may use for it, for problem details that carry only
+  // a `detail`.
   pattern: RegExp;
 }
 
@@ -75,19 +80,25 @@ function normaliseField(raw: string): string {
   return last.replace(/[^a-z0-9]/gi, '').toLowerCase();
 }
 
-export function fieldErrorsFrom(failure: ApiFailure, fields: readonly FieldSpec[]): FieldErrors {
+export function fieldErrorsFrom(
+  failure: ApiFailure,
+  fields: readonly FieldSpec[],
+): FieldErrors {
   const errors: FieldErrors = {};
   const problem = failure.problem;
   if (problem === null) {
     return errors;
   }
   for (const [raw, messages] of Object.entries(problem.errors)) {
-    const field = fields.find((spec) => normaliseField(spec.name) === normaliseField(raw));
+    const field = fields.find(
+      (spec) => normaliseField(spec.name) === normaliseField(raw),
+    );
     if (field !== undefined) {
       errors[field.name] = messages.join(' ');
     }
   }
-  // NashaApi's problems carry one `detail`; it goes by the field it names first, its subject.
+  // NashaApi's problems carry one `detail`; it goes by the field it names
+  // first, its subject.
   const detail = problem.detail;
   if (Object.keys(errors).length === 0 && detail !== null) {
     const subject = fields
@@ -101,7 +112,8 @@ export function fieldErrorsFrom(failure: ApiFailure, fields: readonly FieldSpec[
   return errors;
 }
 
-// A read is loading a page or list; a write is a save or delete. They fail differently for the person.
+// A read is loading a page or list; a write is a save or delete. They fail
+// differently for the person.
 export type Operation = 'read' | 'write';
 
 export interface DescribeOptions {
@@ -109,7 +121,10 @@ export interface DescribeOptions {
   fields?: readonly FieldSpec[];
 }
 
-export function describeFailure(failure: ApiFailure, options: DescribeOptions): FailureView {
+export function describeFailure(
+  failure: ApiFailure,
+  options: DescribeOptions,
+): FailureView {
   const view = describeFailureBase(failure, options);
   return {
     ...view,
@@ -120,7 +135,10 @@ export function describeFailure(failure: ApiFailure, options: DescribeOptions): 
   };
 }
 
-function describeFailureBase(failure: ApiFailure, options: DescribeOptions): FailureView {
+function describeFailureBase(
+  failure: ApiFailure,
+  options: DescribeOptions,
+): FailureView {
   const { operation, fields = [] } = options;
   const detail = failure.problem?.detail ?? null;
   const write = operation === 'write';
@@ -158,7 +176,8 @@ function describeFailureBase(failure: ApiFailure, options: DescribeOptions): Fai
       };
     case 'validation':
       return {
-        message: detail ?? 'Some of the details need fixing before this can be saved.',
+        message:
+          detail ?? 'Some of the details need fixing before this can be saved.',
         action: 'none',
         fieldErrors: fieldErrorsFrom(failure, fields),
       };
@@ -220,7 +239,8 @@ export function emptyProjectForm(settings: Settings): ProjectForm {
     startDate: '',
     completedDate: '',
     dueDate: '',
-    // A new project starts on the signed-in person, or nobody when they can't be assigned.
+    // A new project starts on the signed-in person, or nobody when they can't
+    // be assigned.
     assignedTo: settings.currentAssignee?.key ?? '',
     budget: '',
   };
@@ -230,7 +250,10 @@ function moneyText(value: number | string | null | undefined): string {
   return value === null || value === undefined ? '' : String(toNumber(value));
 }
 
-export function projectFormFrom(project: Project, timeZone: string): ProjectForm {
+export function projectFormFrom(
+  project: Project,
+  timeZone: string,
+): ProjectForm {
   return {
     title: project.title,
     description: project.description ?? '',
@@ -260,8 +283,9 @@ function parseAmount(text: string): number | null | 'invalid' {
   return Number.isFinite(value) && value >= 0 ? value : 'invalid';
 }
 
-// The same rules the server applies, so most mistakes are caught before sending.
-// `settings` lists who can be chosen; `unchanged` is the project's stored assignee, allowed even if they've left the list.
+// The same rules the server applies, so most mistakes are caught before
+// sending. `settings` lists who can be chosen; `unchanged` is the project's
+// stored assignee, allowed even if they've left the list.
 export interface AssigneeCheck {
   settings: Settings;
   unchanged: string | null;
@@ -285,21 +309,35 @@ export function validateProject(
     errors.category = 'Choose a category.';
   }
   if (form.status === 'Blocked' && form.blockedReason.trim() === '') {
-    errors.blockedReason = 'Say what it’s blocked by: parts, a rigger, the weather…';
-  } else if (form.status === 'Blocked' && tooLong(form.blockedReason, LIMITS.blockedReason)) {
+    errors.blockedReason =
+      'Say what it’s blocked by: parts, a rigger, the weather…';
+  } else if (
+    form.status === 'Blocked' &&
+    tooLong(form.blockedReason, LIMITS.blockedReason)
+  ) {
     errors.blockedReason = `Keep the reason to ${String(LIMITS.blockedReason)} characters.`;
   }
-  if (form.startDate !== '' && form.completedDate !== '' && form.completedDate < form.startDate) {
+  if (
+    form.startDate !== '' &&
+    form.completedDate !== '' &&
+    form.completedDate < form.startDate
+  ) {
     errors.completedDate = 'The finish date can’t be before the start date.';
   }
-  if (form.startDate !== '' && form.dueDate !== '' && form.dueDate < form.startDate) {
+  if (
+    form.startDate !== '' &&
+    form.dueDate !== '' &&
+    form.dueDate < form.startDate
+  ) {
     errors.dueDate = 'The due date can’t be before the start date.';
   }
   if (
     assignees !== null &&
     form.assignedTo !== '' &&
     form.assignedTo !== assignees.unchanged &&
-    !assigneesOf(assignees.settings).some((person) => person.key === form.assignedTo)
+    !assigneesOf(assignees.settings).some(
+      (person) => person.key === form.assignedTo,
+    )
   ) {
     errors.assignedTo = 'Choose someone from the list, or nobody.';
   }
@@ -321,8 +359,13 @@ function amountOrNull(text: string): number | null {
   return value === 'invalid' ? null : value;
 }
 
-// A date the person didn't touch goes back exactly as the API sent it, not moved to noon boat time.
-function dateFrom(value: string, original: string | null, timeZone: string): string | null {
+// A date the person didn't touch goes back exactly as the API sent it, not
+// moved to noon boat time.
+function dateFrom(
+  value: string,
+  original: string | null,
+  timeZone: string,
+): string | null {
   if (original !== null && value === toDateInput(original, timeZone)) {
     return original;
   }
@@ -336,7 +379,8 @@ export interface ProjectRequestOptions {
   original: Project | null;
 }
 
-// Money is sent only by those who may edit it: the API refuses it from anyone else.
+// Money is sent only by those who may edit it: the API refuses it from anyone
+// else.
 export function projectRequestFrom(
   form: ProjectForm,
   options: ProjectRequestOptions,
@@ -350,9 +394,14 @@ export function projectRequestFrom(
     category: form.category,
     priority: form.priority,
     status: form.status,
-    blockedReason: form.status === 'Blocked' ? textOrNull(form.blockedReason) : null,
+    blockedReason:
+      form.status === 'Blocked' ? textOrNull(form.blockedReason) : null,
     startDate: dateFrom(form.startDate, original?.startDate ?? null, timeZone),
-    completedDate: dateFrom(form.completedDate, original?.completedDate ?? null, timeZone),
+    completedDate: dateFrom(
+      form.completedDate,
+      original?.completedDate ?? null,
+      timeZone,
+    ),
     dueDate: dateFrom(form.dueDate, original?.dueDate ?? null, timeZone),
     money: canSeeMoney ? { budget, currency } : null,
     assignedTo: form.assignedTo === '' ? null : form.assignedTo,
@@ -377,7 +426,8 @@ export const TASK_FIELDS: readonly FieldSpec[] = [
   { name: 'notes', pattern: /\bnotes?\b/i },
 ];
 
-// A new task starts on the signed-in person too; editing shows the stored value.
+// A new task starts on the signed-in person too; editing shows the stored
+// value.
 export function emptyTaskForm(settings: Settings): TaskForm {
   return {
     name: '',
@@ -398,7 +448,10 @@ export function taskFormFrom(task: Task, timeZone: string): TaskForm {
   };
 }
 
-export function validateTask(form: TaskForm, settings: Settings): FieldErrors<keyof TaskForm> {
+export function validateTask(
+  form: TaskForm,
+  settings: Settings,
+): FieldErrors<keyof TaskForm> {
   const errors: FieldErrors<keyof TaskForm> = {};
   if (form.name.trim() === '') {
     errors.name = 'Say what the task is.';
@@ -438,8 +491,9 @@ export const NOTE_FIELDS: readonly FieldSpec[] = [
   { name: 'text', pattern: /\btext\b|\bnote\b/i },
 ];
 
-// `cost` is the Cost field's text, checked only for those who can see money, like the budget.
-// The text may be empty when the note has an attachment (`attachments` counts photos, PDFs and links).
+// `cost` is the Cost field's text, checked only for those who can see money,
+// like the budget. The text may be empty when the note has an attachment
+// (`attachments` counts photos, PDFs and links).
 export function validateNote(
   text: string,
   cost = '',
@@ -462,11 +516,14 @@ export function noteCostFrom(text: string): number | null {
   return amountOrNull(text);
 }
 
-export function noteCostText(value: number | string | null | undefined): string {
+export function noteCostText(
+  value: number | string | null | undefined,
+): string {
   return moneyText(value);
 }
 
-// Notes edited after they were written say so; a second's grace covers the create stamp itself.
+// Notes edited after they were written say so; a second's grace covers the
+// create stamp itself.
 export function wasEdited(note: Note): boolean {
   return Date.parse(note.updatedAt) - Date.parse(note.recordedAt) > 1000;
 }

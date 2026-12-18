@@ -10,9 +10,11 @@
  *
  * Abstract
  *
- *      The one TipTap extension list the editor and the reader share: everything that decides what a post's
- *      document can hold (the page starts with a heading, marks, lists, task lists, rule, alignment, the photo node
- *      with its mediaId and resize handles, YouTube). Editor-only helpers (placeholder, search, typography, file drop) are added by the editor.
+ *      The one TipTap extension list the editor and the reader share:
+ *      everything that decides what a post's document can hold (the page starts
+ *      with a heading, marks, lists, task lists, rule, alignment, the photo
+ *      node with its mediaId and resize handles, YouTube). Editor-only helpers
+ *      (placeholder, search, typography, file drop) are added by the editor.
  *
  * Author
  *
@@ -32,7 +34,8 @@ import Youtube from '@tiptap/extension-youtube';
 import StarterKit from '@tiptap/starter-kit';
 import type { Extensions } from '@tiptap/core';
 
-// The photo's id in the post's media list; the reader swaps the read link into src. Its alt, title, width, height and textAlign are TipTap's own.
+// The photo's id in the post's media list; the reader swaps the read link into
+// src. Its alt, title, width, height and textAlign are TipTap's own.
 export const PostImage = Image.extend({
   addAttributes() {
     return {
@@ -51,7 +54,8 @@ export const POST_EXTENSIONS: Extensions = [
   StarterKit.configure({
     document: false,
     link: false,
-    // The trailing node would be a heading here, because the first block of a post must be one.
+    // The trailing node would be a heading here, because the first block of a
+    // post must be one.
     trailingNode: false,
   }),
   PostDocument,
@@ -59,7 +63,8 @@ export const POST_EXTENSIONS: Extensions = [
     openOnClick: false,
     enableClickSelection: true,
     protocols: ['mailto'],
-    isAllowedUri: (url, context) => LINK_SCHEMES.test(url) && context.defaultValidate(url),
+    isAllowedUri: (url, context) =>
+      LINK_SCHEMES.test(url) && context.defaultValidate(url),
     HTMLAttributes: { rel: 'noopener noreferrer nofollow', target: '_blank' },
   }),
   TextAlign.configure({ types: ['heading', 'paragraph', 'image'] }),
@@ -70,7 +75,8 @@ export const POST_EXTENSIONS: Extensions = [
   Superscript,
   Subscript,
   Youtube.configure({ nocookie: true, controls: true }),
-  // Dragging a corner changes the width and height attributes (display only; the file is not changed).
+  // Dragging a corner changes the width and height attributes (display only;
+  // the file is not changed).
   PostImage.configure({
     inline: false,
     resize: {

@@ -36,7 +36,10 @@ function Switch({
       className={cn('tiptap-switch', className)}
       {...props}
     >
-      <SwitchPrimitive.Thumb data-slot="tiptap-switch-thumb" className="tiptap-switch-thumb" />
+      <SwitchPrimitive.Thumb
+        data-slot="tiptap-switch-thumb"
+        className="tiptap-switch-thumb"
+      />
     </SwitchPrimitive.Root>
   );
 }

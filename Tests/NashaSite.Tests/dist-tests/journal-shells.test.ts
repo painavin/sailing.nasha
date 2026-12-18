@@ -10,8 +10,9 @@
  *
  * Abstract
  *
- *      The three journal pages are shells: no built page carries a post, the post and editor pages are kept out of
- *      search engines, and the Journal index stays indexable. Run after `pnpm build`.
+ *      The three journal pages are shells: no built page carries a post, the
+ *      post and editor pages are kept out of search engines, and the Journal
+ *      index stays indexable. Run after `pnpm build`.
  *
  * Author
  *
@@ -50,14 +51,18 @@ describe('journal shells', () => {
     ]) {
       const html = page(name);
       expect(html, `${name} has a post card`).not.toContain('class="post-card');
-      expect(html, `${name} has a post body`).not.toContain('class="post-prose');
+      expect(html, `${name} has a post body`).not.toContain(
+        'class="post-prose',
+      );
     }
   });
 
   it('keeps the post and editor pages out of the index', () => {
     for (const name of ['journal/post/index.html', 'journal/edit/index.html']) {
       const html = page(name);
-      expect(html, `${name} is indexable`).toContain('<meta name="robots" content="noindex">');
+      expect(html, `${name} is indexable`).toContain(
+        '<meta name="robots" content="noindex">',
+      );
       expect(html, `${name} has a canonical`).not.toContain('rel="canonical"');
     }
   });
@@ -67,6 +72,8 @@ describe('journal shells', () => {
   });
 
   it('shows the editor link to nobody until the roles are known', () => {
-    expect(page('journal/index.html')).toMatch(/<p[^>]*data-show-for="editor owner"[^>]*hidden/);
+    expect(page('journal/index.html')).toMatch(
+      /<p[^>]*data-show-for="editor owner"[^>]*hidden/,
+    );
   });
 });

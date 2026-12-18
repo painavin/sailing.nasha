@@ -24,17 +24,19 @@ import {
 const SAMPLE = { latitude: 10, longitude: 20 };
 
 function fake(behaviour: 'ok' | 'denied' | 'throws' | 'never' | 'bad') {
-  const getCurrentPosition = vi.fn<GeolocationLike['getCurrentPosition']>((onSuccess, onError) => {
-    if (behaviour === 'ok') {
-      onSuccess({ coords: SAMPLE });
-    } else if (behaviour === 'bad') {
-      onSuccess({ coords: { latitude: Number.NaN, longitude: 20 } });
-    } else if (behaviour === 'denied') {
-      onError({ code: 1 });
-    } else if (behaviour === 'throws') {
-      throw new Error('blocked');
-    }
-  });
+  const getCurrentPosition = vi.fn<GeolocationLike['getCurrentPosition']>(
+    (onSuccess, onError) => {
+      if (behaviour === 'ok') {
+        onSuccess({ coords: SAMPLE });
+      } else if (behaviour === 'bad') {
+        onSuccess({ coords: { latitude: Number.NaN, longitude: 20 } });
+      } else if (behaviour === 'denied') {
+        onError({ code: 1 });
+      } else if (behaviour === 'throws') {
+        throw new Error('blocked');
+      }
+    },
+  );
   return { getCurrentPosition } satisfies GeolocationLike;
 }
 
@@ -57,9 +59,11 @@ describe('browserPosition', () => {
 
   it('gives null on a timeout or unavailable position (the error callback)', async () => {
     const geo = {
-      getCurrentPosition: vi.fn<GeolocationLike['getCurrentPosition']>((_ok, onError) => {
-        onError({ code: 3 });
-      }),
+      getCurrentPosition: vi.fn<GeolocationLike['getCurrentPosition']>(
+        (_ok, onError) => {
+          onError({ code: 3 });
+        },
+      ),
     };
     expect(await browserPosition(geo)).toBeNull();
   });

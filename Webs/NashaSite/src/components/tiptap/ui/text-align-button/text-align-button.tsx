@@ -25,7 +25,10 @@ import { parseShortcutKeys } from '@site/components/tiptap/tiptap-utils';
 import { useTiptapEditor } from '@site/components/tiptap/hooks/use-tiptap-editor';
 
 // --- Tiptap UI ---
-import type { TextAlign, UseTextAlignConfig } from '@site/components/tiptap/ui/text-align-button';
+import type {
+  TextAlign,
+  UseTextAlignConfig,
+} from '@site/components/tiptap/ui/text-align-button';
 import {
   TEXT_ALIGN_SHORTCUT_KEYS,
   useTextAlign,
@@ -39,7 +42,8 @@ import { Badge } from '@site/components/tiptap/ui-primitive/badge';
 type IconProps = React.SVGProps<SVGSVGElement>;
 type IconComponent = ({ className, ...props }: IconProps) => React.ReactElement;
 
-export interface TextAlignButtonProps extends Omit<ButtonProps, 'type'>, UseTextAlignConfig {
+export interface TextAlignButtonProps
+  extends Omit<ButtonProps, 'type'>, UseTextAlignConfig {
   /**
    * Optional text to display alongside the icon.
    */
@@ -52,7 +56,8 @@ export interface TextAlignButtonProps extends Omit<ButtonProps, 'type'>, UseText
   /**
    * Optional custom icon component to render instead of the default.
    */
-  icon?: React.MemoExoticComponent<IconComponent> | React.FC<IconProps> | undefined;
+  icon?:
+    React.MemoExoticComponent<IconComponent> | React.FC<IconProps> | undefined;
 }
 
 export function TextAlignShortcutBadge({
@@ -70,7 +75,10 @@ export function TextAlignShortcutBadge({
  *
  * For custom button implementations, use the `useTextAlign` hook instead.
  */
-export const TextAlignButton = forwardRef<HTMLButtonElement, TextAlignButtonProps>(
+export const TextAlignButton = forwardRef<
+  HTMLButtonElement,
+  TextAlignButtonProps
+>(
   (
     {
       editor: providedEditor,
@@ -87,13 +95,20 @@ export const TextAlignButton = forwardRef<HTMLButtonElement, TextAlignButtonProp
     ref,
   ) => {
     const { editor } = useTiptapEditor(providedEditor);
-    const { isVisible, handleTextAlign, label, canAlign, isActive, Icon, shortcutKeys } =
-      useTextAlign({
-        editor,
-        align,
-        hideWhenUnavailable,
-        onAligned,
-      });
+    const {
+      isVisible,
+      handleTextAlign,
+      label,
+      canAlign,
+      isActive,
+      Icon,
+      shortcutKeys,
+    } = useTextAlign({
+      editor,
+      align,
+      hideWhenUnavailable,
+      onAligned,
+    });
 
     const handleClick = useCallback(
       (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -130,7 +145,12 @@ export const TextAlignButton = forwardRef<HTMLButtonElement, TextAlignButtonProp
           <>
             <RenderIcon className="tiptap-button-icon" />
             {text && <span className="tiptap-button-text">{text}</span>}
-            {showShortcut && <TextAlignShortcutBadge align={align} shortcutKeys={shortcutKeys} />}
+            {showShortcut && (
+              <TextAlignShortcutBadge
+                align={align}
+                shortcutKeys={shortcutKeys}
+              />
+            )}
           </>
         )}
       </Button>

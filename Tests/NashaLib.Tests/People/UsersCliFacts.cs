@@ -9,8 +9,9 @@
  *
  * Abstract
  *
- *      The users verbs in the command tree: --apply is what makes a run count as writing for the production guard, and the
- *      verbs refuse --env because they only ever act on the real tenant.
+ *      The users verbs in the command tree: --apply is what makes a run count
+ *      as writing for the production guard, and the verbs refuse --env because
+ *      they only ever act on the real tenant.
  *
  * Author
  *
@@ -28,10 +29,13 @@ namespace NashaLib.Tests;
 
 public class UsersCliFacts
 {
-    private static NashaCli NewCli() => new(_ => throw new InvalidOperationException("not built in this test"));
+    private static NashaCli NewCli() =>
+        new(_ => throw new InvalidOperationException("not built in this test"));
 
     private static ParseResult Parse(NashaCli cli, string commandLine) =>
-        cli.RootCommand.Parse(commandLine.Split(' ', StringSplitOptions.RemoveEmptyEntries));
+        cli.RootCommand.Parse(
+            commandLine.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+        );
 
     [Theory]
     [InlineData("users open-window --apply", true)]
@@ -41,7 +45,10 @@ public class UsersCliFacts
     [InlineData("users set-role --email a@b.co --role crew --apply", true)]
     [InlineData("users remove --email a@b.co --apply", true)]
     [InlineData("users remove --email a@b.co", false)]
-    [InlineData("users create --email a@b.co --display-name X --role crew --experimental --apply", true)]
+    [InlineData(
+        "users create --email a@b.co --display-name X --role crew --experimental --apply",
+        true
+    )]
     [InlineData("users status", false)]
     [InlineData("users list", false)]
     [InlineData("users roles", false)]
@@ -52,7 +59,9 @@ public class UsersCliFacts
         ParseResult parsed = Parse(cli, commandLine);
 
         Assert.Empty(parsed.Errors);
-        GuardedVerbAction action = Assert.IsType<GuardedVerbAction>(parsed.CommandResult.Command.Action);
+        GuardedVerbAction action = Assert.IsType<GuardedVerbAction>(
+            parsed.CommandResult.Command.Action
+        );
         Assert.Equal(writes, action.WritesFor(parsed));
     }
 
@@ -61,12 +70,30 @@ public class UsersCliFacts
     {
         NashaCli cli = NewCli();
 
-        Command users = cli.RootCommand.Subcommands.Single(command => command.Name == "users");
+        Command users = cli.RootCommand.Subcommands.Single(command =>
+            command.Name == "users"
+        );
 
         Assert.Equal(
-            ["assign", "close-window", "create", "list", "open-window", "remove", "roles", "set-role", "status", "unassign"],
-            users.Subcommands.Select(command => command.Name).Order(StringComparer.Ordinal));
-        Assert.All(users.Subcommands, command => Assert.IsType<GuardedVerbAction>(command.Action));
+            [
+                "assign",
+                "close-window",
+                "create",
+                "list",
+                "open-window",
+                "remove",
+                "roles",
+                "set-role",
+                "status",
+                "unassign",
+            ],
+            users
+                .Subcommands.Select(command => command.Name)
+                .Order(StringComparer.Ordinal)
+        );
+        Assert.All(users.Subcommands, command =>
+            Assert.IsType<GuardedVerbAction>(command.Action)
+        );
     }
 
     [Fact]
@@ -74,7 +101,9 @@ public class UsersCliFacts
     {
         NashaCli cli = NewCli();
 
-        Assert.NotNull(UsersSession.RefuseEnv(cli, Parse(cli, "users status --env prod")));
+        Assert.NotNull(
+            UsersSession.RefuseEnv(cli, Parse(cli, "users status --env prod"))
+        );
         Assert.Null(UsersSession.RefuseEnv(cli, Parse(cli, "users status")));
     }
 }

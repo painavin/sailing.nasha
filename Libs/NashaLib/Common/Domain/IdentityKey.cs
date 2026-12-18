@@ -5,7 +5,8 @@
  *
  * Abstract
  *
- *      Who is signed in: an External ID object id, and nothing else (no emails).
+ *      Who is signed in: an External ID object id, and nothing else (no
+ *      emails).
  *
  * Author
  *
@@ -18,7 +19,8 @@ using System.Linq;
 
 namespace NashaLib.Common;
 
-// Object ids only: an email in a sign-in can't be verified on our side, so it never decides who someone is.
+// Object ids only: an email in a sign-in can't be verified on our side, so it
+// never decides who someone is.
 public sealed record IdentityKey
 {
     private IdentityKey(string value)
@@ -33,20 +35,32 @@ public sealed record IdentityKey
     {
         if (objectId == Guid.Empty)
         {
-            throw new ArgumentException("The empty GUID is not an object id.", nameof(objectId));
+            throw new ArgumentException(
+                "The empty GUID is not an object id.",
+                nameof(objectId)
+            );
         }
 
         return new IdentityKey(objectId.ToString("D"));
     }
 
-    // Accepts a non-empty GUID in any format Guid.TryParse reads; emails and everything else are refused.
-    public static bool TryParse([NotNullWhen(true)] string? text, [NotNullWhen(true)] out IdentityKey? key)
+    // Accepts a non-empty GUID in any format Guid.TryParse reads; emails and
+    // everything else are refused.
+    public static bool TryParse(
+        [NotNullWhen(true)] string? text,
+        [NotNullWhen(true)] out IdentityKey? key
+    )
     {
         key = null;
 
-        // No trimming: surrounding whitespace means the value didn't come from Entra.
-        if (string.IsNullOrEmpty(text) || text.Any(char.IsWhiteSpace)
-            || !Guid.TryParse(text, out Guid objectId) || objectId == Guid.Empty)
+        // No trimming: surrounding whitespace means the value didn't come from
+        // Entra.
+        if (
+            string.IsNullOrEmpty(text)
+            || text.Any(char.IsWhiteSpace)
+            || !Guid.TryParse(text, out Guid objectId)
+            || objectId == Guid.Empty
+        )
         {
             return false;
         }

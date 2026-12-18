@@ -19,13 +19,9 @@
  *
  */
 using System.Net;
-
 using Microsoft.AspNetCore.Http;
-
 using NashaApi.Helpers;
-
 using Xunit;
-
 
 namespace NashaLib.Tests;
 
@@ -65,7 +61,9 @@ public sealed class ClientAddressFacts
     [InlineData("10.0.0.5", "10.0.0.5")]
     [InlineData("10.0.0.5, 127.0.0.1", "127.0.0.1")]
     public void WithNoPublicEntryTheLastValidOneIsUsed(
-        string header, string expected)
+        string header,
+        string expected
+    )
     {
         Assert.Equal(expected, From(header));
     }
@@ -75,10 +73,12 @@ public sealed class ClientAddressFacts
     {
         Assert.Equal(
             "192.0.2.44",
-            From("203.0.113.7, not-an-address", "192.0.2.44"));
+            From("203.0.113.7, not-an-address", "192.0.2.44")
+        );
         Assert.Equal(
             "203.0.113.7",
-            From("not-an-address, 203.0.113.7, 127.0.0.1"));
+            From("not-an-address, 203.0.113.7, 127.0.0.1")
+        );
     }
 
     [Fact]

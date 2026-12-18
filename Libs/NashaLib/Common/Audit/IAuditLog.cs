@@ -19,8 +19,9 @@
  *
  * Abstract
  *
- *      The audit log: append only. In Azure it is the write-once `audit` blob container;
- *      locally, a list. Callers append after a successful write, and a failed append fails the request.
+ *      The audit log: append only. In Azure it is the write-once `audit` blob
+ *      container; locally, a list. Callers append after a successful write, and
+ *      a failed append fails the request.
  *
  * Author
  *
@@ -32,13 +33,12 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-
-
 using NashaLib.Settings;
 
 namespace NashaLib.Common;
 
-// Names of what changed, never the values: an entry must not copy notes, money or anything personal.
+// Names of what changed, never the values: an entry must not copy notes, money
+// or anything personal.
 public sealed record AuditEntry(
     DateTimeOffset At,
     string Actor,
@@ -46,23 +46,33 @@ public sealed record AuditEntry(
     string Action,
     string TargetType,
     string TargetId,
-    IReadOnlyList<string> ChangedFields)
+    IReadOnlyList<string> ChangedFields
+)
 {
-    // Throws: an entry outside these is a bug in its caller, and the request must fail with it.
+    // Throws: an entry outside these is a bug in its caller, and the request
+    // must fail with it.
     public void EnsureValid()
     {
         if (!Vessels.IsKnown(VesselId))
         {
-            throw new ArgumentException($"Audit entry for unknown vessel '{VesselId}'.");
+            throw new ArgumentException(
+                $"Audit entry for unknown vessel '{VesselId}'."
+            );
         }
 
         ArgumentNullException.ThrowIfNull(ChangedFields);
-        if ((TargetId?.Length ?? 0) > AuditLimits.MaxTargetIdLength
+        if (
+            (TargetId?.Length ?? 0) > AuditLimits.MaxTargetIdLength
             || ChangedFields.Count > AuditLimits.MaxChangedFields
-            || ChangedFields.Any(field => string.IsNullOrEmpty(field) || field.Length > AuditLimits.MaxFieldNameLength))
+            || ChangedFields.Any(field =>
+                string.IsNullOrEmpty(field)
+                || field.Length > AuditLimits.MaxFieldNameLength
+            )
+        )
         {
             throw new ArgumentException(
-                $"Audit entry for {TargetType} {TargetId} is over the limits in {nameof(AuditLimits)} (docs/architecture/common/storage.md section 2).");
+                $"Audit entry for {TargetType} {TargetId} is over the limits in {nameof(AuditLimits)} (docs/architecture/common/storage.md section 2)."
+            );
         }
     }
 }
@@ -70,13 +80,25 @@ public sealed record AuditEntry(
 // Values in storage section 2; they keep one entry well inside an append block.
 public static class AuditLimits
 {
-    [FixedLimit(FixedLimitArea.Audit, "Longest target id in an audit entry", "characters")]
+    [FixedLimit(
+        FixedLimitArea.Audit,
+        "Longest target id in an audit entry",
+        "characters"
+    )]
     public const int MaxTargetIdLength = 200;
 
-    [FixedLimit(FixedLimitArea.Audit, "Most changed fields in one audit entry", "fields")]
+    [FixedLimit(
+        FixedLimitArea.Audit,
+        "Most changed fields in one audit entry",
+        "fields"
+    )]
     public const int MaxChangedFields = 50;
 
-    [FixedLimit(FixedLimitArea.Audit, "Longest changed field name in an audit entry", "characters")]
+    [FixedLimit(
+        FixedLimitArea.Audit,
+        "Longest changed field name in an audit entry",
+        "characters"
+    )]
     public const int MaxFieldNameLength = 100;
 }
 
@@ -100,7 +122,8 @@ public static class AuditActions
 
     public const string NoteDelete = "note.delete";
 
-    // Photos and PDFs: the slot is issued or renewed, the file is checked and marked Ready, the file is removed.
+    // Photos and PDFs: the slot is issued or renewed, the file is checked and
+    // marked Ready, the file is removed.
     public const string NoteAttachmentAdd = "note.attachment.add";
 
     public const string NoteAttachmentRenew = "note.attachment.renew";
@@ -109,7 +132,8 @@ public static class AuditActions
 
     public const string NoteAttachmentRemove = "note.attachment.remove";
 
-    // Posts: a PUT that makes or keeps a post Published, a take-down, and a delete. Saves of a Draft are not audited.
+    // Posts: a PUT that makes or keeps a post Published, a take-down, and a
+    // delete. Saves of a Draft are not audited.
     public const string PostPublish = "post.publish";
 
     public const string PostUnpublish = "post.unpublish";
@@ -119,64 +143,83 @@ public static class AuditActions
     // A person document deleted by logbook reassign-person --retire-from.
     public const string PersonRetire = "person.retire";
 
-    // A person document deleted by logbook reassign-person --merge: the same human's two sign-ins joined.
+    // A person document deleted by logbook reassign-person --merge: the same
+    // human's two sign-ins joined.
     public const string PersonMerge = "person.merge";
 
-    // Media blobs with no note or no attachment, deleted by logbook clean-orphans; one entry per run, counts only.
+    // Media blobs with no note or no attachment, deleted by logbook
+    // clean-orphans; one entry per run, counts only.
     public const string MediaOrphansRemove = "media.orphans.remove";
 
-    // GPS fixes written by tracking import-garmin; one entry per run, counts only.
+    // GPS fixes written by tracking import-garmin; one entry per run, counts
+    // only.
     public const string TelemetryImport = "telemetry.import";
 
-    // GPS fixes written by a push or a poll through the ingest core; one entry per request that wrote, counts only.
+    // GPS fixes written by a push or a poll through the ingest core; one entry
+    // per request that wrote, counts only.
     public const string TelemetryIngest = "telemetry.ingest";
 
-    // The derived lifetime-stats record rewritten by tracking stats; counts only, never a position.
+    // The derived lifetime-stats record rewritten by tracking stats; counts
+    // only, never a position.
     public const string StatsLifetimeCompute = "stats.lifetime.compute";
 
-    // One entry per processing run (the queue or the Process button), a stronger one for a rebuild, one for a lease takeover, and one when
-    // a processing request couldn't be queued (D8); field names only, never a position.
+    // One entry per processing run (the queue or the Process button), a
+    // stronger one for a rebuild, one for a lease takeover, and one when a
+    // processing request couldn't be queued (D8); field names only, never a
+    // position.
     public const string TrackingProcessRun = "tracking.process.run";
 
-    // The Owner hid a passage from the public or showed it again; one entry per real change, the field name says which, no id or time.
-    public const string TrackingPassageVisibility = "tracking.passage.visibility";
+    // The Owner hid a passage from the public or showed it again; one entry per
+    // real change, the field name says which, no id or time.
+    public const string TrackingPassageVisibility =
+        "tracking.passage.visibility";
 
-    // The Owner set the kind of a Stay (open item #75); the field name says which, no id, time or value.
+    // The Owner set the kind of a Stay (open item #75); the field name says
+    // which, no id, time or value.
     public const string TrackingStayKind = "tracking.stay.kind";
 
     public const string TrackingProcessRebuild = "tracking.process.rebuild";
 
     public const string TrackingProcessTakeover = "tracking.process.takeover";
 
-    public const string TrackingProcessRequestFailed = "tracking.process.request.failed";
+    public const string TrackingProcessRequestFailed =
+        "tracking.process.request.failed";
 
-    // The derived segments (legs and stays) rewritten by tracking process (D0); field names only, never a position.
+    // The derived segments (legs and stays) rewritten by tracking process (D0);
+    // field names only, never a position.
     public const string TrackingSegmentsCompute = "tracking.segments.compute";
 
-    // An owner setting saved or reset on the settings page; the entry names the setting, never the value.
+    // An owner setting saved or reset on the settings page; the entry names the
+    // setting, never the value.
     public const string SettingUpdate = "setting.update";
 
     public const string SettingReset = "setting.reset";
 
-    // Alarm thresholds and recipients: the stronger entry, written only for an edit that carried confirm (CLAUDE.md).
+    // Alarm thresholds and recipients: the stronger entry, written only for an
+    // edit that carried confirm (CLAUDE.md).
     public const string SettingAlarmUpdate = "setting.alarm.update";
 
     public const string SettingAlarmReset = "setting.alarm.reset";
 
-    // Privacy zones: the fields name "zone added", "zone removed" or "zone changed" with the zone's name, never a coordinate.
+    // Privacy zones: the fields name "zone added", "zone removed" or "zone
+    // changed" with the zone's name, never a coordinate.
     public const string SettingZoneUpdate = "setting.zone.update";
 
-    // Written BEFORE a settings change is stored: if it can't be written the change isn't made. "setting.aborted" says an intent
-    // was recorded and the write lost a race, so the trail never shows a change that didn't happen.
+    // Written BEFORE a settings change is stored: if it can't be written the
+    // change isn't made. "setting.aborted" says an intent was recorded and the
+    // write lost a race, so the trail never shows a change that didn't happen.
     public const string SettingIntent = "setting.intent";
 
     public const string SettingAborted = "setting.aborted";
 
-    // Alarm channels: who subscribed to or left Pushover alarms, whose stored key was cleared, an alert email set or cleared, and the
-    // application token replaced. The entry carries the person's name only, never a key, a token or an email.
+    // Alarm channels: who subscribed to or left Pushover alarms, whose stored
+    // key was cleared, an alert email set or cleared, and the application token
+    // replaced. The entry carries the person's name only, never a key, a token
+    // or an email.
     public const string AlertPushoverSubscribed = "alerts.pushover.subscribed";
 
-    public const string AlertPushoverUnsubscribed = "alerts.pushover.unsubscribed";
+    public const string AlertPushoverUnsubscribed =
+        "alerts.pushover.unsubscribed";
 
     public const string AlertPushoverKeyCleared = "alerts.pushover.key.cleared";
 
@@ -184,13 +227,16 @@ public static class AuditActions
 
     public const string AlertEmailCleared = "alerts.email.cleared";
 
-    public const string AlertPushoverTokenChanged = "alerts.pushover.token.changed";
+    public const string AlertPushoverTokenChanged =
+        "alerts.pushover.token.changed";
 
-    public const string AlertPushoverTokenChangeFailed = "alerts.pushover.token.change-failed";
+    public const string AlertPushoverTokenChangeFailed =
+        "alerts.pushover.token.change-failed";
 }
 
 public interface IAuditLog
 {
-    // Throws on failure, never swallows it: an edit that can't be audited must not look successful.
+    // Throws on failure, never swallows it: an edit that can't be audited must
+    // not look successful.
     Task AppendAsync(AuditEntry entry, CancellationToken cancellationToken);
 }

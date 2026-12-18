@@ -5,8 +5,9 @@
  *
  * Abstract
  *
- *      The Stay kinds as small line icons, in the eye button's style (24 grid, 2 px round strokes, currentColor so
- *      they follow the theme). Decorative: the words always sit beside or in the name of whatever shows one.
+ *      The Stay kinds as small line icons, in the eye button's style (24 grid,
+ *      2 px round strokes, currentColor so they follow the theme). Decorative:
+ *      the words always sit beside or in the name of whatever shows one.
  *
  * Author
  *
@@ -18,7 +19,8 @@ import type { ReactNode } from 'react';
 import type { StayKind } from './types';
 
 const PATHS: Record<StayKind, ReactNode> = {
-  // A ring at the top, a shaft with its stock, and the curved arms with their flukes.
+  // A ring at the top, a shaft with its stock, and the curved arms with their
+  // flukes.
   Anchor: (
     <>
       <circle cx="12" cy="5" r="2" />
@@ -27,7 +29,8 @@ const PATHS: Record<StayKind, ReactNode> = {
       <path d="M5 13v1a7 7 0 0 0 14 0v-1" />
     </>
   ),
-  // A mooring buoy: the ball with its band, the line down and the block on the bottom.
+  // A mooring buoy: the ball with its band, the line down and the block on the
+  // bottom.
   Mooring: (
     <>
       <circle cx="12" cy="8" r="5" />
@@ -36,7 +39,8 @@ const PATHS: Record<StayKind, ReactNode> = {
       <path d="M8.5 20h7" />
     </>
   ),
-  // A sailboat tied up beside a pier: hull, mast and sail, and the pier's deck on two posts.
+  // A sailboat tied up beside a pier: hull, mast and sail, and the pier's deck
+  // on two posts.
   Marina: (
     <>
       <path d="M3 16h11l-2 3.5H5Z" />
@@ -59,7 +63,13 @@ const PATHS: Record<StayKind, ReactNode> = {
   ),
 };
 
-export function StayKindIcon({ kind, size = 18 }: { kind: StayKind; size?: number }) {
+export function StayKindIcon({
+  kind,
+  size = 18,
+}: {
+  kind: StayKind;
+  size?: number;
+}) {
   return (
     <svg
       viewBox="0 0 24 24"

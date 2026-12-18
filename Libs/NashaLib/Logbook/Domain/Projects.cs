@@ -17,9 +17,9 @@
  *
  * Abstract
  *
- *      Projects, tasks and project notes: the records the logbook API, the stores and
- *      the site share.
- *      Limits are named here; their values are documented in logbook section 9 only.
+ *      Projects, tasks and project notes: the records the logbook API, the
+ *      stores and the site share. Limits are named here; their values are
+ *      documented in logbook section 9 only.
  *
  * Author
  *
@@ -29,19 +29,20 @@
 using System;
 using System.Collections.Generic;
 using System.Text.Json.Serialization;
-
 using NashaLib.Common;
 using NashaLib.Settings;
 
 namespace NashaLib.Logbook;
 
-// logbook section 1's statuses, in the order a project moves through them. Names, not numbers, on the wire; the gap at 3 is the retired
-// Testing; the stored names InProgress and Testing are no longer read.
+// logbook section 1's statuses, in the order a project moves through them.
+// Names, not numbers, on the wire; the gap at 3 is the retired Testing; the
+// stored names InProgress and Testing are no longer read.
 [JsonConverter(typeof(JsonStringEnumConverter<ProjectStatus>))]
 public enum ProjectStatus
 {
     Planned = 0,
     Active = 1,
+
     // Waiting on something (parts, a rigger, weather); BlockedReason says what.
     Blocked = 2,
     Complete = 4,
@@ -66,11 +67,20 @@ public enum ProjectTaskStatus
 }
 
 // Actors are External ID object ids, never names or emails.
-public sealed record AuditStamp(string CreatedBy, DateTimeOffset CreatedAt, string UpdatedBy, DateTimeOffset UpdatedAt);
+public sealed record AuditStamp(
+    string CreatedBy,
+    DateTimeOffset CreatedAt,
+    string UpdatedBy,
+    DateTimeOffset UpdatedAt
+);
 
-// Money area: only Editor and Owner ever see these values. What was spent is not stored: the response's
-// `money.spent` is the sum of the notes' costs, and a leftover `actualCost` property in a stored document is ignored.
-public sealed record ProjectMoney(decimal? Budget, string Currency = ProjectMoney.DefaultCurrency)
+// Money area: only Editor and Owner ever see these values. What was spent is
+// not stored: the response's `money.spent` is the sum of the notes' costs, and
+// a leftover `actualCost` property in a stored document is ignored.
+public sealed record ProjectMoney(
+    decimal? Budget,
+    string Currency = ProjectMoney.DefaultCurrency
+)
 {
     public const string DefaultCurrency = "USD";
 }
@@ -88,13 +98,16 @@ public sealed record Project(
     DateTimeOffset? CompletedDate,
     DateTimeOffset? DueDate,
     ProjectMoney? Money,
-    AuditStamp Stamp)
+    AuditStamp Stamp
+)
 {
-    // The project's owner as an object id, like a task's; null in older documents and for no one.
+    // The project's owner as an object id, like a task's; null in older
+    // documents and for no one.
     public string? AssignedTo { get; init; }
 }
 
-// AssignedTo is an assignee key from LogbookOptions, never a person's name or email.
+// AssignedTo is an assignee key from LogbookOptions, never a person's name or
+// email.
 public sealed record ProjectTask(
     string Id,
     string VesselId,
@@ -104,21 +117,25 @@ public sealed record ProjectTask(
     DateTimeOffset? DueDate,
     string? AssignedTo,
     string? Notes,
-    AuditStamp Stamp);
+    AuditStamp Stamp
+);
 
 [JsonConverter(typeof(JsonStringEnumConverter<NoteAttachmentKind>))]
 public enum NoteAttachmentKind
 {
     Photo = 0,
+
     // A PDF: a receipt, an invoice, a manual.
     Document = 1,
 
-    // A link or a YouTube link: no blob, size or content type; Url is the content. The server picks the kind.
+    // A link or a YouTube link: no blob, size or content type; Url is the
+    // content. The server picks the kind.
     Link = 2,
     YouTube = 3,
 }
 
-// Pending from the upload request until the server has checked the stored file; only Ready files are served.
+// Pending from the upload request until the server has checked the stored file;
+// only Ready files are served.
 [JsonConverter(typeof(JsonStringEnumConverter<NoteAttachmentStatus>))]
 public enum NoteAttachmentStatus
 {
@@ -126,7 +143,8 @@ public enum NoteAttachmentStatus
     Ready = 1,
 }
 
-// IsMoney puts a receipt or invoice in the Money area; every other attachment is Logbook.
+// IsMoney puts a receipt or invoice in the Money area; every other attachment
+// is Logbook.
 public sealed record NoteAttachment(
     string Id,
     NoteAttachmentKind Kind,
@@ -134,9 +152,11 @@ public sealed record NoteAttachment(
     string ContentType,
     long SizeBytes,
     bool IsMoney,
-    NoteAttachmentStatus Status)
+    NoteAttachmentStatus Status
+)
 {
-    // Links only: https, never fetched. Files have FileName, ContentType and SizeBytes instead, a link has "", "" and 0.
+    // Links only: https, never fetched. Files have FileName, ContentType and
+    // SizeBytes instead, a link has "", "" and 0.
     public string? Url { get; init; }
 
     public string? Title { get; init; }
@@ -144,20 +164,28 @@ public sealed record NoteAttachment(
     // YouTube only: the 11-character video id.
     public string? VideoId { get; init; }
 
-    // Files only. Capture is Owner and Editor eyes only: LogbookApi leaves it out of every other response.
+    // Files only. Capture is Owner and Editor eyes only: LogbookApi leaves it
+    // out of every other response.
     public string? Caption { get; init; }
 
     public AttachmentCapture? Capture { get; init; }
 
-    // Files only: when the upload slot was issued, so a Pending file nobody completed can be cleaned (`logbook clean-pending`).
+    // Files only: when the upload slot was issued, so a Pending file nobody
+    // completed can be cleaned (`logbook clean-pending`).
     public DateTimeOffset? RequestedAt { get; init; }
 }
 
-// Where and when a photo was taken, as the browser read it before stripping the photo's metadata.
-public sealed record AttachmentCapture(DateTimeOffset? CapturedAt, double? Latitude, double? Longitude);
+// Where and when a photo was taken, as the browser read it before stripping the
+// photo's metadata.
+public sealed record AttachmentCapture(
+    DateTimeOffset? CapturedAt,
+    double? Latitude,
+    double? Longitude
+);
 
-// One dated entry in a project's log. RecordedAt is set by the server at creation and never
-// changes; Stamp.CreatedBy is the author's object id, and AuthorRole (Editor or Owner) names them when no assignee matches.
+// One dated entry in a project's log. RecordedAt is set by the server at
+// creation and never changes; Stamp.CreatedBy is the author's object id, and
+// AuthorRole (Editor or Owner) names them when no assignee matches.
 public sealed record ProjectNote(
     string Id,
     string VesselId,
@@ -165,10 +193,13 @@ public sealed record ProjectNote(
     string Text,
     DateTimeOffset RecordedAt,
     IReadOnlyList<NoteAttachment> Attachments,
-    [property: JsonConverter(typeof(JsonStringEnumConverter<Role>))] Role AuthorRole,
-    AuditStamp Stamp)
+    [property: JsonConverter(typeof(JsonStringEnumConverter<Role>))]
+        Role AuthorRole,
+    AuditStamp Stamp
+)
 {
-    // The cost of what the entry records, in the project's currency; null for none, and absent in older notes.
+    // The cost of what the entry records, in the project's currency; null for
+    // none, and absent in older notes.
     public decimal? Cost { get; init; }
 }
 
@@ -177,7 +208,11 @@ public static class LogbookLimits
     [FixedLimit(FixedLimitArea.Logbook, "Longest project title", "characters")]
     public const int MaxTitleLength = 200;
 
-    [FixedLimit(FixedLimitArea.Logbook, "Longest project description", "characters")]
+    [FixedLimit(
+        FixedLimitArea.Logbook,
+        "Longest project description",
+        "characters"
+    )]
     public const int MaxDescriptionLength = 4000;
 
     [FixedLimit(FixedLimitArea.Logbook, "Longest task notes", "characters")]
@@ -189,54 +224,97 @@ public static class LogbookLimits
     [FixedLimit(FixedLimitArea.Logbook, "Longest task name", "characters")]
     public const int MaxTaskNameLength = 200;
 
-    [FixedLimit(FixedLimitArea.Logbook, "Most tasks one project can hold", "tasks")]
+    [FixedLimit(
+        FixedLimitArea.Logbook,
+        "Most tasks one project can hold",
+        "tasks"
+    )]
     public const int MaxTasksPerProject = 100;
 
     [FixedLimit(FixedLimitArea.Logbook, "Longest note text", "characters")]
     public const int MaxNoteTextLength = 4000;
 
     // GET notes isn't paged, so this also bounds that response.
-    [FixedLimit(FixedLimitArea.Logbook, "Most notes one project can hold", "notes")]
+    [FixedLimit(
+        FixedLimitArea.Logbook,
+        "Most notes one project can hold",
+        "notes"
+    )]
     public const int MaxNotesPerProject = 500;
 
-    // The project detail response carries this many of the newest notes, plus the total.
+    // The project detail response carries this many of the newest notes, plus
+    // the total.
     public const int NotesOnProjectDetail = LogbookOptions.DefaultLatestNotes;
 
-    // Each project list item carries this many task summaries, plus the total; every task today.
+    // Each project list item carries this many task summaries, plus the total;
+    // every task today.
     public const int TasksOnProjectList = MaxTasksPerProject;
 
-    // Files and links together; the values and their reasons are in logbook section 9.
-    [FixedLimit(FixedLimitArea.Logbook, "Most files and links one note can hold", "attachments")]
+    // Files and links together; the values and their reasons are in logbook
+    // section 9.
+    [FixedLimit(
+        FixedLimitArea.Logbook,
+        "Most files and links one note can hold",
+        "attachments"
+    )]
     public const int MaxAttachmentsPerNote = 1000;
 
-    [FixedLimit(FixedLimitArea.Logbook, "Longest attachment caption", "characters")]
+    [FixedLimit(
+        FixedLimitArea.Logbook,
+        "Longest attachment caption",
+        "characters"
+    )]
     public const int MaxCaptionLength = 300;
 
-    // Estimated stored size of one attachment apart from its text, and the budget for a note's attachments, so a note stays under Cosmos's 2 MB item limit.
-    [FixedLimit(FixedLimitArea.Logbook, "Stored size assumed for one attachment apart from its text", "bytes")]
+    // Estimated stored size of one attachment apart from its text, and the
+    // budget for a note's attachments, so a note stays under Cosmos's 2 MB item
+    // limit.
+    [FixedLimit(
+        FixedLimitArea.Logbook,
+        "Stored size assumed for one attachment apart from its text",
+        "bytes"
+    )]
     public const int AttachmentOverheadBytes = 512;
 
-    [FixedLimit(FixedLimitArea.Logbook, "Estimated stored size allowed for one note's attachments, so a note stays under the database item limit", "bytes")]
+    [FixedLimit(
+        FixedLimitArea.Logbook,
+        "Estimated stored size allowed for one note's attachments, so a note stays under the database item limit",
+        "bytes"
+    )]
     public const int MaxAttachmentsDocumentBytes = 1_800_000;
 
-    [FixedLimit(FixedLimitArea.Logbook, "Longest web address in a note link", "characters")]
+    [FixedLimit(
+        FixedLimitArea.Logbook,
+        "Longest web address in a note link",
+        "characters"
+    )]
     public const int MaxLinkUrlLength = 2048;
 
-    [FixedLimit(FixedLimitArea.Logbook, "Longest note link title", "characters")]
+    [FixedLimit(
+        FixedLimitArea.Logbook,
+        "Longest note link title",
+        "characters"
+    )]
     public const int MaxLinkTitleLength = 120;
 
     // Each dashboard panel shows at most this many projects.
-    [FixedLimit(FixedLimitArea.Requests, "Items on each logbook dashboard panel", "items")]
+    [FixedLimit(
+        FixedLimitArea.Requests,
+        "Items on each logbook dashboard panel",
+        "items"
+    )]
     public const int DashboardPanelSize = 10;
 }
 
 public static class LogbookIds
 {
-    // Version 7: time-ordered, so new records sort last without a separate sequence.
+    // Version 7: time-ordered, so new records sort last without a separate
+    // sequence.
     public static string NewId() => Guid.CreateVersion7().ToString("N");
 }
 
-// The sheet importer is not a person: its records carry this fixed actor instead of an object id, and display as "Import".
+// The sheet importer is not a person: its records carry this fixed actor
+// instead of an object id, and display as "Import".
 public static class ImportActor
 {
     public const string Id = "import";

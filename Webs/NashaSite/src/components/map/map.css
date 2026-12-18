@@ -1,4 +1,8 @@
-/* The map's frame, focus rings and the few MapLibre defaults that fail contrast in the dark theme (docs/architecture/site/accessibility-and-performance.md section 1). */
+/*
+ * The map's frame, focus rings and the few MapLibre defaults that fail contrast
+ * in the dark theme (docs/architecture/site/accessibility-and-performance.md
+ * section 1).
+ */
 .nasha-map__canvas {
   height: 28rem;
   width: 100%;
@@ -13,7 +17,10 @@
   }
 }
 
-/* Keyboard users pan with the arrows and zoom with + and -, so the focused map must show it. */
+/*
+ * Keyboard users pan with the arrows and zoom with + and -, so the focused map
+ * must show it.
+ */
 .nasha-map__canvas .maplibregl-canvas:focus-visible,
 .nasha-map__canvas .maplibregl-ctrl button:focus-visible,
 .nasha-map__canvas .maplibregl-popup-close-button:focus-visible {
@@ -21,7 +28,10 @@
   outline-offset: -3px;
 }
 
-/* MapLibre's attribution and popup are light surfaces in both themes: pin their text to a dark navy (13:1). */
+/*
+ * MapLibre's attribution and popup are light surfaces in both themes: pin their
+ * text to a dark navy (13:1).
+ */
 .nasha-map__canvas .maplibregl-ctrl-attrib,
 .nasha-map__canvas .maplibregl-ctrl-attrib a,
 .nasha-map__canvas .maplibregl-popup-content {
@@ -53,7 +63,10 @@
   }
 }
 
-/* A page that frames the map in its own card: fill it, no border or radius of its own. */
+/*
+ * A page that frames the map in its own card: fill it, no border or radius of
+ * its own.
+ */
 .nasha-map--fill,
 .nasha-map--fill .nasha-map__canvas {
   height: 100%;
@@ -64,7 +77,10 @@
   border-radius: 0;
 }
 
-/* Markers: theme-aware through the semantic tokens, so they need no per-theme rule. */
+/*
+ * Markers: theme-aware through the semantic tokens, so they need no per-theme
+ * rule.
+ */
 .nasha-marker svg {
   display: block;
   filter: drop-shadow(0 1px 2px rgb(0 0 0 / 40%));
@@ -82,7 +98,10 @@
   stroke-width: 4;
 }
 
-/* Stays: a button on the map; solid for a known position, hollow with a dashed ring when the tracker was off. */
+/*
+ * Stays: a button on the map; solid for a known position, hollow with a dashed
+ * ring when the tracker was off.
+ */
 .nasha-stay {
   display: block;
   padding: 0;

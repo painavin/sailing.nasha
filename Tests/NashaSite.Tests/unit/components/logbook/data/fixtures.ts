@@ -11,8 +11,9 @@
  *
  * Abstract
  *
- *      Sample logbook data for tests and the e2e API mock only: fictional projects from prototype D, around a fixed
- *      "today" (Tuesday 8 December 2026 on the boat). Never imported by the islands.
+ *      Sample logbook data for tests and the e2e API mock only: fictional
+ *      projects from prototype D, around a fixed "today" (Tuesday 8 December
+ *      2026 on the boat). Never imported by the islands.
  *
  * Author
  *
@@ -28,7 +29,12 @@ import type {
   Settings,
   Task,
 } from '@site/components/logbook/data/logbook-api';
-import { isActive, isOpen, makeContext, overdueTasks } from '@site/components/logbook/data/model';
+import {
+  isActive,
+  isOpen,
+  makeContext,
+  overdueTasks,
+} from '@site/components/logbook/data/model';
 import { BOAT_TIME_ZONE_FALLBACK } from '@site/components/logbook/data/time';
 
 export const SAMPLE_NOW = new Date('2026-12-08T15:00:00Z');
@@ -58,9 +64,14 @@ export function sampleSettings(
     canEdit: role === 'owner',
     canSeeMoney: role === 'owner',
     boatTimeZone: BOAT_TIME_ZONE_FALLBACK,
-    media: { maxPhotoBytes: 1_000_000, maxPdfBytes: 50 * 1024 * 1024, photoLongEdgePx: 2048 },
+    media: {
+      maxPhotoBytes: 1_000_000,
+      maxPdfBytes: 50 * 1024 * 1024,
+      photoLongEdgePx: 2048,
+    },
     // The owner is the first person in the list; Crew aren't assignable.
-    currentAssignee: role === 'owner' && people[0] !== undefined ? { ...people[0] } : null,
+    currentAssignee:
+      role === 'owner' && people[0] !== undefined ? { ...people[0] } : null,
   };
 }
 
@@ -148,7 +159,9 @@ function project(seed: Seed, role: 'owner' | 'crew'): Project {
         ? { budget: seed.budget, spent: seed.cost ?? null, currency: 'USD' }
         : null,
     assignedTo: seed.assigned ?? null,
-    assignedToName: SAMPLE_PEOPLE.find((person) => person.key === seed.assigned)?.name ?? null,
+    assignedToName:
+      SAMPLE_PEOPLE.find((person) => person.key === seed.assigned)?.name ??
+      null,
     createdAt: '2026-11-01T14:00:00Z',
     updatedAt: seed.updated,
     etag: `"project-${seed.id}"`,
@@ -234,7 +247,13 @@ export function sampleDetails(role: 'owner' | 'crew'): ProjectDetail[] {
   seq = 0;
   const tasks: Record<string, Task[]> = {
     watermaker: [
-      task('watermaker', 'Mount pump and membrane housing', 'Done', '2026-11-22', 'u-3f9a'),
+      task(
+        'watermaker',
+        'Mount pump and membrane housing',
+        'Done',
+        '2026-11-22',
+        'u-3f9a',
+      ),
       task(
         'watermaker',
         'Tee feed water off the starboard sea chest',
@@ -243,10 +262,22 @@ export function sampleDetails(role: 'owner' | 'crew'): ProjectDetail[] {
         'u-3f9a',
         'Spare 3/4 in bronze tee is in the port forward locker.',
       ),
-      task('watermaker', 'Plumb product line to the port tank', 'ToDo', '2026-12-16', 'u-81c2'),
+      task(
+        'watermaker',
+        'Plumb product line to the port tank',
+        'ToDo',
+        '2026-12-16',
+        'u-81c2',
+      ),
     ],
     lifepo4: [
-      task('lifepo4', 'Fit busbars and the Class T fuse', 'Done', '2026-11-15', 'u-3f9a'),
+      task(
+        'lifepo4',
+        'Fit busbars and the Class T fuse',
+        'Done',
+        '2026-11-15',
+        'u-3f9a',
+      ),
       task(
         'lifepo4',
         'Install the Lynx Smart BMS',
@@ -257,14 +288,42 @@ export function sampleDetails(role: 'owner' | 'crew'): ProjectDetail[] {
       ),
     ],
     bilge: [
-      task('bilge', 'Fit the new pump and float switch', 'Done', '2026-11-29', 'u-3f9a'),
-      task('bilge', 'Run a 30-minute bucket test', 'ToDo', '2026-12-06', 'u-81c2'),
+      task(
+        'bilge',
+        'Fit the new pump and float switch',
+        'Done',
+        '2026-11-29',
+        'u-3f9a',
+      ),
+      task(
+        'bilge',
+        'Run a 30-minute bucket test',
+        'ToDo',
+        '2026-12-06',
+        'u-81c2',
+      ),
     ],
-    rigging: [task('rigging', 'Photograph every chainplate', 'ToDo', '2027-01-03', 'u-3f9a')],
+    rigging: [
+      task(
+        'rigging',
+        'Photograph every chainplate',
+        'ToDo',
+        '2027-01-03',
+        'u-3f9a',
+      ),
+    ],
     solar: [
-      task('solar', 'Measure the arch and choose panels', 'InProgress', '2026-12-12', 'u-81c2'),
+      task(
+        'solar',
+        'Measure the arch and choose panels',
+        'InProgress',
+        '2026-12-12',
+        'u-81c2',
+      ),
     ],
-    faucet: [task('faucet', 'Replace the cartridge', 'Done', '2026-11-14', 'u-81c2')],
+    faucet: [
+      task('faucet', 'Replace the cartridge', 'Done', '2026-11-14', 'u-81c2'),
+    ],
   };
   const watermakerNotes = [
     note(
@@ -273,7 +332,8 @@ export function sampleDetails(role: 'owner' | 'crew'): ProjectDetail[] {
       'Alex Sample',
       'Feed line run to the sea chest. The tee goes in tomorrow.',
       {
-        // The notes' costs add up to the project's spent total; Crew are sent none.
+        // The notes' costs add up to the project's spent total; Crew are sent
+        // none.
         cost: role === 'owner' ? 4800 : null,
         attachments: [
           {
@@ -360,37 +420,56 @@ export function sampleDetails(role: 'owner' | 'crew'): ProjectDetail[] {
   });
 }
 
-// The list endpoint's items: each project with task summaries and counts, as ProjectListItemResponse.
-export function sampleListItems(role: 'owner' | 'crew'): Schemas['ProjectListItemResponse'][] {
+// The list endpoint's items: each project with task summaries and counts, as
+// ProjectListItemResponse.
+export function sampleListItems(
+  role: 'owner' | 'crew',
+): Schemas['ProjectListItemResponse'][] {
   return sampleDetails(role).map((detail) => {
     const attachments = detail.latestNotes.flatMap((item) => item.attachments);
     return {
       project: detail.project,
-      tasks: detail.tasks.map(({ id, name, status, assignedTo, assignedToName, dueDate }) => ({
-        id,
-        name,
-        status,
-        assignedTo,
-        assignedToName,
-        dueDate,
-      })),
+      tasks: detail.tasks.map(
+        ({ id, name, status, assignedTo, assignedToName, dueDate }) => ({
+          id,
+          name,
+          status,
+          assignedTo,
+          assignedToName,
+          dueDate,
+        }),
+      ),
       tasksTotal: detail.tasks.length,
       noteCount: detail.notesTotal,
       photoCount: attachments.filter((item) => item.kind === 'Photo').length,
-      documentCount: attachments.filter((item) => item.kind === 'Document').length,
+      documentCount: attachments.filter((item) => item.kind === 'Document')
+        .length,
     };
   });
 }
 
 // The full log for the watermaker: the five latest plus two older ones.
 export function sampleAllNotes(role: 'owner' | 'crew'): Note[] {
-  const detail = sampleDetails(role).find((item) => item.project.id === 'watermaker');
+  const detail = sampleDetails(role).find(
+    (item) => item.project.id === 'watermaker',
+  );
   return [
     ...(detail?.latestNotes ?? []),
-    note('watermaker', '2026-11-12T13:00:00Z', 'Sam Example', 'Ordered the 30 L/h unit.', {
-      cost: role === 'owner' ? 620 : null,
-    }),
-    note('watermaker', '2026-11-10T14:30:00Z', 'Alex Sample', 'Unit delivered.'),
+    note(
+      'watermaker',
+      '2026-11-12T13:00:00Z',
+      'Sam Example',
+      'Ordered the 30 L/h unit.',
+      {
+        cost: role === 'owner' ? 620 : null,
+      },
+    ),
+    note(
+      'watermaker',
+      '2026-11-10T14:30:00Z',
+      'Alex Sample',
+      'Unit delivered.',
+    ),
   ];
 }
 
@@ -398,7 +477,8 @@ export function sampleAllNotes(role: 'owner' | 'crew'): Note[] {
 
 type ListItem = Schemas['ProjectListItemResponse'];
 
-// Extra finished projects ("Old job 1" ...), newest completed first, to make the Completed list long.
+// Extra finished projects ("Old job 1" ...), newest completed first, to make
+// the Completed list long.
 function oldJobs(
   role: 'owner' | 'crew',
   count: number,
@@ -444,9 +524,11 @@ function allListItems(
   ];
 }
 
-const isClosed = (item: Project) => item.status === 'Complete' || item.status === 'Cancelled';
+const isClosed = (item: Project) =>
+  item.status === 'Complete' || item.status === 'Cancelled';
 
-// The same sets the server's views hold (ProjectViews.FilterOf); Overdue is worked out from the tasks.
+// The same sets the server's views hold (ProjectViews.FilterOf); Overdue is
+// worked out from the tasks.
 function inView(view: ProjectView, item: ListItem): boolean {
   const { project: found } = item;
   switch (view) {
@@ -485,8 +567,9 @@ function inView(view: ProjectView, item: ListItem): boolean {
   }
 }
 
-// Open first (Blocked, Active, Planned High, Normal, Low), newest update first within each; closed work
-// after, newest completed first. Other views: the dashboard panel's order, here newest update first.
+// Open first (Blocked, Active, Planned High, Normal, Low), newest update first
+// within each; closed work after, newest completed first. Other views: the
+// dashboard panel's order, here newest update first.
 function openFirstRank(item: Project): number {
   if (isClosed(item)) {
     return 0;
@@ -501,7 +584,9 @@ function openFirstRank(item: Project): number {
 }
 
 function viewStamp(item: Project): number {
-  return Date.parse(isClosed(item) ? (item.completedDate ?? item.updatedAt) : item.updatedAt);
+  return Date.parse(
+    isClosed(item) ? (item.completedDate ?? item.updatedAt) : item.updatedAt,
+  );
 }
 
 function orderedIn(view: ProjectView, items: ListItem[]): ListItem[] {
@@ -512,19 +597,31 @@ function orderedIn(view: ProjectView, items: ListItem[]): ListItem[] {
         viewStamp(right.project) - viewStamp(left.project)
       : view === 'Completed' || view === 'Cancelled'
         ? viewStamp(right.project) - viewStamp(left.project)
-        : Date.parse(right.project.updatedAt) - Date.parse(left.project.updatedAt),
+        : Date.parse(right.project.updatedAt) -
+          Date.parse(left.project.updatedAt),
   );
 }
 
-// How many a view shows first, as the server decides: open work whole plus a page of Planned, else its page.
-function firstCount(view: ProjectView, items: ListItem[], firstPage: number): number {
+// How many a view shows first, as the server decides: open work whole plus a
+// page of Planned, else its page.
+function firstCount(
+  view: ProjectView,
+  items: ListItem[],
+  firstPage: number,
+): number {
   if (view === 'Open' || view === 'All') {
-    return items.filter((item) => openFirstRank(item.project) >= 3).length + firstPage;
+    return (
+      items.filter((item) => openFirstRank(item.project) >= 3).length +
+      firstPage
+    );
   }
-  return view === 'Planned' || view === 'Completed' || view === 'Cancelled' ? firstPage : 1000;
+  return view === 'Planned' || view === 'Completed' || view === 'Cancelled'
+    ? firstPage
+    : 1000;
 }
 
-// One page of one view: `limit` items from the cursor `cur-<offset>` (null is the start).
+// One page of one view: `limit` items from the cursor `cur-<offset>` (null is
+// the start).
 export function sampleViewPage(
   role: 'owner' | 'crew',
   view: ProjectView,
@@ -545,10 +642,14 @@ export function sampleViewPage(
   } = options;
   const members = orderedIn(
     view,
-    allListItems(role, extraCompleted, extraCancelled).filter((item) => inView(view, item)),
+    allListItems(role, extraCompleted, extraCancelled).filter((item) =>
+      inView(view, item),
+    ),
   );
   const offset = cursor === null ? 0 : Number(cursor.replace('cur-', ''));
-  const size = limit ?? (cursor === null ? firstCount(view, members, firstPage) : firstPage);
+  const size =
+    limit ??
+    (cursor === null ? firstCount(view, members, firstPage) : firstPage);
   const items = members.slice(offset, offset + size);
   const next = offset + items.length;
   return {
@@ -573,12 +674,17 @@ export function sampleList(
   return { sections: [], pane: sampleViewPage(role, view, rest) };
 }
 
-// The dashboard's counts, as the server works them out from every project (not just the ones loaded).
+// The dashboard's counts, as the server works them out from every project (not
+// just the ones loaded).
 export function sampleDashboard(
   role: 'owner' | 'crew',
   options: { extraCompleted?: number; extraCancelled?: number } = {},
 ): Schemas['DashboardResponse'] {
-  const items = allListItems(role, options.extraCompleted ?? 0, options.extraCancelled ?? 0);
+  const items = allListItems(
+    role,
+    options.extraCompleted ?? 0,
+    options.extraCancelled ?? 0,
+  );
   const ctx = makeContext(SAMPLE_NOW, BOAT_TIME_ZONE_FALLBACK, null);
   const summaries = items.map((item) => ({
     project: item.project,
@@ -594,7 +700,9 @@ export function sampleDashboard(
     projects: matching.slice(0, 10),
   });
   const projects = items.map((item) => item.project);
-  const overdue = summaries.filter((summary) => overdueTasks(summary, ctx).length > 0);
+  const overdue = summaries.filter(
+    (summary) => overdueTasks(summary, ctx).length > 0,
+  );
   const open = projects.filter((item) => isOpen(item) && item.money !== null);
   return {
     panels: [
@@ -622,7 +730,8 @@ export function sampleDashboard(
       panel(
         'RecentlyUpdated',
         [...projects].sort(
-          (left, right) => Date.parse(right.updatedAt) - Date.parse(left.updatedAt),
+          (left, right) =>
+            Date.parse(right.updatedAt) - Date.parse(left.updatedAt),
         ),
       ),
       // A count only, as the server sends it.
@@ -634,14 +743,23 @@ export function sampleDashboard(
         projects: [],
       },
     ],
-    overdueTaskCount: overdue.reduce((sum, summary) => sum + overdueTasks(summary, ctx).length, 0),
+    overdueTaskCount: overdue.reduce(
+      (sum, summary) => sum + overdueTasks(summary, ctx).length,
+      0,
+    ),
     money:
       role === 'owner' && open.length > 0
         ? [
             {
               currency: 'USD',
-              budget: open.reduce((sum, item) => sum + Number(item.money?.budget ?? 0), 0),
-              spent: open.reduce((sum, item) => sum + Number(item.money?.spent ?? 0), 0),
+              budget: open.reduce(
+                (sum, item) => sum + Number(item.money?.budget ?? 0),
+                0,
+              ),
+              spent: open.reduce(
+                (sum, item) => sum + Number(item.money?.spent ?? 0),
+                0,
+              ),
               projectCount: open.length,
             },
           ]

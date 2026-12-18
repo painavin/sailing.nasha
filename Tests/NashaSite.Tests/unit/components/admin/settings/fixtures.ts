@@ -5,8 +5,8 @@
  *
  * Abstract
  *
- *      Sample API answers for the settings page, shared by the unit tests and the e2e stubs (CI has no API). Made-up
- *      values only.
+ *      Sample API answers for the settings page, shared by the unit tests and
+ *      the e2e stubs (CI has no API). Made-up values only.
  *
  * Author
  *
@@ -15,7 +15,11 @@
  */
 import type { SettingsResponse } from '@site/components/admin/settings/settings-api';
 import type { PeopleList } from '@site/components/admin/settings/people-list';
-import type { CategoryView, ChangeView, SettingView } from '@site/components/admin/settings/model';
+import type {
+  CategoryView,
+  ChangeView,
+  SettingView,
+} from '@site/components/admin/settings/model';
 import type { ProcessLast } from '@site/components/admin/settings/process-api';
 import type {
   TestAlarmPersonView,
@@ -56,7 +60,8 @@ export const sampleCategories: CategoryView[] = [
   },
 ];
 
-type Overrides = Partial<SettingView> & Pick<SettingView, 'key' | 'category' | 'label'>;
+type Overrides = Partial<SettingView> &
+  Pick<SettingView, 'key' | 'category' | 'label'>;
 
 export function sampleSetting(overrides: Overrides): SettingView {
   return {
@@ -259,7 +264,8 @@ export const sampleLastRun: ProcessLast = {
   lateGpsFixes: 0,
 };
 
-// A made-up crowd for the people list: the same answers the server gives (counts for every role, a page of names), kept as plain data.
+// A made-up crowd for the people list: the same answers the server gives
+// (counts for every role, a page of names), kept as plain data.
 export const samplePeopleByRole: Record<string, string[]> = {
   owner: ['Owen Owner'],
   editor: [],
@@ -274,9 +280,11 @@ export const samplePeopleByRole: Record<string, string[]> = {
   ],
 };
 
-const foldName = (text: string) => text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+const foldName = (text: string) =>
+  text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 
-// What GET /api/settings/people answers for these query parameters (the cursor here is just a row number).
+// What GET /api/settings/people answers for these query parameters (the cursor
+// here is just a row number).
 export function samplePeopleAnswer(
   params: URLSearchParams,
   byRole: Record<string, string[]> = samplePeopleByRole,
@@ -287,7 +295,9 @@ export function samplePeopleAnswer(
   const take = Number(params.get('take') ?? '10');
   const after = Number(params.get('after') ?? '0');
   const sorted = (role: string) =>
-    [...(byRole[role] ?? [])].sort((a, b) => foldName(a).localeCompare(foldName(b)));
+    [...(byRole[role] ?? [])].sort((a, b) =>
+      foldName(a).localeCompare(foldName(b)),
+    );
   const all = roles.reduce((sum, role) => sum + (byRole[role]?.length ?? 0), 0);
   const groups = roles
     .filter((role) => only === null || only === role)
@@ -302,7 +312,10 @@ export function samplePeopleAnswer(
         total: names.length,
         matching: matches.length,
         included,
-        people: rows.map((name) => ({ name, roles: role === 'guest' ? [] : [role] })),
+        people: rows.map((name) => ({
+          name,
+          roles: role === 'guest' ? [] : [role],
+        })),
         next: more ? String(after + take) : null,
       };
     });
@@ -310,7 +323,9 @@ export function samplePeopleAnswer(
     total: all,
     matching: roles.reduce(
       (sum, role) =>
-        sum + (byRole[role] ?? []).filter((name) => foldName(name).includes(search)).length,
+        sum +
+        (byRole[role] ?? []).filter((name) => foldName(name).includes(search))
+          .length,
       0,
     ),
     groups,
@@ -341,7 +356,8 @@ export const sampleBenExpired: TestAlarmPersonView = {
   failure: null,
 };
 
-// A test alarm in each state, made up: names only, as the server sends them (never a key, an email or a receipt).
+// A test alarm in each state, made up: names only, as the server sends them
+// (never a key, an email or a receipt).
 export const sampleRunningTestAlarm: TestAlarmView = {
   id: 'testalarm1',
   status: 'running',
@@ -370,7 +386,8 @@ export const sampleFinishedTestAlarm: TestAlarmView = {
   people: [sampleAdaAcknowledged, sampleBenExpired],
 };
 
-// Two listed people were rung and acknowledged; a third is listed but was never rung (the server's words, names only).
+// Two listed people were rung and acknowledged; a third is listed but was never
+// rung (the server's words, names only).
 export const sampleFinishedWithNotRung: TestAlarmView = {
   ...sampleFinishedTestAlarm,
   id: 'testalarm2',
@@ -389,7 +406,8 @@ export const sampleFinishedWithNotRung: TestAlarmView = {
   ],
 };
 
-// Rung people all acknowledged; Lars is listed with an alert email and no Pushover key, so he is named and never counted.
+// Rung people all acknowledged; Lars is listed with an alert email and no
+// Pushover key, so he is named and never counted.
 export const sampleFinishedWithEmailOnly: TestAlarmView = {
   ...sampleFinishedTestAlarm,
   id: 'testalarm3',

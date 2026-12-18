@@ -1,5 +1,7 @@
-// SV Nasha infrastructure entry point (subscription scope, deployed into sub-free).
-// Names follow docs/architecture/tech-stack.md section 6: svnasha-<type>; a non-prod environment adds a suffix (docs/architecture/boat/vessels.md section 3).
+// SV Nasha infrastructure entry point (subscription scope, deployed into
+// sub-free). Names follow docs/architecture/tech-stack.md section 6:
+// svnasha-<type>; a non-prod environment adds a suffix
+// (docs/architecture/boat/vessels.md section 3).
 targetScope = 'subscription'
 
 @description('prod gives the exact names; any other value suffixes them, so a test copy can be added later.')
@@ -16,7 +18,8 @@ param dnsSubscriptionId string
 param dnsResourceGroup string = 'rg-sub-paid'
 param dnsZoneName string = 'sailingnasha.com'
 
-// GitHub's OIDC subject carries immutable IDs (owner@id/repo@id), so a renamed or recreated repo can't inherit trust.
+// GitHub's OIDC subject carries immutable IDs (owner@id/repo@id), so a renamed
+// or recreated repo can't inherit trust.
 @description('GitHub repository allowed to publish, as owner@ownerId/name@repoId (gh api repos/<owner>/<name>).')
 param githubRepository string = 'painavin@18041711/sailing.nasha@1495111412'
 
@@ -24,7 +27,8 @@ param githubRepository string = 'painavin@18041711/sailing.nasha@1495111412'
 @secure()
 param alertEmail string = ''
 
-// Boat sign-in (docs/architecture/boat/boat-checkin.md section 2): outputs of Infra/entra/boatIdentity.bicep. Empty leaves svnasha-fn refusing every boat.
+// Boat sign-in (docs/architecture/boat/boat-checkin.md section 2): outputs of
+// Infra/entra/boatIdentity.bicep. Empty leaves svnasha-fn refusing every boat.
 @description('Entra tenant the boat tokens come from; empty until the boat registrations exist.')
 param boatTenantId string = ''
 
@@ -130,7 +134,8 @@ module monitoring 'modules/monitoring.bicep' = {
   }
 }
 
-// A processing request that failed three times: the alert needs svnasha-alerts, so it is skipped when no alert address is set.
+// A processing request that failed three times: the alert needs svnasha-alerts,
+// so it is skipped when no alert address is set.
 module processPoisonAlert 'modules/processPoisonAlert.bicep' = if (!empty(alertEmail)) {
   name: 'process-poison-alert'
   scope: rg
@@ -165,7 +170,8 @@ module functionApp 'modules/functionApp.bicep' = {
     storageAccountName: storage.outputs.name
     appInsightsConnectionString: monitoring.outputs.connectionString
     nashaEnvironment: isProd ? 'Prod' : 'Test'
-    // Empty if deployCosmos is off, and then svnasha-fn refuses to start (StorageOptions): never a silent fallback.
+    // Empty if deployCosmos is off, and then svnasha-fn refuses to start
+    // (StorageOptions): never a silent fallback.
     cosmosEndpoint: cosmos.?outputs.endpoint ?? ''
     blobEndpoint: storage.outputs.blobEndpoint
     queueEndpoint: storage.outputs.queueEndpoint
@@ -200,8 +206,10 @@ module siteBackend 'modules/staticSiteBackend.bicep' = {
 }
 
 // ---- Apex domain (sailingnasha.com) ----
-// Two stages, because the domain's PUT waits for validation and the token it needs only exists once that PUT has started:
-// 1) deploy with the token empty (--no-wait) to register the domain; 2) redeploy with the token read from `az staticwebapp hostname show`.
+// Two stages, because the domain's PUT waits for validation and the token it
+// needs only exists once that PUT has started:
+// 1) deploy with the token empty (--no-wait) to register the domain; 2)
+//    redeploy with the token read from `az staticwebapp hostname show`.
 @description('Static Web Apps TXT validation token for the apex, empty until stage 1 has registered the domain. Public (it is published in DNS).')
 param apexValidationToken string = ''
 
@@ -226,7 +234,8 @@ module apexDomain 'modules/staticSiteApexDomain.bicep' = if (environment == 'pro
   }
 }
 
-// The condition must be known before deployment starts, so it can't test apexTxtValues itself.
+// The condition must be known before deployment starts, so it can't test
+// apexTxtValues itself.
 module apexTxt 'modules/dnsApexTxt.bicep' = if (environment == 'prod' && (apexLive || deployPhase2)) {
   name: 'dns-apex-txt'
   scope: resourceGroup(dnsSubscriptionId, dnsResourceGroup)
@@ -236,7 +245,8 @@ module apexTxt 'modules/dnsApexTxt.bicep' = if (environment == 'prod' && (apexLi
   }
 }
 
-// Route the apex only once its token is published, so it never points at the site unvalidated.
+// Route the apex only once its token is published, so it never points at the
+// site unvalidated.
 module apexAlias 'modules/dnsApexAlias.bicep' = if (apexLive) {
   name: 'dns-apex-a'
   scope: resourceGroup(dnsSubscriptionId, dnsResourceGroup)
@@ -249,10 +259,14 @@ module apexAlias 'modules/dnsApexAlias.bicep' = if (apexLive) {
 output apexStage string = environment != 'prod' ? 'none' : (apexLive ? 'live' : 'register')
 // ---- end apex ----
 
-// ---- Second domain (docs/architecture/site/domain-and-email.md section 1): the same site and API on another domain, no redirect ----
-// Same modules as sailingnasha.com, in the second domain's own Azure DNS zone (same subscription and group as the first).
-// Stages (deploy.md §5.4a): 1) set extraDomainName (www CNAME, www domain, CORS); 2) registerExtraApex=true --no-wait;
-// 3) read the new token and set extraApexValidationToken; 4) deploy normally (TXT and apex A record).
+// ---- Second domain (docs/architecture/site/domain-and-email.md section 1):
+// the same site and API on another domain, no redirect ---- Same modules as
+// sailingnasha.com, in the second domain's own Azure DNS zone (same
+// subscription and group as the first). Stages (deploy.md §5.4a): 1) set
+// extraDomainName (www CNAME, www domain, CORS); 2) registerExtraApex=true
+// --no-wait;
+// 3) read the new token and set extraApexValidationToken; 4) deploy normally
+//    (TXT and apex A record).
 @description('A second domain served by the same static web app, empty for none (svnasha.com). Its DNS zone is in dnsResourceGroup; the canonical host stays www.sailingnasha.com.')
 param extraDomainName string = ''
 
@@ -342,7 +356,8 @@ module alerts 'modules/actionGroup.bicep' = if (!empty(alertEmail)) {
 @description('The outside health check (docs/architecture/common/observability.md section 6). Deferred: off until Navin decides, as the last item.')
 param deployAvailabilityTest bool = false
 
-// Production only: it tests www, which only production owns. Location ids and the threshold: docs/architecture/common/observability.md section 6.
+// Production only: it tests www, which only production owns. Location ids and
+// the threshold: docs/architecture/common/observability.md section 6.
 module availability 'modules/availabilityTest.bicep' = if (isProd && deployAvailabilityTest) {
   name: 'availability-test'
   scope: rg
@@ -358,7 +373,8 @@ module availability 'modules/availabilityTest.bicep' = if (isProd && deployAvail
   }
 }
 
-// Production only: the budget covers the whole subscription, so a test copy would just duplicate it.
+// Production only: the budget covers the whole subscription, so a test copy
+// would just duplicate it.
 module budget 'modules/budget.bicep' = if (isProd && deployBudget && !empty(alertEmail)) {
   name: 'budget'
   params: {
@@ -377,7 +393,8 @@ output functionAppHostname string = functionApp.outputs.defaultHostname
 
 
 // ---- Phase 2 ----
-// Cosmos DB, the blob Event Grid topic and email (tech-stack §5–§6). Storage and the function app come from the Phase 0c block.
+// Cosmos DB, the blob Event Grid topic and email (tech-stack §5–§6). Storage
+// and the function app come from the Phase 0c block.
 
 @description('Create svnasha-cosmos (approved 2026-12-07, continuous 7-day backup).')
 param deployCosmos bool = true
@@ -407,7 +424,8 @@ param dmarcReportAddress string = ''
 var storageAccountName = 'svnashastorage${environment == 'prod' ? '' : environment}'
 var functionAppName = 'svnasha-fn${suffix}'
 
-// A test environment would send from a subdomain, so it never contends for the production domain.
+// A test environment would send from a subdomain, so it never contends for the
+// production domain.
 var emailDomainName = environment == 'prod' ? dnsZoneName : '${environment}.${dnsZoneName}'
 
 module cosmos 'modules/cosmos.bicep' = if (deployCosmos) {
@@ -448,7 +466,8 @@ module email 'modules/email.bicep' = if (deployPhase2) {
   }
 }
 
-// Production only, like www. The apex `@` TXT is not written here: it takes email.outputs.apexTxtValues.
+// Production only, like www. The apex `@` TXT is not written here: it takes
+// email.outputs.apexTxtValues.
 module emailDns 'modules/emailDns.bicep' = if (deployPhase2 && environment == 'prod') {
   name: 'dns-email'
   scope: resourceGroup(dnsSubscriptionId, dnsResourceGroup)

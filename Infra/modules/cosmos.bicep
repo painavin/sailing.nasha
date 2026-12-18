@@ -1,5 +1,7 @@
-// The Cosmos DB for NoSQL account (svnasha-cosmos) and its one shared-throughput database (tech-stack §5).
-// Production uses the subscription's single free-tier account; any other environment is serverless (tech-stack §6).
+// The Cosmos DB for NoSQL account (svnasha-cosmos) and its one
+// shared-throughput database (tech-stack §5). Production uses the
+// subscription's single free-tier account; any other environment is serverless
+// (tech-stack §6).
 param name string
 param location string
 param tags object
@@ -12,10 +14,12 @@ param functionAppName string = ''
 @description('Entra object id of the Owner (the CLI import, via az login); empty skips the grant.')
 param ownerPrincipalId string = ''
 
-// The free tier covers exactly 1000 RU/s; the account-wide cap below stops anything beyond it being billed.
+// The free tier covers exactly 1000 RU/s; the account-wide cap below stops
+// anything beyond it being billed.
 var freeTierThroughput = 1000
 
-// Cosmos DB Built-in Data Contributor (data plane): read and write items, no account or key management.
+// Cosmos DB Built-in Data Contributor (data plane): read and write items, no
+// account or key management.
 var dataContributorRoleId = '00000000-0000-0000-0000-000000000002'
 
 resource account 'Microsoft.DocumentDB/databaseAccounts@2025-04-15' = {
@@ -42,7 +46,9 @@ resource account 'Microsoft.DocumentDB/databaseAccounts@2025-04-15' = {
     disableLocalAuth: true
     disableKeyBasedMetadataWriteAccess: true
     minimalTlsVersion: 'Tls12'
-    // The 7-day continuous tier has no backup-storage charge and allows self-service restores (docs/architecture/common/export-and-backups.md section 1). Can't revert to periodic.
+    // The 7-day continuous tier has no backup-storage charge and allows
+    // self-service restores (docs/architecture/common/export-and-backups.md
+    // section 1). Can't revert to periodic.
     backupPolicy: {
       type: 'Continuous'
       continuousModeProperties: {
@@ -52,7 +58,8 @@ resource account 'Microsoft.DocumentDB/databaseAccounts@2025-04-15' = {
   }
 }
 
-// Manual 1000 RU/s shared by up to 25 containers; containers are defined with the data model (docs/architecture/common/storage.md section 1).
+// Manual 1000 RU/s shared by up to 25 containers; containers are defined with
+// the data model (docs/architecture/common/storage.md section 1).
 resource database 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases@2025-04-15' = {
   parent: account
   name: databaseName
@@ -64,8 +71,9 @@ resource database 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases@2025-04-15
   }
 }
 
-// Projects, tasks and notes now; maintenance, equipment and the ship's log later (docs/architecture/common/storage.md section 1).
-// No throughput of its own: it shares the database's 1000 RU/s.
+// Projects, tasks and notes now; maintenance, equipment and the ship's log
+// later (docs/architecture/common/storage.md section 1). No throughput of its
+// own: it shares the database's 1000 RU/s.
 resource logbook 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@2025-04-15' = {
   parent: database
   name: 'logbook'
@@ -82,7 +90,8 @@ resource logbook 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@
         automatic: true
         includedPaths: [{ path: '/*' }]
         excludedPaths: [{ path: '/"_etag"/?' }]
-        // A project's notes newest first (ORDER BY c.recordedAt DESC, c.id DESC needs this index).
+        // A project's notes newest first (ORDER BY c.recordedAt DESC, c.id DESC
+        // needs this index).
         compositeIndexes: [
           [
             { path: '/recordedAt', order: 'descending' }
@@ -94,8 +103,10 @@ resource logbook 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@
   }
 }
 
-// Posts (blog, journal, recipes) today; pages and series later (docs/architecture/content/post-storage.md section 7).
-// No throughput of its own: it shares the database's 1000 RU/s. The body is never filtered or ordered on, so it is not indexed.
+// Posts (blog, journal, recipes) today; pages and series later
+// (docs/architecture/content/post-storage.md section 7). No throughput of its
+// own: it shares the database's 1000 RU/s. The body is never filtered or
+// ordered on, so it is not indexed.
 resource content 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@2025-04-15' = {
   parent: database
   name: 'content'
@@ -112,7 +123,8 @@ resource content 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@
         automatic: true
         includedPaths: [{ path: '/*' }]
         excludedPaths: [{ path: '/"_etag"/?' }, { path: '/body/?' }]
-        // The list order: newest first by sortAt, ties by postId (ORDER BY c.sortAt DESC, c.postId DESC needs this index).
+        // The list order: newest first by sortAt, ties by postId (ORDER BY
+        // c.sortAt DESC, c.postId DESC needs this index).
         compositeIndexes: [
           [
             { path: '/sortAt', order: 'descending' }
@@ -124,9 +136,12 @@ resource content 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@
   }
 }
 
-// GPS fixes from every source (docs/architecture/tracking/position-data.md section 3, docs/architecture/tracking/position-data.md). Hierarchical key vessel + UTC day of the GPS fix.
-// Only /time and /source are indexed (the write cost matters on 1000 RU/s shared with `logbook`).
-// NO TTL, item or default: the archive tier that makes expiry safe does not exist yet, and imported history must never expire.
+// GPS fixes from every source (docs/architecture/tracking/position-data.md
+// section 3, docs/architecture/tracking/position-data.md). Hierarchical key
+// vessel + UTC day of the GPS fix. Only /time and /source are indexed (the
+// write cost matters on 1000 RU/s shared with `logbook`). NO TTL, item or
+// default: the archive tier that makes expiry safe does not exist yet, and
+// imported history must never expire.
 resource telemetry 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@2025-04-15' = {
   parent: database
   name: 'telemetry'
@@ -163,7 +178,9 @@ resource functionDataRole 'Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignme
   }
 }
 
-// The Owner's own data access for NashaApp import (docs/architecture/boat/boat-checkin.md section 2 guard): the one database, never the account.
+// The Owner's own data access for NashaApp import
+// (docs/architecture/boat/boat-checkin.md section 2 guard): the one database,
+// never the account.
 resource ownerDataRole 'Microsoft.DocumentDB/databaseAccounts/sqlRoleAssignments@2025-04-15' = if (!empty(ownerPrincipalId)) {
   parent: account
   name: guid(account.id, ownerPrincipalId, dataContributorRoleId)

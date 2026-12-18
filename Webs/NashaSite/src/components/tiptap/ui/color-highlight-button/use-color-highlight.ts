@@ -142,12 +142,22 @@ export interface UseColorHighlightConfig {
    * Called when the highlight is applied.
    */
   onApplied?:
-    | (({ color, label, mode }: { color: string; label: string; mode: HighlightMode }) => void)
+    | (({
+        color,
+        label,
+        mode,
+      }: {
+        color: string;
+        label: string;
+        mode: HighlightMode;
+      }) => void)
     | undefined;
 }
 
 export function pickHighlightColorsByValue(values: string[]) {
-  const colorMap = new Map(HIGHLIGHT_COLORS.map((color) => [color.value, color]));
+  const colorMap = new Map(
+    HIGHLIGHT_COLORS.map((color) => [color.value, color]),
+  );
   return values
     .map((value) => colorMap.get(value))
     .filter((color): color is (typeof HIGHLIGHT_COLORS)[number] => !!color);
@@ -156,21 +166,33 @@ export function pickHighlightColorsByValue(values: string[]) {
 /**
  * Gets the appropriate color value based on configuration
  */
-export function getHighlightColorValue(color: string, useColorValue: boolean = false): string {
+export function getHighlightColorValue(
+  color: string,
+  useColorValue: boolean = false,
+): string {
   if (!useColorValue) return color;
 
-  const colorItem = HIGHLIGHT_COLORS.find((c) => c.value === color || c.colorValue === color);
+  const colorItem = HIGHLIGHT_COLORS.find(
+    (c) => c.value === color || c.colorValue === color,
+  );
   return colorItem?.colorValue || color;
 }
 
 /**
  * Checks if highlight can be applied based on the mode and current editor state
  */
-export function canColorHighlight(editor: Editor | null, mode: HighlightMode = 'mark'): boolean {
+export function canColorHighlight(
+  editor: Editor | null,
+  mode: HighlightMode = 'mark',
+): boolean {
   if (!editor || !editor.isEditable) return false;
 
   if (mode === 'mark') {
-    if (!isMarkInSchema('highlight', editor) || isNodeTypeSelected(editor, ['image'])) return false;
+    if (
+      !isMarkInSchema('highlight', editor) ||
+      isNodeTypeSelected(editor, ['image'])
+    )
+      return false;
 
     return editor.can().setMark('highlight');
   } else {
@@ -223,7 +245,10 @@ export function isColorHighlightActive(
 /**
  * Removes highlight based on the mode
  */
-export function removeHighlight(editor: Editor | null, mode: HighlightMode = 'mark'): boolean {
+export function removeHighlight(
+  editor: Editor | null,
+  mode: HighlightMode = 'mark',
+): boolean {
   if (!editor || !editor.isEditable) return false;
   if (!canColorHighlight(editor, mode)) return false;
 
@@ -303,18 +328,25 @@ export function useColorHighlight(config: UseColorHighlightConfig) {
   }, [editor, hideWhenUnavailable, mode]);
 
   const handleColorHighlight = useCallback(() => {
-    if (!editor || !canColorHighlightState || !actualColor || !label) return false;
+    if (!editor || !canColorHighlightState || !actualColor || !label)
+      return false;
 
     if (mode === 'mark') {
       if (editor.state.storedMarks) {
         const highlightMarkType = editor.schema.marks.highlight;
         if (highlightMarkType) {
-          editor.view.dispatch(editor.state.tr.removeStoredMark(highlightMarkType));
+          editor.view.dispatch(
+            editor.state.tr.removeStoredMark(highlightMarkType),
+          );
         }
       }
 
       setTimeout(() => {
-        const success = editor.chain().focus().toggleHighlight({ color: actualColor }).run();
+        const success = editor
+          .chain()
+          .focus()
+          .toggleHighlight({ color: actualColor })
+          .run();
         if (success) {
           onApplied?.({ color: actualColor, label, mode });
         }
@@ -323,7 +355,11 @@ export function useColorHighlight(config: UseColorHighlightConfig) {
 
       return true;
     } else {
-      const success = editor.chain().focus().toggleNodeBackgroundColor(actualColor).run();
+      const success = editor
+        .chain()
+        .focus()
+        .toggleNodeBackgroundColor(actualColor)
+        .run();
 
       if (success) {
         onApplied?.({ color: actualColor, label, mode });
@@ -350,7 +386,8 @@ export function useColorHighlight(config: UseColorHighlightConfig) {
       enabled: isVisible && canColorHighlightState,
       enableOnContentEditable: !isMobile,
       enableOnFormTags: true,
-      ignoreEventWhen: (event) => event.defaultPrevented || !isEditorShortcutEvent(editor, event),
+      ignoreEventWhen: (event) =>
+        event.defaultPrevented || !isEditorShortcutEvent(editor, event),
     },
   );
 

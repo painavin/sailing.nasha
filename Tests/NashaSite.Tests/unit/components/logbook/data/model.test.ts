@@ -72,7 +72,8 @@ const byId = (id: string): ProjectSummary => {
   }
   return found;
 };
-const ids = (list: readonly ProjectSummary[]) => list.map((summary) => summary.project.id);
+const ids = (list: readonly ProjectSummary[]) =>
+  list.map((summary) => summary.project.id);
 const state = (changes: Partial<ListState> = {}): ListState => ({
   ...DEFAULT_LIST_STATE,
   ...changes,
@@ -103,10 +104,18 @@ describe('timing', () => {
       kind: 'overdue',
       text: 'Overdue 3 days',
     });
-    expect(timingFor('2026-12-07T17:00:00Z', '2026-12-08', TZ)?.text).toBe('Overdue 1 day');
-    expect(timingFor('2026-12-08T17:00:00Z', '2026-12-08', TZ)?.kind).toBe('today');
-    expect(timingFor('2026-12-09T17:00:00Z', '2026-12-08', TZ)?.text).toBe('Due tomorrow');
-    expect(timingFor('2026-12-15T17:00:00Z', '2026-12-08', TZ)?.text).toBe('Due in 7 days');
+    expect(timingFor('2026-12-07T17:00:00Z', '2026-12-08', TZ)?.text).toBe(
+      'Overdue 1 day',
+    );
+    expect(timingFor('2026-12-08T17:00:00Z', '2026-12-08', TZ)?.kind).toBe(
+      'today',
+    );
+    expect(timingFor('2026-12-09T17:00:00Z', '2026-12-08', TZ)?.text).toBe(
+      'Due tomorrow',
+    );
+    expect(timingFor('2026-12-15T17:00:00Z', '2026-12-08', TZ)?.text).toBe(
+      'Due in 7 days',
+    );
     expect(timingFor('2026-12-16T17:00:00Z', '2026-12-08', TZ)).toBeNull();
     expect(timingFor(null, '2026-12-08', TZ)).toBeNull();
   });
@@ -116,18 +125,20 @@ describe('timing', () => {
     expect(faucet).toBeDefined();
     if (faucet !== undefined) {
       expect(
-        projectTiming({ ...faucet.project, dueDate: '2026-11-01T17:00:00Z' }, '2026-12-08', TZ),
+        projectTiming(
+          { ...faucet.project, dueDate: '2026-11-01T17:00:00Z' },
+          '2026-12-08',
+          TZ,
+        ),
       ).toBeNull();
     }
   });
 
   it('orders tasks in progress, blocked, to do, then done', () => {
     const watermaker = ownerSummaries[0];
-    expect(sortTasks(watermaker?.tasks ?? []).map((task) => task.status)).toEqual([
-      'InProgress',
-      'ToDo',
-      'Done',
-    ]);
+    expect(
+      sortTasks(watermaker?.tasks ?? []).map((task) => task.status),
+    ).toEqual(['InProgress', 'ToDo', 'Done']);
   });
 });
 
@@ -145,7 +156,9 @@ describe('count tiles', () => {
       complete: 1,
       cancelled: 0,
     });
-    const overdue = tileCounts(sampleDashboard('owner')).find((tile) => tile.id === 'overdue');
+    const overdue = tileCounts(sampleDashboard('owner')).find(
+      (tile) => tile.id === 'overdue',
+    );
     expect(overdue?.sub).toBe('In 1 project');
   });
 
@@ -161,31 +174,47 @@ describe('count tiles', () => {
       'cancelled',
     ]);
     const cancelled = tiles.at(-1);
-    expect(cancelled).toMatchObject({ label: 'Cancelled', count: 3, alert: false, muted: true });
+    expect(cancelled).toMatchObject({
+      label: 'Cancelled',
+      count: 3,
+      alert: false,
+      muted: true,
+    });
     expect(tiles.filter((tile) => tile.muted)).toHaveLength(1);
   });
 
   it('stay accurate when most projects are not loaded', () => {
     const dashboard = sampleDashboard('owner', { extraCompleted: 86 });
-    const pane = paneOf(sampleViewPage('owner', 'Completed', { extraCompleted: 86 }));
-    expect(tileCounts(dashboard).find((tile) => tile.id === 'complete')?.count).toBe(87);
+    const pane = paneOf(
+      sampleViewPage('owner', 'Completed', { extraCompleted: 86 }),
+    );
+    expect(
+      tileCounts(dashboard).find((tile) => tile.id === 'complete')?.count,
+    ).toBe(87);
     expect(pane.items).toHaveLength(10);
     expect(pane.total).toBe(87);
   });
 
   it('agree with the total of the list each one picks', () => {
-    const dashboard = sampleDashboard('owner', { extraCompleted: 86, extraCancelled: 3 });
-    for (const tile of tileCounts(dashboard).filter((item) => item.id !== 'overdue')) {
+    const dashboard = sampleDashboard('owner', {
+      extraCompleted: 86,
+      extraCancelled: 3,
+    });
+    for (const tile of tileCounts(dashboard).filter(
+      (item) => item.id !== 'overdue',
+    )) {
       const view = viewOf({ tile: tile.id });
-      expect(sampleViewPage('owner', view, { extraCompleted: 86, extraCancelled: 3 }).total).toBe(
-        tile.count,
-      );
+      expect(
+        sampleViewPage('owner', view, { extraCompleted: 86, extraCancelled: 3 })
+          .total,
+      ).toBe(tile.count);
     }
-    // Overdue tasks counts tasks; its list holds their projects, which the tile's sub-line counts.
+    // Overdue tasks counts tasks; its list holds their projects, which the
+    // tile's sub-line counts.
     const overdue = sampleViewPage('owner', 'Overdue');
-    expect(tileCounts(dashboard).find((tile) => tile.id === 'overdue')?.sub).toBe(
-      `In ${String(overdue.total)} project`,
-    );
+    expect(
+      tileCounts(dashboard).find((tile) => tile.id === 'overdue')?.sub,
+    ).toBe(`In ${String(overdue.total)} project`);
   });
 });
 
@@ -208,7 +237,13 @@ describe('the one list pane', () => {
     const open = pane('Open');
     expect(open.total).toBe(5);
     expect(open.nextCursor).toBeNull();
-    expect(ids(open.items)).toEqual(['lifepo4', 'rigging', 'bilge', 'watermaker', 'solar']);
+    expect(ids(open.items)).toEqual([
+      'lifepo4',
+      'rigging',
+      'bilge',
+      'watermaker',
+      'solar',
+    ]);
   });
 
   it('shows the server’s total, not the number loaded', () => {
@@ -219,7 +254,10 @@ describe('the one list pane', () => {
 
   it('announces how many more loaded', () => {
     const before = pane('Completed');
-    const after = { ...before, items: [...before.items, ...before.items.slice(0, 10)] };
+    const after = {
+      ...before,
+      items: [...before.items, ...before.items.slice(0, 10)],
+    };
     expect(loadedAnnouncement(before, after, 'Completed')).toBe(
       '10 more loaded in Completed. 20 of 87 shown.',
     );
@@ -227,28 +265,36 @@ describe('the one list pane', () => {
 
   it('keeps the server’s order until a sort is chosen', () => {
     const blocked = pane('Blocked');
-    expect(ids(visibleInPane(blocked, state(), ctx()))).toEqual(ids(blocked.items));
+    expect(ids(visibleInPane(blocked, state(), ctx()))).toEqual(
+      ids(blocked.items),
+    );
     expect(ids(visibleInPane(blocked, state({ sort: 'due' }), ctx()))).toEqual([
       'lifepo4',
       'rigging',
     ]);
-    expect(ids(visibleInPane(blocked, state({ sort: 'title', dir: -1 }), ctx()))).toEqual([
-      'rigging',
-      'lifepo4',
-    ]);
+    expect(
+      ids(visibleInPane(blocked, state({ sort: 'title', dir: -1 }), ctx())),
+    ).toEqual(['rigging', 'lifepo4']);
   });
 
   it('narrows the loaded projects to the person chosen', () => {
     const active = pane('Active');
-    expect(ids(visibleInPane(active, state(), ctx('u-81c2')))).toEqual(['bilge', 'watermaker']);
-    expect(visibleInPane(pane('Completed'), state(), ctx('u-3f9a'))).toHaveLength(0);
+    expect(ids(visibleInPane(active, state(), ctx('u-81c2')))).toEqual([
+      'bilge',
+      'watermaker',
+    ]);
+    expect(
+      visibleInPane(pane('Completed'), state(), ctx('u-3f9a')),
+    ).toHaveLength(0);
   });
 
   it('lists every open High project under High priority, whatever its status', () => {
     expect(ids(pane('HighPriority').items).sort()).toEqual(
       ['bilge', 'lifepo4', 'rigging', 'watermaker'].sort(),
     );
-    expect(pane('Overdue').items.map((item) => item.project.id)).toEqual(['bilge']);
+    expect(pane('Overdue').items.map((item) => item.project.id)).toEqual([
+      'bilge',
+    ]);
   });
 });
 
@@ -271,20 +317,31 @@ describe('money', () => {
 
   it('offers the budget sort only to those who see money', () => {
     expect(sortOptions(true).map((option) => option.key)).toContain('budget');
-    expect(sortOptions(false).map((option) => option.key)).not.toContain('budget');
+    expect(sortOptions(false).map((option) => option.key)).not.toContain(
+      'budget',
+    );
   });
 
   it('ignores a budget sort in the URL for Crew', () => {
     expect(parseListState('?sort=budget', crew).sort).toBeNull();
-    expect(parseListState('?sort=budget', owner)).toMatchObject({ sort: 'budget', dir: -1 });
+    expect(parseListState('?sort=budget', owner)).toMatchObject({
+      sort: 'budget',
+      dir: -1,
+    });
   });
 });
 
 describe('recently updated', () => {
   it('lists the dashboard’s newest updates, however few projects are loaded', () => {
-    const pane = paneOf(sampleViewPage('owner', 'Completed', { extraCompleted: 86 }));
+    const pane = paneOf(
+      sampleViewPage('owner', 'Completed', { extraCompleted: 86 }),
+    );
     expect(
-      recentlyUpdated(sampleDashboard('owner', { extraCompleted: 86 }), pane, null)
+      recentlyUpdated(
+        sampleDashboard('owner', { extraCompleted: 86 }),
+        pane,
+        null,
+      )
         .slice(0, 2)
         .map((item) => item.project.id),
     ).toEqual(['bilge', 'watermaker']);
@@ -301,9 +358,13 @@ describe('recently updated', () => {
 describe('the assignee filter', () => {
   it('keeps a project assigned to the person or with a task for them', () => {
     const summaries = sampleDetails('owner').map(summarise);
-    const ids = (who: string) => forWho(summaries, who).map((summary) => summary.project.id);
-    // Watermaker is assigned to Sam but has tasks for Alex and Sam; bilge has tasks for Alex only.
-    const sam = summaries.filter((summary) => summary.project.assignedTo === 'u-81c2');
+    const ids = (who: string) =>
+      forWho(summaries, who).map((summary) => summary.project.id);
+    // Watermaker is assigned to Sam but has tasks for Alex and Sam; bilge has
+    // tasks for Alex only.
+    const sam = summaries.filter(
+      (summary) => summary.project.assignedTo === 'u-81c2',
+    );
     expect(sam.length).toBeGreaterThan(0);
     for (const summary of sam) {
       expect(ids('u-81c2')).toContain(summary.project.id);
@@ -314,10 +375,16 @@ describe('the assignee filter', () => {
     }
     const bare = { ...first, tasks: [] };
     expect(
-      forWho([{ ...bare, project: { ...bare.project, assignedTo: 'u-90d1' } }], 'u-90d1'),
+      forWho(
+        [{ ...bare, project: { ...bare.project, assignedTo: 'u-90d1' } }],
+        'u-90d1',
+      ),
     ).toHaveLength(1);
     expect(
-      forWho([{ ...bare, project: { ...bare.project, assignedTo: null } }], 'u-90d1'),
+      forWho(
+        [{ ...bare, project: { ...bare.project, assignedTo: null } }],
+        'u-90d1',
+      ),
     ).toHaveLength(0);
   });
 
@@ -330,8 +397,15 @@ describe('the assignee filter', () => {
 
 describe('list state in the URL', () => {
   it('round-trips every setting', () => {
-    const custom = state({ who: 'u-81c2', tile: 'blocked', sort: 'priority', dir: -1 });
-    expect(serializeListState(custom)).toBe('?who=u-81c2&tile=blocked&sort=priority&dir=-1');
+    const custom = state({
+      who: 'u-81c2',
+      tile: 'blocked',
+      sort: 'priority',
+      dir: -1,
+    });
+    expect(serializeListState(custom)).toBe(
+      '?who=u-81c2&tile=blocked&sort=priority&dir=-1',
+    );
     expect(parseListState(serializeListState(custom), owner)).toEqual(custom);
   });
 
@@ -347,14 +421,18 @@ describe('list state in the URL', () => {
   });
 
   it('drops anything it doesn’t know', () => {
-    expect(parseListState('?who=bob&show=Lost&tile=nope&sort=colour&dir=7', owner)).toEqual(
-      DEFAULT_LIST_STATE,
-    );
+    expect(
+      parseListState('?who=bob&show=Lost&tile=nope&sort=colour&dir=7', owner),
+    ).toEqual(DEFAULT_LIST_STATE);
   });
 
   it('writes only the tile, never the retired show parameter', () => {
-    expect(serializeListState(state({ tile: 'cancelled' }))).toBe('?tile=cancelled');
-    expect(serializeListState(state({ tile: 'overdue', who: 'u-81c2' }))).not.toContain('show');
+    expect(serializeListState(state({ tile: 'cancelled' }))).toBe(
+      '?tile=cancelled',
+    );
+    expect(
+      serializeListState(state({ tile: 'overdue', who: 'u-81c2' })),
+    ).not.toContain('show');
   });
 
   it('reads the view before the settings arrive', () => {
@@ -363,7 +441,8 @@ describe('list state in the URL', () => {
     expect(parseView('?show=bogus&tile=bogus')).toEqual({ tile: null });
   });
 
-  // Links and saved list-returns written before logbook section 6 carry show=<status>.
+  // Links and saved list-returns written before logbook section 6 carry
+  // show=<status>.
   it.each([
     ['?show=Planned', 'planned'],
     ['?show=Blocked', 'blocked'],
@@ -390,23 +469,44 @@ describe('list state in the URL', () => {
 
   it('flips direction on the same column and starts a new one at its default', () => {
     expect(toggleSort(state({ sort: 'next' }), 'next').dir).toBe(-1);
-    expect(toggleSort(state(), 'updated')).toMatchObject({ sort: 'updated', dir: -1 });
+    expect(toggleSort(state(), 'updated')).toMatchObject({
+      sort: 'updated',
+      dir: -1,
+    });
   });
 
   it('remembers where the list was and how many were loaded, and accepts only its own query strings', () => {
     const saved = parseListReturn(
-      JSON.stringify({ search: '?who=u-3f9a', scrollY: 420, projectId: 'bilge', loaded: 30 }),
+      JSON.stringify({
+        search: '?who=u-3f9a',
+        scrollY: 420,
+        projectId: 'bilge',
+        loaded: 30,
+      }),
     );
-    expect(saved).toEqual({ search: '?who=u-3f9a', scrollY: 420, projectId: 'bilge', loaded: 30 });
+    expect(saved).toEqual({
+      search: '?who=u-3f9a',
+      scrollY: 420,
+      projectId: 'bilge',
+      loaded: 30,
+    });
     expect(listHref(saved)).toBe('/logbook/?who=u-3f9a');
     expect(
       listHref(
-        parseListReturn(JSON.stringify({ search: '//evil.example', scrollY: 0, projectId: 'x' })),
+        parseListReturn(
+          JSON.stringify({
+            search: '//evil.example',
+            scrollY: 0,
+            projectId: 'x',
+          }),
+        ),
       ),
     ).toBe('/logbook/');
     for (const loaded of [undefined, 'many', -3, 1.5]) {
       expect(
-        parseListReturn(JSON.stringify({ search: '', scrollY: 0, projectId: 'x', loaded }))?.loaded,
+        parseListReturn(
+          JSON.stringify({ search: '', scrollY: 0, projectId: 'x', loaded }),
+        )?.loaded,
       ).toBe(0);
     }
     expect(parseListReturn('not json')).toBeNull();
@@ -432,7 +532,10 @@ describe('a note’s cost', () => {
         (note) => note.cost === null || note.cost === undefined,
       ),
     ).toBe(true);
-    const costs = sampleAllNotes('owner').reduce((sum, note) => sum + Number(note.cost ?? 0), 0);
+    const costs = sampleAllNotes('owner').reduce(
+      (sum, note) => sum + Number(note.cost ?? 0),
+      0,
+    );
     expect(costs).toBe(Number(sampleDetails('owner')[0]?.project.money?.spent));
   });
 });

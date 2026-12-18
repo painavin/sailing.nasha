@@ -21,12 +21,9 @@
 using System;
 using System.Threading;
 using System.Threading.Tasks;
-
 using Microsoft.Azure.Functions.Worker;
-
 using NashaLib.Common;
 using NashaLib.Common.Visits;
-
 
 namespace NashaFn.Timers;
 
@@ -37,18 +34,21 @@ public sealed class VisitRollup(VisitRollupService service)
     [Function(nameof(VisitRollup))]
     public async Task Run(
         [TimerTrigger(Schedule)] TimerInfo timer,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken
+    )
     {
         ArgumentNullException.ThrowIfNull(timer);
 
-        Result<VisitRollupOutcome> rolled =
-            await service.RunAsync(cancellationToken);
+        Result<VisitRollupOutcome> rolled = await service.RunAsync(
+            cancellationToken
+        );
         if (rolled.IsFailure)
         {
             // Fails the run so Application Insights shows it; the next run
             // catches the missed day up.
             throw new InvalidOperationException(
-                $"The visit roll-up failed: {rolled.Error.Message}");
+                $"The visit roll-up failed: {rolled.Error.Message}"
+            );
         }
     }
 }

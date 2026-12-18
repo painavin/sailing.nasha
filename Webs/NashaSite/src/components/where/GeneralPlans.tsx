@@ -19,8 +19,9 @@
  */
 import { usePublicSite } from '../../lib/public-site/use-public-site';
 
-// The general plans text from the public site values; plain text only, never HTML or links.
-// The heading is always there; until an answer is known the text holds its space so the card does not jump.
+// The general plans text from the public site values; plain text only, never
+// HTML or links. The heading is always there; until an answer is known the text
+// holds its space so the card does not jump.
 export default function GeneralPlans() {
   const { known, values } = usePublicSite();
   const text = values.generalPlans;

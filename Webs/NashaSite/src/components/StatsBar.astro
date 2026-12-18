@@ -10,8 +10,9 @@
  *
  * Abstract
  *
- *      gps-fix-serving section 6 stats bar. Built with dashes only: the numbers are fetched from /api/stats/lifetime
- *      in the browser, so no count is ever part of the built page.
+ *      gps-fix-serving section 6 stats bar. Built with dashes only: the numbers
+ *      are fetched from /api/stats/lifetime in the browser, so no count is ever
+ *      part of the built page.
  *
  * Author
  *
@@ -21,7 +22,8 @@
 import { statItems } from '../lib/stat-items';
 
 interface Props {
-  // "Lifetime" on the Stats page, whose <h1> already says "Nasha by the numbers".
+  // "Lifetime" on the Stats page, whose <h1> already says "Nasha by the
+  // numbers".
   heading?: string;
 }
 
@@ -37,7 +39,11 @@ const items = statItems();
   <h2 id="stats-heading" class="text-xl font-semibold tracking-tight">
     {heading}
   </h2>
-  <dl data-stats-list aria-busy="true" class="mt-6 grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-4">
+  <dl
+    data-stats-list
+    aria-busy="true"
+    class="mt-6 grid grid-cols-2 gap-x-6 gap-y-5 sm:grid-cols-4"
+  >
     {items.map((item) => (
       <div class="flex flex-col-reverse">
         <dt class="mt-1 text-sm">{item.label}</dt>
@@ -63,7 +69,8 @@ const items = statItems();
       </div>
     ))}
   </dl>
-  {/* One line is always reserved, so a failure never moves the page. Only the status is a live region. */}
+  {/* One line is always reserved, so a failure never moves the page. Only the
+      status is a live region. */}
   <div class="mt-4 min-h-6 text-sm">
     <p role="status" aria-live="polite" data-stats-status></p>
   </div>

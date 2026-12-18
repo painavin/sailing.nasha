@@ -5,7 +5,8 @@
  *
  * Abstract
  *
- *      The in-memory logbook store (Local and tests) keeps the shared store contract.
+ *      The in-memory logbook store (Local and tests) keeps the shared store
+ *      contract.
  *
  * Author
  *
@@ -19,5 +20,6 @@ namespace NashaLib.Tests;
 
 public class InMemoryLogbookStoreFacts : LogbookStoreContract
 {
-    protected override ILogbookStore CreateStore() => new InMemoryLogbookStore();
+    protected override ILogbookStore CreateStore() =>
+        new InMemoryLogbookStore();
 }

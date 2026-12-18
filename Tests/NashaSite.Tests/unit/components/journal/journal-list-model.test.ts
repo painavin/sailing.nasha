@@ -9,7 +9,8 @@
  *
  * Abstract
  *
- *      Tests: the kind filter, merging a page without repeating a post, and the words of the list.
+ *      Tests: the kind filter, merging a page without repeating a post, and the
+ *      words of the list.
  *
  * Author
  *

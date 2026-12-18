@@ -6,8 +6,8 @@
  *
  * Abstract
  *
- *      The account page, static and public: it holds no account data; the script asks the sign-in and /api/me after
- *      the page loads.
+ *      The account page, static and public: it holds no account data; the
+ *      script asks the sign-in and /api/me after the page loads.
  *
  * Author
  *
@@ -18,14 +18,24 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import { SIGN_IN_PATH } from './_account';
 import PushoverSection from '../../components/alerts/PushoverSection';
 
-// Static and public: it holds no account data. The script asks /.auth/me and /api/me after the page loads.
-// BaseLayout supplies <main>; the colour tokens (surface, ink, line) are the site's light and dark theme.
+// Static and public: it holds no account data. The script asks /.auth/me and
+// /api/me after the page loads. BaseLayout supplies <main>; the colour tokens
+// (surface, ink, line) are the site's light and dark theme.
 ---
 
-<BaseLayout title="Your account · SV Nasha" description="Your SV Nasha sign-in and roles.">
-  <section aria-labelledby="account-heading" class="mx-auto w-full max-w-2xl px-5 py-12">
+<BaseLayout
+  title="Your account · SV Nasha"
+  description="Your SV Nasha sign-in and roles."
+>
+  <section
+    aria-labelledby="account-heading"
+    class="mx-auto w-full max-w-2xl px-5 py-12"
+  >
     <div class="rounded-2xl border border-line bg-surface p-8 text-ink shadow-sm">
-      <h1 id="account-heading" class="font-display text-3xl font-semibold tracking-tight">
+      <h1
+        id="account-heading"
+        class="font-display text-3xl font-semibold tracking-tight"
+      >
         Your account
       </h1>
 
@@ -33,7 +43,11 @@ import PushoverSection from '../../components/alerts/PushoverSection';
         Checking your sign-in…
       </p>
 
-      <dl id="account-details" class="mt-6 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2" hidden>
+      <dl
+        id="account-details"
+        class="mt-6 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2"
+        hidden
+      >
         <dt class="font-semibold">Signed in as</dt>
         <dd id="account-name" class="min-w-0 break-words"></dd>
         <dt id="account-email-label" class="font-semibold" hidden>
@@ -48,19 +62,31 @@ import PushoverSection from '../../components/alerts/PushoverSection';
         <dd id="account-api-roles"></dd>
       </dl>
 
-      {/* Crew, Lookout, Editor and Owner only: the island asks /api/me and draws nothing for anyone else. */}
+      {/* Crew, Lookout, Editor and Owner only: the island asks /api/me and
+          draws nothing for anyone else. */}
       <PushoverSection client:load />
 
       <p class="mt-6 text-sm text-ink-muted">
-        The Owner gives roles in Microsoft Entra; a change shows here after you next sign in. Both
-        lines should match. If you need a role, send your account id to the Owner.
+        The Owner gives roles in Microsoft Entra; a change shows here after you
+        next sign in. Both lines should match. If you need a role, send your
+        account id to the Owner.
       </p>
 
       <p class="mt-6 flex gap-6">
-        <a id="account-sign-in" class="font-semibold underline" href={SIGN_IN_PATH} hidden>
+        <a
+          id="account-sign-in"
+          class="font-semibold underline"
+          href={SIGN_IN_PATH}
+          hidden
+        >
           Sign in
         </a>
-        <a id="account-sign-out" class="font-semibold underline" href="/.auth/logout" hidden>
+        <a
+          id="account-sign-out"
+          class="font-semibold underline"
+          href="/.auth/logout"
+          hidden
+        >
           Sign out
         </a>
         <a class="underline" href="/">
@@ -122,12 +148,18 @@ import PushoverSection from '../../components/alerts/PushoverSection';
     }
     show('account-site-roles', atSignIn);
     show('account-id', api?.id ?? 'couldn’t check');
-    show('account-api-roles', api === null ? 'couldn’t check' : describeRoles(api.roles));
-    // The server's roles win, as in the header; its absence falls back to the sign-in's.
+    show(
+      'account-api-roles',
+      api === null ? 'couldn’t check' : describeRoles(api.roles),
+    );
+    // The server's roles win, as in the header; its absence falls back to the
+    // sign-in's.
     const guest = isGuest(api?.signedIn ? api.roles : siteRoles(principal));
     show(
       'account-status',
-      guest ? GUEST_MESSAGE : `Signed in as ${displayName(principal)} with roles: ${atSignIn}.`,
+      guest
+        ? GUEST_MESSAGE
+        : `Signed in as ${displayName(principal)} with roles: ${atSignIn}.`,
     );
     element('account-details').hidden = false;
     element('account-sign-out').hidden = false;

@@ -15,8 +15,16 @@
 import createClient from 'openapi-fetch';
 import { describe, expect, it } from 'vitest';
 import type { paths } from '@site/api/schema';
-import { sampleDashboard, sampleList, sampleSettings, sampleViewPage } from './fixtures';
-import { describeFailure, PROJECT_FIELDS } from '@site/components/logbook/data/forms';
+import {
+  sampleDashboard,
+  sampleList,
+  sampleSettings,
+  sampleViewPage,
+} from './fixtures';
+import {
+  describeFailure,
+  PROJECT_FIELDS,
+} from '@site/components/logbook/data/forms';
 import { restoreLimit } from '@site/components/logbook/data/logbook-cache';
 import {
   createLogbookApi,
@@ -38,7 +46,8 @@ interface Reply {
   body?: unknown;
 }
 
-// A fake /api behind the real generated client, so the routes, headers and status handling are the real ones.
+// A fake /api behind the real generated client, so the routes, headers and
+// status handling are the real ones.
 function fakeApi(route: (call: Call) => Reply) {
   const calls: Call[] = [];
   const fetch = async (request: Request): Promise<Response> => {
@@ -55,7 +64,8 @@ function fakeApi(route: (call: Call) => Reply) {
     if (reply.body === undefined) {
       return new Response(null, { status: reply.status });
     }
-    const type = reply.status >= 400 ? 'application/problem+json' : 'application/json';
+    const type =
+      reply.status >= 400 ? 'application/problem+json' : 'application/json';
     return new Response(JSON.stringify(reply.body), {
       status: reply.status,
       headers: { 'Content-Type': type },
@@ -69,7 +79,11 @@ function completedFirstPage() {
   return paneOf(sampleViewPage('crew', 'Completed', { extraCompleted: 49 }));
 }
 
-const problem = (status: number, detail: string) => ({ status, title: 'x', detail });
+const problem = (status: number, detail: string) => ({
+  status,
+  title: 'x',
+  detail,
+});
 
 describe('logbook API calls', () => {
   it('sends If-Match with the record’s etag on every change', async () => {
@@ -77,11 +91,21 @@ describe('logbook API calls', () => {
     await api.deleteProject('watermaker', '"project-watermaker"');
     await api.updateNote('watermaker', 'n1', '"note-1"', 'New text');
     await api.deleteTask('watermaker', 't1', '"task-1"');
-    expect(calls.map((call) => [call.method, call.path, call.ifMatch])).toEqual([
-      ['DELETE', '/api/vessels/nasha/projects/watermaker', '"project-watermaker"'],
-      ['PUT', '/api/vessels/nasha/projects/watermaker/notes/n1', '"note-1"'],
-      ['DELETE', '/api/vessels/nasha/projects/watermaker/tasks/t1', '"task-1"'],
-    ]);
+    expect(calls.map((call) => [call.method, call.path, call.ifMatch])).toEqual(
+      [
+        [
+          'DELETE',
+          '/api/vessels/nasha/projects/watermaker',
+          '"project-watermaker"',
+        ],
+        ['PUT', '/api/vessels/nasha/projects/watermaker/notes/n1', '"note-1"'],
+        [
+          'DELETE',
+          '/api/vessels/nasha/projects/watermaker/tasks/t1',
+          '"task-1"',
+        ],
+      ],
+    );
     expect(calls[1]?.body).toEqual({ text: 'New text' });
   });
 
@@ -91,7 +115,11 @@ describe('logbook API calls', () => {
     await api.createNote('watermaker', 'See this.', 12.5, [
       { url: 'https://example.com', title: null },
     ]);
-    expect(calls[0]?.body).toEqual({ text: 'Tee fitted.', attachments: null, links: [] });
+    expect(calls[0]?.body).toEqual({
+      text: 'Tee fitted.',
+      attachments: null,
+      links: [],
+    });
     expect(calls[1]?.body).toEqual({
       text: 'See this.',
       attachments: null,
@@ -103,7 +131,12 @@ describe('logbook API calls', () => {
   it('tells the server when a text-less note’s files follow', async () => {
     const { api, calls } = fakeApi(() => ({ status: 200, body: {} }));
     await api.createNote('watermaker', '', null, [], true);
-    expect(calls[0]?.body).toEqual({ text: '', attachments: null, links: [], filesFollow: true });
+    expect(calls[0]?.body).toEqual({
+      text: '',
+      attachments: null,
+      links: [],
+      filesFollow: true,
+    });
   });
 
   it('sends links on an edit only when given, and an empty list clears them', async () => {
@@ -122,7 +155,11 @@ describe('logbook API calls', () => {
     [503, 'failed'],
   ] as const)('reads HTTP %i as %s', async (status, kind) => {
     const { api } = fakeApi(() => ({ status, body: problem(status, 'Nope.') }));
-    const result = await api.updateProject('watermaker', '"stale"', {} as never);
+    const result = await api.updateProject(
+      'watermaker',
+      '"stale"',
+      {} as never,
+    );
     expect(result).toMatchObject({ ok: false, kind, status });
     if (!result.ok) {
       expect(result.problem?.detail).toBe('Nope.');
@@ -149,7 +186,10 @@ describe('logbook API calls', () => {
         return { status: 200, body: sampleSettings('crew') };
       }
       if (call.path.endsWith('/logbook/dashboard')) {
-        return { status: 200, body: sampleDashboard('crew', { extraCompleted: 86 }) };
+        return {
+          status: 200,
+          body: sampleDashboard('crew', { extraCompleted: 86 }),
+        };
       }
       return {
         status: 200,
@@ -165,11 +205,17 @@ describe('logbook API calls', () => {
         nextCursor: 'cur-10',
       });
       expect(result.data.pane.items).toHaveLength(10);
-      expect(result.data.pane.items.every((summary) => summary.project.money === null)).toBe(true);
+      expect(
+        result.data.pane.items.every(
+          (summary) => summary.project.money === null,
+        ),
+      ).toBe(true);
     }
     expect(calls).toHaveLength(3);
     expect(calls.filter((call) => call.method !== 'GET')).toHaveLength(0);
-    expect(calls.find((call) => call.path.endsWith('/projects'))?.search).toBe('?view=Completed');
+    expect(calls.find((call) => call.path.endsWith('/projects'))?.search).toBe(
+      '?view=Completed',
+    );
   });
 
   it('keeps the watermaker’s note count in the open pane', async () => {
@@ -182,7 +228,9 @@ describe('logbook API calls', () => {
     const result = await api.loadPane({ view: 'Active' });
 
     expect(
-      result.ok && result.data.items.find((item) => item.project.id === 'watermaker')?.notesTotal,
+      result.ok &&
+        result.data.items.find((item) => item.project.id === 'watermaker')
+          ?.notesTotal,
     ).toBe(7);
   });
 
@@ -199,13 +247,17 @@ describe('logbook API calls', () => {
       },
     }));
 
-    const result = await api.loadPane({ view: 'Completed', cursor: 'cur-10', limit: 10 });
+    const result = await api.loadPane({
+      view: 'Completed',
+      cursor: 'cur-10',
+      limit: 10,
+    });
 
     expect(calls).toHaveLength(1);
     expect(calls[0]?.path).toBe('/api/vessels/nasha/projects');
-    expect(new URL(`http://x${calls[0]?.search ?? ''}`).searchParams.toString()).toBe(
-      'view=Completed&cursor=cur-10&limit=10',
-    );
+    expect(
+      new URL(`http://x${calls[0]?.search ?? ''}`).searchParams.toString(),
+    ).toBe('view=Completed&cursor=cur-10&limit=10');
     expect(result.ok && result.data.items[0]?.project.id).toBe('old-10');
     expect(result.ok && result.data.nextCursor).toBe('cur-20');
   });
@@ -213,7 +265,10 @@ describe('logbook API calls', () => {
   it('fails when the answer has no pane', async () => {
     const { api } = fakeApi(() => ({ status: 200, body: { sections: [] } }));
 
-    expect(await api.loadPane({ view: 'Open' })).toMatchObject({ ok: false, kind: 'failed' });
+    expect(await api.loadPane({ view: 'Open' })).toMatchObject({
+      ok: false,
+      kind: 'failed',
+    });
   });
 
   it('loads up to a number already seen, in as many requests as the server allows', async () => {
@@ -239,7 +294,9 @@ describe('logbook API calls', () => {
     expect(result.ok && result.data.items).toHaveLength(40);
     expect(result.ok && result.data.nextCursor).toBe('cur-40');
     expect(
-      calls.map((call) => new URL(`http://x${call.search}`).searchParams.get('limit')),
+      calls.map((call) =>
+        new URL(`http://x${call.search}`).searchParams.get('limit'),
+      ),
     ).toEqual(['30', '15']);
     // Nothing to load: no request at all.
     expect((await api.loadUpTo(first, 5)).ok).toBe(true);
@@ -252,12 +309,22 @@ describe('logbook API calls', () => {
         ? { status: 200, body: sampleSettings('owner') }
         : { status: 500, body: problem(500, 'Cosmos is down') },
     );
-    expect(await api.overview('Open')).toMatchObject({ ok: false, kind: 'failed', status: 500 });
+    expect(await api.overview('Open')).toMatchObject({
+      ok: false,
+      kind: 'failed',
+      status: 500,
+    });
   });
 
   it('stops at sign-in when the session has ended', async () => {
-    const { api } = fakeApi(() => ({ status: 401, body: problem(401, 'Sign in') }));
-    expect(await api.overview('Open')).toMatchObject({ ok: false, kind: 'unauthorized' });
+    const { api } = fakeApi(() => ({
+      status: 401,
+      body: problem(401, 'Sign in'),
+    }));
+    expect(await api.overview('Open')).toMatchObject({
+      ok: false,
+      kind: 'unauthorized',
+    });
   });
 });
 
@@ -275,7 +342,9 @@ describe('refusals, in words', () => {
     kind,
     status,
     problem:
-      detail === null && Object.keys(errors).length === 0 ? null : { title: null, detail, errors },
+      detail === null && Object.keys(errors).length === 0
+        ? null
+        : { title: null, detail, errors },
   });
 
   it('412: someone else changed it, so reload', () => {
@@ -288,7 +357,9 @@ describe('refusals, in words', () => {
     const read = describeFailure(failure('unauthorized', 401), READ);
     const write = describeFailure(failure('unauthorized', 401), WRITE);
     expect([read.action, write.action]).toEqual(['signIn', 'signIn']);
-    expect(read.message).toBe('Your sign-in has ended. Sign in again to see the logbook.');
+    expect(read.message).toBe(
+      'Your sign-in has ended. Sign in again to see the logbook.',
+    );
     expect(write.message).toMatch(/wasn’t saved\. What you typed is kept/);
     expect(write.message).not.toMatch(/nothing was changed/i);
   });
@@ -302,7 +373,9 @@ describe('refusals, in words', () => {
   });
 
   it('404: a write offers Reload; a read says it isn’t there', () => {
-    expect(describeFailure(failure('notFound', 404), WRITE).action).toBe('reload');
+    expect(describeFailure(failure('notFound', 404), WRITE).action).toBe(
+      'reload',
+    );
     const read = describeFailure(failure('notFound', 404), READ);
     expect(read.action).toBe('none');
     expect(read.message).not.toMatch(/Reload/);
@@ -310,7 +383,9 @@ describe('refusals, in words', () => {
 
   it('a failed read offers Reload; a failed write says nothing was saved', () => {
     expect(describeFailure(failure('failed', 500), READ).action).toBe('reload');
-    expect(describeFailure(failure('failed', 500), WRITE).message).toMatch(/Nothing was saved/);
+    expect(describeFailure(failure('failed', 500), WRITE).message).toMatch(
+      /Nothing was saved/,
+    );
   });
 
   it('400: puts per-field errors next to their fields', () => {
@@ -321,33 +396,51 @@ describe('refusals, in words', () => {
       }),
       { operation: 'write', fields: PROJECT_FIELDS },
     );
-    expect(view.fieldErrors).toEqual({ title: 'Title is too long.', blockedReason: 'Say why.' });
+    expect(view.fieldErrors).toEqual({
+      title: 'Title is too long.',
+      blockedReason: 'Say why.',
+    });
   });
 
   it('400: places a lone detail by the field it names first', () => {
     const view = describeFailure(
-      failure('validation', 400, 'BlockedReason is required when the status is Blocked.'),
+      failure(
+        'validation',
+        400,
+        'BlockedReason is required when the status is Blocked.',
+      ),
       { operation: 'write', fields: PROJECT_FIELDS },
     );
     expect(view.fieldErrors).toEqual({
       blockedReason: 'BlockedReason is required when the status is Blocked.',
     });
-    expect(view.message).toBe('BlockedReason is required when the status is Blocked.');
+    expect(view.message).toBe(
+      'BlockedReason is required when the status is Blocked.',
+    );
   });
 
   it('400: keeps a detail that names no single field as a message for the form', () => {
-    const view = describeFailure(failure('validation', 400, 'Attachments arrive in slice 2.'), {
-      operation: 'write',
-      fields: PROJECT_FIELDS,
-    });
+    const view = describeFailure(
+      failure('validation', 400, 'Attachments arrive in slice 2.'),
+      {
+        operation: 'write',
+        fields: PROJECT_FIELDS,
+      },
+    );
     expect(view.fieldErrors).toEqual({});
     expect(view.message).toBe('Attachments arrive in slice 2.');
   });
 
   it('reads problem details defensively', () => {
     expect(parseProblem(null)).toBeNull();
-    expect(parseProblem('plain text')).toEqual({ title: null, detail: 'plain text', errors: {} });
-    expect(parseProblem({ errors: { name: 'one', other: [1, 'two'] } })?.errors).toEqual({
+    expect(parseProblem('plain text')).toEqual({
+      title: null,
+      detail: 'plain text',
+      errors: {},
+    });
+    expect(
+      parseProblem({ errors: { name: 'one', other: [1, 'two'] } })?.errors,
+    ).toEqual({
       name: ['one'],
       other: ['two'],
     });
@@ -361,7 +454,10 @@ describe('coming back to the list', () => {
         return { status: 200, body: sampleSettings('crew') };
       }
       if (call.path.endsWith('/logbook/dashboard')) {
-        return { status: 200, body: sampleDashboard('crew', { extraCompleted: 149 }) };
+        return {
+          status: 200,
+          body: sampleDashboard('crew', { extraCompleted: 149 }),
+        };
       }
       const query = new URL(`http://x${call.search}`).searchParams;
       return {
@@ -380,16 +476,23 @@ describe('coming back to the list', () => {
   const limits = (calls: { search: string }[]) =>
     calls
       .filter((call) => call.search.includes('view='))
-      .map((call) => new URL(`http://x${call.search}`).searchParams.get('limit'));
+      .map((call) =>
+        new URL(`http://x${call.search}`).searchParams.get('limit'),
+      );
 
   it('asks for the saved count in the first request, and skips settings it already holds', async () => {
     const { api, calls } = pagedApi(100);
 
-    const result = await api.overview('Completed', { settings: sampleSettings('crew'), limit: 60 });
+    const result = await api.overview('Completed', {
+      settings: sampleSettings('crew'),
+      limit: 60,
+    });
 
     expect(result.ok && result.data.pane.items).toHaveLength(60);
     expect(limits(calls)).toEqual(['60']);
-    expect(calls.some((call) => call.path.endsWith('/logbook/settings'))).toBe(false);
+    expect(calls.some((call) => call.path.endsWith('/logbook/settings'))).toBe(
+      false,
+    );
     expect(calls).toHaveLength(2);
   });
 
@@ -398,7 +501,9 @@ describe('coming back to the list', () => {
 
     await api.overview('Completed');
 
-    expect(calls.some((call) => call.path.endsWith('/logbook/settings'))).toBe(true);
+    expect(calls.some((call) => call.path.endsWith('/logbook/settings'))).toBe(
+      true,
+    );
     expect(limits(calls)).toEqual([null]);
   });
 
@@ -406,7 +511,9 @@ describe('coming back to the list', () => {
     const { api, calls } = pagedApi(100);
     const target = 150;
 
-    const first = await api.overview('Completed', { limit: restoreLimit(target) ?? 0 });
+    const first = await api.overview('Completed', {
+      limit: restoreLimit(target) ?? 0,
+    });
     expect(first.ok && first.data.pane.items).toHaveLength(100);
     const rest = await api.loadUpTo(
       (first as { data: { pane: ReturnType<typeof paneOf> } }).data.pane,
@@ -430,7 +537,9 @@ describe('search', () => {
     const limited = await api.search('slow');
 
     expect(calls[0]?.path).toBe('/api/vessels/nasha/logbook/search');
-    expect(new URLSearchParams(calls[0]?.search).get('q')).toBe('winch service');
+    expect(new URLSearchParams(calls[0]?.search).get('q')).toBe(
+      'winch service',
+    );
     expect(found.ok).toBe(true);
     expect(!limited.ok && limited.status).toBe(429);
   });
@@ -443,7 +552,9 @@ describe('remembering changes', () => {
     const client = createClient<paths>({
       baseUrl: 'http://nasha.test',
       fetch: () =>
-        Promise.resolve(new Response(null, { status: calls.length % 2 === 0 ? 204 : 412 })),
+        Promise.resolve(
+          new Response(null, { status: calls.length % 2 === 0 ? 204 : 412 }),
+        ),
     });
     const api = createLogbookApi(client, 'nasha', {
       onWrite: () => {
@@ -469,7 +580,9 @@ describe('remembering changes', () => {
     const client = createClient<paths>({
       baseUrl: 'http://nasha.test',
       fetch: () =>
-        Promise.resolve(Response.json({ sections: [], pane: sampleViewPage('crew', 'Open') })),
+        Promise.resolve(
+          Response.json({ sections: [], pane: sampleViewPage('crew', 'Open') }),
+        ),
     });
     const api = createLogbookApi(client, 'nasha', {
       onWrite: () => {

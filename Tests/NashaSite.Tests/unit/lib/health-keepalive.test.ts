@@ -25,7 +25,10 @@ class FakeSource {
   visibilityState = 'visible';
   private listeners = new Map<string, Set<() => void>>();
   addEventListener(type: string, listener: () => void) {
-    this.listeners.set(type, (this.listeners.get(type) ?? new Set()).add(listener));
+    this.listeners.set(
+      type,
+      (this.listeners.get(type) ?? new Set()).add(listener),
+    );
   }
   removeEventListener(type: string, listener: () => void) {
     this.listeners.get(type)?.delete(listener);
@@ -139,7 +142,9 @@ describe('startHealthKeepAlive', () => {
     const check = vi.fn(async () => {
       active++;
       peak = Math.max(peak, active);
-      await new Promise((resolve) => setTimeout(resolve, KEEPALIVE_INTERVAL_MS * 2));
+      await new Promise((resolve) =>
+        setTimeout(resolve, KEEPALIVE_INTERVAL_MS * 2),
+      );
       active--;
       return 'ok' as const;
     });

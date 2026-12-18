@@ -9,8 +9,8 @@
  *
  * Abstract
  *
- *      The place name on a Stay: read from the public answer and from the crew answer and used as the Stay's title
- *      wherever it has one.
+ *      The place name on a Stay: read from the public answer and from the crew
+ *      answer and used as the Stay's title wherever it has one.
  *
  * Author
  *
@@ -21,7 +21,12 @@ import type { Client } from 'openapi-fetch';
 import { describe, expect, it } from 'vitest';
 import type { paths } from '@site/api/schema';
 import { toSegmentView } from '@site/components/map/segments-api';
-import { placeOf, stayLabel, stayTitle, withKind } from '@site/components/map/stay-kind';
+import {
+  placeOf,
+  stayLabel,
+  stayTitle,
+  withKind,
+} from '@site/components/map/stay-kind';
 import { staySummaryLine } from '@site/components/where/PassageCard';
 import { fetchPublicPassages } from '@site/components/where/public-api';
 import { sampleStay } from './stay-fixtures';
@@ -30,7 +35,12 @@ function publicAnswer(stays: unknown[]): Client<paths> {
   return {
     GET: () =>
       Promise.resolve({
-        data: { type: 'FeatureCollection', features: [], privacyRulesOff: false, stays },
+        data: {
+          type: 'FeatureCollection',
+          features: [],
+          privacyRulesOff: false,
+          stays,
+        },
         response: new Response(null, { status: 200 }),
       }),
   } as unknown as Client<paths>;
@@ -118,7 +128,9 @@ describe('the place name of a Stay', () => {
 
   it('names the label the markers, popups and picker read, keeping the kind and the approximate note', () => {
     expect(stayLabel('Anchor', false)).toBe('Stay at anchor');
-    expect(stayLabel('Anchor', false, 'Made-up Cove')).toBe('Made-up Cove, at anchor');
+    expect(stayLabel('Anchor', false, 'Made-up Cove')).toBe(
+      'Made-up Cove, at anchor',
+    );
     expect(stayLabel('Marina', true, 'Made-up Cove')).toBe(
       'Made-up Cove, in a marina · tracker off, position approximate',
     );
@@ -126,9 +138,13 @@ describe('the place name of a Stay', () => {
   });
 
   it('keeps the new kind and the name together when the server confirms a kind', () => {
-    const stay = sampleStay('a', '2026-01-02T00:00:00Z', { place: 'Made-up Cove' });
+    const stay = sampleStay('a', '2026-01-02T00:00:00Z', {
+      place: 'Made-up Cove',
+    });
 
-    expect(withKind(stay, 'Mooring', 'Owner').label).toBe('Made-up Cove, on a mooring');
+    expect(withKind(stay, 'Mooring', 'Owner').label).toBe(
+      'Made-up Cove, on a mooring',
+    );
   });
 
   it('is not repeated in the summary line, which keeps the kind, the dates and the nights', () => {
@@ -136,7 +152,10 @@ describe('the place name of a Stay', () => {
       sampleStay('a', '2026-01-02T00:00:00Z', { place: 'Made-up Cove' }),
       'UTC',
     );
-    const unnamed = staySummaryLine(sampleStay('a', '2026-01-02T00:00:00Z'), 'UTC');
+    const unnamed = staySummaryLine(
+      sampleStay('a', '2026-01-02T00:00:00Z'),
+      'UTC',
+    );
 
     expect(named).toBe(unnamed);
     expect(named).not.toContain('Made-up Cove');

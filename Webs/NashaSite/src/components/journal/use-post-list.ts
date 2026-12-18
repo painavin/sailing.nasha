@@ -9,8 +9,9 @@
  *
  * Abstract
  *
- *      One hook for a list of posts read page by page with the cursor: the Journal index and the editor's list. Only
- *      the latest answer is applied, and a load never repeats while one is on its way.
+ *      One hook for a list of posts read page by page with the cursor: the
+ *      Journal index and the editor's list. Only the latest answer is applied,
+ *      and a load never repeats while one is on its way.
  *
  * Author
  *
@@ -21,7 +22,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { ApiFailure } from '../logbook/data/logbook-api';
 import { createRequestScope } from '../../api/resilient-fetch';
 import type { PostResponse } from './post-model';
-import { createJournalApi, PAGE_SIZE, type JournalApi, type ListQuery } from './journal-api';
+import {
+  createJournalApi,
+  PAGE_SIZE,
+  type JournalApi,
+  type ListQuery,
+} from './journal-api';
 import { loadedText, mergePosts } from './journal-list-model';
 
 export type ListPhase = 'loading' | 'ready' | 'failed';
@@ -44,8 +50,9 @@ export interface UsePostListOptions {
   limit?: number;
 }
 
-// What the list holds for one query. `key` names the query and reload it was read for; a state for another key is
-// stale and shown as loading, so a change of filter never needs a reset inside an effect.
+// What the list holds for one query. `key` names the query and reload it was
+// read for; a state for another key is stale and shown as loading, so a change
+// of filter never needs a reset inside an effect.
 interface ListState {
   key: string;
   posts: PostResponse[];
@@ -76,7 +83,10 @@ export function usePostList(
 ): PostList {
   const { limit = PAGE_SIZE } = options;
   const scope = useMemo(() => createRequestScope(), []);
-  const api = useMemo(() => options.api ?? createJournalApi(scope), [options.api, scope]);
+  const api = useMemo(
+    () => options.api ?? createJournalApi(scope),
+    [options.api, scope],
+  );
   const [reloads, setReloads] = useState(0);
   const baseKey = JSON.stringify(base);
   const key = `${baseKey}#${String(reloads)}`;
@@ -89,23 +99,29 @@ export function usePostList(
   useEffect(() => {
     wanted.current = key;
     busy.current = false;
-    void api.list({ ...(JSON.parse(baseKey) as typeof base), limit }).then((result) => {
-      if (wanted.current !== key) {
-        return;
-      }
-      if (!result.ok) {
-        if (result.aborted !== true) {
-          setState({ ...loadingState(key), phase: 'failed', failure: result });
+    void api
+      .list({ ...(JSON.parse(baseKey) as typeof base), limit })
+      .then((result) => {
+        if (wanted.current !== key) {
+          return;
         }
-        return;
-      }
-      setState({
-        ...loadingState(key),
-        phase: 'ready',
-        posts: result.data.posts,
-        cursor: result.data.nextCursor ?? null,
+        if (!result.ok) {
+          if (result.aborted !== true) {
+            setState({
+              ...loadingState(key),
+              phase: 'failed',
+              failure: result,
+            });
+          }
+          return;
+        }
+        setState({
+          ...loadingState(key),
+          phase: 'ready',
+          posts: result.data.posts,
+          cursor: result.data.nextCursor ?? null,
+        });
       });
-    });
     return () => {
       scope.abortAll();
     };
@@ -119,35 +135,41 @@ export function usePostList(
     busy.current = true;
     const mine = key;
     setState((prev) =>
-      prev.key === mine ? { ...prev, loadingMore: true, moreFailure: null } : prev,
+      prev.key === mine
+        ? { ...prev, loadingMore: true, moreFailure: null }
+        : prev,
     );
-    void api.list({ ...(JSON.parse(baseKey) as typeof base), cursor, limit }).then((result) => {
-      if (wanted.current !== mine) {
-        return;
-      }
-      busy.current = false;
-      if (!result.ok) {
-        if (result.aborted !== true) {
-          setState((prev) =>
-            prev.key === mine ? { ...prev, loadingMore: false, moreFailure: result } : prev,
-          );
+    void api
+      .list({ ...(JSON.parse(baseKey) as typeof base), cursor, limit })
+      .then((result) => {
+        if (wanted.current !== mine) {
+          return;
         }
-        return;
-      }
-      setState((prev) => {
-        if (prev.key !== mine) {
-          return prev;
+        busy.current = false;
+        if (!result.ok) {
+          if (result.aborted !== true) {
+            setState((prev) =>
+              prev.key === mine
+                ? { ...prev, loadingMore: false, moreFailure: result }
+                : prev,
+            );
+          }
+          return;
         }
-        const posts = mergePosts(prev.posts, result.data.posts);
-        return {
-          ...prev,
-          posts,
-          loadingMore: false,
-          cursor: result.data.nextCursor ?? null,
-          announcement: loadedText(posts.length - prev.posts.length),
-        };
+        setState((prev) => {
+          if (prev.key !== mine) {
+            return prev;
+          }
+          const posts = mergePosts(prev.posts, result.data.posts);
+          return {
+            ...prev,
+            posts,
+            loadingMore: false,
+            cursor: result.data.nextCursor ?? null,
+            announcement: loadedText(posts.length - prev.posts.length),
+          };
+        });
       });
-    });
   }, [api, baseKey, cursor, key, limit]);
 
   return {

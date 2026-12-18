@@ -5,7 +5,8 @@
  *
  * Abstract
  *
- *      Tests: people come from the settings, never the code; the boat’s time zone.
+ *      Tests: people come from the settings, never the code; the boat’s time
+ *      zone.
  *
  * Author
  *
@@ -13,8 +14,17 @@
  *
  */
 import { describe, expect, it } from 'vitest';
-import { MORE_PEOPLE, SAMPLE_PEOPLE, sampleDetails, sampleSettings } from './fixtures';
-import { mergePane, summariesOf, type Pane } from '@site/components/logbook/data/logbook-api';
+import {
+  MORE_PEOPLE,
+  SAMPLE_PEOPLE,
+  sampleDetails,
+  sampleSettings,
+} from './fixtures';
+import {
+  mergePane,
+  summariesOf,
+  type Pane,
+} from '@site/components/logbook/data/logbook-api';
 import {
   FORMER_MEMBER,
   assigneeName,
@@ -31,7 +41,10 @@ import {
   SIGN_IN_REDIRECT_WINDOW_MS,
   mayRedirectToSignIn,
 } from '@site/components/logbook/data/session';
-import { BOAT_TIME_ZONE_FALLBACK, agoText } from '@site/components/logbook/data/time';
+import {
+  BOAT_TIME_ZONE_FALLBACK,
+  agoText,
+} from '@site/components/logbook/data/time';
 
 const owner = sampleSettings('owner');
 const crew = sampleSettings('crew');
@@ -58,8 +71,14 @@ describe('people come from the settings, never the code', () => {
     expect(assigneeName(owner, 'u-gone', 'Pat Former')).toBe('Pat Former');
     const task = sampleDetails('owner')[0]?.tasks[0];
     if (task !== undefined) {
-      expect(taskAssigneeName(owner, { ...task, assignedTo: 'u-gone' })).toBe(FORMER_MEMBER);
-      const withName = { ...task, assignedTo: 'u-gone', assignedToName: 'Pat Former' };
+      expect(taskAssigneeName(owner, { ...task, assignedTo: 'u-gone' })).toBe(
+        FORMER_MEMBER,
+      );
+      const withName = {
+        ...task,
+        assignedTo: 'u-gone',
+        assignedToName: 'Pat Former',
+      };
       expect(taskAssigneeName(owner, withName)).toBe('Pat Former');
     }
   });
@@ -67,7 +86,9 @@ describe('people come from the settings, never the code', () => {
 
 describe('the boat’s time zone', () => {
   it('comes from the settings when the API sends a real zone', () => {
-    expect(boatTimeZoneOf({ ...owner, boatTimeZone: 'Atlantic/Azores' })).toBe('Atlantic/Azores');
+    expect(boatTimeZoneOf({ ...owner, boatTimeZone: 'Atlantic/Azores' })).toBe(
+      'Atlantic/Azores',
+    );
   });
 
   it('falls back until then, or when the zone isn’t real', () => {
@@ -80,8 +101,12 @@ describe('the boat’s time zone', () => {
 
   it('never calls a time still to come “today”', () => {
     const now = new Date('2026-12-08T15:00:00Z');
-    expect(agoText('2026-12-09T15:00:00Z', BOAT_TIME_ZONE_FALLBACK, now)).toBe('tomorrow');
-    expect(agoText('2026-12-12T15:00:00Z', BOAT_TIME_ZONE_FALLBACK, now)).toBe('in 4 days');
+    expect(agoText('2026-12-09T15:00:00Z', BOAT_TIME_ZONE_FALLBACK, now)).toBe(
+      'tomorrow',
+    );
+    expect(agoText('2026-12-12T15:00:00Z', BOAT_TIME_ZONE_FALLBACK, now)).toBe(
+      'in 4 days',
+    );
   });
 });
 
@@ -91,7 +116,9 @@ describe('money attachments', () => {
   it('drops receipts and invoices for Crew even when the API sent them', () => {
     expect(withReceipt?.attachments.some((item) => item.isMoney)).toBe(true);
     if (withReceipt !== undefined) {
-      expect(visibleAttachments(withReceipt, false).some((item) => item.isMoney)).toBe(false);
+      expect(
+        visibleAttachments(withReceipt, false).some((item) => item.isMoney),
+      ).toBe(false);
       expect(visibleNote(withReceipt, false).attachments).toHaveLength(1);
       expect(visibleNote(withReceipt, true).attachments).toHaveLength(2);
       expect(crew.canSeeMoney).toBe(false);
@@ -138,7 +165,13 @@ describe('sign-in after a 401', () => {
 
   it('doesn’t redirect again soon after the last time', () => {
     expect(mayRedirectToSignIn(true, String(now - 1000), now)).toBe(false);
-    expect(mayRedirectToSignIn(true, String(now - SIGN_IN_REDIRECT_WINDOW_MS - 1), now)).toBe(true);
+    expect(
+      mayRedirectToSignIn(
+        true,
+        String(now - SIGN_IN_REDIRECT_WINDOW_MS - 1),
+        now,
+      ),
+    ).toBe(true);
     expect(mayRedirectToSignIn(true, 'garbage', now)).toBe(true);
     // A mark from the future (a clock change) doesn't block sign-in for ever.
     expect(mayRedirectToSignIn(true, String(now + 60_000), now)).toBe(true);
@@ -151,14 +184,16 @@ describe('the project list (stream A’s contract)', () => {
   it('maps list items with task summaries and counts straight across', () => {
     const items = details.map((detail) => ({
       project: detail.project,
-      tasks: detail.tasks.map(({ id, name, status, assignedTo, assignedToName, dueDate }) => ({
-        id,
-        name,
-        status,
-        assignedTo,
-        assignedToName,
-        dueDate,
-      })),
+      tasks: detail.tasks.map(
+        ({ id, name, status, assignedTo, assignedToName, dueDate }) => ({
+          id,
+          name,
+          status,
+          assignedTo,
+          assignedToName,
+          dueDate,
+        }),
+      ),
       tasksTotal: detail.tasks.length,
       noteCount: detail.notesTotal,
       photoCount: '2',
@@ -168,7 +203,11 @@ describe('the project list (stream A’s contract)', () => {
     expect(summaries.map((summary) => summary.project.id)).toEqual(
       details.map((detail) => detail.project.id),
     );
-    expect(summaries[0]).toMatchObject({ notesTotal: 7, photoCount: 2, documentCount: 1 });
+    expect(summaries[0]).toMatchObject({
+      notesTotal: 7,
+      photoCount: 2,
+      documentCount: 1,
+    });
     expect(summariesOf([])).toEqual([]);
   });
 });
@@ -178,7 +217,11 @@ describe('merging a loaded page into the pane', () => {
   if (template === undefined) {
     throw new Error('no sample project');
   }
-  const page = (ids: string[], total: number, nextCursor: string | null): Pane => ({
+  const page = (
+    ids: string[],
+    total: number,
+    nextCursor: string | null,
+  ): Pane => ({
     view: 'Completed',
     total,
     nextCursor,
@@ -194,17 +237,18 @@ describe('merging a loaded page into the pane', () => {
   const idsOf = (pane: Pane) => pane.items.map((item) => item.project.id);
 
   it('appends the new projects in order and takes the newest total and cursor', () => {
-    const merged = mergePane(page(['a', 'b'], 5, 'c1'), page(['c', 'd'], 5, 'c2'));
+    const merged = mergePane(
+      page(['a', 'b'], 5, 'c1'),
+      page(['c', 'd'], 5, 'c2'),
+    );
     expect(idsOf(merged)).toEqual(['a', 'b', 'c', 'd']);
     expect(merged).toMatchObject({ total: 5, nextCursor: 'c2' });
   });
 
   it('never shows a project twice, even if the server repeats one', () => {
-    expect(idsOf(mergePane(page(['a', 'b'], 4, 'c1'), page(['b', 'c'], 4, null)))).toEqual([
-      'a',
-      'b',
-      'c',
-    ]);
+    expect(
+      idsOf(mergePane(page(['a', 'b'], 4, 'c1'), page(['b', 'c'], 4, null))),
+    ).toEqual(['a', 'b', 'c']);
   });
 
   it('ends the pane when the server sends no cursor, and follows a changed total', () => {

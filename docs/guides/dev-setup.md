@@ -1,6 +1,6 @@
 # Developer setup: a Mac from scratch to a local run
 
-> Last updated: 2026-12-14 (§5b boat registrations and settings; earlier: 2026-12-11; §4 the serverless end-to-end harness, default API stubs and `spec-impact.sh`; earlier: 2026-12-09; §3 trying uploads from the site; §3 photos and PDFs locally, Local data in SQLite and the PowerShell equivalents; §3 Test storage settings and §4 the live Cosmos store facts).
+> Last updated: 2026-12-17 (CSharpier owns C# layout; §5b boat registrations and settings; earlier: 2026-12-11; §4 the serverless end-to-end harness, default API stubs and `spec-impact.sh`; earlier: 2026-12-09; §3 trying uploads from the site; §3 photos and PDFs locally, Local data in SQLite and the PowerShell equivalents; §3 Test storage settings and §4 the live Cosmos store facts).
 > Goes with [tech-stack.md](../architecture/tech-stack.md), which owns the tool choices and versions (§8), the repo layout and ports (§2), and CI (§7). Project rules are in [CLAUDE.md](../../.claude/CLAUDE.md).
 
 This guide gets a Mac from nothing to a running NashaWeb, site dev server and NashaFn, and explains the CI checks.
@@ -265,7 +265,7 @@ The parsing rules and exit codes are in [tech-stack §2](../architecture/tech-st
 **After an API change**: run `NASHA_UPDATE_OPENAPI=1 dotnet test -m:1` to rewrite the OpenAPI snapshot `Webs/NashaSite/src/api/openapi.json`, then `pnpm api:types` in `Webs/NashaSite` to regenerate `src/api/schema.d.ts`, and commit both.
 `OpenApiSnapshotFacts` and `pnpm api:types:check` (a `scripts/check.sh` and CI step) fail when either is stale ([architecture §8](../architecture/logbook/logbook.md)).
 
-**In the Claude Code sandbox** the `dotnet test` step of `scripts/check.sh` fails with a vstest socket error (`SocketException 13`); run `dotnet build -m:1`, `dotnet format Nasha.sln --verify-no-changes` and `dotnet test -m:1` directly, and the Playwright tests with `NASHA_E2E_SERVERLESS=1`.
+**In the Claude Code sandbox** the `dotnet test` step of `scripts/check.sh` fails with a vstest socket error (`SocketException 13`); run `dotnet build -m:1`, `dotnet csharpier check .`, `dotnet format style Nasha.sln --verify-no-changes` and `dotnet test -m:1` directly, and the Playwright tests with `NASHA_E2E_SERVERLESS=1`.
 
 **The live Cosmos store facts** (`LiveCosmosLogbookStoreContractFacts`) run the store contract against a real Cosmos container, and are skipped unless `NASHA_COSMOS_TEST_ENDPOINT` is set (CI has no emulator).
 
@@ -285,7 +285,7 @@ scripts/check.sh --skip-e2e       # without the Playwright tests; the summary li
 
 | Job | Steps, in order (each is the CI step of the same name) |
 |---|---|
-| `dotnet` | `dotnet restore Nasha.sln`; `dotnet build -m:1 -c Release --no-restore`; `dotnet test -m:1 -c Release --no-build`; `dotnet format --verify-no-changes --no-restore` |
+| `dotnet` | `dotnet restore Nasha.sln`; `dotnet build -m:1 -c Release --no-restore`; `dotnet test -m:1 -c Release --no-build`; `dotnet tool restore`; `dotnet csharpier check .`; `dotnet format style` and `dotnet format analyzers` with `--verify-no-changes --no-restore` |
 | `site` (CI splits the end-to-end tests into its own `e2e` job; locally they stay the last steps here) | Picks the Node in `.nvmrc` from nvm if the shell has another; then in `Webs/NashaSite`: `pnpm install --frozen-lockfile`, `check`, `lint`, `format:check`, `test`, `build`, `test:dist`, `test:e2e` |
 | `secrets` | `gitleaks git --config .gitleaks.toml --redact --exit-code 1 .` over the whole history, then `gitleaks git --pre-commit` (and `--staged`) over uncommitted changes, which CI never sees until they're committed. Fails if gitleaks isn't installed (`brew install gitleaks`), and notes it if the version isn't the one CI pins (`GITLEAKS_VERSION` in `ci.yml`). |
 | `live` (only when named) | `scripts/check-live-auth.sh`: a direct call to `svnasha-fn` with a forged `x-ms-client-principal` must get 401, and the same header through `www` must not come back as Owner. It calls **production**, so it's never in the default set; run `scripts/check.sh live` after every Infra deploy ([deploy runbook §4](deploy.md#4-routine-infrastructure-deploy)). CI runs it after every API deploy. |
@@ -298,7 +298,7 @@ In VS Code, the **check (as CI)** task runs it.
 
 **Opt-in pre-push hook:** `git config core.hooksPath .githooks` runs `scripts/check.sh` before every `git push` ([`.githooks/pre-push`](../../.githooks/pre-push)). `git push --no-verify` skips it once.
 
-To fix what the checks report: `dotnet format Nasha.sln` and `pnpm format` (in `Webs/NashaSite`) rewrite formatting.
+To fix what the checks report: `dotnet csharpier format .` (C# layout, width 80, [`.csharpierrc.yaml`](../../.csharpierrc.yaml), tool version pinned in [`.config/dotnet-tools.json`](../../.config/dotnet-tools.json)) and `pnpm format` (in `Webs/NashaSite`) rewrite formatting.
 
 **The site's three kinds of test** live in [`Tests/NashaSite.Tests/`](../../Tests/NashaSite.Tests/), next to `Tests/NashaLib.Tests/`, and run through `Webs/NashaSite/package.json`:
 - The folders are `unit/` (mirrors `Webs/NashaSite/src/`), `e2e/` and `dist-tests/`.
@@ -409,7 +409,7 @@ Four check jobs run in parallel; on a push to `main`, two publish jobs follow on
 
 | Job | What it does |
 |---|---|
-| `dotnet` | Installs the SDK from `global.json`, restores (NuGet cache keyed on the `.csproj` files and `Directory.Packages.props`), builds Release, tests, and runs `dotnet format --verify-no-changes`. Test results (`.trx`) are uploaded as the `test-results` artifact. |
+| `dotnet` | Installs the SDK from `global.json`, restores (NuGet cache keyed on the `.csproj` files and `Directory.Packages.props`), builds Release, tests, and runs `dotnet csharpier check .` plus `dotnet format style` and `analyzers` (`--verify-no-changes`). Test results (`.trx`) are uploaded as the `test-results` artifact. |
 | `site` | Installs pnpm from `packageManager` and Node from `.nvmrc` (pnpm store cached on `pnpm-lock.yaml`), then `pnpm install --frozen-lockfile`, `check`, `lint`, `format:check`, `test`, `build` and `test:dist`. The built site is uploaded as the `site-dist` artifact. |
 | `e2e` | Same pnpm and Node setup, then `pnpm install --frozen-lockfile`, `build` (its own copy of `dist/`), a step that prints the preinstalled Edge's version, and `test:e2e`, which serves `dist/` with `pnpm preview` on port 4400. Runs alongside the other jobs, and publishing waits for it. The Playwright report is uploaded as `playwright-report` when a test fails. |
 | `secrets` | Runs the gitleaks CLI (pinned version and SHA-256 in the workflow) over the **whole git history** with [`.gitleaks.toml`](../../.gitleaks.toml). Findings are redacted in the log and in the `gitleaks-report` artifact. |

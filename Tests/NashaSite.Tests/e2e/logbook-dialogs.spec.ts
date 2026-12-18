@@ -5,8 +5,8 @@
  *
  * Abstract
  *
- *      The Edit project dialog sits in the middle of the viewport, desktop and phone (Tailwind preflight once pinned
- *      it top left).
+ *      The Edit project dialog sits in the middle of the viewport, desktop and
+ *      phone (Tailwind preflight once pinned it top left).
  *
  * Author
  *
@@ -38,13 +38,19 @@ async function stub(page: Page) {
       body = sampleList('owner');
       status = 200;
     } else {
-      const detail = details.find((item) => path.endsWith(`/projects/${item.project.id}`));
+      const detail = details.find((item) =>
+        path.endsWith(`/projects/${item.project.id}`),
+      );
       if (detail !== undefined && route.request().method() === 'GET') {
         body = detail;
         status = 200;
       }
     }
-    await route.fulfill({ status, contentType: 'application/json', body: JSON.stringify(body) });
+    await route.fulfill({
+      status,
+      contentType: 'application/json',
+      body: JSON.stringify(body),
+    });
   });
   await stubSignIn(page, 'owner');
 }
@@ -55,8 +61,13 @@ const viewports = [
 ];
 
 for (const viewport of viewports) {
-  test(`Edit project dialog is centered on ${viewport.name}`, async ({ page }) => {
-    await page.setViewportSize({ width: viewport.width, height: viewport.height });
+  test(`Edit project dialog is centered on ${viewport.name}`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({
+      width: viewport.width,
+      height: viewport.height,
+    });
     await stub(page);
     await page.goto('/logbook/project/?id=watermaker');
     await page.getByRole('button', { name: 'Edit project' }).click();

@@ -5,8 +5,9 @@
  *
  * Abstract
  *
- *      Every TypeScript and TSX file of the site and of its tests starts with the standard header (Module Name,
- *      Abstract, Author), and every .astro file with a frontmatter carries it at the top of that frontmatter.
+ *      Every TypeScript and TSX file of the site and of its tests starts with
+ *      the standard header (Module Name, Abstract, Author), and every .astro
+ *      file with a frontmatter carries it at the top of that frontmatter.
  *
  * Author
  *
@@ -18,7 +19,10 @@ import { join, relative } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const REPO = join(import.meta.dirname, '..', '..', '..');
-const ROOTS = [join(REPO, 'Webs', 'NashaSite', 'src'), join(REPO, 'Tests', 'NashaSite.Tests')];
+const ROOTS = [
+  join(REPO, 'Webs', 'NashaSite', 'src'),
+  join(REPO, 'Tests', 'NashaSite.Tests'),
+];
 const GENERATED = ['src/api/schema.d.ts'];
 const SKIPPED_FOLDERS = ['node_modules', 'test-results'];
 
@@ -50,8 +54,16 @@ function startsWithHeader(text: string, astro: boolean): boolean {
 describe('file headers', () => {
   it('starts every site and test file with the standard header', () => {
     const missing = ROOTS.flatMap(sourceFiles)
-      .filter((path) => !GENERATED.some((generated) => path.endsWith(generated)))
-      .filter((path) => !startsWithHeader(readFileSync(path, 'utf8'), path.endsWith('.astro')))
+      .filter(
+        (path) => !GENERATED.some((generated) => path.endsWith(generated)),
+      )
+      .filter(
+        (path) =>
+          !startsWithHeader(
+            readFileSync(path, 'utf8'),
+            path.endsWith('.astro'),
+          ),
+      )
       .map((path) => relative(REPO, path));
     expect(missing).toEqual([]);
   });

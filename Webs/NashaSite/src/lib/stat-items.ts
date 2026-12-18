@@ -21,7 +21,9 @@
 import type { PowerToday } from './boat-data';
 import type { LifetimeStats } from './lifetime-stats';
 
-/** Short unit shown after the value, with its spoken form for screen readers. */
+/**
+ * Short unit shown after the value, with its spoken form for screen readers.
+ */
 export interface StatUnit {
   readonly short: string;
   readonly spoken: string;
@@ -33,7 +35,9 @@ export interface StatItem {
   readonly unit?: StatUnit;
 }
 
-const numberFormat = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
+const numberFormat = new Intl.NumberFormat('en-US', {
+  maximumFractionDigits: 0,
+});
 
 /** Shown until the numbers arrive, and kept if they never do. */
 export const NO_VALUE = '—';
@@ -43,8 +47,9 @@ function counted(word: string, count: number | undefined): StatUnit {
   return { short: unit, spoken: unit };
 }
 
-// gps-fix-serving section 6 order: distance, passages, days sailed, then the four kinds of night, then countries.
-// With no stats yet (loading, or the load failed) every value is the dash, so the built page never holds a number.
+// gps-fix-serving section 6 order: distance, passages, days sailed, then the
+// four kinds of night, then countries. With no stats yet (loading, or the load
+// failed) every value is the dash, so the built page never holds a number.
 export function statItems(stats?: LifetimeStats): readonly StatItem[] {
   const value = (count: number | undefined): string =>
     count === undefined ? NO_VALUE : numberFormat.format(count);
@@ -90,11 +95,20 @@ const kwhFormat = new Intl.NumberFormat('en-US', {
 });
 const KWH: StatUnit = { short: 'kWh', spoken: 'kilowatt hours' };
 
-// Today's power on the Stats page, solar first, as the boat's own panel shows it.
+// Today's power on the Stats page, solar first, as the boat's own panel shows
+// it.
 export function powerItems(power: PowerToday): readonly StatItem[] {
   return [
-    { label: 'Solar today', value: kwhFormat.format(power.solarKwh), unit: KWH },
-    { label: 'Power used today', value: kwhFormat.format(power.usedKwh), unit: KWH },
+    {
+      label: 'Solar today',
+      value: kwhFormat.format(power.solarKwh),
+      unit: KWH,
+    },
+    {
+      label: 'Power used today',
+      value: kwhFormat.format(power.usedKwh),
+      unit: KWH,
+    },
     {
       label: 'Batteries',
       value: numberFormat.format(power.batteryPercent),

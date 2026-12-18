@@ -5,7 +5,8 @@
  *
  * Abstract
  *
- *      Kept hand-written for the footer's status badge; new API code uses client.ts and the generated schema.d.ts.
+ *      Kept hand-written for the footer's status badge; new API code uses
+ *      client.ts and the generated schema.d.ts.
  *
  * Author
  *

@@ -9,8 +9,9 @@
  *
  * Abstract
  *
- *      Counts the page's /api calls that are in flight, so background work (the footer health check) never joins a
- *      burst of page-load calls. The limit and its reason are owned by site-design (API calls).
+ *      Counts the page's /api calls that are in flight, so background work (the
+ *      footer health check) never joins a burst of page-load calls. The limit
+ *      and its reason are owned by site-design (API calls).
  *
  * Author
  *
@@ -20,8 +21,12 @@
 export interface InFlightTracker {
   begin: () => () => void;
   count: () => number;
-  // Resolves once nothing is in flight, or after maxWaitMs, or when the signal aborts, whichever is first.
-  whenIdle: (options: { signal?: AbortSignal; maxWaitMs: number }) => Promise<void>;
+  // Resolves once nothing is in flight, or after maxWaitMs, or when the signal
+  // aborts, whichever is first.
+  whenIdle: (options: {
+    signal?: AbortSignal;
+    maxWaitMs: number;
+  }) => Promise<void>;
 }
 
 export function createInFlightTracker(): InFlightTracker {

@@ -10,15 +10,19 @@
  *
  * Abstract
  *
- *      The one client for GET /api/public-files/token: the short-lived read token, the names in a folder and the
- *      container's chosen files. A page that only wants files calls publicFiles, which never throws.
+ *      The one client for GET /api/public-files/token: the short-lived read
+ *      token, the names in a folder and the container's chosen files. A page
+ *      that only wants files calls publicFiles, which never throws.
  *
  * Author
  *
  *      Navin Pai
  *
  */
-import { createResilientFetch, type RequestScope } from '../api/resilient-fetch';
+import {
+  createResilientFetch,
+  type RequestScope,
+} from '../api/resilient-fetch';
 import { settle, type ApiResult } from '../components/logbook/data/logbook-api';
 import type { Schemas } from '../api/client';
 
@@ -29,8 +33,9 @@ export interface PublicFile {
   url: string;
 }
 
-// Ask again this long before expiry. The server hands out a fresh token once less than its renewal margin remains,
-// so asking at 10 minutes always gets one.
+// Ask again this long before expiry. The server hands out a fresh token once
+// less than its renewal margin remains, so asking at 10 minutes always gets
+// one.
 export const RENEW_BEFORE_MS = 10 * 60 * 1000;
 // Never faster than this, so a wrong clock can't turn into a loop.
 const MIN_RENEW_DELAY_MS = 60 * 1000;
@@ -53,7 +58,8 @@ export function renewDelayMs(expiresAt: string, nowMs: number): number {
   );
 }
 
-// Straight from the API, never from the cache: a renewal must get a fresh token.
+// Straight from the API, never from the cache: a renewal must get a fresh
+// token.
 export async function fetchPublicFilesAnswer(
   container: string,
   folder?: string,
@@ -67,7 +73,10 @@ export async function fetchPublicFilesAnswer(
   return settle(async () => {
     const response = await send(
       new Request(
-        new URL(`/api/public-files/token?${query.toString()}`, globalThis.location.origin),
+        new URL(
+          `/api/public-files/token?${query.toString()}`,
+          globalThis.location.origin,
+        ),
       ),
     );
     const body: unknown = await response.json().catch(() => undefined);
@@ -77,7 +86,8 @@ export async function fetchPublicFilesAnswer(
   });
 }
 
-// Reused until 10 minutes before it expires; concurrent callers share one request and a failure is forgotten.
+// Reused until 10 minutes before it expires; concurrent callers share one
+// request and a failure is forgotten.
 export function publicFilesAnswer(
   container: string,
   folder?: string,
@@ -88,7 +98,8 @@ export function publicFilesAnswer(
     return ask(key, container, folder);
   }
   return held.then((result) =>
-    result.ok && Date.parse(result.data.expiresAt) - Date.now() > RENEW_BEFORE_MS
+    result.ok &&
+    Date.parse(result.data.expiresAt) - Date.now() > RENEW_BEFORE_MS
       ? result
       : ask(key, container, folder),
   );
@@ -118,8 +129,12 @@ export function isImageName(name: string): boolean {
   return hasExtension(name, IMAGE_EXTENSIONS);
 }
 
-// The files of a folder a page may show, sorted by name; an empty list on any failure.
-export async function publicFiles(container: string, folder: string): Promise<PublicFile[]> {
+// The files of a folder a page may show, sorted by name; an empty list on any
+// failure.
+export async function publicFiles(
+  container: string,
+  folder: string,
+): Promise<PublicFile[]> {
   try {
     const result = await publicFilesAnswer(container, folder);
     if (!result.ok || !Array.isArray(result.data.files)) {
@@ -142,7 +157,8 @@ export async function publicFiles(container: string, folder: string): Promise<Pu
   }
 }
 
-// "02-at-the-helm.jpg" is "at the helm": the folder, the extension and an optional number prefix are dropped.
+// "02-at-the-helm.jpg" is "at the helm": the folder, the extension and an
+// optional number prefix are dropped.
 export function describePhoto(name: string): string {
   const base = name.slice(name.lastIndexOf('/') + 1).replace(/\.[^.]*$/, '');
   const text = base

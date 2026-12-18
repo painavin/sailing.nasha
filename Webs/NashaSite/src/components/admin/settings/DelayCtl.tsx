@@ -5,16 +5,16 @@
  *
  * Abstract
  *
- *      The public delay row: a slider from Off (00:00) to 72:00 and a field that shows and accepts the same time as
- *      hh:mm.
+ *      The public delay row: a slider from Off (00:00) to 72:00 and a field
+ *      that shows and accepts the same time as hh:mm.
  *
  * Author
  *
  *      Navin Pai
  *
  */
-// Both save through the page's one save path (ETag, audit-first); 00:00 switches the public privacy
-// rules off, so the server asks first.
+// Both save through the page's one save path (ETag, audit-first); 00:00
+// switches the public privacy rules off, so the server asks first.
 import { useEffect, useRef, useState } from 'react';
 import {
   DELAY_MAX_MINUTES,
@@ -125,7 +125,11 @@ export function DelayCtl({ setting, model }: CtlProps) {
         <span>Off</span>
         <span>72:00</span>
       </div>
-      <output htmlFor={base} className="text-sm text-ink-muted" id={idOf(setting.key, 'readout')}>
+      <output
+        htmlFor={base}
+        className="text-sm text-ink-muted"
+        id={idOf(setting.key, 'readout')}
+      >
         {typed === null ? '' : spokenClock(typed)}
       </output>
       <div role="status" id={idOf(setting.key, 'notice')}>

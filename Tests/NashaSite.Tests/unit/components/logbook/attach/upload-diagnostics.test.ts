@@ -9,8 +9,8 @@
  *
  * Abstract
  *
- *      What an upload failure tells the person (a reference) and the server (a client-log event), and that the event
- *      holds nothing private.
+ *      What an upload failure tells the person (a reference) and the server (a
+ *      client-log event), and that the event holds nothing private.
  *
  * Author
  *
@@ -22,7 +22,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { paths } from '@site/api/schema';
 import type { ClientEvent } from '@site/lib/client-log';
 import { describeFailure } from '@site/components/logbook/data/forms';
-import { PhotoError, preparePhoto, type PhotoCodec } from '@site/components/logbook/attach/photo';
+import {
+  PhotoError,
+  preparePhoto,
+  type PhotoCodec,
+} from '@site/components/logbook/attach/photo';
 import {
   createLogbookApi,
   type ApiFailure,
@@ -68,7 +72,11 @@ const slot = (): UploadSlot => ({
   noteEtag: '"e"',
 });
 
-const refusal = (kind: ApiFailure['kind'], status: number, reference?: string): ApiFailure => ({
+const refusal = (
+  kind: ApiFailure['kind'],
+  status: number,
+  reference?: string,
+): ApiFailure => ({
   ok: false,
   kind,
   status,
@@ -76,7 +84,10 @@ const refusal = (kind: ApiFailure['kind'], status: number, reference?: string): 
   ...(reference === undefined ? {} : { reference }),
 });
 
-const request = (kind: 'Photo' | 'Document', sizeBytes: number): UploadRequest => ({
+const request = (
+  kind: 'Photo' | 'Document',
+  sizeBytes: number,
+): UploadRequest => ({
   kind,
   fileName: 'passport-scan.pdf',
   contentType: kind === 'Photo' ? 'image/jpeg' : 'application/pdf',
@@ -95,7 +106,8 @@ function rig(overrides: {
   const api: UploadApi = {
     requestUpload: () => Promise.resolve({ ok: true, data: slot() }),
     renewUpload: () => Promise.resolve({ ok: true, data: slot() }),
-    completeUpload: () => Promise.resolve({ ok: true, data: { id: 'n' } as Note }),
+    completeUpload: () =>
+      Promise.resolve({ ok: true, data: { id: 'n' } as Note }),
     discardUpload: () => Promise.resolve(),
     ...overrides.api,
   };
@@ -112,9 +124,17 @@ function rig(overrides: {
   return { api, transfer };
 }
 
-const send = (kind: 'Photo' | 'Document', size: number, parts: ReturnType<typeof rig>) =>
+const send = (
+  kind: 'Photo' | 'Document',
+  size: number,
+  parts: ReturnType<typeof rig>,
+) =>
   uploadFile(
-    { data: new Blob([new Uint8Array(size)]), request: request(kind, size), resume: newResume() },
+    {
+      data: new Blob([new Uint8Array(size)]),
+      request: request(kind, size),
+      resume: newResume(),
+    },
     parts.api,
     parts.transfer,
     () => undefined,
@@ -138,9 +158,13 @@ describe('the reference in messages', () => {
 
   it('is left off when the server gave none, and off a sign-in that has ended', () => {
     expect(failureText(refusal('failed', 500))).not.toContain('Reference');
-    expect(failureText(refusal('unauthorized', 401, 'abc123def456'))).not.toContain('Reference');
     expect(
-      describeFailure(refusal('unauthorized', 401, 'abc123def456'), { operation: 'read' }).message,
+      failureText(refusal('unauthorized', 401, 'abc123def456')),
+    ).not.toContain('Reference');
+    expect(
+      describeFailure(refusal('unauthorized', 401, 'abc123def456'), {
+        operation: 'read',
+      }).message,
     ).not.toContain('Reference');
   });
 
@@ -151,14 +175,21 @@ describe('the reference in messages', () => {
         Promise.resolve(
           new Response(JSON.stringify({ title: 'Internal Server Error' }), {
             status: 500,
-            headers: { 'Content-Type': 'application/problem+json', 'X-Trace-Id': TRACE },
+            headers: {
+              'Content-Type': 'application/problem+json',
+              'X-Trace-Id': TRACE,
+            },
           }),
         ),
     });
 
     const result = await createLogbookApi(client, 'nasha').settings();
 
-    expect(result).toMatchObject({ ok: false, status: 500, reference: TRACE.slice(0, 12) });
+    expect(result).toMatchObject({
+      ok: false,
+      status: 500,
+      reference: TRACE.slice(0, 12),
+    });
   });
 
   it('falls back to the traceId in the 500 body', async () => {
@@ -184,7 +215,9 @@ describe('upload failures are reported', () => {
     const parts = rig({
       api: {
         requestUpload: () =>
-          Promise.resolve(refusal('failed', 500, 'abc123def456') as ApiResult<UploadSlot>),
+          Promise.resolve(
+            refusal('failed', 500, 'abc123def456') as ApiResult<UploadSlot>,
+          ),
       },
     });
 
@@ -228,12 +261,18 @@ describe('upload failures are reported', () => {
 
   it('reports a write blocked or lost in the browser with no status', async () => {
     const parts = rig({
-      put: () => Promise.reject(new TransferError('lost', null, { errorName: 'NetworkError' })),
+      put: () =>
+        Promise.reject(
+          new TransferError('lost', null, { errorName: 'NetworkError' }),
+        ),
     });
 
     await send('Photo', 800_000, parts);
 
-    expect(reported[0]).toMatchObject({ step: 'put', errorName: 'NetworkError' });
+    expect(reported[0]).toMatchObject({
+      step: 'put',
+      errorName: 'NetworkError',
+    });
     expect(reported[0]?.status).toBeUndefined();
   });
 
@@ -241,7 +280,10 @@ describe('upload failures are reported', () => {
     const parts = rig({
       stage: () =>
         Promise.reject(
-          new TransferError('busy', 503, { errorCode: 'ServerBusy', errorName: 'RestError' }),
+          new TransferError('busy', 503, {
+            errorCode: 'ServerBusy',
+            errorName: 'RestError',
+          }),
         ),
     });
 
@@ -287,30 +329,50 @@ describe('upload failures are reported', () => {
       put: () => Promise.reject(new TransferError('expired', 403)),
       api: {
         renewUpload: () =>
-          Promise.resolve(refusal('failed', 503, 'abc123def456') as ApiResult<UploadSlot>),
+          Promise.resolve(
+            refusal('failed', 503, 'abc123def456') as ApiResult<UploadSlot>,
+          ),
       },
     });
     await send('Photo', 800_000, expired);
-    expect(reported.map((event) => event.event)).toContain('upload.link-renew-failed');
+    expect(reported.map((event) => event.event)).toContain(
+      'upload.link-renew-failed',
+    );
 
     reported.length = 0;
     const refused = rig({
-      api: { completeUpload: () => Promise.resolve(refusal('validation', 400) as ApiResult<Note>) },
+      api: {
+        completeUpload: () =>
+          Promise.resolve(refusal('validation', 400) as ApiResult<Note>),
+      },
     });
     await send('Photo', 800_000, refused);
-    expect(reported[0]).toMatchObject({ event: 'upload.failed', step: 'complete', status: 400 });
+    expect(reported[0]).toMatchObject({
+      event: 'upload.failed',
+      step: 'complete',
+      status: 400,
+    });
   });
 
   it('puts no name, caption, location, address or token in anything it reports', async () => {
     const parts = rig({
       put: () =>
         Promise.reject(
-          new TransferError('refused https://storage.example/x?sig=SECRET', 403, {
-            errorCode: 'AuthorizationFailure',
-          }),
+          new TransferError(
+            'refused https://storage.example/x?sig=SECRET',
+            403,
+            {
+              errorCode: 'AuthorizationFailure',
+            },
+          ),
         ),
       stage: () =>
-        Promise.reject(new TransferError('refused https://storage.example/x?sig=SECRET', 403)),
+        Promise.reject(
+          new TransferError(
+            'refused https://storage.example/x?sig=SECRET',
+            403,
+          ),
+        ),
     });
 
     await send('Photo', 800_000, parts);
@@ -330,18 +392,23 @@ describe('upload failures are reported', () => {
 });
 
 describe('photo failures are reported', () => {
-  const file = new File([new Uint8Array(3000)], 'holiday-gps.jpg', { type: 'image/jpeg' });
+  const file = new File([new Uint8Array(3000)], 'holiday-gps.jpg', {
+    type: 'image/jpeg',
+  });
 
   it('reports an undecodable photo by step, error class and size only', async () => {
     const codec: PhotoCodec = {
       decode: () =>
-        Promise.reject(new DOMException('cannot decode holiday-gps.jpg', 'EncodingError')),
+        Promise.reject(
+          new DOMException('cannot decode holiday-gps.jpg', 'EncodingError'),
+        ),
       encode: () => Promise.reject(new Error('unused')),
     };
 
     await expect(preparePhoto(file, codec)).rejects.toBeInstanceOf(PhotoError);
 
-    // A file exifr can't read (these test bytes are zeros) is itself reported, as the exif step.
+    // A file exifr can't read (these test bytes are zeros) is itself reported,
+    // as the exif step.
     expect(reported).toContainEqual({
       event: 'photo.failed',
       step: 'exif',
@@ -361,7 +428,9 @@ describe('photo failures are reported', () => {
       decode: () => Promise.resolve({ width: 100, height: 100 }),
       encode: () => Promise.reject(new TypeError('canvas toBlob failed')),
     };
-    await expect(preparePhoto(file, failing)).rejects.toBeInstanceOf(PhotoError);
+    await expect(preparePhoto(file, failing)).rejects.toBeInstanceOf(
+      PhotoError,
+    );
     expect(reported).toContainEqual({
       event: 'photo.failed',
       step: 'encode',

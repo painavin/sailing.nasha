@@ -19,8 +19,38 @@ namespace NashaLib.Tests;
 internal static class GeoNamesRowFixtures
 {
     // The 19 GeoNames columns; only the ones the index reads are filled.
-    public static string Row(long id, string name, string lat, string lon, string featureClass, string featureCode, string country = "VG", string population = "0") =>
-        string.Join('\t', id, name, name, string.Empty, lat, lon, featureClass, featureCode, country, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, population, string.Empty, string.Empty, "America/Tortola", "2020-01-01");
+    public static string Row(
+        long id,
+        string name,
+        string lat,
+        string lon,
+        string featureClass,
+        string featureCode,
+        string country = "VG",
+        string population = "0"
+    ) =>
+        string.Join(
+            '\t',
+            id,
+            name,
+            name,
+            string.Empty,
+            lat,
+            lon,
+            featureClass,
+            featureCode,
+            country,
+            string.Empty,
+            string.Empty,
+            string.Empty,
+            string.Empty,
+            string.Empty,
+            population,
+            string.Empty,
+            string.Empty,
+            "America/Tortola",
+            "2020-01-01"
+        );
 
     public static readonly string[] GoodRows =
     [
@@ -44,7 +74,8 @@ internal static class GeoNamesRowFixtures
         Row(18, "Near Origin", "-0.5", "-0.5", "H", "COVE", "ZZ"),
     ];
 
-    // Short row, bad latitude, latitude out of range, longitude out of range, a tab inside the name (an extra column).
+    // Short row, bad latitude, latitude out of range, longitude out of range, a
+    // tab inside the name (an extra column).
     public static readonly string[] BadRows =
     [
         "19\tShort\tShort",

@@ -9,24 +9,29 @@
  *
  * Abstract
  *
- *      Tells the server about failures it can't see: a blob write refused, a photo that wouldn't shrink, a network
- *      error.
+ *      Tells the server about failures it can't see: a blob write refused, a
+ *      photo that wouldn't shrink, a network error.
  *
  * Author
  *
  *      Navin Pai
  *
  */
-// Every field is checked here against the same rules as POST /api/client-log and dropped if it
-// doesn't fit, so no free text, URL query, file name or location can leave the page. Fire and
-// forget: it never throws and never blocks.
+// Every field is checked here against the same rules as POST /api/client-log
+// and dropped if it doesn't fit, so no free text, URL query, file name or
+// location can leave the page. Fire and forget: it never throws and never
+// blocks.
 
 export const CLIENT_LOG_PATH = '/api/client-log';
 // Per page load; more than this is a loop, not information.
 export const MAX_EVENTS_PER_PAGE = 20;
 
 export type ClientEventName =
-  'upload.failed' | 'upload.link-renew-failed' | 'photo.failed' | 'page.error' | 'api.call-failed';
+  | 'upload.failed'
+  | 'upload.link-renew-failed'
+  | 'photo.failed'
+  | 'page.error'
+  | 'api.call-failed';
 
 export type ClientStep =
   | 'request'
@@ -103,7 +108,11 @@ const STEPS: readonly string[] = [
   'server-error',
   'blocked',
 ];
-const CONTENT_TYPES: readonly string[] = ['image/jpeg', 'image/webp', 'application/pdf'];
+const CONTENT_TYPES: readonly string[] = [
+  'image/jpeg',
+  'image/webp',
+  'application/pdf',
+];
 
 const OPERATION = /^[A-Z]{3,7} \/[A-Za-z0-9/_{}-]{1,100}$/;
 const TOKEN = /^[A-Za-z0-9]{1,48}$/;
@@ -123,25 +132,38 @@ export interface ClientLogEnv {
 
 export interface ClientLog {
   report: (event: ClientEvent) => void;
-  // Reports are dropped until this is called, so tests and static pages never send anything.
+  // Reports are dropped until this is called, so tests and static pages never
+  // send anything.
   enable: () => void;
 }
 
-const integer = (value: number | undefined, min: number, max: number): number | undefined =>
-  typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max
+const integer = (
+  value: number | undefined,
+  min: number,
+  max: number,
+): number | undefined =>
+  typeof value === 'number' &&
+  Number.isInteger(value) &&
+  value >= min &&
+  value <= max
     ? value
     : undefined;
 
-const matching = (value: string | undefined, pattern: RegExp): string | undefined =>
+const matching = (
+  value: string | undefined,
+  pattern: RegExp,
+): string | undefined =>
   typeof value === 'string' && pattern.test(value) ? value : undefined;
 
-// SDK codes such as REQUEST_SEND_ERROR lose their underscores; anything left over that isn't a plain token is dropped.
+// SDK codes such as REQUEST_SEND_ERROR lose their underscores; anything left
+// over that isn't a plain token is dropped.
 const token = (value: string | undefined): string | undefined =>
   typeof value === 'string'
     ? matching(value.replace(/[^A-Za-z0-9]/g, '').slice(0, 48), TOKEN)
     : undefined;
 
-// The first 8 hex characters of an FNV-1a hash, so repeats of one error group together without sending its text.
+// The first 8 hex characters of an FNV-1a hash, so repeats of one error group
+// together without sending its text.
 export function fingerprint(text: string): string {
   let hash = 0x811c9dc5;
   for (let charIdx = 0; charIdx < text.length; charIdx += 1) {
@@ -151,7 +173,8 @@ export function fingerprint(text: string): string {
   return hash.toString(16).padStart(8, '0');
 }
 
-// A JavaScript error class (TypeError, AbortError); anything else is just "Error".
+// A JavaScript error class (TypeError, AbortError); anything else is just
+// "Error".
 export function errorNameOf(error: unknown): string {
   const name = error instanceof Error ? error.name : '';
   return TOKEN.test(name) ? name : 'Error';
@@ -186,19 +209,28 @@ export function osFamily(userAgent: string): string {
   return /Linux|X11/.test(userAgent) ? 'linux' : 'other';
 }
 
-// Null when the event itself isn't one the server accepts; any other bad field is dropped.
+// Null when the event itself isn't one the server accepts; any other bad field
+// is dropped.
 export function scrub(event: ClientEvent, env: ClientLogEnv): Wire | null {
   if (!EVENTS.includes(event.event)) {
     return null;
   }
   const userAgent = env.userAgent();
   const wire: Wire = { event: event.event };
-  const set = <K extends keyof Wire>(key: K, value: Wire[K] | undefined): void => {
+  const set = <K extends keyof Wire>(
+    key: K,
+    value: Wire[K] | undefined,
+  ): void => {
     if (value !== undefined) {
       wire[key] = value;
     }
   };
-  set('step', event.step !== undefined && STEPS.includes(event.step) ? event.step : undefined);
+  set(
+    'step',
+    event.step !== undefined && STEPS.includes(event.step)
+      ? event.step
+      : undefined,
+  );
   set('operation', matching(event.operation, OPERATION));
   set('status', integer(event.status, 0, 599));
   set('errorCode', token(event.errorCode));
@@ -216,8 +248,14 @@ export function scrub(event: ClientEvent, env: ClientLogEnv): Wire | null {
       ? event.contentType
       : undefined,
   );
-  set('serverTiming', typeof event.serverTiming === 'boolean' ? event.serverTiming : undefined);
-  set('coldStart', typeof event.coldStart === 'boolean' ? event.coldStart : undefined);
+  set(
+    'serverTiming',
+    typeof event.serverTiming === 'boolean' ? event.serverTiming : undefined,
+  );
+  set(
+    'coldStart',
+    typeof event.coldStart === 'boolean' ? event.coldStart : undefined,
+  );
   set('page', matching(env.path(), PAGE));
   wire.browser = browserFamily(userAgent);
   wire.os = osFamily(userAgent);
@@ -274,7 +312,8 @@ export function createClientLog(env: ClientLogEnv): ClientLog {
         if (wire === null) {
           return;
         }
-        // The same failure twice on one page (every block of a dead link) is one report.
+        // The same failure twice on one page (every block of a dead link) is
+        // one report.
         const key = dedupeKey(wire);
         if (seen.has(key)) {
           return;
@@ -297,24 +336,33 @@ interface NavigatorLike {
 }
 
 export function browserEnv(): ClientLogEnv {
-  const nav = (typeof navigator === 'undefined' ? {} : navigator) as NavigatorLike;
+  const nav = (
+    typeof navigator === 'undefined' ? {} : navigator
+  ) as NavigatorLike;
   return {
     path: () => (typeof location === 'undefined' ? '' : location.pathname),
     userAgent: () => nav.userAgent ?? '',
     saveData: () =>
       nav.connection?.saveData === true ||
-      (typeof matchMedia === 'function' && matchMedia('(prefers-reduced-data: reduce)').matches),
+      (typeof matchMedia === 'function' &&
+        matchMedia('(prefers-reduced-data: reduce)').matches),
     online: () => nav.onLine,
     ...(typeof nav.sendBeacon === 'function'
-      ? { sendBeacon: (url: string, data: Blob) => nav.sendBeacon?.(url, data) === true }
+      ? {
+          sendBeacon: (url: string, data: Blob) =>
+            nav.sendBeacon?.(url, data) === true,
+        }
       : {}),
-    ...(typeof fetch === 'function' ? { fetch: (url, init) => fetch(url, init) } : {}),
+    ...(typeof fetch === 'function'
+      ? { fetch: (url, init) => fetch(url, init) }
+      : {}),
   };
 }
 
 const shared = createClientLog(browserEnv());
 
-// Called once the logbook mounts (session.ts), so only signed-in logbook pages ever report.
+// Called once the logbook mounts (session.ts), so only signed-in logbook pages
+// ever report.
 export function enableClientLog(): void {
   shared.enable();
 }
@@ -331,7 +379,8 @@ interface ErrorTarget {
   ): void;
 }
 
-// window 'error' and 'unhandledrejection': the error class and a hash of its message, never the text or the stack.
+// window 'error' and 'unhandledrejection': the error class and a hash of its
+// message, never the text or the stack.
 export function installGlobalErrorReporting(
   target: ErrorTarget,
   report: (event: ClientEvent) => void = reportClientEvent,

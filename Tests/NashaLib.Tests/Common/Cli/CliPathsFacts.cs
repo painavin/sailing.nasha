@@ -5,7 +5,8 @@
  *
  * Abstract
  *
- *      Path expansion for file arguments (~, $VAR, ${VAR}, relative to absolute).
+ *      Path expansion for file arguments (~, $VAR, ${VAR}, relative to
+ *      absolute).
  *
  * Author
  *
@@ -23,9 +24,13 @@ public class CliPathsFacts
 {
     private const string Home = "/home/navin";
 
-    private static string? Variable(string name) => name == "HOME" ? Home : name == "DIR" ? "/data/my dir" : null;
+    private static string? Variable(string name) =>
+        name == "HOME" ? Home
+        : name == "DIR" ? "/data/my dir"
+        : null;
 
-    private static string Expand(string path) => CliPaths.Expand(path, Home, Variable);
+    private static string Expand(string path) =>
+        CliPaths.Expand(path, Home, Variable);
 
     [Theory]
     [InlineData("~", "/home/navin")]
@@ -51,7 +56,10 @@ public class CliPathsFacts
     public void LeavesAnUnsetVariableAsTyped()
     {
         Assert.Equal("/$NASHA_NOT_SET/x.csv", Expand("/$NASHA_NOT_SET/x.csv"));
-        Assert.Equal("/${NASHA_NOT_SET}/x.csv", Expand("/${NASHA_NOT_SET}/x.csv"));
+        Assert.Equal(
+            "/${NASHA_NOT_SET}/x.csv",
+            Expand("/${NASHA_NOT_SET}/x.csv")
+        );
     }
 
     [Fact]

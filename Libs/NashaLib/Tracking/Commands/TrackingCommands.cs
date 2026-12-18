@@ -19,7 +19,6 @@
  */
 using System;
 using System.CommandLine;
-
 using NashaLib.Common;
 
 namespace NashaLib.Tracking;

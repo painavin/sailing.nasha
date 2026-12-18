@@ -9,8 +9,10 @@
  *
  * Abstract
  *
- *      The Owner's hide-from-the-public call for one passage and the small state machine the Passage card runs on it.
- *      The server is the only authority: nothing is flipped until it says yes, and a failure keeps the old state.
+ *      The Owner's hide-from-the-public call for one passage and the small
+ *      state machine the Passage card runs on it. The server is the only
+ *      authority: nothing is flipped until it says yes, and a failure keeps the
+ *      old state.
  *
  * Author
  *
@@ -21,11 +23,13 @@ import type { Client } from 'openapi-fetch';
 import type { paths } from '../../api/schema';
 import { settle, type ApiFailure } from '../logbook/data/logbook-api';
 
-export type VisibilityOutcome = { ok: true; visible: boolean } | { ok: false; message: string };
+export type VisibilityOutcome =
+  { ok: true; visible: boolean } | { ok: false; message: string };
 
 export const VISIBILITY_FAILED =
   'The change was not confirmed. Reload the page to check, then try again.';
-export const VISIBILITY_SIGNED_OUT = 'Sign in as the owner again to change this.';
+export const VISIBILITY_SIGNED_OUT =
+  'Sign in as the owner again to change this.';
 
 // Plain words only: no id, no status number.
 export function failureText(failure: ApiFailure): string {
@@ -50,8 +54,9 @@ export async function requestVisibility(
     : { ok: false, message: failureText(result) };
 }
 
-// What a card says and what its button does, from the state the server last gave. "Not hidden" is all the flag says:
-// the delay, the distance rule and the privacy zones may still keep a passage from the public.
+// What a card says and what its button does, from the state the server last
+// gave. "Not hidden" is all the flag says: the delay, the distance rule and the
+// privacy zones may still keep a passage from the public.
 export const VISIBILITY_ENDS_NOTE =
   'This is this passage only: the places it starts and ends can still show in the passages next to it, and you can hide those too.';
 
@@ -75,7 +80,11 @@ export type VisibilityAction =
   | { type: 'done'; id: string; visible: boolean }
   | { type: 'failed'; id: string; message: string };
 
-export const INITIAL_VISIBILITY: VisibilityState = { pendingId: null, confirmed: {}, failed: null };
+export const INITIAL_VISIBILITY: VisibilityState = {
+  pendingId: null,
+  confirmed: {},
+  failed: null,
+};
 
 export function visibilityReducer(
   state: VisibilityState,
@@ -84,7 +93,9 @@ export function visibilityReducer(
   switch (action.type) {
     case 'start':
       // One change at a time: a second click while one is in flight is ignored.
-      return state.pendingId === null ? { ...state, pendingId: action.id, failed: null } : state;
+      return state.pendingId === null
+        ? { ...state, pendingId: action.id, failed: null }
+        : state;
     case 'done':
       return {
         pendingId: null,

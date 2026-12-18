@@ -93,10 +93,16 @@ export function canToggle(
   turnInto: boolean = true,
 ): boolean {
   if (!editor || !editor.isEditable) return false;
-  if (!isNodeInSchema('heading', editor) || isNodeTypeSelected(editor, ['image'])) return false;
+  if (
+    !isNodeInSchema('heading', editor) ||
+    isNodeTypeSelected(editor, ['image'])
+  )
+    return false;
 
   if (!turnInto) {
-    return level ? editor.can().setNode('heading', { level }) : editor.can().setNode('heading');
+    return level
+      ? editor.can().setNode('heading', { level })
+      : editor.can().setNode('heading');
   }
 
   // Ensure selection is in nodes we're allowed to convert
@@ -133,13 +139,18 @@ export function isHeadingActive(
     return level.some((l) => editor.isActive('heading', { level: l }));
   }
 
-  return level ? editor.isActive('heading', { level }) : editor.isActive('heading');
+  return level
+    ? editor.isActive('heading', { level })
+    : editor.isActive('heading');
 }
 
 /**
  * Toggles heading in the editor
  */
-export function toggleHeading(editor: Editor | null, level: Level | Level[]): boolean {
+export function toggleHeading(
+  editor: Editor | null,
+  level: Level | Level[],
+): boolean {
   if (!editor || !editor.isEditable) return false;
 
   const levels = Array.isArray(level) ? level : [level];
@@ -192,17 +203,25 @@ export function toggleHeading(editor: Editor | null, level: Level | Level[]): bo
       const firstChild = selection.node.firstChild?.firstChild;
       const lastChild = selection.node.lastChild?.lastChild;
 
-      const from = firstChild ? selection.from + firstChild.nodeSize : selection.from + 1;
+      const from = firstChild
+        ? selection.from + firstChild.nodeSize
+        : selection.from + 1;
 
-      const to = lastChild ? selection.to - lastChild.nodeSize : selection.to - 1;
+      const to = lastChild
+        ? selection.to - lastChild.nodeSize
+        : selection.to - 1;
 
       const resolvedFrom = state.doc.resolve(from);
       const resolvedTo = state.doc.resolve(to);
 
-      chain = chain.setTextSelection(TextSelection.between(resolvedFrom, resolvedTo)).clearNodes();
+      chain = chain
+        .setTextSelection(TextSelection.between(resolvedFrom, resolvedTo))
+        .clearNodes();
     }
 
-    const isActive = levels.some((l) => editor.isActive('heading', { level: l }));
+    const isActive = levels.some((l) =>
+      editor.isActive('heading', { level: l }),
+    );
 
     const toggle = isActive
       ? chain.setNode('paragraph')
@@ -295,7 +314,12 @@ export function shouldShowButton(props: {
  * ```
  */
 export function useHeading(config: UseHeadingConfig) {
-  const { editor: providedEditor, level, hideWhenUnavailable = false, onToggled } = config;
+  const {
+    editor: providedEditor,
+    level,
+    hideWhenUnavailable = false,
+    onToggled,
+  } = config;
 
   const { editor } = useTiptapEditor(providedEditor);
   const [isVisible, setIsVisible] = useState<boolean>(true);

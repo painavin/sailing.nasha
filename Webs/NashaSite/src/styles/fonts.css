@@ -1,7 +1,11 @@
 /*
- * Self-hosted fonts for the meanings of "Nasha" (docs/architecture/site/site-design.md sections 7.4 and 3). Trimmed to the characters used (docs/architecture/site/accessibility-and-performance.md section 3);
- * no font CDN (docs/architecture/site/site-plumbing.md section 4). Sources, licence and how to rebuild: public/fonts/README.md.
- * unicode-range must list exactly the characters each file was subset to (checked by meanings.test.ts).
+ * Self-hosted fonts for the meanings of "Nasha"
+ * (docs/architecture/site/site-design.md sections 7.4 and 3). Trimmed to the
+ * characters used (docs/architecture/site/accessibility-and-performance.md
+ * section 3); no font CDN (docs/architecture/site/site-plumbing.md section 4).
+ * Sources, licence and how to rebuild: public/fonts/README.md. unicode-range
+ * must list exactly the characters each file was subset to (checked by
+ * meanings.test.ts).
  */
 
 @font-face {

@@ -9,8 +9,8 @@
  *
  * Abstract
  *
- *      Tests: the plain text and the excerpt of a TipTap JSON body, and the shared extension list's one custom
- *      attribute, mediaId.
+ *      Tests: the plain text and the excerpt of a TipTap JSON body, and the
+ *      shared extension list's one custom attribute, mediaId.
  *
  * Author
  *
@@ -25,7 +25,10 @@ import { bodyExcerpt, bodyText } from '@site/lib/post-text';
 const body = JSON.stringify({
   type: 'doc',
   content: [
-    { type: 'paragraph', content: [{ type: 'text', text: 'Anchored at last' }] },
+    {
+      type: 'paragraph',
+      content: [{ type: 'text', text: 'Anchored at last' }],
+    },
     { type: 'paragraph', content: [{ type: 'text', text: 'then ashore' }] },
   ],
 });

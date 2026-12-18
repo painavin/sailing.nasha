@@ -10,8 +10,10 @@
  *
  * Abstract
  *
- *      Tests: the reader draws TipTap's JSON text with TipTap's static renderer: photos from the media list by id,
- *      a quiet box for an unknown photo, links of other schemes as text, no script, a no-cookie video, no HTML set.
+ *      Tests: the reader draws TipTap's JSON text with TipTap's static
+ *      renderer: photos from the media list by id, a quiet box for an unknown
+ *      photo, links of other schemes as text, no script, a no-cookie video, no
+ *      HTML set.
  *
  * Author
  *
@@ -35,9 +37,14 @@ const PHOTO: PostMediaResponse = {
 };
 
 const draw = (content: unknown[], media: PostMediaResponse[] = [PHOTO]) =>
-  renderToStaticMarkup(<PostBody body={JSON.stringify({ type: 'doc', content })} media={media} />);
+  renderToStaticMarkup(
+    <PostBody body={JSON.stringify({ type: 'doc', content })} media={media} />,
+  );
 
-const paragraph = (...inline: unknown[]) => ({ type: 'paragraph', content: inline });
+const paragraph = (...inline: unknown[]) => ({
+  type: 'paragraph',
+  content: inline,
+});
 
 describe('PostBody', () => {
   it('draws a photo from the media list, not from the address saved in the text', () => {
@@ -72,14 +79,19 @@ describe('PostBody', () => {
 
   it('holds a stored photo size to a safe range and ignores an unknown alignment', () => {
     const huge = draw([
-      { type: 'image', attrs: { mediaId: 'M1', width: 99999, height: 1, textAlign: 'justify' } },
+      {
+        type: 'image',
+        attrs: { mediaId: 'M1', width: 99999, height: 1, textAlign: 'justify' },
+      },
     ]);
     expect(huge).toContain('width="2400"');
     expect(huge).toContain('height="40"');
     expect(huge).not.toContain('data-align');
-    expect(draw([{ type: 'image', attrs: { mediaId: 'M1', width: -5, height: -5 } }])).toContain(
-      'width="40"',
-    );
+    expect(
+      draw([
+        { type: 'image', attrs: { mediaId: 'M1', width: -5, height: -5 } },
+      ]),
+    ).toContain('width="40"');
     const plain = draw([{ type: 'image', attrs: { mediaId: 'M1' } }]);
     expect(plain).toContain('width="800"');
     expect(plain).toContain('height="600"');
@@ -94,8 +106,14 @@ describe('PostBody', () => {
       {
         type: 'table',
         content: [
-          { type: 'tableRow', content: [cell('tableHeader', 'Item'), cell('tableHeader', 'Qty')] },
-          { type: 'tableRow', content: [cell('tableCell', 'Rope'), cell('tableCell', '2')] },
+          {
+            type: 'tableRow',
+            content: [cell('tableHeader', 'Item'), cell('tableHeader', 'Qty')],
+          },
+          {
+            type: 'tableRow',
+            content: [cell('tableCell', 'Rope'), cell('tableCell', '2')],
+          },
         ],
       },
     ]);
@@ -107,7 +125,9 @@ describe('PostBody', () => {
 
   it('draws the quiet box for a photo that is not in the media list or not Ready', () => {
     const attrs = { src: '', alt: 'gone', title: null };
-    const unknown = draw([{ type: 'image', attrs: { ...attrs, mediaId: 'NOPE' } }]);
+    const unknown = draw([
+      { type: 'image', attrs: { ...attrs, mediaId: 'NOPE' } },
+    ]);
     const pending = draw(
       [{ type: 'image', attrs: { ...attrs, mediaId: 'M1' } }],
       [{ ...PHOTO, status: 'Pending' }],
@@ -118,38 +138,61 @@ describe('PostBody', () => {
 
   it('draws a link of http, https or mailto and the text only of any other scheme', () => {
     const link = (href: string) =>
-      draw([paragraph({ type: 'text', text: 'go', marks: [{ type: 'link', attrs: { href } }] })]);
+      draw([
+        paragraph({
+          type: 'text',
+          text: 'go',
+          marks: [{ type: 'link', attrs: { href } }],
+        }),
+      ]);
     expect(link('https://example.com')).toContain('href="https://example.com"');
-    expect(link('https://example.com')).toContain('rel="noopener noreferrer nofollow"');
+    expect(link('https://example.com')).toContain(
+      'rel="noopener noreferrer nofollow"',
+    );
     expect(link('javascript:alert(1)')).not.toContain('<a ');
     expect(link('javascript:alert(1)')).toContain('go');
     expect(link('data:text/html,x')).not.toContain('href');
   });
 
   it('keeps raw HTML in the text as text, so no script survives', () => {
-    const html = draw([paragraph({ type: 'text', text: '<script>alert(1)</script>' })]);
+    const html = draw([
+      paragraph({ type: 'text', text: '<script>alert(1)</script>' }),
+    ]);
     expect(html).not.toContain('<script>');
     expect(html).toContain('&lt;script&gt;');
   });
 
   it('draws a YouTube node as a no-cookie player of the id only', () => {
-    const html = draw([{ type: 'youtube', attrs: { src: 'https://youtu.be/dQw4w9WgXcQ' } }]);
-    expect(html).toContain('src="https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"');
-    expect(html).toContain('sandbox=');
-    expect(draw([{ type: 'youtube', attrs: { src: 'https://evil.example/x' } }])).not.toContain(
-      'iframe',
+    const html = draw([
+      { type: 'youtube', attrs: { src: 'https://youtu.be/dQw4w9WgXcQ' } },
+    ]);
+    expect(html).toContain(
+      'src="https://www.youtube-nocookie.com/embed/dQw4w9WgXcQ"',
     );
+    expect(html).toContain('sandbox=');
+    expect(
+      draw([{ type: 'youtube', attrs: { src: 'https://evil.example/x' } }]),
+    ).not.toContain('iframe');
   });
 
   it('draws text that is not a document as nothing, and the starter kit blocks as elements', () => {
-    expect(renderToStaticMarkup(<PostBody body="# not json" media={[]} />)).toBe(
-      '<div class="post-prose"></div>',
-    );
+    expect(
+      renderToStaticMarkup(<PostBody body="# not json" media={[]} />),
+    ).toBe('<div class="post-prose"></div>');
     const html = draw([
-      { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text: 'Parts' }] },
+      {
+        type: 'heading',
+        attrs: { level: 2 },
+        content: [{ type: 'text', text: 'Parts' }],
+      },
       {
         type: 'bulletList',
-        content: [{ type: 'listItem', content: [paragraph({ type: 'text', text: 'one' })] }],
+        content: [
+          {
+            type: 'listItem',
+            content: [paragraph({ type: 'text', text: 'one' })],
+          },
+        ],
       },
       { type: 'blockquote', content: [paragraph({ type: 'text', text: 'q' })] },
     ]);
@@ -177,11 +220,15 @@ describe('PostBody: everything the editor can write', () => {
   });
 
   it('draws a highlight colour that is a plain colour and refuses one that could load an address', () => {
-    expect(marked('highlight', { color: '#ffe066' })).toContain('background-color:#ffe066');
-    expect(marked('highlight', { color: 'var(--tt-color-highlight-green)' })).toContain(
-      'background-color:var(--tt-color-highlight-green)',
+    expect(marked('highlight', { color: '#ffe066' })).toContain(
+      'background-color:#ffe066',
     );
-    const bad = marked('highlight', { color: 'red;background:url(https://evil.example/x)' });
+    expect(
+      marked('highlight', { color: 'var(--tt-color-highlight-green)' }),
+    ).toContain('background-color:var(--tt-color-highlight-green)');
+    const bad = marked('highlight', {
+      color: 'red;background:url(https://evil.example/x)',
+    });
     expect(bad).not.toContain('evil.example');
     expect(bad).toContain('<mark>word</mark>');
   });
@@ -189,7 +236,11 @@ describe('PostBody: everything the editor can write', () => {
   it('draws every text alignment on paragraphs and headings', () => {
     for (const align of ['left', 'center', 'right', 'justify']) {
       const html = draw([
-        { type: 'paragraph', attrs: { textAlign: align }, content: [{ type: 'text', text: 'x' }] },
+        {
+          type: 'paragraph',
+          attrs: { textAlign: align },
+          content: [{ type: 'text', text: 'x' }],
+        },
         {
           type: 'heading',
           attrs: { level: 3, textAlign: align },
@@ -204,7 +255,11 @@ describe('PostBody: everything the editor can write', () => {
     for (const level of [1, 2, 3, 4]) {
       const html = draw([
         { type: 'paragraph' },
-        { type: 'heading', attrs: { level }, content: [{ type: 'text', text: 'h' }] },
+        {
+          type: 'heading',
+          attrs: { level },
+          content: [{ type: 'text', text: 'h' }],
+        },
       ]);
       expect(html).toContain(`<h${String(level)}`);
     }
@@ -217,7 +272,10 @@ describe('PostBody: everything the editor can write', () => {
       content: [paragraph({ type: 'text', text })],
     });
     const html = draw([
-      { type: 'taskList', content: [item(true, 'flour'), item(false, 'yeast')] },
+      {
+        type: 'taskList',
+        content: [item(true, 'flour'), item(false, 'yeast')],
+      },
       { type: 'horizontalRule' },
     ]);
     expect(html).toContain('data-type="taskList"');
@@ -243,19 +301,30 @@ describe('PostBody: everything the editor can write', () => {
     const body = JSON.stringify({
       type: 'doc',
       content: [
-        { type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'Refit' }] },
+        {
+          type: 'heading',
+          attrs: { level: 1 },
+          content: [{ type: 'text', text: 'Refit' }],
+        },
         paragraph({ type: 'text', text: 'text' }),
       ],
     });
-    expect(renderToStaticMarkup(<PostBody body={body} media={[]} />)).toContain('<h1');
-    expect(renderToStaticMarkup(<PostBody body={body} media={[]} skipTitle />)).not.toContain(
+    expect(renderToStaticMarkup(<PostBody body={body} media={[]} />)).toContain(
       '<h1',
     );
+    expect(
+      renderToStaticMarkup(<PostBody body={body} media={[]} skipTitle />),
+    ).not.toContain('<h1');
     const empty = JSON.stringify({
       type: 'doc',
-      content: [{ type: 'heading', attrs: { level: 1 } }, paragraph({ type: 'text', text: 'x' })],
+      content: [
+        { type: 'heading', attrs: { level: 1 } },
+        paragraph({ type: 'text', text: 'x' }),
+      ],
     });
-    expect(renderToStaticMarkup(<PostBody body={empty} media={[]} />)).not.toContain('<h1');
+    expect(
+      renderToStaticMarkup(<PostBody body={empty} media={[]} />),
+    ).not.toContain('<h1');
   });
 
   it('leaves the photos out when asked to (the list card draws them as its thumbnail)', () => {
@@ -266,7 +335,9 @@ describe('PostBody: everything the editor can write', () => {
         { type: 'image', attrs: { mediaId: 'M1' } },
       ],
     });
-    const html = renderToStaticMarkup(<PostBody body={body} media={[PHOTO]} hidePhotos />);
+    const html = renderToStaticMarkup(
+      <PostBody body={body} media={[PHOTO]} hidePhotos />,
+    );
     expect(html).toContain('Hello');
     expect(html).not.toContain('<img');
   });

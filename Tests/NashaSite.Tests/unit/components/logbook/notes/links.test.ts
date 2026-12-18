@@ -99,12 +99,18 @@ describe('the rest', () => {
   });
 
   it('labels a link by its title, else its host', () => {
-    expect(linkLabel(link({ url: 'https://example.com/x', title: ' Manual ' }))).toBe('Manual');
-    expect(linkLabel(link({ url: 'https://example.com/x', title: null }))).toBe('example.com');
+    expect(
+      linkLabel(link({ url: 'https://example.com/x', title: ' Manual ' })),
+    ).toBe('Manual');
+    expect(linkLabel(link({ url: 'https://example.com/x', title: null }))).toBe(
+      'example.com',
+    );
   });
 
   it('only builds a player address for a valid id, on the privacy-enhanced host', () => {
-    expect(embedUrl(ID)).toBe(`https://www.youtube-nocookie.com/embed/${ID}?autoplay=1&rel=0`);
+    expect(embedUrl(ID)).toBe(
+      `https://www.youtube-nocookie.com/embed/${ID}?autoplay=1&rel=0`,
+    );
     expect(embedUrl('../evil')).toBeNull();
     expect(embedUrl('abc"onload=')).toBeNull();
   });

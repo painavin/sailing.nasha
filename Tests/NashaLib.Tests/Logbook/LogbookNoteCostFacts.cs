@@ -10,8 +10,10 @@
  *
  * Abstract
  *
- *      A note's cost and the project's computed spent total: validation, Money-area redaction in every response,
- *      the sum over all notes on every read path, edits, the audit trail, and old documents that carry no cost or a legacy actualCost.
+ *      A note's cost and the project's computed spent total: validation,
+ *      Money-area redaction in every response, the sum over all notes on every
+ *      read path, edits, the audit trail, and old documents that carry no cost
+ *      or a legacy actualCost.
  *
  * Author
  *
@@ -38,17 +40,60 @@ public class LogbookNoteCostFacts
 {
     private static CancellationToken None => CancellationToken.None;
 
-    private static readonly JsonSerializerOptions _web = new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions _web = new(
+        JsonSerializerDefaults.Web
+    );
 
     private static ProjectNote NoteWith(decimal? cost) =>
-        new("n1", Vessels.Nasha, "p1", "Fitted the tee.", F.Now, [], Role.Editor, F.Stamp(F.EditorId, F.Now)) { Cost = cost };
+        new(
+            "n1",
+            Vessels.Nasha,
+            "p1",
+            "Fitted the tee.",
+            F.Now,
+            [],
+            Role.Editor,
+            F.Stamp(F.EditorId, F.Now)
+        )
+        {
+            Cost = cost,
+        };
 
-    private static async Task<ProjectNoteResponse> AddAsync(F fixture, LogbookSeed seed, decimal? cost, NashaPrincipal? caller = null) =>
-        (await fixture.Api.CreateNoteAsync(
-            caller ?? F.Editor, new CreateNoteCommand(seed.ProjectRef, F.NoteRequest() with { Cost = cost }), None)).Value;
+    private static async Task<ProjectNoteResponse> AddAsync(
+        F fixture,
+        LogbookSeed seed,
+        decimal? cost,
+        NashaPrincipal? caller = null
+    ) =>
+        (
+            await fixture.Api.CreateNoteAsync(
+                caller ?? F.Editor,
+                new CreateNoteCommand(
+                    seed.ProjectRef,
+                    F.NoteRequest() with
+                    {
+                        Cost = cost,
+                    }
+                ),
+                None
+            )
+        ).Value;
 
-    private static async Task<ProjectMoneyResponse?> SpentOfAsync(F fixture, LogbookSeed seed, NashaPrincipal? caller = null) =>
-        (await fixture.Api.GetProjectAsync(caller ?? F.Owner, seed.ProjectRef, None)).Value.Project.Money;
+    private static async Task<ProjectMoneyResponse?> SpentOfAsync(
+        F fixture,
+        LogbookSeed seed,
+        NashaPrincipal? caller = null
+    ) =>
+        (
+            await fixture.Api.GetProjectAsync(
+                caller ?? F.Owner,
+                seed.ProjectRef,
+                None
+            )
+        )
+            .Value
+            .Project
+            .Money;
 
     // ---- rules ----
 
@@ -65,7 +110,10 @@ public class LogbookNoteCostFacts
         if (!valid)
         {
             Assert.Equal(["cost"], result.Error?.FieldErrors?.Keys);
-            Assert.Equal("The cost can't be negative.", result.Error?.FieldErrors?["cost"][0]);
+            Assert.Equal(
+                "The cost can't be negative.",
+                result.Error?.FieldErrors?["cost"][0]
+            );
         }
     }
 
@@ -84,7 +132,10 @@ public class LogbookNoteCostFacts
 
         Assert.Equal(120.5m, note.Cost);
         Assert.Equal(150.5m, (await SpentOfAsync(fixture, seed))?.Spent);
-        Assert.Equal(F.SeededBudget, (await SpentOfAsync(fixture, seed))?.Budget);
+        Assert.Equal(
+            F.SeededBudget,
+            (await SpentOfAsync(fixture, seed))?.Budget
+        );
         Assert.Contains("cost", fixture.Audit.Entries[^3].ChangedFields);
     }
 
@@ -99,31 +150,79 @@ public class LogbookNoteCostFacts
             await AddAsync(fixture, seed, 10m);
         }
 
-        ProjectDetailResponse detail = (await fixture.Api.GetProjectAsync(F.Owner, seed.ProjectRef, None)).Value;
-        ProjectListItemResponse listed = (await fixture.Api.ListProjectsAsync(F.Owner, new ListProjectsQuery(Vessels.Nasha), None)).Value
-            .Sections.SelectMany(section => section.Items).Single(item => item.Project.Id == seed.Project.Value.Id);
-        DashboardResponse dashboard = (await fixture.Api.GetDashboardAsync(F.Owner, Vessels.Nasha, None)).Value;
+        ProjectDetailResponse detail = (
+            await fixture.Api.GetProjectAsync(F.Owner, seed.ProjectRef, None)
+        ).Value;
+        ProjectListItemResponse listed = (
+            await fixture.Api.ListProjectsAsync(
+                F.Owner,
+                new ListProjectsQuery(Vessels.Nasha),
+                None
+            )
+        )
+            .Value.Sections.SelectMany(section => section.Items)
+            .Single(item => item.Project.Id == seed.Project.Value.Id);
+        DashboardResponse dashboard = (
+            await fixture.Api.GetDashboardAsync(F.Owner, Vessels.Nasha, None)
+        ).Value;
 
-        Assert.Equal(LogbookLimits.NotesOnProjectDetail, detail.LatestNotes.Count);
+        Assert.Equal(
+            LogbookLimits.NotesOnProjectDetail,
+            detail.LatestNotes.Count
+        );
         Assert.Equal(count * 10m, detail.Project.Money?.Spent);
         Assert.Equal(count * 10m, listed.Project.Money?.Spent);
         Assert.Equal(count * 10m, Assert.Single(dashboard.Money!).Spent);
-        Assert.Equal(count * 10m, dashboard.Panels.SelectMany(panel => panel.Projects)
-            .First(project => project.Id == seed.Project.Value.Id).Money?.Spent);
+        Assert.Equal(
+            count * 10m,
+            dashboard
+                .Panels.SelectMany(panel => panel.Projects)
+                .First(project => project.Id == seed.Project.Value.Id)
+                .Money?.Spent
+        );
     }
 
     [Fact]
     public async Task AProjectWithNoBudgetStillShowsWhatWasSpent()
     {
         F fixture = new();
-        ProjectResponse created = (await fixture.Api.CreateProjectAsync(
-            F.Owner, new CreateProjectCommand(Vessels.Nasha, F.ProjectRequest() with { Money = null }), None)).Value;
+        ProjectResponse created = (
+            await fixture.Api.CreateProjectAsync(
+                F.Owner,
+                new CreateProjectCommand(
+                    Vessels.Nasha,
+                    F.ProjectRequest() with
+                    {
+                        Money = null,
+                    }
+                ),
+                None
+            )
+        ).Value;
         ProjectRef projectRef = new(Vessels.Nasha, created.Id);
-        await fixture.Api.CreateNoteAsync(F.Owner, new CreateNoteCommand(projectRef, F.NoteRequest() with { Cost = 42m }), None);
+        await fixture.Api.CreateNoteAsync(
+            F.Owner,
+            new CreateNoteCommand(
+                projectRef,
+                F.NoteRequest() with
+                {
+                    Cost = 42m,
+                }
+            ),
+            None
+        );
 
-        ProjectMoneyResponse? money = (await fixture.Api.GetProjectAsync(F.Owner, projectRef, None)).Value.Project.Money;
+        ProjectMoneyResponse? money = (
+            await fixture.Api.GetProjectAsync(F.Owner, projectRef, None)
+        )
+            .Value
+            .Project
+            .Money;
 
-        Assert.Equal((null, 42m, "USD"), (money?.Budget, money?.Spent, money?.Currency));
+        Assert.Equal(
+            (null, 42m, "USD"),
+            (money?.Budget, money?.Spent, money?.Currency)
+        );
         Assert.Null(created.Money);
     }
 
@@ -133,9 +232,26 @@ public class LogbookNoteCostFacts
         F fixture = new();
         LogbookSeed seed = await fixture.SeedAsync();
 
-        Result<ProjectNoteResponse> created = await fixture.Api.CreateNoteAsync(F.Owner, new CreateNoteCommand(seed.ProjectRef, F.NoteRequest() with { Cost = -1m }), None);
+        Result<ProjectNoteResponse> created = await fixture.Api.CreateNoteAsync(
+            F.Owner,
+            new CreateNoteCommand(
+                seed.ProjectRef,
+                F.NoteRequest() with
+                {
+                    Cost = -1m,
+                }
+            ),
+            None
+        );
         Result<ProjectNoteResponse> updated = await fixture.Api.UpdateNoteAsync(
-            F.Owner, new UpdateNoteCommand(seed.NoteRef, new ProjectNoteUpdateRequest("x") { Cost = -5m }, seed.Note.ETag), None);
+            F.Owner,
+            new UpdateNoteCommand(
+                seed.NoteRef,
+                new ProjectNoteUpdateRequest("x") { Cost = -5m },
+                seed.Note.ETag
+            ),
+            None
+        );
 
         Assert.Equal(["cost"], created.Error?.FieldErrors?.Keys);
         Assert.Equal(["cost"], updated.Error?.FieldErrors?.Keys);
@@ -150,20 +266,50 @@ public class LogbookNoteCostFacts
         ProjectNoteResponse note = await AddAsync(fixture, seed, 100m, F.Owner);
         NoteRef noteRef = new(Vessels.Nasha, seed.Project.Value.Id, note.Id);
 
-        ProjectNoteResponse edited = (await fixture.Api.UpdateNoteAsync(
-            F.Editor, new UpdateNoteCommand(noteRef, new ProjectNoteUpdateRequest("Tee fitted.") { Cost = 75m }, note.Etag), None)).Value;
+        ProjectNoteResponse edited = (
+            await fixture.Api.UpdateNoteAsync(
+                F.Editor,
+                new UpdateNoteCommand(
+                    noteRef,
+                    new ProjectNoteUpdateRequest("Tee fitted.") { Cost = 75m },
+                    note.Etag
+                ),
+                None
+            )
+        ).Value;
 
         Assert.Equal((75m, "Tee fitted."), (edited.Cost, edited.Text));
-        Assert.Equal((note.RecordedAt, note.AuthorName), (edited.RecordedAt, edited.AuthorName));
+        Assert.Equal(
+            (note.RecordedAt, note.AuthorName),
+            (edited.RecordedAt, edited.AuthorName)
+        );
         Assert.Equal(75m, (await SpentOfAsync(fixture, seed))?.Spent);
         Assert.Equal(["text", "cost"], fixture.Audit.Entries[^1].ChangedFields);
 
-        ProjectNoteResponse costOnly = (await fixture.Api.UpdateNoteAsync(
-            F.Editor, new UpdateNoteCommand(noteRef, new ProjectNoteUpdateRequest("Tee fitted.") { Cost = 80m }, edited.Etag), None)).Value;
+        ProjectNoteResponse costOnly = (
+            await fixture.Api.UpdateNoteAsync(
+                F.Editor,
+                new UpdateNoteCommand(
+                    noteRef,
+                    new ProjectNoteUpdateRequest("Tee fitted.") { Cost = 80m },
+                    edited.Etag
+                ),
+                None
+            )
+        ).Value;
         Assert.Equal(["cost"], fixture.Audit.Entries[^1].ChangedFields);
 
-        ProjectNoteResponse cleared = (await fixture.Api.UpdateNoteAsync(
-            F.Editor, new UpdateNoteCommand(noteRef, new ProjectNoteUpdateRequest("Tee fitted."), costOnly.Etag), None)).Value;
+        ProjectNoteResponse cleared = (
+            await fixture.Api.UpdateNoteAsync(
+                F.Editor,
+                new UpdateNoteCommand(
+                    noteRef,
+                    new ProjectNoteUpdateRequest("Tee fitted."),
+                    costOnly.Etag
+                ),
+                None
+            )
+        ).Value;
         Assert.Null(cleared.Cost);
         Assert.Null((await SpentOfAsync(fixture, seed))?.Spent);
     }
@@ -177,13 +323,20 @@ public class LogbookNoteCostFacts
         ProjectNoteResponse gone = await AddAsync(fixture, seed, 5m);
 
         Result deleted = await fixture.Api.DeleteNoteAsync(
-            F.Owner, new DeleteNoteCommand(new NoteRef(Vessels.Nasha, seed.Project.Value.Id, gone.Id), gone.Etag), None);
+            F.Owner,
+            new DeleteNoteCommand(
+                new NoteRef(Vessels.Nasha, seed.Project.Value.Id, gone.Id),
+                gone.Etag
+            ),
+            None
+        );
 
         Assert.True(deleted.IsSuccess);
         Assert.Equal(10m, (await SpentOfAsync(fixture, seed))?.Spent);
     }
 
-    // Clients can't set the total: an actualCost or spent in a request body is ignored, and the stored project never carries one.
+    // Clients can't set the total: an actualCost or spent in a request body is
+    // ignored, and the stored project never carries one.
     [Fact]
     public async Task ATotalSentInAProjectRequestIsIgnored()
     {
@@ -193,17 +346,33 @@ public class LogbookNoteCostFacts
             {"title":"Rig","category":"Rigging","priority":"Normal","status":"Planned",
              "money":{"budget":100,"actualCost":9999,"spent":9999,"currency":"USD"}}
             """,
-            _web)!;
+            _web
+        )!;
 
-        ProjectResponse created = (await fixture.Api.CreateProjectAsync(F.Owner, new CreateProjectCommand(Vessels.Nasha, request), None)).Value;
+        ProjectResponse created = (
+            await fixture.Api.CreateProjectAsync(
+                F.Owner,
+                new CreateProjectCommand(Vessels.Nasha, request),
+                None
+            )
+        ).Value;
 
         Assert.Equal(100m, created.Money?.Budget);
         Assert.Null(created.Money?.Spent);
-        Project stored = (await fixture.Store.GetProjectAsync(Vessels.Nasha, created.Id, None)).Value.Value;
-        Assert.DoesNotContain("9999", CosmosDocumentMapping.ToDocument(stored).ToJsonString(), StringComparison.Ordinal);
+        Project stored = (
+            await fixture.Store.GetProjectAsync(Vessels.Nasha, created.Id, None)
+        )
+            .Value
+            .Value;
+        Assert.DoesNotContain(
+            "9999",
+            CosmosDocumentMapping.ToDocument(stored).ToJsonString(),
+            StringComparison.Ordinal
+        );
     }
 
-    // Crew read notes but are sent no cost, no budget and no total in any response.
+    // Crew read notes but are sent no cost, no budget and no total in any
+    // response.
     [Fact]
     public async Task NoResponseToCrewCarriesACostABudgetOrATotal()
     {
@@ -212,21 +381,53 @@ public class LogbookNoteCostFacts
         await AddAsync(fixture, seed, 777.77m);
         NashaPrincipal crew = F.Crew;
 
-        ProjectNoteListResponse notes = (await fixture.Api.ListNotesAsync(crew, seed.ProjectRef, None)).Value;
-        ProjectDetailResponse detail = (await fixture.Api.GetProjectAsync(crew, seed.ProjectRef, None)).Value;
-        ProjectListResponse list = (await fixture.Api.ListProjectsAsync(crew, new ListProjectsQuery(Vessels.Nasha), None)).Value;
-        DashboardResponse dashboard = (await fixture.Api.GetDashboardAsync(crew, Vessels.Nasha, None)).Value;
-        LogbookSettingsResponse settings = (await fixture.Api.GetSettingsAsync(crew, Vessels.Nasha, None)).Value;
+        ProjectNoteListResponse notes = (
+            await fixture.Api.ListNotesAsync(crew, seed.ProjectRef, None)
+        ).Value;
+        ProjectDetailResponse detail = (
+            await fixture.Api.GetProjectAsync(crew, seed.ProjectRef, None)
+        ).Value;
+        ProjectListResponse list = (
+            await fixture.Api.ListProjectsAsync(
+                crew,
+                new ListProjectsQuery(Vessels.Nasha),
+                None
+            )
+        ).Value;
+        DashboardResponse dashboard = (
+            await fixture.Api.GetDashboardAsync(crew, Vessels.Nasha, None)
+        ).Value;
+        LogbookSettingsResponse settings = (
+            await fixture.Api.GetSettingsAsync(crew, Vessels.Nasha, None)
+        ).Value;
 
         Assert.All(notes.Notes, note => Assert.Null(note.Cost));
         Assert.All(detail.LatestNotes, note => Assert.Null(note.Cost));
         Assert.Null(detail.Project.Money);
         Assert.Null(dashboard.Money);
-        Assert.All(list.Sections.SelectMany(section => section.Items), item => Assert.Null(item.Project.Money));
-        Assert.All(dashboard.Panels.SelectMany(panel => panel.Projects), project => Assert.Null(project.Money));
-        foreach (object response in new object[] { notes, detail, list, dashboard, settings })
+        Assert.All(list.Sections.SelectMany(section => section.Items), item =>
+            Assert.Null(item.Project.Money)
+        );
+        Assert.All(
+            dashboard.Panels.SelectMany(panel => panel.Projects),
+            project => Assert.Null(project.Money)
+        );
+        foreach (
+            object response in new object[]
+            {
+                notes,
+                detail,
+                list,
+                dashboard,
+                settings,
+            }
+        )
         {
-            string json = JsonSerializer.Serialize(response, response.GetType(), _web);
+            string json = JsonSerializer.Serialize(
+                response,
+                response.GetType(),
+                _web
+            );
             Assert.DoesNotContain("777.77", json, StringComparison.Ordinal);
             Assert.DoesNotContain("\"spent\"", json, StringComparison.Ordinal);
             Assert.DoesNotContain("\"budget\"", json, StringComparison.Ordinal);
@@ -238,9 +439,28 @@ public class LogbookNoteCostFacts
     {
         HashSet<Role> crew = new() { Role.Crew };
 
-        Assert.Equal(["money"], LogbookRules.CheckMoneyEdit(carriesMoney: true, crew).Error?.FieldErrors?.Keys);
-        Assert.True(LogbookRules.CheckMoneyEdit(carriesMoney: true, new HashSet<Role> { Role.Editor }).IsSuccess);
-        Assert.True(LogbookRules.CheckMoneyEdit(carriesMoney: true, new HashSet<Role> { Role.Owner }).IsSuccess);
+        Assert.Equal(
+            ["money"],
+            LogbookRules
+                .CheckMoneyEdit(carriesMoney: true, crew)
+                .Error?.FieldErrors?.Keys
+        );
+        Assert.True(
+            LogbookRules
+                .CheckMoneyEdit(
+                    carriesMoney: true,
+                    new HashSet<Role> { Role.Editor }
+                )
+                .IsSuccess
+        );
+        Assert.True(
+            LogbookRules
+                .CheckMoneyEdit(
+                    carriesMoney: true,
+                    new HashSet<Role> { Role.Owner }
+                )
+                .IsSuccess
+        );
     }
 
     // ---- documents ----
@@ -260,14 +480,30 @@ public class LogbookNoteCostFacts
     public void AProjectStoredWithALegacyActualCostReadsAndIsWrittenWithoutIt()
     {
         Project project = new(
-            "p1", Vessels.Nasha, "Rig", null, "Rigging", ProjectPriority.Normal, ProjectStatus.Planned, null, null, null, null,
-            new ProjectMoney(500m), F.Stamp(F.OwnerId, F.Now));
+            "p1",
+            Vessels.Nasha,
+            "Rig",
+            null,
+            "Rigging",
+            ProjectPriority.Normal,
+            ProjectStatus.Planned,
+            null,
+            null,
+            null,
+            null,
+            new ProjectMoney(500m),
+            F.Stamp(F.OwnerId, F.Now)
+        );
         JsonObject document = CosmosDocumentMapping.ToDocument(project);
         document["money"]!["actualCost"] = 321.5m;
 
         Project read = CosmosDocumentMapping.ToProject(document);
 
         Assert.Equal(project, read);
-        Assert.False(((JsonObject)CosmosDocumentMapping.ToDocument(read)["money"]!).ContainsKey("actualCost"));
+        Assert.False(
+            (
+                (JsonObject)CosmosDocumentMapping.ToDocument(read)["money"]!
+            ).ContainsKey("actualCost")
+        );
     }
 }

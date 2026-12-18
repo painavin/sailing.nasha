@@ -10,8 +10,9 @@
  *
  * Abstract
  *
- *      Tests: the editor's queue runs one call at a time in order, keeps only the newest waiting save, lets a
- *      publish replace waiting saves, and never lets an older save run after a newer one.
+ *      Tests: the editor's queue runs one call at a time in order, keeps only
+ *      the newest waiting save, lets a publish replace waiting saves, and never
+ *      lets an older save run after a newer one.
  *
  * Author
  *

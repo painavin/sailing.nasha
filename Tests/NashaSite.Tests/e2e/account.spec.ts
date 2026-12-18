@@ -22,7 +22,8 @@ import {
   test,
 } from './support';
 
-// The account page's email line comes from /.auth/me only (the person's own address, never the API).
+// The account page's email line comes from /.auth/me only (the person's own
+// address, never the API).
 const GUID_NAME = '00000000-0000-4000-8000-00000000d001';
 const LONG_ADDRESS =
   'a.very.long.address.that.keeps.going.for.a.while@a-rather-long-domain-name.example.com';
@@ -34,7 +35,8 @@ async function withClaims(
   claims: { typ: string; val: string }[],
 ): Promise<void> {
   await stubSignIn(page, state);
-  // The Pushover section asks for the person's status; these specs are not about it (account-pushover.spec.ts is).
+  // The Pushover section asks for the person's status; these specs are not
+  // about it (account-pushover.spec.ts is).
   await ignoreApi(page, '**/api/alerts/**');
   // Registered after the stub, so it answers first.
   await page.route('**/.auth/me', async (route) => {
@@ -53,8 +55,12 @@ async function withClaims(
 }
 
 for (const state of ['owner', 'guest'] as const) {
-  test(`shows the email directly under the name for ${state}`, async ({ page }) => {
-    await withClaims(page, state, GUID_NAME, [{ typ: 'email', val: `${state}@example.com` }]);
+  test(`shows the email directly under the name for ${state}`, async ({
+    page,
+  }) => {
+    await withClaims(page, state, GUID_NAME, [
+      { typ: 'email', val: `${state}@example.com` },
+    ]);
     await page.goto('/account/');
 
     const name = page.locator('#account-name');
@@ -76,7 +82,9 @@ test('shows userDetails when it is an address', async ({ page }) => {
   await expect(page.locator('#account-email')).toHaveText('me@example.com');
 });
 
-test('shows no line when only a tenant GUID sign-in name exists', async ({ page }) => {
+test('shows no line when only a tenant GUID sign-in name exists', async ({
+  page,
+}) => {
   await withClaims(page, 'owner', `${GUID_NAME}@nasha.onmicrosoft.com`, []);
   await page.goto('/account/');
 
@@ -95,14 +103,20 @@ test('shows no line when no address exists', async ({ page }) => {
   await expect(page.locator('#account-email')).toBeHidden();
 });
 
-test('a long address wraps with no sideways scroll at 375 px', async ({ page }) => {
+test('a long address wraps with no sideways scroll at 375 px', async ({
+  page,
+}) => {
   await page.setViewportSize({ width: 375, height: 800 });
-  await withClaims(page, 'owner', GUID_NAME, [{ typ: 'email', val: LONG_ADDRESS }]);
+  await withClaims(page, 'owner', GUID_NAME, [
+    { typ: 'email', val: LONG_ADDRESS },
+  ]);
   await page.goto('/account/');
 
   await expect(page.locator('#account-email')).toHaveText(LONG_ADDRESS);
   const overflow = await page.evaluate(
-    () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+    () =>
+      document.documentElement.scrollWidth -
+      document.documentElement.clientWidth,
   );
   expect(overflow).toBeLessThanOrEqual(0);
 });
@@ -112,7 +126,9 @@ for (const colorScheme of ['light', 'dark'] as const) {
     page,
   }) => {
     await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
-    await withClaims(page, 'owner', GUID_NAME, [{ typ: 'email', val: LONG_ADDRESS }]);
+    await withClaims(page, 'owner', GUID_NAME, [
+      { typ: 'email', val: LONG_ADDRESS },
+    ]);
     await page.goto('/account/');
 
     await expect(page.locator('#account-email')).toBeVisible();

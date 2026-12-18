@@ -1,5 +1,6 @@
-// Links svnasha-fn as the static web app's /api backend (needs the Standard plan).
-// Linking also adds an "Azure Static Web Apps (Linked)" auth provider to the function app, which then refuses direct calls.
+// Links svnasha-fn as the static web app's /api backend (needs the Standard
+// plan). Linking also adds an "Azure Static Web Apps (Linked)" auth provider to
+// the function app, which then refuses direct calls.
 param siteName string
 param backendResourceId string
 param backendRegion string

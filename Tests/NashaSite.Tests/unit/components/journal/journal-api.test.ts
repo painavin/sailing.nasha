@@ -10,8 +10,8 @@
  *
  * Abstract
  *
- *      Tests: the journal's calls over a fake fetch: the query string, the PUT body, no If-Match, and what 404, 400
- *      and a lost connection come back as.
+ *      Tests: the journal's calls over a fake fetch: the query string, the PUT
+ *      body, no If-Match, and what 404, 400 and a lost connection come back as.
  *
  * Author
  *
@@ -52,7 +52,11 @@ afterEach(() => {
 describe('journal api', () => {
   it('lists with the filters in the query string', async () => {
     const seen = stub(() => json(200, { posts: [], nextCursor: 'c2' }));
-    const result = await createJournalApi().list({ kind: 'recipe', cursor: 'c1', limit: 10 });
+    const result = await createJournalApi().list({
+      kind: 'recipe',
+      cursor: 'c1',
+      limit: 10,
+    });
     expect(result.ok && result.data.nextCursor).toBe('c2');
     const url = new URL(at(seen, 0).url);
     expect(url.pathname).toBe('/api/vessels/nasha/journal');
@@ -74,7 +78,9 @@ describe('journal api', () => {
   });
 
   it('saves with PUT, the whole post, Create on the first save and no If-Match', async () => {
-    const seen = stub(() => json(201, { postId: 'P1', state: 0, audience: 3, media: [] }));
+    const seen = stub(() =>
+      json(201, { postId: 'P1', state: 0, audience: 3, media: [] }),
+    );
     await createJournalApi().save('P1', {
       kind: 'journal',
       body: 'hi',
@@ -87,13 +93,25 @@ describe('journal api', () => {
     expect(new URL(request.url).pathname).toBe('/api/vessels/nasha/posts/P1');
     expect(request.headers.has('If-Match')).toBe(false);
     // The wire carries enums as numbers: Draft 0, Owner 3.
-    expect(await request.json()).toMatchObject({ create: true, state: 0, audience: 3, body: 'hi' });
+    expect(await request.json()).toMatchObject({
+      create: true,
+      state: 0,
+      audience: 3,
+      body: 'hi',
+    });
   });
 
   it('turns the numbers of an answer into names', async () => {
     stub(() =>
       json(200, {
-        posts: [{ postId: 'P1', state: 1, audience: 1, media: [{ mediaId: 'M1', status: 1 }] }],
+        posts: [
+          {
+            postId: 'P1',
+            state: 1,
+            audience: 1,
+            media: [{ mediaId: 'M1', status: 1 }],
+          },
+        ],
         nextCursor: null,
       }),
     );
@@ -110,7 +128,9 @@ describe('journal api', () => {
     stub(() => json(404, { title: 'Not found' }));
     const missing = await createJournalApi().list({ postId: 'x' });
     expect(!missing.ok && missing.kind).toBe('notFound');
-    stub(() => json(400, { title: 'Invalid', errors: { Body: ['Write some text.'] } }));
+    stub(() =>
+      json(400, { title: 'Invalid', errors: { Body: ['Write some text.'] } }),
+    );
     const bad = await createJournalApi().save('P1', {
       kind: 'blog',
       body: '',
@@ -144,7 +164,11 @@ describe('journal api', () => {
       sizeBytes: 1,
     });
     await api.media.completeUpload('P1', 'M1');
-    expect(new URL(at(seen, 0).url).pathname).toBe('/api/vessels/nasha/posts/P1/media');
-    expect(new URL(at(seen, 1).url).pathname).toBe('/api/vessels/nasha/posts/P1/media/M1/complete');
+    expect(new URL(at(seen, 0).url).pathname).toBe(
+      '/api/vessels/nasha/posts/P1/media',
+    );
+    expect(new URL(at(seen, 1).url).pathname).toBe(
+      '/api/vessels/nasha/posts/P1/media/M1/complete',
+    );
   });
 });

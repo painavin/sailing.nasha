@@ -40,25 +40,32 @@ public sealed record GpsFixIngestResult
 
     public required int Received { get; init; }
 
-    public required IReadOnlyDictionary<GpsFixRejectReason, int> Rejected { get; init; }
+    public required IReadOnlyDictionary<
+        GpsFixRejectReason,
+        int
+    > Rejected { get; init; }
 
     // Found by the one range read, before anything was written.
     public required int AlreadyStored { get; init; }
 
-    // New GPS fixes: what a dry run would write and what a real run sent to the store.
+    // New GPS fixes: what a dry run would write and what a real run sent to the
+    // store.
     public required int ToWrite { get; init; }
 
     public required int Written { get; init; }
 
-    // The store answered "already there" for GPS fixes the read had not seen: another writer won the race.
+    // The store answered "already there" for GPS fixes the read had not seen:
+    // another writer won the race.
     public required int WriteDuplicates { get; init; }
 
-    // Time of the earliest and latest GPS fix that was not rejected; null when none was.
+    // Time of the earliest and latest GPS fix that was not rejected; null when
+    // none was.
     public DateTimeOffset? FirstGpsFix { get; init; }
 
     public DateTimeOffset? LastGpsFix { get; init; }
 
-    // Written GPS fixes at or before the end of the newest stored segment; only a Rebuild reprocesses them.
+    // Written GPS fixes at or before the end of the newest stored segment; only
+    // a Rebuild reprocesses them.
     public int LateGpsFixes { get; init; }
 
     public string? RawPayloadName { get; init; }
@@ -77,5 +84,6 @@ public sealed record GpsFixIngestResult
 
     public int Accepted => Received - RejectedTotal;
 
-    public int RejectedFor(GpsFixRejectReason reason) => Rejected.GetValueOrDefault(reason);
+    public int RejectedFor(GpsFixRejectReason reason) =>
+        Rejected.GetValueOrDefault(reason);
 }

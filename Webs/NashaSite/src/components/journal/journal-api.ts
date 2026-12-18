@@ -10,8 +10,10 @@
  *
  * Abstract
  *
- *      The journal's calls to NashaApi over the site's resilient fetch, typed by the generated schema. Enums are numbers
- *      on the wire; post-model.ts converts them to names here and nowhere else. Every answer is the logbook's ApiResult.
+ *      The journal's calls to NashaApi over the site's resilient fetch, typed
+ *      by the generated schema. Enums are numbers on the wire; post-model.ts
+ *      converts them to names here and nowhere else. Every answer is the
+ *      logbook's ApiResult.
  *
  * Author
  *
@@ -19,7 +21,10 @@
  *
  */
 import { NASHA_VESSEL } from '../../api/client';
-import { createResilientFetch, type RequestScope } from '../../api/resilient-fetch';
+import {
+  createResilientFetch,
+  type RequestScope,
+} from '../../api/resilient-fetch';
 import { settle, type ApiResult } from '../logbook/data/logbook-api';
 import type { Schemas } from '../../api/client';
 import type { PostMediaApi } from '../../lib/post-media';
@@ -33,7 +38,8 @@ import {
   type PostWriteRequest,
 } from './post-model';
 
-// The first call asks for this many complete posts; the reader's later calls ask for the same.
+// The first call asks for this many complete posts; the reader's later calls
+// ask for the same.
 export const PAGE_SIZE = 10;
 
 export interface ListQuery {
@@ -47,7 +53,10 @@ export interface ListQuery {
 
 export interface JournalApi {
   list(query: ListQuery): Promise<ApiResult<PostPageResponse>>;
-  save(postId: string, body: PostWriteRequest): Promise<ApiResult<PostResponse>>;
+  save(
+    postId: string,
+    body: PostWriteRequest,
+  ): Promise<ApiResult<PostResponse>>;
   remove(postId: string): Promise<ApiResult<null>>;
   // The two calls of a photo upload, for uploadPostPhoto.
   media: PostMediaApi;
@@ -94,10 +103,13 @@ export function createJournalApi(scope?: RequestScope): JournalApi {
   const send = createResilientFetch(scope === undefined ? {} : { scope });
   const call = <T>(path: string, init?: RequestInit): Promise<ApiResult<T>> =>
     settle<T>(async () => {
-      const origin = typeof location === 'undefined' ? 'http://localhost' : location.origin;
+      const origin =
+        typeof location === 'undefined' ? 'http://localhost' : location.origin;
       const response = await send(new Request(new URL(path, origin), init));
       const body = await bodyOf(response);
-      return response.ok ? { data: body as T, response } : { error: body, response };
+      return response.ok
+        ? { data: body as T, response }
+        : { error: body, response };
     });
   const mapped = async <W, T>(
     result: Promise<ApiResult<W>>,
@@ -107,7 +119,11 @@ export function createJournalApi(scope?: RequestScope): JournalApi {
     return settled.ok ? { ok: true, data: convert(settled.data) } : settled;
   };
   return {
-    list: (query) => mapped(call<Schemas['PostPageResponse']>(journalUrl(query)), pageFromWire),
+    list: (query) =>
+      mapped(
+        call<Schemas['PostPageResponse']>(journalUrl(query)),
+        pageFromWire,
+      ),
     save: (postId, body) =>
       mapped(
         call<Schemas['PostResponse']>(postUrl(postId), {
@@ -126,9 +142,12 @@ export function createJournalApi(scope?: RequestScope): JournalApi {
           body: JSON.stringify(body),
         }),
       completeUpload: (postId, mediaId) =>
-        call(`${postUrl(postId)}/media/${encodeURIComponent(mediaId)}/complete`, {
-          method: 'POST',
-        }),
+        call(
+          `${postUrl(postId)}/media/${encodeURIComponent(mediaId)}/complete`,
+          {
+            method: 'POST',
+          },
+        ),
     },
   };
 }

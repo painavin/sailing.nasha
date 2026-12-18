@@ -33,7 +33,10 @@ import {
 const NOW = 1_800_000_000_000;
 
 // Every switch off, as the fallback and a server that says nothing about them.
-function values(text: string, over: Partial<PublicSiteValues> = {}): PublicSiteValues {
+function values(
+  text: string,
+  over: Partial<PublicSiteValues> = {},
+): PublicSiteValues {
   return {
     generalPlans: text,
     cruisingRegion: '',
@@ -72,12 +75,17 @@ class FakeEvents {
   }
 }
 
-function setup(initial?: string, fetchAnswer?: PublicSiteStoreOptions['fetchAnswer']) {
+function setup(
+  initial?: string,
+  fetchAnswer?: PublicSiteStoreOptions['fetchAnswer'],
+) {
   const data = new Map<string, string>();
   if (initial !== undefined) data.set(PUBLIC_SITE_KEY, initial);
   const clock = { now: NOW };
   const events = new FakeEvents();
-  const fetcher = vi.fn(fetchAnswer ?? (() => Promise.resolve(answer('from server'))));
+  const fetcher = vi.fn(
+    fetchAnswer ?? (() => Promise.resolve(answer('from server'))),
+  );
   const store = createPublicSiteStore({
     storage: () => ({
       getItem: (key) => data.get(key) ?? null,
@@ -96,9 +104,21 @@ describe('parseStored', () => {
     ['an array', '[]'],
     [
       'another schema',
-      JSON.stringify({ schema: 99, version: 'v', fetchedAt: 1, values: { generalPlans: '' } }),
+      JSON.stringify({
+        schema: 99,
+        version: 'v',
+        fetchedAt: 1,
+        values: { generalPlans: '' },
+      }),
     ],
-    ['no values', JSON.stringify({ schema: PUBLIC_SITE_SCHEMA, version: 'v', fetchedAt: 1 })],
+    [
+      'no values',
+      JSON.stringify({
+        schema: PUBLIC_SITE_SCHEMA,
+        version: 'v',
+        fetchedAt: 1,
+      }),
+    ],
     [
       'a number for the text',
       JSON.stringify({
@@ -110,11 +130,19 @@ describe('parseStored', () => {
     ],
     [
       'no version',
-      JSON.stringify({ schema: PUBLIC_SITE_SCHEMA, fetchedAt: 1, values: { generalPlans: 'x' } }),
+      JSON.stringify({
+        schema: PUBLIC_SITE_SCHEMA,
+        fetchedAt: 1,
+        values: { generalPlans: 'x' },
+      }),
     ],
     [
       'no time',
-      JSON.stringify({ schema: PUBLIC_SITE_SCHEMA, version: 'v', values: { generalPlans: 'x' } }),
+      JSON.stringify({
+        schema: PUBLIC_SITE_SCHEMA,
+        version: 'v',
+        values: { generalPlans: 'x' },
+      }),
     ],
     ['an oversized text', stored('x'.repeat(GENERAL_PLANS_MAX + 1))],
     ['an oversized entry', `${stored('x')}${' '.repeat(5000)}`],
@@ -123,26 +151,32 @@ describe('parseStored', () => {
   });
 
   it('drops an entry just over the age limit and keeps one just under, a future time included', () => {
-    expect(parseStored(stored('x', NOW - PUBLIC_SITE_MAX_AGE_MS), NOW)?.values.generalPlans).toBe(
-      'x',
-    );
-    expect(parseStored(stored('x', NOW - PUBLIC_SITE_MAX_AGE_MS - 1), NOW)).toBeNull();
     expect(
-      parseStored(stored('x', NOW + 5 * PUBLIC_SITE_MAX_AGE_MS), NOW)?.values.generalPlans,
+      parseStored(stored('x', NOW - PUBLIC_SITE_MAX_AGE_MS), NOW)?.values
+        .generalPlans,
+    ).toBe('x');
+    expect(
+      parseStored(stored('x', NOW - PUBLIC_SITE_MAX_AGE_MS - 1), NOW),
+    ).toBeNull();
+    expect(
+      parseStored(stored('x', NOW + 5 * PUBLIC_SITE_MAX_AGE_MS), NOW)?.values
+        .generalPlans,
     ).toBe('x');
   });
 
   it('keeps a good entry, an empty text included', () => {
     expect(parseStored(stored(''))?.values.generalPlans).toBe('');
-    expect(parseStored(stored('x'.repeat(GENERAL_PLANS_MAX)))?.values.generalPlans).toHaveLength(
-      GENERAL_PLANS_MAX,
-    );
+    expect(
+      parseStored(stored('x'.repeat(GENERAL_PLANS_MAX)))?.values.generalPlans,
+    ).toHaveLength(GENERAL_PLANS_MAX);
   });
 });
 
 describe('an entry past the age limit', () => {
   it('shows the neutral fallback and refreshes at once, whatever the throttle', async () => {
-    const { store, fetcher } = setup(stored('ancient', NOW - PUBLIC_SITE_MAX_AGE_MS - 1));
+    const { store, fetcher } = setup(
+      stored('ancient', NOW - PUBLIC_SITE_MAX_AGE_MS - 1),
+    );
     expect(store.getSnapshot()).toEqual({ known: false, values: FALLBACK });
     await store.refresh();
     expect(fetcher).toHaveBeenCalledTimes(1);
@@ -171,14 +205,24 @@ describe('parseAnswer', () => {
       }),
     ).toEqual({
       version: 'v',
-      values: values('', { cruisingRegion: 'Florida and Bahamas', region: 'Region A' }),
+      values: values('', {
+        cruisingRegion: 'Florida and Bahamas',
+        region: 'Region A',
+      }),
     });
   });
 
   it('reads a region text that is missing, not text or too long as none', () => {
-    expect(parseAnswer({ generalPlans: '', version: 'v' })?.values).toEqual(FALLBACK);
+    expect(parseAnswer({ generalPlans: '', version: 'v' })?.values).toEqual(
+      FALLBACK,
+    );
     expect(
-      parseAnswer({ generalPlans: '', cruisingRegion: 5, region: null, version: 'v' })?.values,
+      parseAnswer({
+        generalPlans: '',
+        cruisingRegion: 5,
+        region: null,
+        version: 'v',
+      })?.values,
     ).toEqual(FALLBACK);
     expect(
       parseAnswer({
@@ -213,14 +257,21 @@ describe('parseAnswer', () => {
         seamapPrivate: true,
       })?.values,
     ).toEqual(values('', { geoNamesPublic: true, seamapPrivate: true }));
-    expect(parseAnswer({ generalPlans: '', version: 'v' })?.values).toEqual(FALLBACK);
+    expect(parseAnswer({ generalPlans: '', version: 'v' })?.values).toEqual(
+      FALLBACK,
+    );
   });
 });
 
 describe('a changed cruising region', () => {
   it('reaches the snapshot and is notified even when the plans text is the same', async () => {
-    const changed = { version: 'v2', values: values('same', { cruisingRegion: 'Region B' }) };
-    const { store, clock } = setup(stored('same'), () => Promise.resolve(changed));
+    const changed = {
+      version: 'v2',
+      values: values('same', { cruisingRegion: 'Region B' }),
+    };
+    const { store, clock } = setup(stored('same'), () =>
+      Promise.resolve(changed),
+    );
     const listener = vi.fn();
     store.subscribe(listener);
     clock.now += PUBLIC_SITE_MIN_REFRESH_MS + 1;
@@ -234,8 +285,13 @@ describe('a changed cruising region', () => {
 
 describe('a changed map switch', () => {
   it('reaches the snapshot and is notified even when the plans text is the same', async () => {
-    const flipped = { version: 'v2', values: values('same', { seamapPublic: true }) };
-    const { store, clock } = setup(stored('same'), () => Promise.resolve(flipped));
+    const flipped = {
+      version: 'v2',
+      values: values('same', { seamapPublic: true }),
+    };
+    const { store, clock } = setup(stored('same'), () =>
+      Promise.resolve(flipped),
+    );
     const listener = vi.fn();
     store.subscribe(listener);
     clock.now += PUBLIC_SITE_MIN_REFRESH_MS + 1;
@@ -251,7 +307,10 @@ describe('the public site store', () => {
   it('has the neutral fallback: no plans text and every map layer off', () => {
     expect(FALLBACK.generalPlans).toBe('');
     expect(FALLBACK).toEqual(values(''));
-    expect(setup().store.getSnapshot()).toEqual({ known: false, values: FALLBACK });
+    expect(setup().store.getSnapshot()).toEqual({
+      known: false,
+      values: FALLBACK,
+    });
   });
 
   it('shows the cached text at once', () => {
@@ -273,11 +332,15 @@ describe('the public site store', () => {
     const { store, data } = setup(undefined, () => Promise.resolve(answer('')));
     await store.refresh();
     expect(store.getSnapshot()).toEqual({ known: true, values: values('') });
-    expect(parseStored(data.get(PUBLIC_SITE_KEY) ?? null)?.values.generalPlans).toBe('');
+    expect(
+      parseStored(data.get(PUBLIC_SITE_KEY) ?? null)?.values.generalPlans,
+    ).toBe('');
   });
 
   it('skips the call when the cached answer is under a minute old, and asks again after', async () => {
-    const { store, clock, fetcher } = setup(stored('old', NOW - PUBLIC_SITE_MIN_REFRESH_MS + 1));
+    const { store, clock, fetcher } = setup(
+      stored('old', NOW - PUBLIC_SITE_MIN_REFRESH_MS + 1),
+    );
     await store.refresh();
     expect(fetcher).not.toHaveBeenCalled();
     clock.now += 2;
@@ -286,7 +349,9 @@ describe('the public site store', () => {
   });
 
   it('does not let a saved time in the future hold a refresh off', async () => {
-    const { store, fetcher } = setup(stored('old', NOW + 10 * PUBLIC_SITE_MIN_REFRESH_MS));
+    const { store, fetcher } = setup(
+      stored('old', NOW + 10 * PUBLIC_SITE_MIN_REFRESH_MS),
+    );
     await store.refresh();
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
@@ -306,8 +371,9 @@ describe('the public site store', () => {
   });
 
   it('updates the cache and notifies on a changed version', async () => {
-    const { store, data, clock } = setup(stored('old', NOW - 5 * PUBLIC_SITE_MIN_REFRESH_MS), () =>
-      Promise.resolve(answer('new', 'bbbb2222')),
+    const { store, data, clock } = setup(
+      stored('old', NOW - 5 * PUBLIC_SITE_MIN_REFRESH_MS),
+      () => Promise.resolve(answer('new', 'bbbb2222')),
     );
     const listener = vi.fn();
     store.subscribe(listener);
@@ -321,8 +387,9 @@ describe('the public site store', () => {
   });
 
   it('stores the new time but stays quiet when the version is the same', async () => {
-    const { store, data, clock } = setup(stored('same', NOW - 5 * PUBLIC_SITE_MIN_REFRESH_MS), () =>
-      Promise.resolve(answer('same')),
+    const { store, data, clock } = setup(
+      stored('same', NOW - 5 * PUBLIC_SITE_MIN_REFRESH_MS),
+      () => Promise.resolve(answer('same')),
     );
     const listener = vi.fn();
     const before = store.getSnapshot();
@@ -330,7 +397,9 @@ describe('the public site store', () => {
     await store.refresh();
     expect(listener).not.toHaveBeenCalled();
     expect(store.getSnapshot()).toBe(before);
-    expect(parseStored(data.get(PUBLIC_SITE_KEY) ?? null)?.fetchedAt).toBe(clock.now);
+    expect(parseStored(data.get(PUBLIC_SITE_KEY) ?? null)?.fetchedAt).toBe(
+      clock.now,
+    );
   });
 
   it('keeps the cache and says nothing when the call fails or throws', async () => {
@@ -338,13 +407,18 @@ describe('the public site store', () => {
       () => Promise.resolve(null),
       () => Promise.reject(new Error('offline')),
     ]) {
-      const { store, data } = setup(stored('kept', NOW - 5 * PUBLIC_SITE_MIN_REFRESH_MS), failure);
+      const { store, data } = setup(
+        stored('kept', NOW - 5 * PUBLIC_SITE_MIN_REFRESH_MS),
+        failure,
+      );
       const listener = vi.fn();
       store.subscribe(listener);
       await expect(store.refresh()).resolves.toBeUndefined();
       expect(listener).not.toHaveBeenCalled();
       expect(store.getSnapshot().values.generalPlans).toBe('kept');
-      expect(parseStored(data.get(PUBLIC_SITE_KEY) ?? null)?.values.generalPlans).toBe('kept');
+      expect(
+        parseStored(data.get(PUBLIC_SITE_KEY) ?? null)?.values.generalPlans,
+      ).toBe('kept');
     }
   });
 

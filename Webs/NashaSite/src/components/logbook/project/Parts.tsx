@@ -10,16 +10,26 @@
  *
  * Abstract
  *
- *      Small pieces both logbook pages use. Status is always text plus a shape, never colour alone.
+ *      Small pieces both logbook pages use. Status is always text plus a shape,
+ *      never colour alone.
  *
  * Author
  *
  *      Navin Pai
  *
  */
-import type { ProjectPriority, ProjectStatus, TaskStatus } from '../data/logbook-api';
+import type {
+  ProjectPriority,
+  ProjectStatus,
+  TaskStatus,
+} from '../data/logbook-api';
 import { Icon, type IconName } from './Icons';
-import { PRIORITY_LABELS, STATUS_LABELS, TASK_STATUS_LABELS, type Timing } from '../data/model';
+import {
+  PRIORITY_LABELS,
+  STATUS_LABELS,
+  TASK_STATUS_LABELS,
+  type Timing,
+} from '../data/model';
 
 const STATUS_STYLE: Record<ProjectStatus, { cls: string; icon: IconName }> = {
   Planned: { cls: 'planned', icon: 'planned' },
@@ -82,7 +92,8 @@ export function TimingTag({ timing }: { timing: Timing | null }) {
   );
 }
 
-// The person's initial; the assignees alternate between the prototype's two avatar colours.
+// The person's initial; the assignees alternate between the prototype's two
+// avatar colours.
 export function Who({
   name,
   tone = 0,
@@ -111,7 +122,8 @@ export function FormerTag() {
   return <span className="lb-former"> (former)</span>;
 }
 
-// Width set through the DOM, never a style attribute, which the CSP blocks (site-plumbing §3).
+// Width set through the DOM, never a style attribute, which the CSP blocks
+// (site-plumbing §3).
 export function Bar({ percent, label }: { percent: number; label?: string }) {
   const clamped = Math.max(0, Math.min(100, percent));
   const fill = (element: HTMLSpanElement | null) => {

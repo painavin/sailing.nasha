@@ -9,8 +9,9 @@
  *
  * Abstract
  *
- *      The opaque page cursor: where the last post of a page sorted (its sortAt and postId). A keyset, so a post
- *      made or published meanwhile never shifts a page. Unsigned: the filters are in every query.
+ *      The opaque page cursor: where the last post of a page sorted (its sortAt
+ *      and postId). A keyset, so a post made or published meanwhile never
+ *      shifts a page. Unsigned: the filters are in every query.
  *
  * Author
  *
@@ -30,11 +31,21 @@ public sealed record PostCursor(DateTimeOffset SortAt, string PostId)
 
     public string Build()
     {
-        JsonObject json = new() { ["v"] = Version, ["t"] = SortAt.ToUnixTimeMilliseconds(), ["p"] = PostId };
-        return Convert.ToBase64String(Encoding.UTF8.GetBytes(json.ToJsonString())).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+        JsonObject json = new()
+        {
+            ["v"] = Version,
+            ["t"] = SortAt.ToUnixTimeMilliseconds(),
+            ["p"] = PostId,
+        };
+        return Convert
+            .ToBase64String(Encoding.UTF8.GetBytes(json.ToJsonString()))
+            .TrimEnd('=')
+            .Replace('+', '-')
+            .Replace('/', '_');
     }
 
-    // False for anything this code did not build; the API answers 400 on `cursor`.
+    // False for anything this code did not build; the API answers 400 on
+    // `cursor`.
     public static bool TryRead(string? text, out PostCursor? cursor)
     {
         cursor = null;
@@ -46,19 +57,34 @@ public sealed record PostCursor(DateTimeOffset SortAt, string PostId)
         try
         {
             string padded = text.Replace('-', '+').Replace('_', '/');
-            padded = padded.PadRight(padded.Length + ((4 - (padded.Length % 4)) % 4), '=');
-            JsonObject? json = JsonNode.Parse(Convert.FromBase64String(padded)) as JsonObject;
-            if (json?["v"]?.GetValue<int>() != Version
+            padded = padded.PadRight(
+                padded.Length + ((4 - (padded.Length % 4)) % 4),
+                '='
+            );
+            JsonObject? json =
+                JsonNode.Parse(Convert.FromBase64String(padded)) as JsonObject;
+            if (
+                json?["v"]?.GetValue<int>() != Version
                 || json["t"]?.GetValue<long>() is not long milliseconds
-                || json["p"]?.GetValue<string>() is not { Length: > 0 } postId)
+                || json["p"]?.GetValue<string>() is not { Length: > 0 } postId
+            )
             {
                 return false;
             }
 
-            cursor = new PostCursor(DateTimeOffset.FromUnixTimeMilliseconds(milliseconds), postId);
+            cursor = new PostCursor(
+                DateTimeOffset.FromUnixTimeMilliseconds(milliseconds),
+                postId
+            );
             return true;
         }
-        catch (Exception unreadable) when (unreadable is FormatException or JsonException or InvalidOperationException or ArgumentOutOfRangeException)
+        catch (Exception unreadable)
+            when (unreadable
+                    is FormatException
+                        or JsonException
+                        or InvalidOperationException
+                        or ArgumentOutOfRangeException
+            )
         {
             return false;
         }

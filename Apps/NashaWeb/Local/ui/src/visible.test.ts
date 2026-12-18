@@ -80,7 +80,8 @@ const attemptEvent = (anchorIdx: number, lastIdx: number, over: Partial<StayAtte
     ...over,
   }) as StayAttemptEvent;
 
-// Navin's case: a Stay of idx 0 to 5, then a fast GPS fix at idx 6 starts a candidate that is confirmed at idx 11 (a backdate to idx 6).
+// Navin's case: a Stay of idx 0 to 5, then a fast GPS fix at idx 6 starts a
+// candidate that is confirmed at idx 11 (a backdate to idx 6).
 const confirmedAt11 = (): { trace: ReturnType<typeof buildTrace>; segments: Segment[] } => {
   const backdate: BackdateEvent = {
     type: 'backdate',
@@ -170,7 +171,8 @@ describe('what is visible at a GPS fix', () => {
   });
 
   it('decides a Stay ended by a gap that says underway at the first GPS fix after the gap', () => {
-    // Stay idx 0 to 2; the gap seen at idx 4 says the boat was underway, so the GPS fix before it (idx 3) is moving and the Leg starts there.
+    // Stay idx 0 to 2; the gap seen at idx 4 says the boat was underway, so the
+    // GPS fix before it (idx 3) is moving and the Leg starts there.
     const events: TraceEvent[] = [
       ...labels(6, T0, (idx) => (idx === 4 ? { isGap: true, gapSpeedMps: 5, moving: true } : {})),
       segmentEvent('Stay', 0, 2),
@@ -193,7 +195,8 @@ describe('what is visible at a GPS fix', () => {
   });
 
   it('decides a Leg when the Stay that follows it is known: stopped long enough and past a local midnight', () => {
-    // Leg idx 0 to 3, then a Stay from idx 4 (23:40 UTC); the Stay minimum of 30 minutes is reached at idx 10 and midnight crossed at idx 8.
+    // Leg idx 0 to 3, then a Stay from idx 4 (23:40 UTC); the Stay minimum of
+    // 30 minutes is reached at idx 10 and midnight crossed at idx 8.
     const base = Date.parse('2030-01-01T23:20:00Z');
     const events: TraceEvent[] = [
       ...labels(14, base),

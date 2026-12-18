@@ -26,7 +26,10 @@ import { useTiptapEditor } from '@site/components/tiptap/hooks/use-tiptap-editor
 import { ChevronDownIcon } from '@site/components/tiptap/icons/chevron-down-icon';
 
 // --- Tiptap UI ---
-import { ListButton, type ListType } from '@site/components/tiptap/ui/list-button';
+import {
+  ListButton,
+  type ListType,
+} from '@site/components/tiptap/ui/list-button';
 
 import { useListDropdownMenu } from '@site/components/tiptap/ui/list-dropdown-menu/use-list-dropdown-menu';
 
@@ -79,11 +82,12 @@ function ListDropdownMenuImpl(
   const { editor } = useTiptapEditor(providedEditor);
   const [isOpen, setIsOpen] = useState(false);
 
-  const { filteredLists, canToggle, isActive, isVisible, Icon } = useListDropdownMenu({
-    editor,
-    types,
-    hideWhenUnavailable,
-  });
+  const { filteredLists, canToggle, isActive, isVisible, Icon } =
+    useListDropdownMenu({
+      editor,
+      types,
+      hideWhenUnavailable,
+    });
 
   const handleOnOpenChange = useCallback(
     (open: boolean) => {

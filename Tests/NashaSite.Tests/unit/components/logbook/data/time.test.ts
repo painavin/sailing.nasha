@@ -60,7 +60,9 @@ describe('boat time', () => {
   });
 
   it('gives today on the boat', () => {
-    expect(todayOnBoat(new Date('2026-12-09T03:00:00Z'), TZ)).toBe('2026-12-08');
+    expect(todayOnBoat(new Date('2026-12-09T03:00:00Z'), TZ)).toBe(
+      '2026-12-08',
+    );
   });
 
   it('stores a picked date as noon boat time, so it reads back as the same day', () => {

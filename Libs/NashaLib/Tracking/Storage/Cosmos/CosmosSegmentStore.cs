@@ -10,9 +10,11 @@
  *
  * Abstract
  *
- *      Segments as `segment:{vessel}:{kind}:{startMs}` documents in the `logbook` container's vessel partition (no new
- *      container). Generic over ILogbookDocuments, so the Sqlite provider reuses it unchanged. A corrupt stored
- *      segment throws, naming the document and field; it is never skipped.
+ *      Segments as `segment:{vessel}:{kind}:{startMs}` documents in the
+ *      `logbook` container's vessel partition (no new container). Generic over
+ *      ILogbookDocuments, so the Sqlite provider reuses it unchanged. A corrupt
+ *      stored segment throws, naming the document and field; it is never
+ *      skipped.
  *
  * Author
  *
@@ -31,16 +33,25 @@ using NashaLib.Common;
 using NashaLib.Logbook;
 using NashaLib.Settings;
 
-
 namespace NashaLib.Tracking;
 
-internal sealed class CosmosSegmentStore(ILogbookDocuments documents) : ISegmentStore
+internal sealed class CosmosSegmentStore(ILogbookDocuments documents)
+    : ISegmentStore
 {
-    // Two writers at once are rare (a CLI run and a timer); a few tries cover it.
-    [FixedLimit(FixedLimitArea.Retries, "Tries to save the segments when two writers collide", "attempts")]
+    // Two writers at once are rare (a CLI run and a timer); a few tries cover
+    // it.
+    [FixedLimit(
+        FixedLimitArea.Retries,
+        "Tries to save the segments when two writers collide",
+        "attempts"
+    )]
     internal const int MaxWriteAttempts = 3;
 
-    public async Task<Result<IReadOnlyList<Segment>>> ListAsync(string vesselId, SegmentRange range, CancellationToken cancellationToken)
+    public async Task<Result<IReadOnlyList<Segment>>> ListAsync(
+        string vesselId,
+        SegmentRange range,
+        CancellationToken cancellationToken
+    )
     {
         ArgumentNullException.ThrowIfNull(range);
         if (SegmentChecks.CheckVessel(vesselId) is { } error)
@@ -49,20 +60,40 @@ internal sealed class CosmosSegmentStore(ILogbookDocuments documents) : ISegment
         }
 
         IReadOnlyList<StoredDocument> stored = await documents.QueryAsync(
-            vesselId, new LogbookQuery(LogbookQueryKind.Segments) { From = range.From, Until = range.Until }, cancellationToken);
-        return Result.Success<IReadOnlyList<Segment>>([.. stored.Select(document => SegmentDocument.FromDocument(vesselId, document.Body))]);
+            vesselId,
+            new LogbookQuery(LogbookQueryKind.Segments)
+            {
+                From = range.From,
+                Until = range.Until,
+            },
+            cancellationToken
+        );
+        return Result.Success<IReadOnlyList<Segment>>([
+            .. stored.Select(document =>
+                SegmentDocument.FromDocument(vesselId, document.Body)
+            ),
+        ]);
     }
 
-    public async Task<Result<SegmentWriteCounts>> UpsertAsync(string vesselId, IReadOnlyList<Segment> segments, CancellationToken cancellationToken)
+    public async Task<Result<SegmentWriteCounts>> UpsertAsync(
+        string vesselId,
+        IReadOnlyList<Segment> segments,
+        CancellationToken cancellationToken
+    )
     {
-        Error? invalid = SegmentChecks.CheckVessel(vesselId) ?? SegmentChecks.CheckBatch(vesselId, segments);
+        Error? invalid = SegmentChecks.CheckVessel(vesselId)
+            ?? SegmentChecks.CheckBatch(vesselId, segments);
         if (invalid is not null)
         {
             return invalid;
         }
 
-        int created = 0, updated = 0, unchanged = 0;
-        foreach (Segment? segment in segments.Select(SegmentChecks.ToStoredPrecision))
+        int created = 0,
+            updated = 0,
+            unchanged = 0;
+        foreach (
+            Segment? segment in segments.Select(SegmentChecks.ToStoredPrecision)
+        )
         {
             switch (await UpsertOneAsync(vesselId, segment, cancellationToken))
             {
@@ -81,38 +112,65 @@ internal sealed class CosmosSegmentStore(ILogbookDocuments documents) : ISegment
         return new SegmentWriteCounts(created, updated, unchanged);
     }
 
-    public async Task<Result<IReadOnlyList<StoredLegVisibility>>> ListVisibilityAsync(string vesselId, CancellationToken cancellationToken)
+    public async Task<
+        Result<IReadOnlyList<StoredLegVisibility>>
+    > ListVisibilityAsync(string vesselId, CancellationToken cancellationToken)
     {
         if (SegmentChecks.CheckVessel(vesselId) is { } error)
         {
             return error;
         }
 
-        IReadOnlyList<StoredDocument> stored = await documents.QueryAsync(vesselId, new LogbookQuery(LogbookQueryKind.Segments), cancellationToken);
+        IReadOnlyList<StoredDocument> stored = await documents.QueryAsync(
+            vesselId,
+            new LogbookQuery(LogbookQueryKind.Segments),
+            cancellationToken
+        );
         List<StoredLegVisibility> found = new();
         foreach (StoredDocument document in stored)
         {
-            if (document.Body[CosmosDocumentMapping.IdProperty]?.ToString() is { Length: > 0 } id)
+            if (
+                document.Body[CosmosDocumentMapping.IdProperty]?.ToString() is
+                { Length: > 0 } id
+            )
             {
-                (DateTimeOffset? start, DateTimeOffset? end) = SegmentDocument.ReadSpan(document.Body);
-                (StayKind? kind, ValueSource? source, bool unreadable) = SegmentDocument.ReadStayKind(document.Body);
-                (string? place, ValueSource? placeSource, bool placeUnreadable) = SegmentDocument.ReadPlace(document.Body);
-                found.Add(new StoredLegVisibility(id, SegmentDocument.ReadPublicVisible(document.Body), start, end)
-                {
-                    StayKind = kind,
-                    StayKindSource = source,
-                    StayKindUnreadable = unreadable,
-                    Place = place,
-                    PlaceSource = placeSource,
-                    PlaceUnreadable = placeUnreadable,
-                });
+                (DateTimeOffset? start, DateTimeOffset? end) =
+                    SegmentDocument.ReadSpan(document.Body);
+                (StayKind? kind, ValueSource? source, bool unreadable) =
+                    SegmentDocument.ReadStayKind(document.Body);
+                (
+                    string? place,
+                    ValueSource? placeSource,
+                    bool placeUnreadable
+                ) = SegmentDocument.ReadPlace(document.Body);
+                found.Add(
+                    new StoredLegVisibility(
+                        id,
+                        SegmentDocument.ReadPublicVisible(document.Body),
+                        start,
+                        end
+                    )
+                    {
+                        StayKind = kind,
+                        StayKindSource = source,
+                        StayKindUnreadable = unreadable,
+                        Place = place,
+                        PlaceSource = placeSource,
+                        PlaceUnreadable = placeUnreadable,
+                    }
+                );
             }
         }
 
         return found;
     }
 
-    public async Task<Result<bool>> SetPublicVisibleAsync(string vesselId, string segmentId, bool visible, CancellationToken cancellationToken)
+    public async Task<Result<bool>> SetPublicVisibleAsync(
+        string vesselId,
+        string segmentId,
+        bool visible,
+        CancellationToken cancellationToken
+    )
     {
         if (SegmentChecks.CheckVessel(vesselId) is { } error)
         {
@@ -121,19 +179,40 @@ internal sealed class CosmosSegmentStore(ILogbookDocuments documents) : ISegment
 
         for (int attemptIdx = 0; attemptIdx < MaxWriteAttempts; attemptIdx++)
         {
-            StoredDocument? stored = await documents.ReadAsync(vesselId, segmentId, cancellationToken);
-            if (stored is null || stored.Body[CosmosDocumentMapping.TypeProperty]?.ToString() != Segment.DocumentType)
+            StoredDocument? stored = await documents.ReadAsync(
+                vesselId,
+                segmentId,
+                cancellationToken
+            );
+            if (
+                stored is null
+                || stored.Body[CosmosDocumentMapping.TypeProperty]?.ToString()
+                    != Segment.DocumentType
+            )
             {
                 return SegmentChecks.NoSuchPassage;
             }
 
-            Segment segment = SegmentDocument.FromDocument(vesselId, stored.Body);
+            Segment segment = SegmentDocument.FromDocument(
+                vesselId,
+                stored.Body
+            );
             if (segment.PublicVisible == visible)
             {
                 return false;
             }
 
-            DocumentWrite written = await documents.ReplaceAsync(vesselId, SegmentDocument.ToDocument(segment with { PublicVisible = visible }), stored.ETag, cancellationToken);
+            DocumentWrite written = await documents.ReplaceAsync(
+                vesselId,
+                SegmentDocument.ToDocument(
+                    segment with
+                    {
+                        PublicVisible = visible,
+                    }
+                ),
+                stored.ETag,
+                cancellationToken
+            );
             if (written.Status is DocumentStatus.NotFound)
             {
                 return SegmentChecks.NoSuchPassage;
@@ -145,10 +224,17 @@ internal sealed class CosmosSegmentStore(ILogbookDocuments documents) : ISegment
             }
         }
 
-        throw new InvalidOperationException($"Saving segment {segmentId} didn't settle after {MaxWriteAttempts} attempts.");
+        throw new InvalidOperationException(
+            $"Saving segment {segmentId} didn't settle after {MaxWriteAttempts} attempts."
+        );
     }
 
-    public async Task<Result<bool>> SetStayKindAsync(string vesselId, string segmentId, StayKind kind, CancellationToken cancellationToken)
+    public async Task<Result<bool>> SetStayKindAsync(
+        string vesselId,
+        string segmentId,
+        StayKind kind,
+        CancellationToken cancellationToken
+    )
     {
         if (SegmentChecks.CheckVessel(vesselId) is { } error)
         {
@@ -162,25 +248,49 @@ internal sealed class CosmosSegmentStore(ILogbookDocuments documents) : ISegment
 
         for (int attemptIdx = 0; attemptIdx < MaxWriteAttempts; attemptIdx++)
         {
-            StoredDocument? stored = await documents.ReadAsync(vesselId, segmentId, cancellationToken);
-            if (stored is null || stored.Body[CosmosDocumentMapping.TypeProperty]?.ToString() != Segment.DocumentType)
+            StoredDocument? stored = await documents.ReadAsync(
+                vesselId,
+                segmentId,
+                cancellationToken
+            );
+            if (
+                stored is null
+                || stored.Body[CosmosDocumentMapping.TypeProperty]?.ToString()
+                    != Segment.DocumentType
+            )
             {
                 return SegmentChecks.NoSuchStay;
             }
 
-            Segment segment = SegmentDocument.FromDocument(vesselId, stored.Body);
+            Segment segment = SegmentDocument.FromDocument(
+                vesselId,
+                stored.Body
+            );
             if (segment.Kind != SegmentKind.Stay)
             {
                 return SegmentChecks.NoSuchStay;
             }
 
-            if (segment.StayKind == kind && segment.StayKindSource == ValueSource.Owner)
+            if (
+                segment.StayKind == kind
+                && segment.StayKindSource == ValueSource.Owner
+            )
             {
                 return false;
             }
 
             DocumentWrite written = await documents.ReplaceAsync(
-                vesselId, SegmentDocument.ToDocument(segment with { StayKind = kind, StayKindSource = ValueSource.Owner }), stored.ETag, cancellationToken);
+                vesselId,
+                SegmentDocument.ToDocument(
+                    segment with
+                    {
+                        StayKind = kind,
+                        StayKindSource = ValueSource.Owner,
+                    }
+                ),
+                stored.ETag,
+                cancellationToken
+            );
             if (written.Status is DocumentStatus.NotFound)
             {
                 return SegmentChecks.NoSuchStay;
@@ -192,10 +302,16 @@ internal sealed class CosmosSegmentStore(ILogbookDocuments documents) : ISegment
             }
         }
 
-        throw new InvalidOperationException($"Saving segment {segmentId} didn't settle after {MaxWriteAttempts} attempts.");
+        throw new InvalidOperationException(
+            $"Saving segment {segmentId} didn't settle after {MaxWriteAttempts} attempts."
+        );
     }
 
-    public async Task<Result<int>> DeleteAsync(string vesselId, IReadOnlyList<string> ids, CancellationToken cancellationToken)
+    public async Task<Result<int>> DeleteAsync(
+        string vesselId,
+        IReadOnlyList<string> ids,
+        CancellationToken cancellationToken
+    )
     {
         ArgumentNullException.ThrowIfNull(ids);
         if (SegmentChecks.CheckVessel(vesselId) is { } error)
@@ -207,7 +323,12 @@ internal sealed class CosmosSegmentStore(ILogbookDocuments documents) : ISegment
         foreach (string id in ids)
         {
             // Already gone is fine: the goal is that it isn't there.
-            DocumentWrite deleted = await documents.DeleteAsync(vesselId, id, null, cancellationToken);
+            DocumentWrite deleted = await documents.DeleteAsync(
+                vesselId,
+                id,
+                null,
+                cancellationToken
+            );
             if (deleted.Status == DocumentStatus.Ok)
             {
                 removed++;
@@ -217,24 +338,38 @@ internal sealed class CosmosSegmentStore(ILogbookDocuments documents) : ISegment
         return removed;
     }
 
-    public async Task<Result<int>> DeleteAllAsync(string vesselId, CancellationToken cancellationToken)
+    public async Task<Result<int>> DeleteAllAsync(
+        string vesselId,
+        CancellationToken cancellationToken
+    )
     {
         if (SegmentChecks.CheckVessel(vesselId) is { } error)
         {
             return error;
         }
 
-        IReadOnlyList<StoredDocument> stored = await documents.QueryAsync(vesselId, new LogbookQuery(LogbookQueryKind.Segments), cancellationToken);
+        IReadOnlyList<StoredDocument> stored = await documents.QueryAsync(
+            vesselId,
+            new LogbookQuery(LogbookQueryKind.Segments),
+            cancellationToken
+        );
         int removed = 0;
         foreach (StoredDocument document in stored)
         {
-            string? id = document.Body[CosmosDocumentMapping.IdProperty]?.ToString();
+            string? id = document
+                .Body[CosmosDocumentMapping.IdProperty]
+                ?.ToString();
             if (id is null)
             {
                 continue;
             }
 
-            DocumentWrite deleted = await documents.DeleteAsync(vesselId, id, null, cancellationToken);
+            DocumentWrite deleted = await documents.DeleteAsync(
+                vesselId,
+                id,
+                null,
+                cancellationToken
+            );
             if (deleted.Status == DocumentStatus.Ok)
             {
                 removed++;
@@ -244,32 +379,66 @@ internal sealed class CosmosSegmentStore(ILogbookDocuments documents) : ISegment
         return removed;
     }
 
-    private async Task<WriteOutcome> UpsertOneAsync(string vesselId, Segment segment, CancellationToken cancellationToken)
+    private async Task<WriteOutcome> UpsertOneAsync(
+        string vesselId,
+        Segment segment,
+        CancellationToken cancellationToken
+    )
     {
         JsonObject document = SegmentDocument.ToDocument(segment);
         for (int attemptIdx = 0; attemptIdx < MaxWriteAttempts; attemptIdx++)
         {
-            StoredDocument? stored = await documents.ReadAsync(vesselId, segment.Id, cancellationToken);
-            // The splitter owns neither the public flag nor an Owner's Stay kind; a stored segment keeps its own.
-            Segment? current = stored is null ? null : SegmentDocument.FromDocument(vesselId, stored.Body);
-            Segment? wanted = current is null ? null : SegmentChecks.KeepOwnerChoices(segment, current);
+            StoredDocument? stored = await documents.ReadAsync(
+                vesselId,
+                segment.Id,
+                cancellationToken
+            );
+            // The splitter owns neither the public flag nor an Owner's Stay
+            // kind; a stored segment keeps its own.
+            Segment? current = stored is null
+                ? null
+                : SegmentDocument.FromDocument(vesselId, stored.Body);
+            Segment? wanted = current is null
+                ? null
+                : SegmentChecks.KeepOwnerChoices(segment, current);
             if (current is not null && current == wanted)
             {
                 return WriteOutcome.Unchanged;
             }
 
-            DocumentWrite written = stored is null || current is null
-                ? await documents.CreateAsync(vesselId, document, cancellationToken)
-                : await documents.ReplaceAsync(vesselId, SegmentDocument.ToDocument(wanted!), stored.ETag, cancellationToken);
+            DocumentWrite written =
+                stored is null || current is null
+                    ? await documents.CreateAsync(
+                        vesselId,
+                        document,
+                        cancellationToken
+                    )
+                    : await documents.ReplaceAsync(
+                        vesselId,
+                        SegmentDocument.ToDocument(wanted!),
+                        stored.ETag,
+                        cancellationToken
+                    );
 
             // Someone else wrote first: read again and decide afresh.
-            if (written.Status is not (DocumentStatus.AlreadyExists or DocumentStatus.PreconditionFailed or DocumentStatus.NotFound))
+            if (
+                written.Status
+                is not (
+                    DocumentStatus.AlreadyExists
+                    or DocumentStatus.PreconditionFailed
+                    or DocumentStatus.NotFound
+                )
+            )
             {
-                return stored is null ? WriteOutcome.Created : WriteOutcome.Updated;
+                return stored is null
+                    ? WriteOutcome.Created
+                    : WriteOutcome.Updated;
             }
         }
 
-        throw new InvalidOperationException($"Saving segment {segment.Id} didn't settle after {MaxWriteAttempts} attempts.");
+        throw new InvalidOperationException(
+            $"Saving segment {segment.Id} didn't settle after {MaxWriteAttempts} attempts."
+        );
     }
 
     private enum WriteOutcome
@@ -284,8 +453,12 @@ internal static class SegmentDocument
 {
     public static JsonObject ToDocument(Segment segment)
     {
-        JsonObject body = JsonSerializer.SerializeToNode(segment, StorageJson.Options)?.AsObject()
-            ?? throw new InvalidOperationException("The segment serialised to nothing.");
+        JsonObject body = JsonSerializer
+            .SerializeToNode(segment, StorageJson.Options)
+            ?.AsObject()
+            ?? throw new InvalidOperationException(
+                "The segment serialised to nothing."
+            );
         JsonObject document = new()
         {
             [CosmosDocumentMapping.IdProperty] = segment.Id,
@@ -296,7 +469,12 @@ internal static class SegmentDocument
         };
         foreach ((string? name, JsonNode? value) in body.ToList())
         {
-            if (name is CosmosDocumentMapping.IdProperty or CosmosDocumentMapping.TypeProperty or CosmosDocumentMapping.VesselIdProperty)
+            if (
+                name
+                is CosmosDocumentMapping.IdProperty
+                    or CosmosDocumentMapping.TypeProperty
+                    or CosmosDocumentMapping.VesselIdProperty
+            )
             {
                 continue;
             }
@@ -308,7 +486,8 @@ internal static class SegmentDocument
         return document;
     }
 
-    // Absent means a segment written before gps-fix-privacy section 9 (visible); present but not a boolean reads as hidden, never as visible.
+    // Absent means a segment written before gps-fix-privacy section 9
+    // (visible); present but not a boolean reads as hidden, never as visible.
     public static bool ReadPublicVisible(JsonObject document)
     {
         ArgumentNullException.ThrowIfNull(document);
@@ -318,46 +497,87 @@ internal static class SegmentDocument
             return true;
         }
 
-        return node is JsonValue value && value.TryGetValue(out bool flag) && flag;
+        return node is JsonValue value
+            && value.TryGetValue(out bool flag)
+            && flag;
     }
 
-    // A Stay's kind and source for a rebuild, read tolerantly: absent is (null, null, false); a value that is none of the allowed ones is unreadable.
-    public static (StayKind? Kind, ValueSource? Source, bool Unreadable) ReadStayKind(JsonObject document)
+    // A Stay's kind and source for a rebuild, read tolerantly: absent is (null,
+    // null, false); a value that is none of the allowed ones is unreadable.
+    public static (
+        StayKind? Kind,
+        ValueSource? Source,
+        bool Unreadable
+    ) ReadStayKind(JsonObject document)
     {
         ArgumentNullException.ThrowIfNull(document);
 
         bool kindOk = TryReadEnum(document, "stayKind", out StayKind? kind);
-        bool sourceOk = TryReadEnum(document, "stayKindSource", out ValueSource? source);
-        return kindOk && sourceOk && (kind is null) == (source is null) ? (kind, source, false) : (null, null, true);
+        bool sourceOk = TryReadEnum(
+            document,
+            "stayKindSource",
+            out ValueSource? source
+        );
+        return kindOk && sourceOk && (kind is null) == (source is null)
+            ? (kind, source, false)
+            : (null, null, true);
     }
 
-    // A Stay's place and source for a rebuild, read tolerantly: absent is (null, null, false); a source with no name, or a value of another type, is unreadable.
-    public static (string? Place, ValueSource? Source, bool Unreadable) ReadPlace(JsonObject document)
+    // A Stay's place and source for a rebuild, read tolerantly: absent is
+    // (null, null, false); a source with no name, or a value of another type,
+    // is unreadable.
+    public static (
+        string? Place,
+        ValueSource? Source,
+        bool Unreadable
+    ) ReadPlace(JsonObject document)
     {
         ArgumentNullException.ThrowIfNull(document);
 
-        bool sourceOk = TryReadEnum(document, "placeSource", out ValueSource? source);
+        bool sourceOk = TryReadEnum(
+            document,
+            "placeSource",
+            out ValueSource? source
+        );
         bool nameOk = true;
         string? name = null;
-        if (document.TryGetPropertyValue("place", out JsonNode? node) && node is not null)
+        if (
+            document.TryGetPropertyValue("place", out JsonNode? node)
+            && node is not null
+        )
         {
             nameOk = node is JsonValue json && json.TryGetValue(out name);
         }
 
         name = SegmentPlaces.OrNull(name);
-        return sourceOk && nameOk && (name is null) == (source is null) ? (name, source, false) : (null, null, true);
+        return sourceOk && nameOk && (name is null) == (source is null)
+            ? (name, source, false)
+            : (null, null, true);
     }
 
-    private static bool TryReadEnum<T>(JsonObject document, string name, out T? value)
+    private static bool TryReadEnum<T>(
+        JsonObject document,
+        string name,
+        out T? value
+    )
         where T : struct, Enum
     {
         value = null;
-        if (!document.TryGetPropertyValue(name, out JsonNode? node) || node is null)
+        if (
+            !document.TryGetPropertyValue(name, out JsonNode? node)
+            || node is null
+        )
         {
             return true;
         }
 
-        if (node is JsonValue json && json.TryGetValue(out string? text) && Enum.TryParse(text, true, out T parsed) && !char.IsDigit(text[0]) && Enum.IsDefined(parsed))
+        if (
+            node is JsonValue json
+            && json.TryGetValue(out string? text)
+            && Enum.TryParse(text, true, out T parsed)
+            && !char.IsDigit(text[0])
+            && Enum.IsDefined(parsed)
+        )
         {
             value = parsed;
             return true;
@@ -366,8 +586,11 @@ internal static class SegmentDocument
         return false;
     }
 
-    // Start and end as epoch milliseconds, or null for each one that is missing or not a number: an old-shape document still lists.
-    public static (DateTimeOffset? Start, DateTimeOffset? End) ReadSpan(JsonObject document)
+    // Start and end as epoch milliseconds, or null for each one that is missing
+    // or not a number: an old-shape document still lists.
+    public static (DateTimeOffset? Start, DateTimeOffset? End) ReadSpan(
+        JsonObject document
+    )
     {
         ArgumentNullException.ThrowIfNull(document);
 
@@ -376,23 +599,35 @@ internal static class SegmentDocument
 
     private static DateTimeOffset? ReadInstant(JsonObject document, string name)
     {
-        if (!document.TryGetPropertyValue(name, out JsonNode? node) || node is not JsonValue value || !value.TryGetValue(out long milliseconds))
+        if (
+            !document.TryGetPropertyValue(name, out JsonNode? node)
+            || node is not JsonValue value
+            || !value.TryGetValue(out long milliseconds)
+        )
         {
             return null;
         }
 
-        return milliseconds is >= -62_135_596_800_000 and <= 253_402_300_799_999 ? StoredInstant.FromEpochMilliseconds(milliseconds) : null;
+        return milliseconds is >= -62_135_596_800_000 and <= 253_402_300_799_999
+            ? StoredInstant.FromEpochMilliseconds(milliseconds)
+            : null;
     }
 
     public static Segment FromDocument(string vesselId, JsonObject document)
     {
         ArgumentNullException.ThrowIfNull(document);
 
-        string id = document[CosmosDocumentMapping.IdProperty]?.ToString() ?? "(no id)";
+        string id = document[CosmosDocumentMapping.IdProperty]?.ToString()
+            ?? "(no id)";
         JsonObject body = new();
         foreach ((string? name, JsonNode? value) in document)
         {
-            if (name is CosmosDocumentMapping.IdProperty or CosmosDocumentMapping.TypeProperty || name.StartsWith('_'))
+            if (
+                name
+                    is CosmosDocumentMapping.IdProperty
+                        or CosmosDocumentMapping.TypeProperty
+                || name.StartsWith('_')
+            )
             {
                 continue;
             }
@@ -401,7 +636,14 @@ internal static class SegmentDocument
         }
 
         // A country that is not exactly two upper-case letters reads as absent.
-        if (body["country"] is { } code && !(code is JsonValue text && text.TryGetValue(out string? letters) && SegmentCountries.IsValid(letters)))
+        if (
+            body["country"] is { } code
+            && !(
+                code is JsonValue text
+                && text.TryGetValue(out string? letters)
+                && SegmentCountries.IsValid(letters)
+            )
+        )
         {
             body.Remove("country");
         }
@@ -410,44 +652,64 @@ internal static class SegmentDocument
         try
         {
             segment = body.Deserialize<Segment>(StorageJson.Options)
-                ?? throw new InvalidDataException($"Segment document {id} is empty.");
+                ?? throw new InvalidDataException(
+                    $"Segment document {id} is empty."
+                );
         }
         catch (JsonException refused)
         {
             // A date written as text is refused, never converted.
-            throw new InvalidDataException($"In segment document {id} at {refused.Path}: {refused.Message}", refused);
+            throw new InvalidDataException(
+                $"In segment document {id} at {refused.Path}: {refused.Message}",
+                refused
+            );
         }
 
-        // The record's constructor leaves a missing field null or zero; name it rather than carry it.
+        // The record's constructor leaves a missing field null or zero; name it
+        // rather than carry it.
         if (segment.VesselId != vesselId)
         {
-            throw new InvalidDataException($"In segment document {id} at vesselId: expected '{vesselId}'.");
+            throw new InvalidDataException(
+                $"In segment document {id} at vesselId: expected '{vesselId}'."
+            );
         }
 
         if (segment.StartPosition is null || segment.EndPosition is null)
         {
-            throw new InvalidDataException($"In segment document {id} at {(segment.StartPosition is null ? "startPosition" : "endPosition")}: missing.");
+            throw new InvalidDataException(
+                $"In segment document {id} at {(segment.StartPosition is null ? "startPosition" : "endPosition")}: missing."
+            );
         }
 
         if (segment.GpsFixes < 1 || segment.End < segment.Start)
         {
-            throw new InvalidDataException($"In segment document {id} at gpsFixes, start or end: not a segment.");
+            throw new InvalidDataException(
+                $"In segment document {id} at gpsFixes, start or end: not a segment."
+            );
         }
 
         if (segment.Id != id)
         {
-            throw new InvalidDataException($"In segment document {id} at id: does not match the segment's kind and start.");
+            throw new InvalidDataException(
+                $"In segment document {id} at id: does not match the segment's kind and start."
+            );
         }
 
-        // Open item #75: a Stay with neither field reads as Marina, Default; one with a single field or a value outside the allowed ones is refused, never guessed.
+        // Open item #75: a Stay with neither field reads as Marina, Default;
+        // one with a single field or a value outside the allowed ones is
+        // refused, never guessed.
         if (!SegmentChecks.KindFieldsFit(segment))
         {
-            throw new InvalidDataException($"In segment document {id} at stayKind or stayKindSource: not allowed here.");
+            throw new InvalidDataException(
+                $"In segment document {id} at stayKind or stayKindSource: not allowed here."
+            );
         }
 
         if (!SegmentChecks.PlaceFieldsFit(segment))
         {
-            throw new InvalidDataException($"In segment document {id} at place or placeSource: not allowed here.");
+            throw new InvalidDataException(
+                $"In segment document {id} at place or placeSource: not allowed here."
+            );
         }
 
         return SegmentChecks.ToStoredPrecision(segment);

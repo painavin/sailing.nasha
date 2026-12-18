@@ -5,7 +5,8 @@
  *
  * Abstract
  *
- *      NashaWeb starts only with an explicit Local or Test environment (design rule 2).
+ *      NashaWeb starts only with an explicit Local or Test environment (design
+ *      rule 2).
  *
  * Author
  *
@@ -27,7 +28,9 @@ public class EnvironmentGuardFacts
     [InlineData(" TEST ", NashaEnvironment.Test)]
     public void AllowsLocalAndTest(string configured, NashaEnvironment expected)
     {
-        Result<NashaEnvironment> result = EnvironmentGuard.CheckLocalHost(configured);
+        Result<NashaEnvironment> result = EnvironmentGuard.CheckLocalHost(
+            configured
+        );
 
         Assert.True(result.IsSuccess);
         Assert.Equal(expected, result.Value);
@@ -39,7 +42,9 @@ public class EnvironmentGuardFacts
     [InlineData("PROD")]
     public void RefusesProd(string configured)
     {
-        Result<NashaEnvironment> result = EnvironmentGuard.CheckLocalHost(configured);
+        Result<NashaEnvironment> result = EnvironmentGuard.CheckLocalHost(
+            configured
+        );
 
         Assert.True(result.IsFailure);
         Assert.Equal(ErrorKind.Forbidden, result.Error!.Kind);
@@ -51,7 +56,9 @@ public class EnvironmentGuardFacts
     [InlineData("   ")]
     public void RefusesMissing(string? configured)
     {
-        Result<NashaEnvironment> result = EnvironmentGuard.CheckLocalHost(configured);
+        Result<NashaEnvironment> result = EnvironmentGuard.CheckLocalHost(
+            configured
+        );
 
         Assert.True(result.IsFailure);
         Assert.Equal(ErrorKind.Validation, result.Error!.Kind);
@@ -66,7 +73,9 @@ public class EnvironmentGuardFacts
     [InlineData("0")]
     public void RefusesUnknownValues(string configured)
     {
-        Result<NashaEnvironment> result = EnvironmentGuard.CheckLocalHost(configured);
+        Result<NashaEnvironment> result = EnvironmentGuard.CheckLocalHost(
+            configured
+        );
 
         Assert.True(result.IsFailure);
         Assert.Equal(ErrorKind.Validation, result.Error!.Kind);

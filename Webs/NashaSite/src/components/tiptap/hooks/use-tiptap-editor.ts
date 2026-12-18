@@ -43,7 +43,8 @@ export function useTiptapEditor(providedEditor?: Editor | null): {
       return;
     }
 
-    const updateHandler = () => setStorageEditor(getActivePageEditor(mainEditor));
+    const updateHandler = () =>
+      setStorageEditor(getActivePageEditor(mainEditor));
 
     updateHandler();
 

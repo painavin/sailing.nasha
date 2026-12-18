@@ -14,20 +14,32 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import type { ClientEvent } from '@site/lib/client-log';
-import { installApiReporting, operationOf, reportingMiddleware, stepFor } from '@site/api/report';
+import {
+  installApiReporting,
+  operationOf,
+  reportingMiddleware,
+  stepFor,
+} from '@site/api/report';
 
 const TRACE = '4bf92f3577b34da6a3ce929d0e0e4736';
 
-async function run(options: { status?: number; headers?: Record<string, string>; id?: string }) {
+async function run(options: {
+  status?: number;
+  headers?: Record<string, string>;
+  id?: string;
+}) {
   const reports: ClientEvent[] = [];
   const ticks = [1000, 1250];
   const middleware = reportingMiddleware(
     (event) => reports.push(event),
     () => ticks.shift() ?? 0,
   );
-  const request = new Request('https://sailingnasha.com/api/vessels/nasha/projects?cursor=secret', {
-    method: 'get',
-  });
+  const request = new Request(
+    'https://sailingnasha.com/api/vessels/nasha/projects?cursor=secret',
+    {
+      method: 'get',
+    },
+  );
   const context = {
     request,
     id: options.id ?? 'a',
@@ -36,7 +48,10 @@ async function run(options: { status?: number; headers?: Record<string, string>;
   await middleware.onRequest?.(context as never);
   await middleware.onResponse?.({
     ...context,
-    response: new Response(null, { status: options.status ?? 200, headers: options.headers ?? {} }),
+    response: new Response(null, {
+      status: options.status ?? 200,
+      headers: options.headers ?? {},
+    }),
   } as never);
   return reports;
 }
@@ -51,7 +66,10 @@ describe('reportingMiddleware', () => {
   it('reports a 5xx with status, reference, duration and whether Server-Timing was there', async () => {
     const reports = await run({
       status: 500,
-      headers: { 'X-Trace-Id': TRACE, 'Server-Timing': 'coldstart;dur=812, total;dur=951' },
+      headers: {
+        'X-Trace-Id': TRACE,
+        'Server-Timing': 'coldstart;dur=812, total;dur=951',
+      },
     });
 
     expect(reports).toEqual([
@@ -88,7 +106,9 @@ describe('reportingMiddleware', () => {
       (event) => reports.push(event),
       () => 2000,
     );
-    const request = new Request('https://sailingnasha.com/api/x', { method: 'post' });
+    const request = new Request('https://sailingnasha.com/api/x', {
+      method: 'post',
+    });
 
     void middleware.onError?.({
       error: new TypeError('Failed to fetch https://x/?sig=1'),

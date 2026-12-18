@@ -10,7 +10,8 @@
  *
  * Abstract
  *
- *      The cruising region and the general plans text come from the public site values in the browser.
+ *      The cruising region and the general plans text come from the public site
+ *      values in the browser.
  *
  * Author
  *
@@ -21,7 +22,10 @@ import PublicText from '../PublicText';
 import GeneralPlans from './GeneralPlans';
 ---
 
-<section aria-labelledby="season-heading" class="rounded-[20px] border border-line bg-surface p-6">
+<section
+  aria-labelledby="season-heading"
+  class="rounded-[20px] border border-line bg-surface p-6"
+>
   <h2 id="season-heading" class="eyebrow text-ink-muted">
     This season
   </h2>
@@ -29,7 +33,8 @@ import GeneralPlans from './GeneralPlans';
     <PublicText field="cruisingRegion" empty="Being planned." client:load />
   </p>
   <p class="mt-2 text-ink-muted">
-    Our cruising region. We share the area we’re in, and sometimes the actual spot.
+    Our cruising region. We share the area we’re in, and sometimes the actual
+    spot.
   </p>
   <GeneralPlans client:load />
 </section>

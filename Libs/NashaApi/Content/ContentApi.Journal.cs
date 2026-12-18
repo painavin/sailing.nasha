@@ -11,8 +11,9 @@
  *
  * Abstract
  *
- *      Route 1, the read: one page of complete posts for any caller, cut to the audience ceiling of the caller's roles.
- *      A post above the ceiling is left out of a list and is a 404 when asked for by itself.
+ *      Route 1, the read: one page of complete posts for any caller, cut to the
+ *      audience ceiling of the caller's roles. A post above the ceiling is left
+ *      out of a list and is a 404 when asked for by itself.
  *
  * Author
  *
@@ -25,11 +26,9 @@ using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
-
 using NashaApi.Helpers;
 using NashaLib.Common;
 using NashaLib.Content;
-
 
 namespace NashaApi.Apis;
 
@@ -41,14 +40,28 @@ public sealed partial class ContentApi
 
     public const int MaxCursorLength = 512;
 
-    private static readonly IReadOnlyCollection<PostState> _allStates = [PostState.Draft, PostState.Published, PostState.Unpublished];
+    private static readonly IReadOnlyCollection<PostState> _allStates =
+    [
+        PostState.Draft,
+        PostState.Published,
+        PostState.Unpublished,
+    ];
 
-    // Vessel and role first, then the Editor-only state parameter, then the brake, then the values.
-    public async Task<Result<JournalReadResult>> ReadJournalAsync(NashaPrincipal principal, JournalQuery query, CancellationToken cancellationToken)
+    // Vessel and role first, then the Editor-only state parameter, then the
+    // brake, then the values.
+    public async Task<Result<JournalReadResult>> ReadJournalAsync(
+        NashaPrincipal principal,
+        JournalQuery query,
+        CancellationToken cancellationToken
+    )
     {
         ArgumentNullException.ThrowIfNull(query);
 
-        Result<IReadOnlySet<Role>> access = Authorize(principal, query.VesselId, edit: false);
+        Result<IReadOnlySet<Role>> access = Authorize(
+            principal,
+            query.VesselId,
+            edit: false
+        );
         if (access.IsFailure)
         {
             return access.Error;
@@ -66,9 +79,19 @@ public sealed partial class ContentApi
         }
 
         bool anonymous = !principal.IsAuthenticated;
-        if (anonymous && !rateLimiter.TryAcquire(_publicJournal, query.CallerAddress, site.CurrentValue.PublicRateLimitPerMinute, timeProvider.GetUtcNow()))
+        if (
+            anonymous
+            && !rateLimiter.TryAcquire(
+                _publicJournal,
+                query.CallerAddress,
+                site.CurrentValue.PublicRateLimitPerMinute,
+                timeProvider.GetUtcNow()
+            )
+        )
         {
-            return Error.RateLimited("Too many requests; try again in a minute.");
+            return Error.RateLimited(
+                "Too many requests; try again in a minute."
+            );
         }
 
         Result<ReadFilter> filter = ParseFilter(query);
@@ -92,50 +115,92 @@ public sealed partial class ContentApi
         }
         catch (FormatException)
         {
-            return Error.Validation(CursorField, "That page cursor is not valid; start again from the first page.");
+            return Error.Validation(
+                CursorField,
+                "That page cursor is not valid; start again from the first page."
+            );
         }
 
-        // The store is trusted to filter, and still a post it should not have returned is never sent.
-        List<Post> visible = [.. page.Items.Where(post => IsVisible(post, ceiling, canManage, filter.Value, query))];
+        // The store is trusted to filter, and still a post it should not have
+        // returned is never sent.
+        List<Post> visible =
+        [
+            .. page.Items.Where(post =>
+                IsVisible(post, ceiling, canManage, filter.Value, query)
+            ),
+        ];
         if (query.PostId is not null && visible.Count == 0)
         {
             return Error.NotFound("The post was not found.");
         }
 
-        IReadOnlyDictionary<string, string> names = visible.Count == 0 ? new Dictionary<string, string>() : await AuthorNamesAsync(cancellationToken);
+        IReadOnlyDictionary<string, string> names =
+            visible.Count == 0
+                ? new Dictionary<string, string>()
+                : await AuthorNamesAsync(cancellationToken);
         List<PostResponse> posts = [];
         foreach (Post post in visible)
         {
-            posts.Add(await ToResponseAsync(post, ceiling, canManage, names, cancellationToken));
+            posts.Add(
+                await ToResponseAsync(
+                    post,
+                    ceiling,
+                    canManage,
+                    names,
+                    cancellationToken
+                )
+            );
         }
 
-        return new JournalReadResult(new PostPageResponse(posts, page.NextCursor), Cacheable: anonymous);
+        return new JournalReadResult(
+            new PostPageResponse(posts, page.NextCursor),
+            Cacheable: anonymous
+        );
     }
 
     private const string CursorField = ContentRoutes.CursorParameter;
 
-    private sealed record ReadFilter(IReadOnlyCollection<PostState>? States, int Limit);
+    private sealed record ReadFilter(
+        IReadOnlyCollection<PostState>? States,
+        int Limit
+    );
 
-    private static bool IsVisible(Post post, PostAudience ceiling, bool canManage, ReadFilter filter, JournalQuery query)
+    private static bool IsVisible(
+        Post post,
+        PostAudience ceiling,
+        bool canManage,
+        ReadFilter filter,
+        JournalQuery query
+    )
     {
-        bool readable = post.State == PostState.Published ? post.Audience <= ceiling : canManage;
+        bool readable =
+            post.State == PostState.Published
+                ? post.Audience <= ceiling
+                : canManage;
         return readable
             && (query.PostId is null || post.PostId == query.PostId)
             && (query.Kind is null || post.Kind == query.Kind)
             && (filter.States is null || filter.States.Contains(post.State));
     }
 
-    // States is null when nothing narrows it: a plain read is Published only (the query's default), a read by id is any state.
+    // States is null when nothing narrows it: a plain read is Published only
+    // (the query's default), a read by id is any state.
     private static Result<ReadFilter> ParseFilter(JournalQuery query)
     {
         if (query.Kind is not null && !PostKinds.IsKnown(query.Kind))
         {
-            return Error.Validation(ContentRoutes.KindParameter, "Choose blog, journal or recipe.");
+            return Error.Validation(
+                ContentRoutes.KindParameter,
+                "Choose blog, journal or recipe."
+            );
         }
 
         if (query.PostId is not null && !PostRules.IsPostId(query.PostId))
         {
-            return Error.Validation(ContentRoutes.PostIdParameter, "That is not a post id.");
+            return Error.Validation(
+                ContentRoutes.PostIdParameter,
+                "That is not a post id."
+            );
         }
 
         IReadOnlyCollection<PostState>? states = null;
@@ -151,7 +216,10 @@ public sealed partial class ContentApi
             };
             if (states is null)
             {
-                return Error.Validation(ContentRoutes.StateParameter, "The state must be Draft, Published, Unpublished or All.");
+                return Error.Validation(
+                    ContentRoutes.StateParameter,
+                    "The state must be Draft, Published, Unpublished or All."
+                );
             }
         }
         else if (query.PostId is null)
@@ -160,14 +228,32 @@ public sealed partial class ContentApi
         }
 
         int limit = DefaultLimit;
-        if (query.Limit is not null && (!int.TryParse(query.Limit, NumberStyles.None, CultureInfo.InvariantCulture, out limit) || limit < 1 || limit > MaxLimit))
+        if (
+            query.Limit is not null
+            && (
+                !int.TryParse(
+                    query.Limit,
+                    NumberStyles.None,
+                    CultureInfo.InvariantCulture,
+                    out limit
+                )
+                || limit < 1
+                || limit > MaxLimit
+            )
+        )
         {
-            return Error.Validation(ContentRoutes.LimitParameter, $"The limit must be a whole number from 1 to {MaxLimit}.");
+            return Error.Validation(
+                ContentRoutes.LimitParameter,
+                $"The limit must be a whole number from 1 to {MaxLimit}."
+            );
         }
 
         if (query.Cursor is { Length: > MaxCursorLength })
         {
-            return Error.Validation(ContentRoutes.CursorParameter, "That page cursor is not valid; start again from the first page.");
+            return Error.Validation(
+                ContentRoutes.CursorParameter,
+                "That page cursor is not valid; start again from the first page."
+            );
         }
 
         return new ReadFilter(states, limit);

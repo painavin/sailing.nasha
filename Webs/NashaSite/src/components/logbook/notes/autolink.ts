@@ -9,8 +9,9 @@
  *
  * Abstract
  *
- *      Web addresses typed or pasted in a note's text become links when it is shown. Only https; the result is parts
- *      for React to draw as text and anchors, never HTML, so nothing in a note can inject markup.
+ *      Web addresses typed or pasted in a note's text become links when it is
+ *      shown. Only https; the result is parts for React to draw as text and
+ *      anchors, never HTML, so nothing in a note can inject markup.
  *
  * Author
  *
@@ -29,8 +30,12 @@ const PATH_SHOWN = 24;
 
 const count = (text: string, char: string) => text.split(char).length - 1;
 
-// The address part of a candidate and what trails it; a closing bracket stays in the address when it has its opener.
-export function trimAddress(candidate: string): { address: string; trailing: string } {
+// The address part of a candidate and what trails it; a closing bracket stays
+// in the address when it has its opener.
+export function trimAddress(candidate: string): {
+  address: string;
+  trailing: string;
+} {
   let address = candidate;
   for (;;) {
     const stripped = address.replace(TRAILING, '');
@@ -52,7 +57,9 @@ export function shortAddress(address: string): string {
   const url = new URL(address);
   const host = url.hostname.replace(/^www\./, '');
   const path = url.pathname === '/' ? '' : url.pathname + url.search;
-  return path.length > PATH_SHOWN ? `${host}${path.slice(0, PATH_SHOWN - 1)}…` : `${host}${path}`;
+  return path.length > PATH_SHOWN
+    ? `${host}${path.slice(0, PATH_SHOWN - 1)}…`
+    : `${host}${path}`;
 }
 
 export function splitLinks(text: string): TextPart[] {
@@ -71,7 +78,8 @@ export function splitLinks(text: string): TextPart[] {
   };
   for (const match of text.matchAll(CANDIDATE)) {
     const { address } = trimAddress(match[0]);
-    // The same checks as a link added with Attach: a bad address stays as written.
+    // The same checks as a link added with Attach: a bad address stays as
+    // written.
     if (checkLinkUrl(address) !== null) {
       continue;
     }

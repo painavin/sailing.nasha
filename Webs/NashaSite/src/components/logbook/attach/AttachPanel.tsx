@@ -10,15 +10,22 @@
  *
  * Abstract
  *
- *      A note's photos, PDFs and links share one list and one Attach button. Photos are shrunk here, in the browser,
- *      before anything is sent; nothing leaves the page until the note is saved (attach-run.ts sends the files).
+ *      A note's photos, PDFs and links share one list and one Attach button.
+ *      Photos are shrunk here, in the browser, before anything is sent; nothing
+ *      leaves the page until the note is saved (attach-run.ts sends the files).
  *
  * Author
  *
  *      Navin Pai
  *
  */
-import { useEffect, useReducer, useRef, type Dispatch, type RefObject } from 'react';
+import {
+  useEffect,
+  useReducer,
+  useRef,
+  type Dispatch,
+  type RefObject,
+} from 'react';
 import { PopupMenu } from '../../ui/PopupMenu';
 import {
   attachReducer,
@@ -34,7 +41,11 @@ import { Icon, type IconName } from '../project/Icons';
 import { formatSize } from '../project/Parts';
 import { megabytesText, type MediaLimits } from './limits';
 import { useTouchDevice } from './use-touch';
-import { PHOTO_LOCATION_KEPT, PHOTO_LOCATION_REMOVED, UNREADABLE_PHOTO } from './photo-messages';
+import {
+  PHOTO_LOCATION_KEPT,
+  PHOTO_LOCATION_REMOVED,
+  UNREADABLE_PHOTO,
+} from './photo-messages';
 
 export function useAttachItems(initial: () => AttachItem[]) {
   const [items, dispatch] = useReducer(attachReducer, undefined, initial);
@@ -56,7 +67,8 @@ export function useAttachItems(initial: () => AttachItem[]) {
   return [items, dispatch] as const;
 }
 
-// Shrinks one photo and puts the result on its row; one at a time, so a dozen photos don't hold a dozen bitmaps.
+// Shrinks one photo and puts the result on its row; one at a time, so a dozen
+// photos don't hold a dozen bitmaps.
 let preparing: Promise<void> = Promise.resolve();
 
 function preparePhotoItem(
@@ -67,10 +79,8 @@ function preparePhotoItem(
 ) {
   const work = async () => {
     try {
-      const [{ preparePhoto, NOTE_PHOTO_METADATA }, { browserCodec }] = await Promise.all([
-        import('./photo'),
-        import('./photo-codec'),
-      ]);
+      const [{ preparePhoto, NOTE_PHOTO_METADATA }, { browserCodec }] =
+        await Promise.all([import('./photo'), import('./photo-codec')]);
       const prepared = await preparePhoto(file, browserCodec, {
         metadata: NOTE_PHOTO_METADATA,
         limits,
@@ -94,7 +104,10 @@ function preparePhotoItem(
       dispatch({
         type: 'patch',
         key: item.key,
-        patch: { phase: 'unreadable', message: known ? error.message : UNREADABLE_PHOTO },
+        patch: {
+          phase: 'unreadable',
+          message: known ? error.message : UNREADABLE_PHOTO,
+        },
       });
     }
   };
@@ -108,7 +121,8 @@ interface PanelProps {
   // Only a person who sees money can tick a receipt.
   canSeeMoney: boolean;
   linkErrors: LinkErrors;
-  // The note is saved: the fields are fixed, only the files still to go can be removed or tried again.
+  // The note is saved: the fields are fixed, only the files still to go can be
+  // removed or tried again.
   locked: boolean;
   onRetry: () => void;
   attachRef: RefObject<HTMLButtonElement | null>;
@@ -128,7 +142,14 @@ function menuOf(
   const shrunk = `Shrunk to under ${megabytesText(limits.maxPhotoBytes, 1_000_000)} first`;
   return [
     ...(touch
-      ? [{ kind: 'camera' as const, label: 'Take photo', hint: shrunk, icon: 'camera' as const }]
+      ? [
+          {
+            kind: 'camera' as const,
+            label: 'Take photo',
+            hint: shrunk,
+            icon: 'camera' as const,
+          },
+        ]
       : []),
     { kind: 'photo', label: 'Choose photos', hint: shrunk, icon: 'photo' },
     {
@@ -137,7 +158,12 @@ function menuOf(
       hint: `PDF, up to ${megabytesText(limits.maxPdfBytes, 1024 * 1024)}`,
       icon: 'doc',
     },
-    { kind: 'link', label: 'Link', hint: 'A https address; YouTube too', icon: 'link' },
+    {
+      kind: 'link',
+      label: 'Link',
+      hint: 'A https address; YouTube too',
+      icon: 'link',
+    },
   ];
 }
 
@@ -166,7 +192,9 @@ export function AttachMenu({
       dispatch({ type: 'add', items: [linkItem('', '', true)] });
       return;
     }
-    ({ photo: photoInput, camera: cameraInput, pdf: pdfInput })[kind].current?.click();
+    ({ photo: photoInput, camera: cameraInput, pdf: pdfInput })[
+      kind
+    ].current?.click();
   };
 
   const picked = (kind: 'photo' | 'pdf', files: FileList | null) => {
@@ -226,7 +254,8 @@ export function AttachMenu({
         </>
       }
     >
-      {/* `multiple` makes Android use the system photo picker, which has no camera; Take photo is its own input. */}
+      {/* `multiple` makes Android use the system photo picker, which has no
+          camera; Take photo is its own input. */}
       <input
         ref={photoInput}
         type="file"
@@ -276,7 +305,11 @@ export function AttachList(props: PanelProps) {
     return null;
   }
   return (
-    <ul className="lb-att-list" aria-label="Attachments" id={`${idPrefix}-list`}>
+    <ul
+      className="lb-att-list"
+      aria-label="Attachments"
+      id={`${idPrefix}-list`}
+    >
       {items.map((item) => (
         <AttachRow key={item.key} item={item} {...props} />
       ))}
@@ -290,7 +323,10 @@ function AttachRow({ item, ...panel }: PanelProps & { item: AttachItem }) {
   const sent =
     item.data === null
       ? 0
-      : Math.min(100, Math.round((item.sentBytes / Math.max(1, item.data.size)) * 100));
+      : Math.min(
+          100,
+          Math.round((item.sentBytes / Math.max(1, item.data.size)) * 100),
+        );
   const label = item.kind === 'link' ? item.url || 'new link' : item.fileName;
   // Once a file is on the note, taking it off is done by editing the note.
   const canRemove = !uploading && !(locked && item.phase === 'uploaded');
@@ -321,7 +357,15 @@ function AttachRow({ item, ...panel }: PanelProps & { item: AttachItem }) {
         {item.kind === 'photo' && item.previewUrl !== null ? (
           <img src={item.previewUrl} alt="" />
         ) : (
-          <Icon name={item.kind === 'photo' ? 'camera' : item.kind === 'pdf' ? 'doc' : 'link'} />
+          <Icon
+            name={
+              item.kind === 'photo'
+                ? 'camera'
+                : item.kind === 'pdf'
+                  ? 'doc'
+                  : 'link'
+            }
+          />
         )}
       </span>
       <div className="lb-att-body">
@@ -338,7 +382,9 @@ function AttachRow({ item, ...panel }: PanelProps & { item: AttachItem }) {
               disabled={fixed}
               autoFocus={item.autoFocus}
               aria-invalid={errors?.url !== undefined}
-              aria-describedby={errors?.url === undefined ? undefined : `${urlId}-err`}
+              aria-describedby={
+                errors?.url === undefined ? undefined : `${urlId}-err`
+              }
               onChange={(event) => {
                 set({ url: event.target.value });
               }}
@@ -359,7 +405,9 @@ function AttachRow({ item, ...panel }: PanelProps & { item: AttachItem }) {
                   value={item.title}
                   disabled={fixed}
                   aria-invalid={errors?.title !== undefined}
-                  aria-describedby={errors?.title === undefined ? undefined : `${titleId}-err`}
+                  aria-describedby={
+                    errors?.title === undefined ? undefined : `${titleId}-err`
+                  }
                   onChange={(event) => {
                     set({ title: event.target.value });
                   }}
@@ -389,38 +437,42 @@ function AttachRow({ item, ...panel }: PanelProps & { item: AttachItem }) {
           <>
             <span className="lb-att-name">{item.fileName}</span>
             <FileStatus item={item} sent={sent} />
-            {item.kind === 'photo' && item.phase !== 'unreadable' && item.existing === null && (
-              <div className="lb-field">
-                <label htmlFor={`${idPrefix}-cap-${item.key}`}>
-                  Caption, optional (also the description for screen readers)
+            {item.kind === 'photo' &&
+              item.phase !== 'unreadable' &&
+              item.existing === null && (
+                <div className="lb-field">
+                  <label htmlFor={`${idPrefix}-cap-${item.key}`}>
+                    Caption, optional (also the description for screen readers)
+                  </label>
+                  <input
+                    id={`${idPrefix}-cap-${item.key}`}
+                    type="text"
+                    autoComplete="off"
+                    maxLength={300}
+                    placeholder="What does this show?"
+                    value={item.caption}
+                    disabled={fixed}
+                    onChange={(event) => {
+                      set({ caption: event.target.value });
+                    }}
+                  />
+                </div>
+              )}
+            {panel.canSeeMoney &&
+              item.phase !== 'unreadable' &&
+              item.existing === null && (
+                <label className="lb-att-money">
+                  <input
+                    type="checkbox"
+                    checked={item.isMoney}
+                    disabled={fixed}
+                    onChange={(event) => {
+                      set({ isMoney: event.target.checked });
+                    }}
+                  />
+                  Receipt or invoice
                 </label>
-                <input
-                  id={`${idPrefix}-cap-${item.key}`}
-                  type="text"
-                  autoComplete="off"
-                  maxLength={300}
-                  placeholder="What does this show?"
-                  value={item.caption}
-                  disabled={fixed}
-                  onChange={(event) => {
-                    set({ caption: event.target.value });
-                  }}
-                />
-              </div>
-            )}
-            {panel.canSeeMoney && item.phase !== 'unreadable' && item.existing === null && (
-              <label className="lb-att-money">
-                <input
-                  type="checkbox"
-                  checked={item.isMoney}
-                  disabled={fixed}
-                  onChange={(event) => {
-                    set({ isMoney: event.target.checked });
-                  }}
-                />
-                Receipt or invoice
-              </label>
-            )}
+              )}
           </>
         )}
         {item.message !== null && item.phase !== 'unreadable' && (
@@ -431,7 +483,11 @@ function AttachRow({ item, ...panel }: PanelProps & { item: AttachItem }) {
       </div>
       <div className="lb-att-actions">
         {item.phase === 'failed' && locked && (
-          <button type="button" className="lb-btn lb-small" onClick={panel.onRetry}>
+          <button
+            type="button"
+            className="lb-btn lb-small"
+            onClick={panel.onRetry}
+          >
             Try again<span className="sr-only">: {name}</span>
           </button>
         )}
@@ -458,7 +514,8 @@ function AttachRow({ item, ...panel }: PanelProps & { item: AttachItem }) {
                 panel.attachRef.current?.focus();
               }}
             >
-              <Icon name="trash" /> Remove<span className="sr-only"> {label}</span>
+              <Icon name="trash" /> Remove
+              <span className="sr-only"> {label}</span>
             </button>
           )
         )}
@@ -469,7 +526,11 @@ function AttachRow({ item, ...panel }: PanelProps & { item: AttachItem }) {
 
 function FileStatus({ item, sent }: { item: AttachItem; sent: number }) {
   if (item.removed) {
-    return <span className="lb-att-meta">Will be removed when you save the note.</span>;
+    return (
+      <span className="lb-att-meta">
+        Will be removed when you save the note.
+      </span>
+    );
   }
   if (item.existing !== null) {
     return (
@@ -492,7 +553,11 @@ function FileStatus({ item, sent }: { item: AttachItem; sent: number }) {
     case 'uploading':
       return (
         <>
-          <progress max={100} value={sent} aria-label={`Uploading ${item.fileName}`} />
+          <progress
+            max={100}
+            value={sent}
+            aria-label={`Uploading ${item.fileName}`}
+          />
           <span className="lb-att-meta">Uploading {sent}%</span>
         </>
       );

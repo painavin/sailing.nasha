@@ -5,14 +5,21 @@
  *
  * Abstract
  *
- *      Native modal dialogs (focus kept inside, Esc closes) and the message shown when something is refused.
+ *      Native modal dialogs (focus kept inside, Esc closes) and the message
+ *      shown when something is refused.
  *
  * Author
  *
  *      Navin Pai
  *
  */
-import { useEffect, useId, useRef, type KeyboardEvent, type ReactNode } from 'react';
+import {
+  useEffect,
+  useId,
+  useRef,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react';
 import type { FailureView } from '../data/forms';
 import { Icon } from './Icons';
 import { hereSignInHref } from '../data/session';
@@ -28,7 +35,14 @@ interface ModalProps {
 
 // The opener gets focus back when the dialog closes, as in prototype D.
 export function Modal(props: ModalProps) {
-  const { title, onClose, children, className = '', describedBy, onKeyDown } = props;
+  const {
+    title,
+    onClose,
+    children,
+    className = '',
+    describedBy,
+    onKeyDown,
+  } = props;
   const ref = useRef<HTMLDialogElement>(null);
   const titleId = useId();
   const onCloseRef = useRef(onClose);
@@ -41,7 +55,10 @@ export function Modal(props: ModalProps) {
     if (dialog === null) {
       return;
     }
-    const opener = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const opener =
+      document.activeElement instanceof HTMLElement
+        ? document.activeElement
+        : null;
     dialog.showModal();
     const handleClose = () => {
       onCloseRef.current();
@@ -63,7 +80,9 @@ export function Modal(props: ModalProps) {
       ref={ref}
       className={`lb-dialog ${className}`}
       aria-labelledby={titleId}
-      {...(describedBy === undefined ? {} : { 'aria-describedby': describedBy })}
+      {...(describedBy === undefined
+        ? {}
+        : { 'aria-describedby': describedBy })}
       {...(onKeyDown === undefined ? {} : { onKeyDown })}
     >
       <div className="lb-dialog-head">
@@ -87,7 +106,8 @@ interface FailureNoteProps {
   onReload?: () => void;
 }
 
-// role="alert" so a screen reader hears why it didn't happen; the way on is a button or a link.
+// role="alert" so a screen reader hears why it didn't happen; the way on is a
+// button or a link.
 export function FailureNote({ failure, onReload }: FailureNoteProps) {
   return (
     <div className="lb-err" role="alert">
@@ -95,7 +115,11 @@ export function FailureNote({ failure, onReload }: FailureNoteProps) {
         <>
           <p>{failure.message}</p>
           {failure.action === 'reload' && onReload !== undefined && (
-            <button type="button" className="lb-btn lb-small" onClick={onReload}>
+            <button
+              type="button"
+              className="lb-btn lb-small"
+              onClick={onReload}
+            >
               {failure.actionLabel ?? 'Reload'}
             </button>
           )}
@@ -122,14 +146,31 @@ interface ConfirmProps {
 }
 
 export function ConfirmDialog(props: ConfirmProps) {
-  const { title, body, confirmLabel, busy, failure, onConfirm, onCancel, onReload } = props;
+  const {
+    title,
+    body,
+    confirmLabel,
+    busy,
+    failure,
+    onConfirm,
+    onCancel,
+    onReload,
+  } = props;
   const bodyId = useId();
   return (
     <Modal title={title} onClose={onCancel} describedBy={bodyId}>
       <p id={bodyId}>{body}</p>
-      <FailureNote failure={failure} {...(onReload === undefined ? {} : { onReload })} />
+      <FailureNote
+        failure={failure}
+        {...(onReload === undefined ? {} : { onReload })}
+      />
       <div className="lb-actions">
-        <button type="button" className="lb-btn lb-primary" disabled={busy} onClick={onConfirm}>
+        <button
+          type="button"
+          className="lb-btn lb-primary"
+          disabled={busy}
+          onClick={onConfirm}
+        >
           {busy ? 'Working…' : confirmLabel}
         </button>
         <button type="button" className="lb-btn" onClick={onCancel}>

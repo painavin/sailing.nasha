@@ -40,22 +40,30 @@ function access(overrides: Partial<BasemapAccess> = {}): BasemapAccess {
   };
 }
 
-// One global fetch for both kinds of call: the token route (a Request) and the PMTiles header read (a url and init).
+// One global fetch for both kinds of call: the token route (a Request) and the
+// PMTiles header read (a url and init).
 interface Stubbed {
   tokenCalls: { url: string }[];
   byteCalls: { url: string; range: string | null }[];
 }
 
-function stubFetch(answer: (callNo: number) => Response | Promise<Response>): Stubbed {
+function stubFetch(
+  answer: (callNo: number) => Response | Promise<Response>,
+): Stubbed {
   const stubbed: Stubbed = { tokenCalls: [], byteCalls: [] };
   vi.stubGlobal(
     'fetch',
     vi.fn((input: Request | string, init?: { headers: Headers }) => {
       if (typeof input !== 'string') {
-        stubbed.tokenCalls.push({ url: new URL(input.url).pathname + new URL(input.url).search });
+        stubbed.tokenCalls.push({
+          url: new URL(input.url).pathname + new URL(input.url).search,
+        });
         return Promise.resolve(answer(stubbed.tokenCalls.length));
       }
-      stubbed.byteCalls.push({ url: input, range: init?.headers.get('range') ?? null });
+      stubbed.byteCalls.push({
+        url: input,
+        range: init?.headers.get('range') ?? null,
+      });
       return Promise.resolve(
         new Response(new Uint8Array(16384), {
           status: 206,
@@ -67,7 +75,8 @@ function stubFetch(answer: (callNo: number) => Response | Promise<Response>): St
   return stubbed;
 }
 
-// The answer of GET /api/public-files/token for the basemap, from the map's own view of it.
+// The answer of GET /api/public-files/token for the basemap, from the map's own
+// view of it.
 function answerOf(value: BasemapAccess): Response {
   return Response.json({
     baseUrl: value.baseUrl,
@@ -80,7 +89,11 @@ function answerOf(value: BasemapAccess): Response {
 
 function stubAnswers(...answers: BasemapAccess[]): Stubbed {
   return stubFetch((callNo) =>
-    answerOf(answers[Math.min(callNo - 1, answers.length - 1)] ?? answers[0] ?? access()),
+    answerOf(
+      answers[Math.min(callNo - 1, answers.length - 1)] ??
+        answers[0] ??
+        access(),
+    ),
   );
 }
 
@@ -119,9 +132,13 @@ afterEach(() => {
 describe('shouldPreconnect', () => {
   it('connects to the blob host from the live site, never from the same origin or a local host', () => {
     expect(shouldPreconnect(BASEMAP_PRECONNECT_ORIGIN, AZURE_PAGE)).toBe(true);
-    expect(shouldPreconnect('https://www.sailingnasha.com', AZURE_PAGE)).toBe(false);
+    expect(shouldPreconnect('https://www.sailingnasha.com', AZURE_PAGE)).toBe(
+      false,
+    );
     expect(shouldPreconnect(BASEMAP_PRECONNECT_ORIGIN, LOCAL_PAGE)).toBe(false);
-    expect(shouldPreconnect(BASEMAP_PRECONNECT_ORIGIN, 'http://127.0.0.1:7180/')).toBe(false);
+    expect(
+      shouldPreconnect(BASEMAP_PRECONNECT_ORIGIN, 'http://127.0.0.1:7180/'),
+    ).toBe(false);
   });
 });
 
@@ -142,15 +159,22 @@ describe('sharedBasemapAccess', () => {
   it('makes one request for the early start and the map island together', async () => {
     const { tokenCalls } = stubAnswers(access());
 
-    const [early, island] = await Promise.all([sharedBasemapAccess(), sharedBasemapAccess()]);
+    const [early, island] = await Promise.all([
+      sharedBasemapAccess(),
+      sharedBasemapAccess(),
+    ]);
 
     expect(tokenCalls).toHaveLength(1);
-    expect(tokenCalls[0]?.url).toBe('/api/public-files/token?container=basemap');
+    expect(tokenCalls[0]?.url).toBe(
+      '/api/public-files/token?container=basemap',
+    );
     expect(early).toEqual(island);
   });
 
   it('asks again when the shared token is about to expire', async () => {
-    const stale = access({ expiresAt: new Date(Date.now() + 60 * 1000).toISOString() });
+    const stale = access({
+      expiresAt: new Date(Date.now() + 60 * 1000).toISOString(),
+    });
     const { tokenCalls } = stubAnswers(stale, access());
 
     await sharedBasemapAccess();
@@ -162,7 +186,9 @@ describe('sharedBasemapAccess', () => {
 
   it('forgets a failure so the next caller asks again', async () => {
     const { tokenCalls } = stubFetch((callNo) =>
-      callNo === 1 ? Response.json({ status: 429 }, { status: 429 }) : answerOf(access()),
+      callNo === 1
+        ? Response.json({ status: 429 }, { status: 429 })
+        : answerOf(access()),
     );
 
     expect((await sharedBasemapAccess()).ok).toBe(false);
@@ -201,17 +227,23 @@ describe('warmBasemap', () => {
   });
 
   it('makes no storage request and no preconnect in Local, where the files are same-origin', async () => {
-    const { byteCalls } = stubAnswers(access({ baseUrl: '/basemap', token: '' }));
+    const { byteCalls } = stubAnswers(
+      access({ baseUrl: '/basemap', token: '' }),
+    );
     const { doc, links } = fakeDoc();
 
     await warmBasemap({ doc, pageUrl: LOCAL_PAGE });
 
     expect(links).toEqual([]);
-    expect(byteCalls[0]?.url).toBe('http://localhost:7180/basemap/tiles-20261209.pmtiles');
+    expect(byteCalls[0]?.url).toBe(
+      'http://localhost:7180/basemap/tiles-20261209.pmtiles',
+    );
   });
 
   it('leaves a failed token request to the map, without throwing', async () => {
-    const { byteCalls } = stubFetch(() => Response.json({ status: 500 }, { status: 500 }));
+    const { byteCalls } = stubFetch(() =>
+      Response.json({ status: 500 }, { status: 500 }),
+    );
 
     await warmBasemap({ doc: fakeDoc().doc, pageUrl: AZURE_PAGE });
 
@@ -240,10 +272,14 @@ describe('warmBasemap', () => {
     answered.mockImplementation((input: RequestInfo | URL) =>
       typeof input === 'string'
         ? Promise.reject(new Error('offline'))
-        : Promise.resolve(answerOf(access({ tilesFile: 'tiles-offline.pmtiles' }))),
+        : Promise.resolve(
+            answerOf(access({ tilesFile: 'tiles-offline.pmtiles' })),
+          ),
     );
 
-    await expect(warmBasemap({ doc: fakeDoc().doc, pageUrl: AZURE_PAGE })).resolves.toBeUndefined();
+    await expect(
+      warmBasemap({ doc: fakeDoc().doc, pageUrl: AZURE_PAGE }),
+    ).resolves.toBeUndefined();
   });
 });
 
@@ -252,7 +288,11 @@ describe('registerArchive', () => {
     const base = 'https://svnashatest.blob.core.windows.net/basemap';
 
     const warmed = registerArchive(base, 'tiles-20261209.pmtiles', TOKEN);
-    const sameAgain = registerArchive(base, 'tiles-20261209.pmtiles', 'sv=renewed');
+    const sameAgain = registerArchive(
+      base,
+      'tiles-20261209.pmtiles',
+      'sv=renewed',
+    );
     const rolledBack = registerArchive(base, 'tiles-20261001.pmtiles', TOKEN);
 
     expect(sameAgain).toBe(warmed);

@@ -19,7 +19,11 @@ import {
   IDLE_WAIT_MAX_MS,
   startHealthKeepAlive,
 } from '../lib/health-keepalive';
-import { apiStatusLabel, fetchApiStatus, type ApiStatus } from '../lib/health-status';
+import {
+  apiStatusLabel,
+  fetchApiStatus,
+  type ApiStatus,
+} from '../lib/health-status';
 
 const dotColour: Record<ApiStatus, string> = {
   checking: 'bg-slate-400',
@@ -28,8 +32,13 @@ const dotColour: Record<ApiStatus, string> = {
 };
 
 function wantsLessData(): boolean {
-  const connection = (navigator as Navigator & { connection?: { saveData?: boolean } }).connection;
-  return connection?.saveData === true || matchMedia('(prefers-reduced-data: reduce)').matches;
+  const connection = (
+    navigator as Navigator & { connection?: { saveData?: boolean } }
+  ).connection;
+  return (
+    connection?.saveData === true ||
+    matchMedia('(prefers-reduced-data: reduce)').matches
+  );
 }
 
 export default function HealthBadge() {
@@ -38,13 +47,15 @@ export default function HealthBadge() {
   useEffect(
     () =>
       startHealthKeepAlive({
-        check: (signal) => fetchApiStatus((input, init) => fetch(input, init), { signal }),
+        check: (signal) =>
+          fetchApiStatus((input, init) => fetch(input, init), { signal }),
         onStatus: setStatus,
         doc: document,
         win: window,
         saveData: wantsLessData,
         firstCheckDelayMs: FIRST_CHECK_DELAY_MS,
-        waitForIdle: (signal) => apiInFlight.whenIdle({ signal, maxWaitMs: IDLE_WAIT_MAX_MS }),
+        waitForIdle: (signal) =>
+          apiInFlight.whenIdle({ signal, maxWaitMs: IDLE_WAIT_MAX_MS }),
       }),
     [],
   );
@@ -54,7 +65,10 @@ export default function HealthBadge() {
       role="status"
       className="inline-flex items-center gap-2 rounded-full border border-current/30 px-3 py-1 text-sm font-medium"
     >
-      <span aria-hidden="true" className={`size-2.5 rounded-full ${dotColour[status]}`} />
+      <span
+        aria-hidden="true"
+        className={`size-2.5 rounded-full ${dotColour[status]}`}
+      />
       {apiStatusLabel(status)}
     </p>
   );

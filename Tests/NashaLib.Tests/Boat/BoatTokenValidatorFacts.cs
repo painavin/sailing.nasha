@@ -10,9 +10,11 @@
  *
  * Abstract
  *
- *      boat-checkin section 2 boat tokens: a valid device token passes; expired, not yet valid, wrong
- *      issuer, audience or key, missing role, unknown client, user tokens and malformed or missing
- *      headers are refused, and the injected clock decides time, including jumps and thresholds.
+ *      boat-checkin section 2 boat tokens: a valid device token passes;
+ *      expired, not yet valid, wrong issuer, audience or key, missing role,
+ *      unknown client, user tokens and malformed or missing headers are
+ *      refused, and the injected clock decides time, including jumps and
+ *      thresholds.
  *
  * Author
  *
@@ -35,10 +37,20 @@ namespace NashaLib.Tests;
 
 public class BoatTokenValidatorFacts
 {
-    private static Task<Result<DeviceIdentity>> ValidateAsync(string? header, BoatTokenValidator? validator = null) =>
-        (validator ?? TestBoatTokens.Validator()).ValidateAsync(header, CancellationToken.None);
+    private static Task<Result<DeviceIdentity>> ValidateAsync(
+        string? header,
+        BoatTokenValidator? validator = null
+    ) =>
+        (validator ?? TestBoatTokens.Validator()).ValidateAsync(
+            header,
+            CancellationToken.None
+        );
 
-    private static async Task AssertRefusedAsync(string? header, string reason, BoatTokenValidator? validator = null)
+    private static async Task AssertRefusedAsync(
+        string? header,
+        string reason,
+        BoatTokenValidator? validator = null
+    )
     {
         Result<DeviceIdentity> result = await ValidateAsync(header, validator);
 
@@ -50,11 +62,16 @@ public class BoatTokenValidatorFacts
     [Fact]
     public async Task AcceptsADeviceTokenAndReturnsItsIdentity()
     {
-        Result<DeviceIdentity> result = await ValidateAsync(TestBoatTokens.Bearer());
+        Result<DeviceIdentity> result = await ValidateAsync(
+            TestBoatTokens.Bearer()
+        );
 
         Assert.True(result.IsSuccess, result.ToString());
         Assert.Equal(TestBoatTokens.DeviceClientId, result.Value.ClientId);
-        Assert.Equal("5b3a0c1e-0000-4000-8000-00000000b0a7", result.Value.ServicePrincipalId);
+        Assert.Equal(
+            "5b3a0c1e-0000-4000-8000-00000000b0a7",
+            result.Value.ServicePrincipalId
+        );
         Assert.Equal(TestBoatTokens.Now.AddMinutes(70), result.Value.ExpiresAt);
     }
 
@@ -63,7 +80,9 @@ public class BoatTokenValidatorFacts
     [InlineData("BEARER ")]
     public async Task TheSchemeIsCaseInsensitive(string scheme)
     {
-        Result<DeviceIdentity> result = await ValidateAsync(scheme + TestBoatTokens.Create());
+        Result<DeviceIdentity> result = await ValidateAsync(
+            scheme + TestBoatTokens.Create()
+        );
 
         Assert.True(result.IsSuccess, result.ToString());
     }
@@ -71,53 +90,89 @@ public class BoatTokenValidatorFacts
     [Fact]
     public async Task RefusesAnExpiredToken()
     {
-        string header = TestBoatTokens.Bearer(new BoatTokenRequest
-        {
-            NotBefore = TestBoatTokens.Now.AddMinutes(-90),
-            Expires = TestBoatTokens.Now.AddMinutes(-10),
-        });
+        string header = TestBoatTokens.Bearer(
+            new BoatTokenRequest
+            {
+                NotBefore = TestBoatTokens.Now.AddMinutes(-90),
+                Expires = TestBoatTokens.Now.AddMinutes(-10),
+            }
+        );
 
-        await AssertRefusedAsync(header, nameof(SecurityTokenInvalidLifetimeException));
+        await AssertRefusedAsync(
+            header,
+            nameof(SecurityTokenInvalidLifetimeException)
+        );
     }
 
     [Fact]
     public async Task RefusesATokenThatIsNotYetValid()
     {
-        string header = TestBoatTokens.Bearer(new BoatTokenRequest
-        {
-            NotBefore = TestBoatTokens.Now.AddMinutes(10),
-            Expires = TestBoatTokens.Now.AddMinutes(80),
-        });
+        string header = TestBoatTokens.Bearer(
+            new BoatTokenRequest
+            {
+                NotBefore = TestBoatTokens.Now.AddMinutes(10),
+                Expires = TestBoatTokens.Now.AddMinutes(80),
+            }
+        );
 
-        await AssertRefusedAsync(header, nameof(SecurityTokenInvalidLifetimeException));
+        await AssertRefusedAsync(
+            header,
+            nameof(SecurityTokenInvalidLifetimeException)
+        );
     }
 
     [Fact]
     public async Task AllowsTheClockSkewAndNotOneSecondMore()
     {
         DateTimeOffset expires = TestBoatTokens.Now.AddMinutes(30);
-        string header = TestBoatTokens.Bearer(new BoatTokenRequest { Expires = expires });
-        FixedTimeProvider clock = new(expires + BoatTokenValidator.ClockSkew - TimeSpan.FromSeconds(1));
+        string header = TestBoatTokens.Bearer(
+            new BoatTokenRequest { Expires = expires }
+        );
+        FixedTimeProvider clock = new(
+            expires + BoatTokenValidator.ClockSkew - TimeSpan.FromSeconds(1)
+        );
         BoatTokenValidator validator = TestBoatTokens.Validator(time: clock);
 
-        Assert.True((await ValidateAsync(header, validator)).IsSuccess, "inside the skew");
+        Assert.True(
+            (await ValidateAsync(header, validator)).IsSuccess,
+            "inside the skew"
+        );
 
         clock.Now = expires + BoatTokenValidator.ClockSkew;
-        await AssertRefusedAsync(header, nameof(SecurityTokenInvalidLifetimeException), validator);
+        await AssertRefusedAsync(
+            header,
+            nameof(SecurityTokenInvalidLifetimeException),
+            validator
+        );
     }
 
     [Fact]
     public async Task AcceptsFromNotBeforeLessTheSkewExactly()
     {
         DateTimeOffset notBefore = TestBoatTokens.Now.AddMinutes(10);
-        string header = TestBoatTokens.Bearer(new BoatTokenRequest { NotBefore = notBefore, Expires = notBefore.AddMinutes(70) });
-        FixedTimeProvider clock = new(notBefore - BoatTokenValidator.ClockSkew - TimeSpan.FromSeconds(1));
+        string header = TestBoatTokens.Bearer(
+            new BoatTokenRequest
+            {
+                NotBefore = notBefore,
+                Expires = notBefore.AddMinutes(70),
+            }
+        );
+        FixedTimeProvider clock = new(
+            notBefore - BoatTokenValidator.ClockSkew - TimeSpan.FromSeconds(1)
+        );
         BoatTokenValidator validator = TestBoatTokens.Validator(time: clock);
 
-        await AssertRefusedAsync(header, nameof(SecurityTokenInvalidLifetimeException), validator);
+        await AssertRefusedAsync(
+            header,
+            nameof(SecurityTokenInvalidLifetimeException),
+            validator
+        );
 
         clock.Now = notBefore - BoatTokenValidator.ClockSkew;
-        Assert.True((await ValidateAsync(header, validator)).IsSuccess, "on the threshold");
+        Assert.True(
+            (await ValidateAsync(header, validator)).IsSuccess,
+            "on the threshold"
+        );
     }
 
     [Fact]
@@ -130,10 +185,18 @@ public class BoatTokenValidatorFacts
         Assert.True((await ValidateAsync(header, validator)).IsSuccess);
 
         clock.Now = TestBoatTokens.Now.AddHours(3);
-        await AssertRefusedAsync(header, nameof(SecurityTokenInvalidLifetimeException), validator);
+        await AssertRefusedAsync(
+            header,
+            nameof(SecurityTokenInvalidLifetimeException),
+            validator
+        );
 
         clock.Now = TestBoatTokens.Now.AddHours(-3);
-        await AssertRefusedAsync(header, nameof(SecurityTokenInvalidLifetimeException), validator);
+        await AssertRefusedAsync(
+            header,
+            nameof(SecurityTokenInvalidLifetimeException),
+            validator
+        );
 
         clock.Now = TestBoatTokens.Now;
         Assert.True((await ValidateAsync(header, validator)).IsSuccess);
@@ -142,18 +205,35 @@ public class BoatTokenValidatorFacts
     [Fact]
     public async Task RefusesATokenFromAnotherTenant()
     {
-        string header = TestBoatTokens.Bearer(new BoatTokenRequest { Issuer = TestBoatTokens.Issuer(TestBoatTokens.OtherTenantId) });
+        string header = TestBoatTokens.Bearer(
+            new BoatTokenRequest
+            {
+                Issuer = TestBoatTokens.Issuer(TestBoatTokens.OtherTenantId),
+            }
+        );
 
-        await AssertRefusedAsync(header, nameof(SecurityTokenInvalidIssuerException));
+        await AssertRefusedAsync(
+            header,
+            nameof(SecurityTokenInvalidIssuerException)
+        );
     }
 
     [Fact]
     public async Task RefusesAVersionOneToken()
     {
-        // v1 tokens name a different issuer; the API registration asks Entra for v2 only.
-        string header = TestBoatTokens.Bearer(new BoatTokenRequest { Issuer = $"https://sts.windows.net/{TestBoatTokens.TenantId}/" });
+        // v1 tokens name a different issuer; the API registration asks Entra
+        // for v2 only.
+        string header = TestBoatTokens.Bearer(
+            new BoatTokenRequest
+            {
+                Issuer = $"https://sts.windows.net/{TestBoatTokens.TenantId}/",
+            }
+        );
 
-        await AssertRefusedAsync(header, nameof(SecurityTokenInvalidIssuerException));
+        await AssertRefusedAsync(
+            header,
+            nameof(SecurityTokenInvalidIssuerException)
+        );
     }
 
     [Theory]
@@ -161,15 +241,25 @@ public class BoatTokenValidatorFacts
     [InlineData("api://svnasha-api")]
     public async Task RefusesATokenForAnotherAudience(string audience)
     {
-        string header = TestBoatTokens.Bearer(new BoatTokenRequest { Audience = audience });
+        string header = TestBoatTokens.Bearer(
+            new BoatTokenRequest { Audience = audience }
+        );
 
-        await AssertRefusedAsync(header, nameof(SecurityTokenInvalidAudienceException));
+        await AssertRefusedAsync(
+            header,
+            nameof(SecurityTokenInvalidAudienceException)
+        );
     }
 
     [Fact]
     public async Task RefusesATokenSignedByAKeyEntraDidNotPublish()
     {
-        string header = TestBoatTokens.Bearer(new BoatTokenRequest { SigningKey = TestBoatTokens.NewKey("attacker-key") });
+        string header = TestBoatTokens.Bearer(
+            new BoatTokenRequest
+            {
+                SigningKey = TestBoatTokens.NewKey("attacker-key"),
+            }
+        );
 
         await AssertRefusedAsync(header, "Signature");
     }
@@ -186,14 +276,24 @@ public class BoatTokenValidatorFacts
     [Fact]
     public async Task RefusesATokenWithoutTheCheckInRole()
     {
-        await AssertRefusedAsync(TestBoatTokens.Bearer(new BoatTokenRequest { Roles = null }), BoatTokenValidator.CheckInRole);
-        await AssertRefusedAsync(TestBoatTokens.Bearer(new BoatTokenRequest { Roles = ["Boat.Read"] }), BoatTokenValidator.CheckInRole);
+        await AssertRefusedAsync(
+            TestBoatTokens.Bearer(new BoatTokenRequest { Roles = null }),
+            BoatTokenValidator.CheckInRole
+        );
+        await AssertRefusedAsync(
+            TestBoatTokens.Bearer(
+                new BoatTokenRequest { Roles = ["Boat.Read"] }
+            ),
+            BoatTokenValidator.CheckInRole
+        );
     }
 
     [Fact]
     public async Task RefusesADelegatedUserTokenEvenWithTheRole()
     {
-        string header = TestBoatTokens.Bearer(new BoatTokenRequest { Scope = "access_as_user" });
+        string header = TestBoatTokens.Bearer(
+            new BoatTokenRequest { Scope = "access_as_user" }
+        );
 
         await AssertRefusedAsync(header, "issued to a user");
     }
@@ -201,9 +301,22 @@ public class BoatTokenValidatorFacts
     [Fact]
     public async Task RefusesAScopeClaimOfAnyType()
     {
-        await AssertRefusedAsync(TestBoatTokens.Bearer(new BoatTokenRequest { Scope = new[] { "access_as_user" } }), "issued to a user");
-        await AssertRefusedAsync(TestBoatTokens.Bearer(new BoatTokenRequest { Scope = 1 }), "issued to a user");
-        await AssertRefusedAsync(TestBoatTokens.Bearer(new BoatTokenRequest { Scope = string.Empty }), "issued to a user");
+        await AssertRefusedAsync(
+            TestBoatTokens.Bearer(
+                new BoatTokenRequest { Scope = new[] { "access_as_user" } }
+            ),
+            "issued to a user"
+        );
+        await AssertRefusedAsync(
+            TestBoatTokens.Bearer(new BoatTokenRequest { Scope = 1 }),
+            "issued to a user"
+        );
+        await AssertRefusedAsync(
+            TestBoatTokens.Bearer(
+                new BoatTokenRequest { Scope = string.Empty }
+            ),
+            "issued to a user"
+        );
     }
 
     [Theory]
@@ -214,7 +327,9 @@ public class BoatTokenValidatorFacts
     [InlineData("device")]
     public async Task RefusesATokenThatIsNotMarkedAppOnly(string? tokenType)
     {
-        string header = TestBoatTokens.Bearer(new BoatTokenRequest { TokenType = tokenType });
+        string header = TestBoatTokens.Bearer(
+            new BoatTokenRequest { TokenType = tokenType }
+        );
 
         await AssertRefusedAsync(header, "not an app-only token");
     }
@@ -222,17 +337,25 @@ public class BoatTokenValidatorFacts
     [Fact]
     public async Task RefusesAClientIdThatIsNotARegisteredDevice()
     {
-        string header = TestBoatTokens.Bearer(new BoatTokenRequest { ClientId = TestBoatTokens.OtherDeviceClientId });
+        string header = TestBoatTokens.Bearer(
+            new BoatTokenRequest
+            {
+                ClientId = TestBoatTokens.OtherDeviceClientId,
+            }
+        );
 
         await AssertRefusedAsync(header, "not a registered device");
     }
 
-    // Security review finding 7: the refusal text is logged, so a hostile azp can't inject lines or flood the log.
+    // Security review finding 7: the refusal text is logged, so a hostile azp
+    // can't inject lines or flood the log.
     [Fact]
     public async Task AnUnregisteredClientIdIsSanitisedInTheRefusal()
     {
         string hostile = "evil\r\nFAKE LOG LINE " + new string('x', 500);
-        string header = TestBoatTokens.Bearer(new BoatTokenRequest { ClientId = hostile });
+        string header = TestBoatTokens.Bearer(
+            new BoatTokenRequest { ClientId = hostile }
+        );
 
         Result<DeviceIdentity> result = await ValidateAsync(header);
 
@@ -249,21 +372,34 @@ public class BoatTokenValidatorFacts
         options.AllowedClientIds = [TestBoatTokens.OtherDeviceClientId];
         BoatTokenValidator validator = TestBoatTokens.Validator(options);
 
-        await AssertRefusedAsync(TestBoatTokens.Bearer(), "not a registered device", validator);
-        string other = TestBoatTokens.Bearer(new BoatTokenRequest { ClientId = TestBoatTokens.OtherDeviceClientId });
+        await AssertRefusedAsync(
+            TestBoatTokens.Bearer(),
+            "not a registered device",
+            validator
+        );
+        string other = TestBoatTokens.Bearer(
+            new BoatTokenRequest
+            {
+                ClientId = TestBoatTokens.OtherDeviceClientId,
+            }
+        );
         Assert.True((await ValidateAsync(other, validator)).IsSuccess);
     }
 
     [Fact]
     public async Task RefusesATokenWithoutAnObjectId()
     {
-        await AssertRefusedAsync(TestBoatTokens.Bearer(new BoatTokenRequest { ObjectId = null }), "object ID");
+        await AssertRefusedAsync(
+            TestBoatTokens.Bearer(new BoatTokenRequest { ObjectId = null }),
+            "object ID"
+        );
     }
 
     [Fact]
     public async Task TheSameTokenTwiceGivesTheSameAnswer()
     {
-        // A bearer token is reusable until it expires; boat-checkin section 1's command IDs, not this check, stop replayed effects.
+        // A bearer token is reusable until it expires; boat-checkin section 1's
+        // command IDs, not this check, stop replayed effects.
         string header = TestBoatTokens.Bearer();
         BoatTokenValidator validator = TestBoatTokens.Validator();
 
@@ -308,33 +444,55 @@ public class BoatTokenValidatorFacts
     [Fact]
     public async Task RefusesAnOversizedHeaderWithoutParsingIt()
     {
-        await AssertRefusedAsync("Bearer " + new string('A', BoatTokenValidator.MaxHeaderLength), "too large");
+        await AssertRefusedAsync(
+            "Bearer " + new string('A', BoatTokenValidator.MaxHeaderLength),
+            "too large"
+        );
     }
 
     [Fact]
     public async Task RefusesEveryTokenWhenNoTenantIsConfigured()
     {
-        BoatTokenValidator validator = TestBoatTokens.Validator(new BoatAuthOptions());
+        BoatTokenValidator validator = TestBoatTokens.Validator(
+            new BoatAuthOptions()
+        );
 
         Assert.False(validator.IsConfigured);
-        await AssertRefusedAsync(TestBoatTokens.Bearer(), "No Entra tenant", validator);
+        await AssertRefusedAsync(
+            TestBoatTokens.Bearer(),
+            "No Entra tenant",
+            validator
+        );
     }
 
     [Fact]
     public async Task AnEntraMetadataOutageThrowsRatherThanRefusingTheBoat()
     {
-        // Fail loudly: an outage is a fault to alarm on, not a device to turn away.
+        // Fail loudly: an outage is a fault to alarm on, not a device to turn
+        // away.
         ConfigurationManager<OpenIdConnectConfiguration> metadata = new(
-            TestBoatTokens.Options().MetadataAddress, new OpenIdConnectConfigurationRetriever(), new UnreachableRetriever());
+            TestBoatTokens.Options().MetadataAddress,
+            new OpenIdConnectConfigurationRetriever(),
+            new UnreachableRetriever()
+        );
         BoatTokenValidator validator = new(
-            Microsoft.Extensions.Options.Options.Create(TestBoatTokens.Options()), metadata, new FixedTimeProvider(TestBoatTokens.Now));
+            Microsoft.Extensions.Options.Options.Create(
+                TestBoatTokens.Options()
+            ),
+            metadata,
+            new FixedTimeProvider(TestBoatTokens.Now)
+        );
 
-        await Assert.ThrowsAsync<InvalidOperationException>(() => ValidateAsync(TestBoatTokens.Bearer(), validator));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            ValidateAsync(TestBoatTokens.Bearer(), validator)
+        );
     }
 
     private sealed class UnreachableRetriever : IDocumentRetriever
     {
-        public Task<string> GetDocumentAsync(string address, CancellationToken cancel) =>
-            throw new IOException("Entra is unreachable (test).");
+        public Task<string> GetDocumentAsync(
+            string address,
+            CancellationToken cancel
+        ) => throw new IOException("Entra is unreachable (test).");
     }
 }

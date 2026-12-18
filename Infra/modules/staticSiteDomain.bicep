@@ -1,4 +1,5 @@
-// A custom domain on the static web app, validated through its CNAME; HTTPS is issued automatically.
+// A custom domain on the static web app, validated through its CNAME; HTTPS is
+// issued automatically.
 param siteName string
 param domainName string
 

@@ -88,7 +88,10 @@ export function ColorHighlightShortcutBadge({
  * />
  * ```
  */
-export const ColorHighlightButton = forwardRef<HTMLButtonElement, ColorHighlightButtonProps>(
+export const ColorHighlightButton = forwardRef<
+  HTMLButtonElement,
+  ColorHighlightButtonProps
+>(
   (
     {
       editor: providedEditor,
@@ -107,16 +110,22 @@ export const ColorHighlightButton = forwardRef<HTMLButtonElement, ColorHighlight
     ref,
   ) => {
     const { editor } = useTiptapEditor(providedEditor);
-    const { isVisible, canColorHighlight, isActive, handleColorHighlight, label, shortcutKeys } =
-      useColorHighlight({
-        editor,
-        highlightColor,
-        useColorValue,
-        label: text || `Toggle highlight (${highlightColor})`,
-        hideWhenUnavailable,
-        mode,
-        onApplied,
-      });
+    const {
+      isVisible,
+      canColorHighlight,
+      isActive,
+      handleColorHighlight,
+      label,
+      shortcutKeys,
+    } = useColorHighlight({
+      editor,
+      highlightColor,
+      useColorValue,
+      label: text || `Toggle highlight (${highlightColor})`,
+      hideWhenUnavailable,
+      mode,
+      onApplied,
+    });
 
     const handleClick = useCallback(
       (event: React.MouseEvent<HTMLButtonElement>) => {
@@ -161,10 +170,14 @@ export const ColorHighlightButton = forwardRef<HTMLButtonElement, ColorHighlight
           <>
             <span
               className="tiptap-button-highlight"
-              style={{ '--highlight-color': highlightColor } as React.CSSProperties}
+              style={
+                { '--highlight-color': highlightColor } as React.CSSProperties
+              }
             />
             {text && <span className="tiptap-button-text">{text}</span>}
-            {showShortcut && <ColorHighlightShortcutBadge shortcutKeys={shortcutKeys} />}
+            {showShortcut && (
+              <ColorHighlightShortcutBadge shortcutKeys={shortcutKeys} />
+            )}
           </>
         )}
       </Button>

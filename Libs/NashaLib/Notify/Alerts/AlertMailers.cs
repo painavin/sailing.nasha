@@ -9,9 +9,10 @@
  *
  * Abstract
  *
- *      The informational alarm email: Azure Communication Services in Azure (Entra sign-in, never a key);
- *      memory in Local and in tests. An email cannot be
- *      acknowledged, so it never decides an alarm's outcome and its failure is reported, never hidden.
+ *      The informational alarm email: Azure Communication Services in Azure
+ *      (Entra sign-in, never a key); memory in Local and in tests. An email
+ *      cannot be acknowledged, so it never decides an alarm's outcome and its
+ *      failure is reported, never hidden.
  *
  * Author
  *
@@ -22,13 +23,10 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
-
 using Azure;
 using Azure.Communication.Email;
 using Azure.Core;
-
 using Microsoft.Extensions.Options;
-
 using NashaLib.Common;
 using NashaLib.Settings;
 
@@ -38,48 +36,90 @@ public sealed class AlertMailOptions
 {
     public const string SectionName = NashaOptions.SectionName + ":AlertMail";
 
-    // The ACS resource's https endpoint (az communication show -n svnasha-acs ... --query hostName).
+    // The ACS resource's https endpoint (az communication show -n svnasha-acs
+    // ... --query hostName).
     public string? AcsEndpoint { get; set; }
 
     // The sender address on the verified domain.
     public string? Sender { get; set; }
 }
 
-public sealed class AcsAlertMailer(IOptions<AlertMailOptions> options, TokenCredential credential) : IAlertMailer
+public sealed class AcsAlertMailer(
+    IOptions<AlertMailOptions> options,
+    TokenCredential credential
+) : IAlertMailer
 {
-    [FixedLimit(FixedLimitArea.Retries, "How long to wait before sending an alarm email again after a server error", "seconds")]
+    [FixedLimit(
+        FixedLimitArea.Retries,
+        "How long to wait before sending an alarm email again after a server error",
+        "seconds"
+    )]
     public const int RetryDelaySeconds = 2;
 
-    public async Task<Result> SendAsync(AlertEmail email, CancellationToken cancellationToken)
+    public async Task<Result> SendAsync(
+        AlertEmail email,
+        CancellationToken cancellationToken
+    )
     {
         ArgumentNullException.ThrowIfNull(email);
 
-        if (!Uri.TryCreate(options.Value.AcsEndpoint, UriKind.Absolute, out Uri? endpoint) || endpoint.Scheme != Uri.UriSchemeHttps || string.IsNullOrWhiteSpace(options.Value.Sender))
+        if (
+            !Uri.TryCreate(
+                options.Value.AcsEndpoint,
+                UriKind.Absolute,
+                out Uri? endpoint
+            )
+            || endpoint.Scheme != Uri.UriSchemeHttps
+            || string.IsNullOrWhiteSpace(options.Value.Sender)
+        )
         {
-            return Error.Validation($"The alarm email is not set up: set {AlertMailOptions.SectionName}:{nameof(AlertMailOptions.AcsEndpoint)} and {AlertMailOptions.SectionName}:{nameof(AlertMailOptions.Sender)}.");
+            return Error.Validation(
+                $"The alarm email is not set up: set {AlertMailOptions.SectionName}:{nameof(AlertMailOptions.AcsEndpoint)} and {AlertMailOptions.SectionName}:{nameof(AlertMailOptions.Sender)}."
+            );
         }
 
         EmailClient client = new(endpoint, credential);
-        EmailMessage message = new(options.Value.Sender.Trim(), email.To, new EmailContent(email.Subject) { PlainText = email.PlainText });
+        EmailMessage message = new(
+            options.Value.Sender.Trim(),
+            email.To,
+            new EmailContent(email.Subject) { PlainText = email.PlainText }
+        );
         for (int attemptIdx = 1; ; attemptIdx++)
         {
             try
             {
-                await client.SendAsync(WaitUntil.Started, message, cancellationToken);
+                await client.SendAsync(
+                    WaitUntil.Started,
+                    message,
+                    cancellationToken
+                );
                 return Result.Success();
             }
-            catch (RequestFailedException exception) when (exception.Status >= 500 && attemptIdx < 2)
+            catch (RequestFailedException exception)
+                when (exception.Status >= 500 && attemptIdx < 2)
             {
-                await Task.Delay(TimeSpan.FromSeconds(RetryDelaySeconds), cancellationToken);
+                await Task.Delay(
+                    TimeSpan.FromSeconds(RetryDelaySeconds),
+                    cancellationToken
+                );
             }
             catch (RequestFailedException exception)
             {
-                // The status and Azure's code only; the recipient is never named.
-                return Error.Conflict($"Azure Communication Services refused the alarm email (HTTP {exception.Status}, {exception.ErrorCode}).");
+                // The status and Azure's code only; the recipient is never
+                // named.
+                return Error.Conflict(
+                    $"Azure Communication Services refused the alarm email (HTTP {exception.Status}, {exception.ErrorCode})."
+                );
             }
-            catch (Exception exception) when (exception is not OperationCanceledException and not RequestFailedException)
+            catch (Exception exception)
+                when (exception
+                        is not OperationCanceledException
+                            and not RequestFailedException
+                )
             {
-                return Error.Conflict("Could not get a token for Azure Communication Services to send the alarm email.");
+                return Error.Conflict(
+                    "Could not get a token for Azure Communication Services to send the alarm email."
+                );
             }
         }
     }
@@ -106,7 +146,10 @@ public sealed class InMemoryAlertMailer : IAlertMailer
         }
     }
 
-    public Task<Result> SendAsync(AlertEmail email, CancellationToken cancellationToken)
+    public Task<Result> SendAsync(
+        AlertEmail email,
+        CancellationToken cancellationToken
+    )
     {
         ArgumentNullException.ThrowIfNull(email);
         cancellationToken.ThrowIfCancellationRequested();

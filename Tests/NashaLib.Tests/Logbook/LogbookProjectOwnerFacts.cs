@@ -9,8 +9,9 @@
  *
  * Abstract
  *
- *      A project's assignedTo: validated and stored like a task's assignee, named in every response,
- *      audited, and the caller's own key in the settings. Money rules stay as they were.
+ *      A project's assignedTo: validated and stored like a task's assignee,
+ *      named in every response, audited, and the caller's own key in the
+ *      settings. Money rules stay as they were.
  *
  * Author
  *
@@ -35,9 +36,15 @@ public class LogbookProjectOwnerFacts
 {
     private static CancellationToken None => CancellationToken.None;
 
-    private static readonly JsonSerializerOptions _web = new(JsonSerializerDefaults.Web);
+    private static readonly JsonSerializerOptions _web = new(
+        JsonSerializerDefaults.Web
+    );
 
-    private static ProjectRequest Request(string? assignedTo) => F.ProjectRequest() with { AssignedTo = assignedTo };
+    private static ProjectRequest Request(string? assignedTo) =>
+        F.ProjectRequest() with
+        {
+            AssignedTo = assignedTo,
+        };
 
     [Fact]
     public async Task ACreatedProjectStoresTheObjectIdAndAnswersWithTheKeyAndName()
@@ -45,14 +52,36 @@ public class LogbookProjectOwnerFacts
         F fixture = new();
         string key = F.KeyOf(F.EditorId);
 
-        Result<ProjectResponse> created = await fixture.Api.CreateProjectAsync(F.Owner, new CreateProjectCommand(Vessels.Nasha, Request(key)), None);
+        Result<ProjectResponse> created = await fixture.Api.CreateProjectAsync(
+            F.Owner,
+            new CreateProjectCommand(Vessels.Nasha, Request(key)),
+            None
+        );
 
         Assert.True(created.IsSuccess);
-        Assert.Equal((key, "Shannon"), (created.Value.AssignedTo, created.Value.AssignedToName));
-        Project stored = (await fixture.Store.GetProjectAsync(Vessels.Nasha, created.Value.Id, None)).Value.Value;
+        Assert.Equal(
+            (key, "Shannon"),
+            (created.Value.AssignedTo, created.Value.AssignedToName)
+        );
+        Project stored = (
+            await fixture.Store.GetProjectAsync(
+                Vessels.Nasha,
+                created.Value.Id,
+                None
+            )
+        )
+            .Value
+            .Value;
         Assert.Equal(F.EditorId.ToString("D"), stored.AssignedTo);
-        Assert.Contains("assignedTo", Assert.Single(fixture.Audit.Entries).ChangedFields);
-        Assert.DoesNotContain(F.EditorId.ToString("D"), JsonSerializer.Serialize(created.Value, _web), StringComparison.OrdinalIgnoreCase);
+        Assert.Contains(
+            "assignedTo",
+            Assert.Single(fixture.Audit.Entries).ChangedFields
+        );
+        Assert.DoesNotContain(
+            F.EditorId.ToString("D"),
+            JsonSerializer.Serialize(created.Value, _web),
+            StringComparison.OrdinalIgnoreCase
+        );
     }
 
     [Theory]
@@ -62,10 +91,22 @@ public class LogbookProjectOwnerFacts
     {
         F fixture = new();
 
-        ProjectResponse created = (await fixture.Api.CreateProjectAsync(F.Owner, new CreateProjectCommand(Vessels.Nasha, Request(assignedTo)), None)).Value;
+        ProjectResponse created = (
+            await fixture.Api.CreateProjectAsync(
+                F.Owner,
+                new CreateProjectCommand(Vessels.Nasha, Request(assignedTo)),
+                None
+            )
+        ).Value;
 
-        Assert.Equal((null, null), (created.AssignedTo, created.AssignedToName));
-        Assert.DoesNotContain("assignedTo", Assert.Single(fixture.Audit.Entries).ChangedFields);
+        Assert.Equal(
+            (null, null),
+            (created.AssignedTo, created.AssignedToName)
+        );
+        Assert.DoesNotContain(
+            "assignedTo",
+            Assert.Single(fixture.Audit.Entries).ChangedFields
+        );
     }
 
     [Theory]
@@ -76,10 +117,29 @@ public class LogbookProjectOwnerFacts
         F fixture = new();
         LogbookSeed seed = await fixture.SeedAsync();
 
-        Result<ProjectResponse> created = await fixture.Api.CreateProjectAsync(F.Owner, new CreateProjectCommand(Vessels.Nasha, Request(assignedTo)), None);
-        Result<ProjectResponse> updated = await fixture.Api.UpdateProjectAsync(F.Owner, new UpdateProjectCommand(seed.ProjectRef, Request(assignedTo), seed.Project.ETag), None);
+        Result<ProjectResponse> created = await fixture.Api.CreateProjectAsync(
+            F.Owner,
+            new CreateProjectCommand(Vessels.Nasha, Request(assignedTo)),
+            None
+        );
+        Result<ProjectResponse> updated = await fixture.Api.UpdateProjectAsync(
+            F.Owner,
+            new UpdateProjectCommand(
+                seed.ProjectRef,
+                Request(assignedTo),
+                seed.Project.ETag
+            ),
+            None
+        );
         Result<ProjectResponse> shore = await fixture.Api.UpdateProjectAsync(
-            F.Owner, new UpdateProjectCommand(seed.ProjectRef, Request(F.KeyOf(F.ShoreId)), seed.Project.ETag), None);
+            F.Owner,
+            new UpdateProjectCommand(
+                seed.ProjectRef,
+                Request(F.KeyOf(F.ShoreId)),
+                seed.Project.ETag
+            ),
+            None
+        );
 
         Assert.Equal(["assignedTo"], created.Error?.FieldErrors?.Keys);
         Assert.Equal(["assignedTo"], updated.Error?.FieldErrors?.Keys);
@@ -94,47 +154,136 @@ public class LogbookProjectOwnerFacts
         LogbookSeed seed = await fixture.SeedAsync();
 
         Result<ProjectResponse> updated = await fixture.Api.UpdateProjectAsync(
-            F.Owner, new UpdateProjectCommand(seed.ProjectRef, Request(F.KeyOf(F.CrewId)), seed.Project.ETag), None);
+            F.Owner,
+            new UpdateProjectCommand(
+                seed.ProjectRef,
+                Request(F.KeyOf(F.CrewId)),
+                seed.Project.ETag
+            ),
+            None
+        );
 
         Assert.Equal(("Alex Crew"), updated.Value.AssignedToName);
-        Assert.Contains("assignedTo", fixture.Audit.Entries.Single().ChangedFields);
+        Assert.Contains(
+            "assignedTo",
+            fixture.Audit.Entries.Single().ChangedFields
+        );
     }
 
-    // A former member stays named, and saving the project again doesn't need reassigning; assigning them elsewhere is refused.
+    // A former member stays named, and saving the project again doesn't need
+    // reassigning; assigning them elsewhere is refused.
     [Fact]
     public async Task AFormerMemberIsNamedSoAndTheProjectStaysEditable()
     {
         F fixture = new();
         LogbookSeed seed = await fixture.SeedAsync();
         string key = F.KeyOf(F.EditorId);
-        ProjectResponse assigned = (await fixture.Api.UpdateProjectAsync(F.Owner, new UpdateProjectCommand(seed.ProjectRef, Request(key), seed.Project.ETag), None)).Value;
-        fixture.Directory.People.RemoveAll(person => person.DisplayName == "Shannon");
+        ProjectResponse assigned = (
+            await fixture.Api.UpdateProjectAsync(
+                F.Owner,
+                new UpdateProjectCommand(
+                    seed.ProjectRef,
+                    Request(key),
+                    seed.Project.ETag
+                ),
+                None
+            )
+        ).Value;
+        fixture.Directory.People.RemoveAll(person =>
+            person.DisplayName == "Shannon"
+        );
 
-        ProjectDetailResponse detail = (await fixture.Api.GetProjectAsync(F.Crew, seed.ProjectRef, None)).Value;
-        ProjectListResponse list = (await fixture.Api.ListProjectsAsync(F.Crew, new ListProjectsQuery(Vessels.Nasha), None)).Value;
+        ProjectDetailResponse detail = (
+            await fixture.Api.GetProjectAsync(F.Crew, seed.ProjectRef, None)
+        ).Value;
+        ProjectListResponse list = (
+            await fixture.Api.ListProjectsAsync(
+                F.Crew,
+                new ListProjectsQuery(Vessels.Nasha),
+                None
+            )
+        ).Value;
         Result<ProjectResponse> renamed = await fixture.Api.UpdateProjectAsync(
-            F.Owner, new UpdateProjectCommand(seed.ProjectRef, Request(key) with { Title = "Rigging again" }, assigned.Etag), None);
-        Result<ProjectResponse> elsewhere = await fixture.Api.CreateProjectAsync(F.Owner, new CreateProjectCommand(Vessels.Nasha, Request(key)), None);
+            F.Owner,
+            new UpdateProjectCommand(
+                seed.ProjectRef,
+                Request(key) with
+                {
+                    Title = "Rigging again",
+                },
+                assigned.Etag
+            ),
+            None
+        );
+        Result<ProjectResponse> elsewhere =
+            await fixture.Api.CreateProjectAsync(
+                F.Owner,
+                new CreateProjectCommand(Vessels.Nasha, Request(key)),
+                None
+            );
 
-        Assert.Equal((key, LogbookPeople.FormerMember), (detail.Project.AssignedTo, detail.Project.AssignedToName));
-        Assert.Equal(LogbookPeople.FormerMember, list.AllItems().Single().Project.AssignedToName);
+        Assert.Equal(
+            (key, LogbookPeople.FormerMember),
+            (detail.Project.AssignedTo, detail.Project.AssignedToName)
+        );
+        Assert.Equal(
+            LogbookPeople.FormerMember,
+            list.AllItems().Single().Project.AssignedToName
+        );
         Assert.True(renamed.IsSuccess);
-        Assert.Equal(F.EditorId.ToString("D"), (await fixture.Store.GetProjectAsync(Vessels.Nasha, seed.Project.Value.Id, None)).Value.Value.AssignedTo);
+        Assert.Equal(
+            F.EditorId.ToString("D"),
+            (
+                await fixture.Store.GetProjectAsync(
+                    Vessels.Nasha,
+                    seed.Project.Value.Id,
+                    None
+                )
+            )
+                .Value
+                .Value
+                .AssignedTo
+        );
         Assert.Equal(["assignedTo"], elsewhere.Error?.FieldErrors?.Keys);
     }
 
-    // Someone who lost the assignable role but is still in the directory keeps the project too.
+    // Someone who lost the assignable role but is still in the directory keeps
+    // the project too.
     [Fact]
     public async Task AnUnchangedOwnerWhoLostTheirRoleIsAllowed()
     {
         F fixture = new();
         LogbookSeed seed = await fixture.SeedAsync();
         string key = F.KeyOf(F.EditorId);
-        ProjectResponse assigned = (await fixture.Api.UpdateProjectAsync(F.Owner, new UpdateProjectCommand(seed.ProjectRef, Request(key), seed.Project.ETag), None)).Value;
-        PortalPerson shannon = fixture.Directory.People.Single(person => person.DisplayName == "Shannon");
-        fixture.Directory.People[fixture.Directory.People.IndexOf(shannon)] = shannon with { Roles = ["lookout"] };
+        ProjectResponse assigned = (
+            await fixture.Api.UpdateProjectAsync(
+                F.Owner,
+                new UpdateProjectCommand(
+                    seed.ProjectRef,
+                    Request(key),
+                    seed.Project.ETag
+                ),
+                None
+            )
+        ).Value;
+        PortalPerson shannon = fixture.Directory.People.Single(person =>
+            person.DisplayName == "Shannon"
+        );
+        fixture.Directory.People[fixture.Directory.People.IndexOf(shannon)] =
+            shannon with
+            {
+                Roles = ["lookout"],
+            };
 
-        Result<ProjectResponse> saved = await fixture.Api.UpdateProjectAsync(F.Owner, new UpdateProjectCommand(seed.ProjectRef, Request(key), assigned.Etag), None);
+        Result<ProjectResponse> saved = await fixture.Api.UpdateProjectAsync(
+            F.Owner,
+            new UpdateProjectCommand(
+                seed.ProjectRef,
+                Request(key),
+                assigned.Etag
+            ),
+            None
+        );
 
         Assert.True(saved.IsSuccess);
         Assert.Equal("Shannon", saved.Value.AssignedToName);
@@ -147,12 +296,19 @@ public class LogbookProjectOwnerFacts
         F fixture = new();
         LogbookSeed seed = await fixture.SeedAsync();
 
-        ProjectDetailResponse detail = (await fixture.Api.GetProjectAsync(F.Crew, seed.ProjectRef, None)).Value;
-        DashboardResponse dashboard = (await fixture.Api.GetDashboardAsync(F.Crew, Vessels.Nasha, None)).Value;
+        ProjectDetailResponse detail = (
+            await fixture.Api.GetProjectAsync(F.Crew, seed.ProjectRef, None)
+        ).Value;
+        DashboardResponse dashboard = (
+            await fixture.Api.GetDashboardAsync(F.Crew, Vessels.Nasha, None)
+        ).Value;
 
         Assert.Null(detail.Project.AssignedTo);
         Assert.Null(detail.Project.AssignedToName);
-        Assert.All(dashboard.Panels.SelectMany(panel => panel.Projects), project => Assert.Null(project.AssignedTo));
+        Assert.All(
+            dashboard.Panels.SelectMany(panel => panel.Projects),
+            project => Assert.Null(project.AssignedTo)
+        );
     }
 
     [Fact]
@@ -160,19 +316,39 @@ public class LogbookProjectOwnerFacts
     {
         F fixture = new();
         LogbookSeed seed = await fixture.SeedAsync();
-        await fixture.Api.UpdateProjectAsync(F.Owner, new UpdateProjectCommand(seed.ProjectRef, Request(F.KeyOf(F.CrewId)), seed.Project.ETag), None);
+        await fixture.Api.UpdateProjectAsync(
+            F.Owner,
+            new UpdateProjectCommand(
+                seed.ProjectRef,
+                Request(F.KeyOf(F.CrewId)),
+                seed.Project.ETag
+            ),
+            None
+        );
 
-        ProjectDetailResponse detail = (await fixture.Api.GetProjectAsync(F.Crew, seed.ProjectRef, None)).Value;
-        DashboardResponse dashboard = (await fixture.Api.GetDashboardAsync(F.Crew, Vessels.Nasha, None)).Value;
+        ProjectDetailResponse detail = (
+            await fixture.Api.GetProjectAsync(F.Crew, seed.ProjectRef, None)
+        ).Value;
+        DashboardResponse dashboard = (
+            await fixture.Api.GetDashboardAsync(F.Crew, Vessels.Nasha, None)
+        ).Value;
 
         Assert.Equal("Alex Crew", detail.Project.AssignedToName);
         // The dashboard reads no directory: the key only, never a name.
         Assert.All(
             dashboard.Panels.SelectMany(panel => panel.Projects),
-            project => Assert.Equal((F.KeyOf(F.CrewId), null), (project.AssignedTo, project.AssignedToName)));
+            project =>
+                Assert.Equal(
+                    (F.KeyOf(F.CrewId), null),
+                    (project.AssignedTo, project.AssignedToName)
+                )
+        );
         Assert.Null(detail.Project.Money);
         Assert.Null(dashboard.Money);
-        Assert.All(dashboard.Panels.SelectMany(panel => panel.Projects), project => Assert.Null(project.Money));
+        Assert.All(
+            dashboard.Panels.SelectMany(panel => panel.Projects),
+            project => Assert.Null(project.Money)
+        );
     }
 
     [Fact]
@@ -180,20 +356,33 @@ public class LogbookProjectOwnerFacts
     {
         F fixture = new();
 
-        LogbookSettingsResponse owner = (await fixture.Api.GetSettingsAsync(F.Owner, Vessels.Nasha, None)).Value;
+        LogbookSettingsResponse owner = (
+            await fixture.Api.GetSettingsAsync(F.Owner, Vessels.Nasha, None)
+        ).Value;
 
-        Assert.Equal(new LogbookAssigneeResponse(F.KeyOf(F.OwnerId), "Navin"), owner.CurrentAssignee);
+        Assert.Equal(
+            new LogbookAssigneeResponse(F.KeyOf(F.OwnerId), "Navin"),
+            owner.CurrentAssignee
+        );
         Assert.Contains(owner.CurrentAssignee, owner.Assignees);
-        Assert.DoesNotContain(F.OwnerId.ToString("D"), JsonSerializer.Serialize(owner, _web), StringComparison.OrdinalIgnoreCase);
+        Assert.DoesNotContain(
+            F.OwnerId.ToString("D"),
+            JsonSerializer.Serialize(owner, _web),
+            StringComparison.OrdinalIgnoreCase
+        );
     }
 
     [Fact]
     public async Task ACallerNotInTheAssignableListHasNoCurrentAssignee()
     {
         F fixture = new();
-        fixture.Directory.People.RemoveAll(person => person.DisplayName == "Navin");
+        fixture.Directory.People.RemoveAll(person =>
+            person.DisplayName == "Navin"
+        );
 
-        LogbookSettingsResponse settings = (await fixture.Api.GetSettingsAsync(F.Owner, Vessels.Nasha, None)).Value;
+        LogbookSettingsResponse settings = (
+            await fixture.Api.GetSettingsAsync(F.Owner, Vessels.Nasha, None)
+        ).Value;
 
         Assert.Null(settings.CurrentAssignee);
     }

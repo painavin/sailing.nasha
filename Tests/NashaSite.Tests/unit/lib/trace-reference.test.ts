@@ -28,11 +28,15 @@ const headers = (value: string | null) => ({
 describe('referenceOf', () => {
   it('shortens the trace id header', () => {
     expect(referenceOf(headers(TRACE))).toBe(TRACE.slice(0, REFERENCE_LENGTH));
-    expect(referenceOf(headers(TRACE.toUpperCase()))).toBe(TRACE.slice(0, REFERENCE_LENGTH));
+    expect(referenceOf(headers(TRACE.toUpperCase()))).toBe(
+      TRACE.slice(0, REFERENCE_LENGTH),
+    );
   });
 
   it('falls back to the problem body traceId when the header is missing', () => {
-    expect(referenceOf(headers(null), { traceId: TRACE })).toBe(TRACE.slice(0, REFERENCE_LENGTH));
+    expect(referenceOf(headers(null), { traceId: TRACE })).toBe(
+      TRACE.slice(0, REFERENCE_LENGTH),
+    );
   });
 
   it('prefers the header', () => {
@@ -52,7 +56,12 @@ describe('referenceOf', () => {
 
 describe('withReference', () => {
   it('adds a plain, copyable sentence', () => {
-    expect(withReference('The logbook answered with an error (HTTP 500).', 'abc123def456')).toBe(
+    expect(
+      withReference(
+        'The logbook answered with an error (HTTP 500).',
+        'abc123def456',
+      ),
+    ).toBe(
       'The logbook answered with an error (HTTP 500). Reference: abc123def456.',
     );
   });

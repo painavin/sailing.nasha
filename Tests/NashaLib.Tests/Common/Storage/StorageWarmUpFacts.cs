@@ -5,7 +5,8 @@
  *
  * Abstract
  *
- *      The warm-up runs once at host start, never blocks or stops the host, and a failure is logged as an error.
+ *      The warm-up runs once at host start, never blocks or stops the host, and
+ *      a failure is logged as an error.
  *
  * Author
  *
@@ -29,7 +30,8 @@ namespace NashaLib.Tests;
 
 public class StorageWarmUpFacts
 {
-    private sealed class FakeWarmUp(Func<CancellationToken, Task> run) : IStorageWarmUp
+    private sealed class FakeWarmUp(Func<CancellationToken, Task> run)
+        : IStorageWarmUp
     {
         public int Runs;
 
@@ -42,14 +44,21 @@ public class StorageWarmUpFacts
 
     private sealed class CapturingLogger : ILogger<StorageWarmUpService>
     {
-        public List<(LogLevel Level, Exception? Exception)> Entries { get; } = [];
+        public List<(LogLevel Level, Exception? Exception)> Entries { get; } =
+        [];
 
-        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        public IDisposable? BeginScope<TState>(TState state)
+            where TState : notnull => null;
 
         public bool IsEnabled(LogLevel logLevel) => true;
 
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
-            Entries.Add((logLevel, exception));
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter
+        ) => Entries.Add((logLevel, exception));
     }
 
     [Fact]
@@ -57,7 +66,10 @@ public class StorageWarmUpFacts
     {
         TaskCompletionSource release = new();
         FakeWarmUp warmUp = new(_ => release.Task);
-        using StorageWarmUpService service = new StorageWarmUpService(warmUp, new CapturingLogger());
+        using StorageWarmUpService service = new StorageWarmUpService(
+            warmUp,
+            new CapturingLogger()
+        );
 
         await service.StartAsync(CancellationToken.None);
         Assert.False(service.ExecuteTask!.IsCompleted);
@@ -72,19 +84,30 @@ public class StorageWarmUpFacts
     {
         CapturingLogger logger = new();
         InvalidOperationException boom = new("no token");
-        using StorageWarmUpService service = new StorageWarmUpService(new FakeWarmUp(_ => Task.FromException(boom)), logger);
+        using StorageWarmUpService service = new StorageWarmUpService(
+            new FakeWarmUp(_ => Task.FromException(boom)),
+            logger
+        );
 
         await service.StartAsync(CancellationToken.None);
         await service.ExecuteTask!;
 
-        Assert.Equal((LogLevel.Error, (Exception?)boom), Assert.Single(logger.Entries));
+        Assert.Equal(
+            (LogLevel.Error, (Exception?)boom),
+            Assert.Single(logger.Entries)
+        );
     }
 
     [Fact]
     public async Task StoppingTheHostMidWarmUpIsNotAnError()
     {
         CapturingLogger logger = new();
-        using StorageWarmUpService service = new StorageWarmUpService(new FakeWarmUp(async token => await Task.Delay(Timeout.Infinite, token)), logger);
+        using StorageWarmUpService service = new StorageWarmUpService(
+            new FakeWarmUp(async token =>
+                await Task.Delay(Timeout.Infinite, token)
+            ),
+            logger
+        );
 
         await service.StartAsync(CancellationToken.None);
         await service.StopAsync(CancellationToken.None);
@@ -96,13 +119,23 @@ public class StorageWarmUpFacts
     public void LocalGetsANoOpAndTheApiRegistersTheService()
     {
         IConfigurationRoot configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { [NashaOptions.EnvironmentKey] = "Local" })
+            .AddInMemoryCollection(
+                new Dictionary<string, string?>
+                {
+                    [NashaOptions.EnvironmentKey] = "Local",
+                }
+            )
             .Build();
-        IServiceCollection services = new ServiceCollection().AddNashaLib(configuration).AddNashaStorage(configuration);
+        IServiceCollection services = new ServiceCollection()
+            .AddNashaLib(configuration)
+            .AddNashaStorage(configuration);
 
         using ServiceProvider provider = services.BuildServiceProvider();
 
-        Assert.Equal("NoStorageWarmUp", provider.GetRequiredService<IStorageWarmUp>().GetType().Name);
+        Assert.Equal(
+            "NoStorageWarmUp",
+            provider.GetRequiredService<IStorageWarmUp>().GetType().Name
+        );
     }
 
     [Fact]
@@ -110,11 +143,19 @@ public class StorageWarmUpFacts
     {
         ServiceCollection services = new();
         IConfigurationRoot configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(new Dictionary<string, string?> { [NashaOptions.EnvironmentKey] = "Local" })
+            .AddInMemoryCollection(
+                new Dictionary<string, string?>
+                {
+                    [NashaOptions.EnvironmentKey] = "Local",
+                }
+            )
             .Build();
 
         services.AddNashaApi(configuration, new ServiceIdentity("test", "1"));
 
-        Assert.Contains(services, descriptor => descriptor.ServiceType == typeof(IHostedService) && descriptor.ImplementationType == typeof(StorageWarmUpService));
+        Assert.Contains(services, descriptor =>
+            descriptor.ServiceType == typeof(IHostedService)
+            && descriptor.ImplementationType == typeof(StorageWarmUpService)
+        );
     }
 }

@@ -5,8 +5,9 @@
  *
  * Abstract
  *
- *      Small synthetic Garmin MapShare KML for the tracking tests: the real structure with invented positions in the
- *      open South Indian Ocean and an invented device id and message text. No real data is ever copied here.
+ *      Small synthetic Garmin MapShare KML for the tracking tests: the real
+ *      structure with invented positions in the open South Indian Ocean and an
+ *      invented device id and message text. No real data is ever copied here.
  *
  * Author
  *
@@ -20,7 +21,8 @@ namespace NashaLib.Tests;
 
 internal static class GarminKmlFixtures
 {
-    // The invented device id and message text, which the tests assert never reach an output.
+    // The invented device id and message text, which the tests assert never
+    // reach an output.
     public const string FakeImei = "355999000111222";
 
     public const string FakeText = "Synthetic message text nobody wrote";
@@ -35,7 +37,8 @@ internal static class GarminKmlFixtures
 
         public string? When { get; init; } = "2025-06-15T22:08:45Z";
 
-        public string Coordinates { get; init; } = $"{FakeLongitudeText},{FakeLatitudeText},0";
+        public string Coordinates { get; init; } =
+            $"{FakeLongitudeText},{FakeLatitudeText},0";
 
         public string? ValidGpsFix { get; init; } = "True";
 
@@ -47,7 +50,8 @@ internal static class GarminKmlFixtures
 
         public string? Event { get; init; } = "Tracking message received.";
 
-        // A decoy that disagrees with `when`, to show the 12-hour text is never used.
+        // A decoy that disagrees with `when`, to show the 12-hour text is never
+        // used.
         public string TimeUtcText { get; init; } = "1/2/2000 1:02:03 AM";
     }
 
@@ -64,7 +68,9 @@ internal static class GarminKmlFixtures
         {
             if (value is not null)
             {
-                builder.Append($"<Data name=\"{name}\"><value>{value}</value></Data>");
+                builder.Append(
+                    $"<Data name=\"{name}\"><value>{value}</value></Data>"
+                );
             }
         }
 
@@ -78,15 +84,22 @@ internal static class GarminKmlFixtures
         Data("Valid GPS Fix", mark.ValidGpsFix);
         Data("Text", FakeText);
         Data("Event", mark.Event);
-        builder.Append($"</ExtendedData><Point><coordinates>{mark.Coordinates}</coordinates></Point></Placemark>");
+        builder.Append(
+            $"</ExtendedData><Point><coordinates>{mark.Coordinates}</coordinates></Point></Placemark>"
+        );
         return builder.ToString();
     }
 
-    // The final placemark Garmin adds: the whole track as a LineString, with no timestamp.
+    // The final placemark Garmin adds: the whole track as a LineString, with no
+    // timestamp.
     public const string TrackLine =
         "<Placemark><name>Track</name><LineString><coordinates>83.7,-41.2,0 83.8,-41.3,0</coordinates></LineString></Placemark>";
 
-    public static string Kml(IEnumerable<string> placemarks, bool namespaced = true) =>
+    public static string Kml(
+        IEnumerable<string> placemarks,
+        bool namespaced = true
+    ) =>
         $"<?xml version=\"1.0\" encoding=\"UTF-8\"?><kml{(namespaced ? " xmlns=\"http://www.opengis.net/kml/2.2\"" : string.Empty)}><Document><name>Synthetic</name>"
-        + string.Concat(placemarks) + "</Document></kml>";
+        + string.Concat(placemarks)
+        + "</Document></kml>";
 }

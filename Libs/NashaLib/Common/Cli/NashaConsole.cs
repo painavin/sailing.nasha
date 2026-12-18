@@ -5,7 +5,8 @@
  *
  * Abstract
  *
- *      The console as an injected service, so commands and the production guard can be tested.
+ *      The console as an injected service, so commands and the production guard
+ *      can be tested.
  *
  * Author
  *
@@ -21,7 +22,8 @@ namespace NashaLib.Common;
 
 public interface INashaConsole
 {
-    // False when stdin is redirected (pipes, CI), so nobody can be asked to confirm.
+    // False when stdin is redirected (pipes, CI), so nobody can be asked to
+    // confirm.
     bool IsInputInteractive { get; }
 
     // Columns to wrap to; 100 when there is no terminal (redirected output).
@@ -46,7 +48,9 @@ public sealed class SystemConsole : INashaConsole
         {
             try
             {
-                return Console.WindowWidth is > 0 and int width ? width : DefaultWidth;
+                return Console.WindowWidth is > 0 and int width
+                    ? width
+                    : DefaultWidth;
             }
             catch (IOException)
             {
@@ -59,6 +63,7 @@ public sealed class SystemConsole : INashaConsole
 
     public TextWriter Error => Console.Error;
 
-    public ValueTask<string?> ReadLineAsync(CancellationToken cancellationToken) =>
-        Console.In.ReadLineAsync(cancellationToken);
+    public ValueTask<string?> ReadLineAsync(
+        CancellationToken cancellationToken
+    ) => Console.In.ReadLineAsync(cancellationToken);
 }

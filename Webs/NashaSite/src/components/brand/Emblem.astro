@@ -10,8 +10,9 @@
  *
  * Abstract
  *
- *      INTERIM emblem until Shannon's vector files arrive: two interlocking wave ribbons after page 4, navy (right
- *      loop) and teal (left loop). The gap colour must match whatever is behind it.
+ *      INTERIM emblem until Shannon's vector files arrive: two interlocking
+ *      wave ribbons after page 4, navy (right loop) and teal (left loop). The
+ *      gap colour must match whatever is behind it.
  *
  * Author
  *
@@ -54,9 +55,16 @@ const gap = weight === 'bold' ? 7 : 5;
   aria-hidden={label ? undefined : 'true'}
   focusable="false"
 >
-  <g stroke="var(--emblem-gap, var(--color-page))" stroke-width={gap} paint-order="stroke">
+  <g
+    stroke="var(--emblem-gap, var(--color-page))"
+    stroke-width={gap}
+    paint-order="stroke"
+  >
     <path fill="var(--color-nasha-teal)" stroke="none" d={paths.teal}></path>
-    <path fill="var(--emblem-ribbon, var(--color-ribbon))" d={paths.navy}></path>
+    <path
+      fill="var(--emblem-ribbon, var(--color-ribbon))"
+      d={paths.navy}
+    ></path>
     <path fill="var(--color-nasha-teal)" d={paths.tealOver}></path>
     <path fill="var(--color-nasha-teal)" stroke="none" d={paths.heal}></path>
   </g>

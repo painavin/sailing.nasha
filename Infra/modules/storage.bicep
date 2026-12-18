@@ -1,5 +1,6 @@
-// The Functions storage account (svnashastorage): host state, Durable queues and tables, and the Flex deployment package.
-// Entra only: shared keys are off, so every caller (the app, the pipeline, people) goes through RBAC.
+// The Functions storage account (svnashastorage): host state, Durable queues
+// and tables, and the Flex deployment package. Entra only: shared keys are off,
+// so every caller (the app, the pipeline, people) goes through RBAC.
 param name string
 param location string
 param tags object
@@ -11,9 +12,12 @@ param mediaCorsOrigins array
 @description('Also allow http://localhost:7180 (NashaWeb) to reach the account from a browser; off in every real deployment.')
 param allowLocalhostCors bool = false
 
-// A browser PUT and GET of the SAS links the API hands out (LogbookApi media routes), and the map's ranged GET/HEAD of the basemap PMTiles
-// (docs/architecture/mapping/basemap-and-places.md). The one account-wide rule already allows range, if-match and if-none-match and exposes content-range,
-// accept-ranges, content-length and etag; nothing here grants access, which the link's signature and Entra still decide.
+// A browser PUT and GET of the SAS links the API hands out (LogbookApi media
+// routes), and the map's ranged GET/HEAD of the basemap PMTiles
+// (docs/architecture/mapping/basemap-and-places.md). The one account-wide rule
+// already allows range, if-match and if-none-match and exposes content-range,
+// accept-ranges, content-length and etag; nothing here grants access, which the
+// link's signature and Entra still decide.
 var localhostOrigins = allowLocalhostCors ? ['http://localhost:7180'] : []
 
 @description('Entra object id of the Owner (the CLI import, via az login); empty skips the grant.')
@@ -50,8 +54,10 @@ resource account 'Microsoft.Storage/storageAccounts@2026-09-01' = {
   }
 }
 
-// The processing requests (docs/architecture/tracking/gps-fix-processing.md section 3.2): one message per vessel after new positions arrive, and the queue that
-// holds a request that failed three times. The Functions identity already has Storage Queue Data Contributor (functionAppRoles.bicep).
+// The processing requests (docs/architecture/tracking/gps-fix-processing.md
+// section 3.2): one message per vessel after new positions arrive, and the
+// queue that holds a request that failed three times. The Functions identity
+// already has Storage Queue Data Contributor (functionAppRoles.bicep).
 resource queueService 'Microsoft.Storage/storageAccounts/queueServices@2026-09-01' = {
   parent: account
   name: 'default'
@@ -111,7 +117,9 @@ resource deploymentContainer 'Microsoft.Storage/storageAccounts/blobServices/con
   }
 }
 
-// The audit log (docs/architecture/common/security.md section 1 and docs/architecture/common/storage.md section 2): one append blob per vessel and UTC day, written by svnasha-fn (BlobAuditLog).
+// The audit log (docs/architecture/common/security.md section 1 and
+// docs/architecture/common/storage.md section 2): one append blob per vessel
+// and UTC day, written by svnasha-fn (BlobAuditLog).
 resource auditContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2026-09-01' = {
   parent: blobService
   name: 'audit'
@@ -126,8 +134,9 @@ param auditRetentionDays int = 2555
 @description('True once Navin has locked the audit policy: a locked policy only accepts Extend, so Bicep must stop writing it.')
 param auditPolicyLocked bool = false
 
-// Unlocked (docs/architecture/common/storage.md section 2): it protects now, and can still be shortened or removed until Navin locks it.
-// Protected append writes: blocks can be appended to an append blob, never changed or deleted.
+// Unlocked (docs/architecture/common/storage.md section 2): it protects now,
+// and can still be shortened or removed until Navin locks it. Protected append
+// writes: blocks can be appended to an append blob, never changed or deleted.
 resource auditImmutability 'Microsoft.Storage/storageAccounts/blobServices/containers/immutabilityPolicies@2026-09-01' = if (!auditPolicyLocked) {
   parent: auditContainer
   name: 'default'
@@ -137,14 +146,18 @@ resource auditImmutability 'Microsoft.Storage/storageAccounts/blobServices/conta
   }
 }
 
-// Once locked, only read: its period changes through Extend (docs/architecture/common/storage.md section 2), never through a deploy.
+// Once locked, only read: its period changes through Extend
+// (docs/architecture/common/storage.md section 2), never through a deploy.
 resource lockedAuditImmutability 'Microsoft.Storage/storageAccounts/blobServices/containers/immutabilityPolicies@2026-09-01' existing = if (auditPolicyLocked) {
   parent: auditContainer
   name: 'default'
 }
 
-// Photos and PDFs on project notes (docs/architecture/logbook/photos-and-attachments.md section 1): private, written and read only through the API's short-lived SAS links. svnasha-fn's
-// Storage Blob Data Owner at account scope (functionAppRoles.bicep) already includes the user-delegation key those links are signed with.
+// Photos and PDFs on project notes
+// (docs/architecture/logbook/photos-and-attachments.md section 1): private,
+// written and read only through the API's short-lived SAS links. svnasha-fn's
+// Storage Blob Data Owner at account scope (functionAppRoles.bicep) already
+// includes the user-delegation key those links are signed with.
 resource mediaContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2026-09-01' = {
   parent: blobService
   name: 'media'
@@ -153,8 +166,11 @@ resource mediaContainer 'Microsoft.Storage/storageAccounts/blobServices/containe
   }
 }
 
-// Raw position payloads (docs/architecture/tracking/position-data.md section 9): KML exports, check-in bodies and poll responses, gzip, named by content hash and never overwritten.
-// No immutability policy yet: retention is open (docs/architecture/tracking/position-data.md section 10), and a locked policy can't be undone.
+// Raw position payloads (docs/architecture/tracking/position-data.md section
+// 9): KML exports, check-in bodies and poll responses, gzip, named by content
+// hash and never overwritten. No immutability policy yet: retention is open
+// (docs/architecture/tracking/position-data.md section 10), and a locked policy
+// can't be undone.
 resource rawContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2026-09-01' = {
   parent: blobService
   name: 'raw'
@@ -163,8 +179,11 @@ resource rawContainer 'Microsoft.Storage/storageAccounts/blobServices/containers
   }
 }
 
-// The basemap (docs/architecture/mapping/basemap-and-places.md): one PMTiles file plus fonts and sprites, public map data. Private: the site reads it with a
-// short-lived read-only user-delegation SAS from GET /api/public-files/token, and the Owner writes the files with docs/architecture/mapping/basemap-and-places.md, Operations.
+// The basemap (docs/architecture/mapping/basemap-and-places.md): one PMTiles
+// file plus fonts and sprites, public map data. Private: the site reads it with
+// a short-lived read-only user-delegation SAS from GET /api/public-files/token,
+// and the Owner writes the files with
+// docs/architecture/mapping/basemap-and-places.md, Operations.
 resource basemapContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2026-09-01' = {
   parent: blobService
   name: 'basemap'
@@ -173,7 +192,8 @@ resource basemapContainer 'Microsoft.Storage/storageAccounts/blobServices/contai
   }
 }
 
-// The upload writes only this container, so the Owner gets it and not the account.
+// The upload writes only this container, so the Owner gets it and not the
+// account.
 resource ownerBasemapRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!empty(ownerPrincipalId)) {
   scope: basemapContainer
   name: guid(basemapContainer.id, ownerPrincipalId, blobDataContributorRoleId)
@@ -184,8 +204,10 @@ resource ownerBasemapRole 'Microsoft.Authorization/roleAssignments@2022-04-01' =
   }
 }
 
-// Photos for pages and the site's own documentation (docs/architecture/site/public-files.md): private, read by the browser with a short-lived read-only SAS
-// from GET /api/public-files/token. Everything in it is public to a visitor of a page that asks for it.
+// Photos for pages and the site's own documentation
+// (docs/architecture/site/public-files.md): private, read by the browser with a
+// short-lived read-only SAS from GET /api/public-files/token. Everything in it
+// is public to a visitor of a page that asks for it.
 resource siteContainer 'Microsoft.Storage/storageAccounts/blobServices/containers@2026-09-01' = {
   parent: blobService
   name: 'site'
@@ -194,7 +216,8 @@ resource siteContainer 'Microsoft.Storage/storageAccounts/blobServices/container
   }
 }
 
-// The Owner changes the files in Storage Explorer, so the Owner gets this container and not the account.
+// The Owner changes the files in Storage Explorer, so the Owner gets this
+// container and not the account.
 resource ownerSiteRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!empty(ownerPrincipalId)) {
   scope: siteContainer
   name: guid(siteContainer.id, ownerPrincipalId, blobDataContributorRoleId)
@@ -205,7 +228,8 @@ resource ownerSiteRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if
   }
 }
 
-// A leaked or abused basemap link shows up as egress (the real backstop beside the budget). The whole account counts: media too.
+// A leaked or abused basemap link shows up as egress (the real backstop beside
+// the budget). The whole account counts: media too.
 resource egressAlert 'Microsoft.Insights/metricAlerts@2018-03-01' = if (!empty(actionGroupId)) {
   name: egressAlertName
   location: 'global'
@@ -235,7 +259,8 @@ resource egressAlert 'Microsoft.Insights/metricAlerts@2018-03-01' = if (!empty(a
   }
 }
 
-// The import only appends audit entries, so the Owner gets the audit container, not the account.
+// The import only appends audit entries, so the Owner gets the audit container,
+// not the account.
 resource ownerAuditRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!empty(ownerPrincipalId)) {
   scope: auditContainer
   name: guid(auditContainer.id, ownerPrincipalId, blobDataContributorRoleId)

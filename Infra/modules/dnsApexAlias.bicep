@@ -1,4 +1,5 @@
-// Apex (@) A record as an Azure DNS alias of an Azure resource; a CNAME isn't allowed at the apex.
+// Apex (@) A record as an Azure DNS alias of an Azure resource; a CNAME isn't
+// allowed at the apex.
 param zoneName string
 param targetResourceId string
 param ttl int = 3600

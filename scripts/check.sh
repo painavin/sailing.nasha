@@ -62,8 +62,13 @@ check_dotnet() {
   dotnet build "$CHECK_SOLUTION" -m:1 -c Release --no-restore
   step "dotnet: test (Release)"
   dotnet test "$CHECK_SOLUTION" -m:1 -c Release --no-build
-  step "dotnet: format check"
-  dotnet format "$CHECK_SOLUTION" --verify-no-changes --no-restore
+  step "dotnet: tool restore"
+  dotnet tool restore
+  step "dotnet: format check (CSharpier owns layout)"
+  dotnet csharpier check .
+  step "dotnet: style and analyzer check"
+  dotnet format style "$CHECK_SOLUTION" --verify-no-changes --no-restore
+  dotnet format analyzers "$CHECK_SOLUTION" --verify-no-changes --no-restore
 }
 
 # CI jobs `site` and `e2e` (CI runs the end-to-end tests in their own job). CI sets CI=true, which makes Vitest and Playwright reject `.only`; the flags do the same here.

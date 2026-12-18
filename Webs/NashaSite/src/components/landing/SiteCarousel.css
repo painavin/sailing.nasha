@@ -1,6 +1,12 @@
-/* The Our story coverflow: Swiper's own styles are imported by SiteCarousel.tsx; these set the box, the dots and the themes. */
+/*
+ * The Our story coverflow: Swiper's own styles are imported by
+ * SiteCarousel.tsx; these set the box, the dots and the themes.
+ */
 .our-story-carousel {
-  /* Opaque, so the built-in photo underneath never shows through between the tilted photos. */
+  /*
+   * Opaque, so the built-in photo underneath never shows through between the
+   * tilted photos.
+   */
   background: var(--color-surface);
   --swiper-pagination-color: var(--color-accent);
   --swiper-pagination-bullet-inactive-color: var(--color-ink-muted);

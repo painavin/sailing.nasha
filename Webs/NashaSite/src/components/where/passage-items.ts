@@ -5,8 +5,8 @@
  *
  * Abstract
  *
- *      The Passages list holds Legs and Stays together, oldest first; both audiences build it from the same two
- *      lists.
+ *      The Passages list holds Legs and Stays together, oldest first; both
+ *      audiences build it from the same two lists.
  *
  * Author
  *
@@ -19,7 +19,8 @@ export type PassageItem =
   | { type: 'leg'; id: string; startedAt: string; feature: TrackFeature }
   | { type: 'stay'; id: string; startedAt: string; stay: StayPoint };
 
-// A Leg and a Stay that start together keep the Leg first, so the order is the same on every load.
+// A Leg and a Stay that start together keep the Leg first, so the order is the
+// same on every load.
 export function passageItems(
   legs: readonly TrackFeature[],
   stays: readonly StayPoint[],

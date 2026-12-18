@@ -9,7 +9,8 @@
  *
  * Abstract
  *
- *      The front end's boat data contract. Screens read only `boatData`; Phase 4a swaps the implementation.
+ *      The front end's boat data contract. Screens read only `boatData`; Phase
+ *      4a swaps the implementation.
  *
  * Author
  *
@@ -24,18 +25,27 @@ export interface GeoPoint {
   readonly lon: number;
 }
 
-/** boat-data section 1 power figures for today: solar made and power used since local midnight, and the house bank. */
+/**
+ * boat-data section 1 power figures for today: solar made and power used since
+ * local midnight, and the house bank.
+ */
 export interface PowerToday {
   readonly solarKwh: number;
   readonly usedKwh: number;
   readonly batteryPercent: number;
 }
 
-/** The parts of the boat data that are still placeholders; lifetime stats are real and live in lifetime-stats.ts. */
+/**
+ * The parts of the boat data that are still placeholders; lifetime stats are
+ * real and live in lifetime-stats.ts.
+ */
 export type SampleFeature = 'powerToday' | 'regionMap';
 
 export interface BoatDataSource {
-  /** Per feature: true while it shows placeholder values. Every screen showing one must carry the "Sample data" label. */
+  /**
+   * Per feature: true while it shows placeholder values. Every screen showing
+   * one must carry the "Sample data" label.
+   */
   readonly sample: Readonly<Record<SampleFeature, boolean>>;
   getPowerToday(signal?: AbortSignal): Promise<PowerToday>;
 }
@@ -49,8 +59,9 @@ export function sampleDataLabel(
   return source.sample[feature] ? SAMPLE_DATA_LABEL : undefined;
 }
 
-// Front-end twin of NashaLib/Boat/PlaceholderBoatData (back end comes later). Never feeds alarms,
-// maintenance or exports; the front end has none of those, and the back end must keep it that way.
+// Front-end twin of NashaLib/Boat/PlaceholderBoatData (back end comes later).
+// Never feeds alarms, maintenance or exports; the front end has none of those,
+// and the back end must keep it that way.
 export class PlaceholderBoatData implements BoatDataSource {
   readonly sample = { powerToday: true, regionMap: true } as const;
 

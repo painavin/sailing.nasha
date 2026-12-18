@@ -5,7 +5,8 @@
  *
  * Abstract
  *
- *      Seam for new random GUIDs (the sign-in name of a created code-shaped account), so tests are deterministic.
+ *      Seam for new random GUIDs (the sign-in name of a created code-shaped
+ *      account), so tests are deterministic.
  *
  * Author
  *

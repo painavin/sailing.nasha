@@ -29,11 +29,16 @@ interface ToolbarProps extends BaseProps {
   variant?: 'floating' | 'fixed' | undefined;
 }
 
-const FIELD_SELECTOR = 'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
+const FIELD_SELECTOR =
+  'input, textarea, select, [contenteditable]:not([contenteditable="false"])';
 
-const useToolbarNavigation = (toolbarRef: React.RefObject<HTMLDivElement | null>) => {
+const useToolbarNavigation = (
+  toolbarRef: React.RefObject<HTMLDivElement | null>,
+) => {
   const [items, setItems] = useState<HTMLElement[]>([]);
-  const initialContainerTabIndexRef = useRef<number | null | undefined>(undefined);
+  const initialContainerTabIndexRef = useRef<number | null | undefined>(
+    undefined,
+  );
 
   const collectItems = useCallback(() => {
     if (!toolbarRef.current) return [];
@@ -50,7 +55,9 @@ const useToolbarNavigation = (toolbarRef: React.RefObject<HTMLDivElement | null>
 
     if (initialContainerTabIndexRef.current === undefined) {
       initialContainerTabIndexRef.current =
-        toolbar.hasAttribute('tabindex') && toolbar.tabIndex >= 0 ? toolbar.tabIndex : null;
+        toolbar.hasAttribute('tabindex') && toolbar.tabIndex >= 0
+          ? toolbar.tabIndex
+          : null;
     }
 
     const updateItems = () => setItems(collectItems());
@@ -79,7 +86,8 @@ const useToolbarNavigation = (toolbarRef: React.RefObject<HTMLDivElement | null>
     shouldSelectOnEnter: ({ target }) => {
       const element = target as HTMLElement;
       const isTextField =
-        element.matches(FIELD_SELECTOR) && !element.matches('[type="checkbox"], [type="radio"]');
+        element.matches(FIELD_SELECTOR) &&
+        !element.matches('[type="checkbox"], [type="radio"]');
 
       return (
         items.includes(element) &&
@@ -104,7 +112,8 @@ const useToolbarNavigation = (toolbarRef: React.RefObject<HTMLDivElement | null>
 
     const handleBlur = (e: FocusEvent) => {
       const target = e.target as HTMLElement;
-      if (toolbar.contains(target)) target.removeAttribute('data-focus-visible');
+      if (toolbar.contains(target))
+        target.removeAttribute('data-focus-visible');
 
       const nextTarget = e.relatedTarget;
       const NodeConstructor = toolbar.ownerDocument.defaultView?.Node;
@@ -116,7 +125,10 @@ const useToolbarNavigation = (toolbarRef: React.RefObject<HTMLDivElement | null>
 
       if (leavesToolbar && initialContainerTabIndexRef.current != null) {
         queueMicrotask(() => {
-          if (toolbar.isConnected && !toolbar.contains(toolbar.ownerDocument.activeElement)) {
+          if (
+            toolbar.isConnected &&
+            !toolbar.contains(toolbar.ownerDocument.activeElement)
+          ) {
             toolbar.tabIndex = initialContainerTabIndexRef.current!;
             setSelectedIndex(-1);
           }
@@ -145,11 +157,14 @@ const useToolbarNavigation = (toolbarRef: React.RefObject<HTMLDivElement | null>
     // the selected index, so they still move focus out of it.
     const { activeElement } = toolbar.ownerDocument;
     const fieldKeepsFocus =
-      lastSelectedIndexRef.current === selectedIndex && activeElement?.matches(FIELD_SELECTOR);
+      lastSelectedIndexRef.current === selectedIndex &&
+      activeElement?.matches(FIELD_SELECTOR);
     lastSelectedIndexRef.current = selectedIndex;
 
     // A field that is an item can have a new index after the refresh.
-    const fieldIndex = fieldKeepsFocus ? items.indexOf(activeElement as HTMLElement) : -1;
+    const fieldIndex = fieldKeepsFocus
+      ? items.indexOf(activeElement as HTMLElement)
+      : -1;
     if (fieldIndex >= 0 && fieldIndex !== selectedIndex) {
       setSelectedIndex(fieldIndex);
       return;
@@ -190,7 +205,11 @@ const useToolbarNavigation = (toolbarRef: React.RefObject<HTMLDivElement | null>
     // refreshes when focus legitimately lives elsewhere (e.g. a popover
     // opened from the toolbar autofocused its input), and stealing focus
     // back would dismiss such overlays.
-    if (currentIndex >= 0 && toolbar.contains(activeElement) && !fieldKeepsFocus) {
+    if (
+      currentIndex >= 0 &&
+      toolbar.contains(activeElement) &&
+      !fieldKeepsFocus
+    ) {
       items[activeIndex]?.focus();
     }
   }, [selectedIndex, items, setSelectedIndex, toolbarRef]);
@@ -220,14 +239,21 @@ Toolbar.displayName = 'Toolbar';
 
 export const ToolbarGroup = forwardRef<HTMLDivElement, BaseProps>(
   ({ children, className, ...props }, ref) => (
-    <div ref={ref} role="group" className={cn('tiptap-toolbar-group', className)} {...props}>
+    <div
+      ref={ref}
+      role="group"
+      className={cn('tiptap-toolbar-group', className)}
+      {...props}
+    >
       {children}
     </div>
   ),
 );
 ToolbarGroup.displayName = 'ToolbarGroup';
 
-export const ToolbarSeparator = forwardRef<HTMLDivElement, BaseProps>(({ ...props }, ref) => (
-  <Separator ref={ref} orientation="vertical" decorative {...props} />
-));
+export const ToolbarSeparator = forwardRef<HTMLDivElement, BaseProps>(
+  ({ ...props }, ref) => (
+    <Separator ref={ref} orientation="vertical" decorative {...props} />
+  ),
+);
 ToolbarSeparator.displayName = 'ToolbarSeparator';

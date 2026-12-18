@@ -24,16 +24,22 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 
-
 namespace NashaLib.Common.Visits;
 
 public sealed record VisitTotalRow(
-    string? Country, string? Region, string Path, long Visits, long TotalMs);
+    string? Country,
+    string? Region,
+    string Path,
+    long Visits,
+    long TotalMs
+);
 
 // LastRolledDate is the UTC midnight that starts the last day added; null
 // before the first roll-up.
 public sealed record VisitTotals(
-    DateTimeOffset? LastRolledDate, IReadOnlyList<VisitTotalRow> Rows)
+    DateTimeOffset? LastRolledDate,
+    IReadOnlyList<VisitTotalRow> Rows
+)
 {
     public static VisitTotals Empty { get; } = new(null, []);
 }
@@ -48,14 +54,23 @@ public static class VisitRollupRule
     {
         DateTimeOffset utc = instant.ToUniversalTime();
         return new DateTimeOffset(
-            utc.Year, utc.Month, utc.Day, 0, 0, 0, TimeSpan.Zero);
+            utc.Year,
+            utc.Month,
+            utc.Day,
+            0,
+            0,
+            0,
+            TimeSpan.Zero
+        );
     }
 
     // Complete days after the last one added, oldest first, up to and
     // including yesterday. The first ever run adds yesterday only. A last
     // day in the future (the clock went back) gives none.
     public static IReadOnlyList<DateTimeOffset> DaysToRoll(
-        VisitTotals totals, DateTimeOffset now)
+        VisitTotals totals,
+        DateTimeOffset now
+    )
     {
         ArgumentNullException.ThrowIfNull(totals);
 
@@ -81,7 +96,10 @@ public static class VisitRollupRule
     // Null when the day was already added (a re-run or a late run changes
     // nothing). Otherwise the totals with the rows added.
     public static VisitTotals? Add(
-        VisitTotals totals, DateTimeOffset day, IEnumerable<VisitTotalRow> rows)
+        VisitTotals totals,
+        DateTimeOffset day,
+        IEnumerable<VisitTotalRow> rows
+    )
     {
         ArgumentNullException.ThrowIfNull(totals);
         ArgumentNullException.ThrowIfNull(rows);
@@ -113,8 +131,8 @@ public static class VisitRollupRule
 
         VisitTotalRow[] ordered =
         [
-            .. merged.Values
-                .OrderBy(row => row.Country, StringComparer.Ordinal)
+            .. merged
+                .Values.OrderBy(row => row.Country, StringComparer.Ordinal)
                 .ThenBy(row => row.Region, StringComparer.Ordinal)
                 .ThenBy(row => row.Path, StringComparer.Ordinal),
         ];

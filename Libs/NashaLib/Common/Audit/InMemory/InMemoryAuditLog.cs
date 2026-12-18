@@ -22,7 +22,6 @@ using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 
-
 namespace NashaLib.Common;
 
 public sealed class InMemoryAuditLog : IAuditLog
@@ -42,7 +41,10 @@ public sealed class InMemoryAuditLog : IAuditLog
         }
     }
 
-    public Task AppendAsync(AuditEntry entry, CancellationToken cancellationToken)
+    public Task AppendAsync(
+        AuditEntry entry,
+        CancellationToken cancellationToken
+    )
     {
         ArgumentNullException.ThrowIfNull(entry);
         entry.EnsureValid();

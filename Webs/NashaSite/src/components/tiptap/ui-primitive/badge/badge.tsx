@@ -25,7 +25,8 @@ import '@site/components/tiptap/ui-primitive/badge/badge.scss';
 export type BadgeSize = 'small' | 'compact' | 'default' | 'large';
 
 export interface BadgeProps extends React.HTMLAttributes<HTMLDivElement> {
-  variant?: 'ghost' | 'white' | 'gray' | 'green' | 'yellow' | 'default' | undefined;
+  variant?:
+    'ghost' | 'white' | 'gray' | 'green' | 'yellow' | 'default' | undefined;
   size?: BadgeSize | undefined;
   appearance?: 'default' | 'subdued' | 'emphasized' | undefined;
   trimText?: boolean | undefined;

@@ -13,10 +13,12 @@
  *
  * Abstract
  *
- *      Where each environment keeps its data: the provider (Memory or Sqlite for Local, Cosmos for Test and Prod),
- *      the Cosmos account and database, the storage account's blob endpoint and the Local SQLite file. Bound from
- *      Nasha:Storage (app settings Nasha__Storage__*, functionApp.bicep), validated at startup. Access to Azure is
- *      by managed identity, never keys.
+ *      Where each environment keeps its data: the provider (Memory or Sqlite
+ *      for Local, Cosmos for Test and Prod), the Cosmos account and database,
+ *      the storage account's blob endpoint and the Local SQLite file. Bound
+ *      from Nasha:Storage (app settings Nasha__Storage__*, functionApp.bicep),
+ *      validated at startup. Access to Azure is by managed identity, never
+ *      keys.
  *
  * Author
  *
@@ -26,7 +28,6 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
-
 using Microsoft.Extensions.Options;
 
 namespace NashaLib.Common;
@@ -34,6 +35,7 @@ namespace NashaLib.Common;
 public enum StorageProvider
 {
     Memory = 1,
+
     // A file on this machine; Local only.
     Sqlite = 2,
     Cosmos = 3,
@@ -45,7 +47,8 @@ public sealed class StorageOptions
 
     public const string DefaultCosmosDatabase = "nasha";
 
-    // Container names are fixed by Infra/modules/cosmos.bicep and storage.bicep, so they aren't settings.
+    // Container names are fixed by Infra/modules/cosmos.bicep and
+    // storage.bicep, so they aren't settings.
     public const string LogbookContainer = "logbook";
 
     // Posts (blog, journal, recipes).
@@ -70,18 +73,23 @@ public sealed class StorageOptions
     public const string DefaultSqlitePath = LocalDbFolder + "/nasha.db";
 
     // The private working folder, git-ignored.
-    private const string LocalDbFolder = NashaDataFolder.Name + "/" + NashaDataFolder.LocalDbName;
+    private const string LocalDbFolder =
+        NashaDataFolder.Name + "/" + NashaDataFolder.LocalDbName;
 
-    // Unset means the environment's default (Local: Memory; Test and Prod: Cosmos). A string, so an unknown value is a validation failure.
+    // Unset means the environment's default (Local: Memory; Test and Prod:
+    // Cosmos). A string, so an unknown value is a validation failure.
     public string? Provider { get; set; }
 
-    // Relative paths are under the repo root, so NashaWeb and NashaApp open the same file from any folder.
+    // Relative paths are under the repo root, so NashaWeb and NashaApp open the
+    // same file from any folder.
     public string SqlitePath { get; set; } = DefaultSqlitePath;
 
-    // Local with Sqlite: where the media files go; relative paths are under the repo root like SqlitePath.
+    // Local with Sqlite: where the media files go; relative paths are under the
+    // repo root like SqlitePath.
     public string MediaPath { get; set; } = DefaultMediaPath;
 
-    // Local with Sqlite: where raw payloads go; relative paths are under the repo root.
+    // Local with Sqlite: where raw payloads go; relative paths are under the
+    // repo root.
     public string RawPath { get; set; } = DefaultRawPath;
 
     // For example https://svnasha-cosmos.documents.azure.com:443/
@@ -92,23 +100,36 @@ public sealed class StorageOptions
     // For example https://svnashastorage.blob.core.windows.net/
     public Uri? BlobEndpoint { get; set; }
 
-    // For example https://svnashastorage.queue.core.windows.net/ ; unset means the blob endpoint's host with "queue" for "blob".
+    // For example https://svnashastorage.queue.core.windows.net/ ; unset means
+    // the blob endpoint's host with "queue" for "blob".
     public Uri? QueueEndpoint { get; set; }
 }
 
 public static class StorageProviders
 {
-    // Null when the text names no provider; an unset one is the environment's default.
-    public static StorageProvider? Resolve(string? text, NashaEnvironment? environment)
+    // Null when the text names no provider; an unset one is the environment's
+    // default.
+    public static StorageProvider? Resolve(
+        string? text,
+        NashaEnvironment? environment
+    )
     {
         if (string.IsNullOrWhiteSpace(text))
         {
-            return environment == NashaEnvironment.Local ? StorageProvider.Memory : StorageProvider.Cosmos;
+            return environment == NashaEnvironment.Local
+                ? StorageProvider.Memory
+                : StorageProvider.Cosmos;
         }
 
         foreach (StorageProvider candidate in Enum.GetValues<StorageProvider>())
         {
-            if (string.Equals(candidate.ToString(), text.Trim(), StringComparison.OrdinalIgnoreCase))
+            if (
+                string.Equals(
+                    candidate.ToString(),
+                    text.Trim(),
+                    StringComparison.OrdinalIgnoreCase
+                )
+            )
             {
                 return candidate;
             }
@@ -120,13 +141,22 @@ public static class StorageProviders
 
 public sealed class StorageOptionsValidator : IValidateOptions<StorageOptions>
 {
-    // The production accounts' names (Infra/main.bicep); only Prod may use them (design rule 2).
+    // The production accounts' names (Infra/main.bicep); only Prod may use them
+    // (design rule 2).
     public const string ProductionCosmosAccount = "svnasha-cosmos";
 
     public const string ProductionStorageAccount = "svnashastorage";
 
-    // Every Azure region name has one of these, and an environment name (the Bicep suffix) must not.
-    private static readonly string[] _regionWords = ["east", "west", "north", "south", "central"];
+    // Every Azure region name has one of these, and an environment name (the
+    // Bicep suffix) must not.
+    private static readonly string[] _regionWords =
+    [
+        "east",
+        "west",
+        "north",
+        "south",
+        "central",
+    ];
 
     private readonly NashaEnvironment? _environment;
 
@@ -141,70 +171,116 @@ public sealed class StorageOptionsValidator : IValidateOptions<StorageOptions>
         ArgumentNullException.ThrowIfNull(options);
 
         List<string> failures = new();
-        string providerKey = $"{StorageOptions.SectionName}:{nameof(StorageOptions.Provider)}";
-        StorageProvider? provider = StorageProviders.Resolve(options.Provider, _environment);
+        string providerKey =
+            $"{StorageOptions.SectionName}:{nameof(StorageOptions.Provider)}";
+        StorageProvider? provider = StorageProviders.Resolve(
+            options.Provider,
+            _environment
+        );
         if (provider is null)
         {
-            failures.Add($"{providerKey} '{options.Provider}' isn't one of Memory, Sqlite or Cosmos.");
+            failures.Add(
+                $"{providerKey} '{options.Provider}' isn't one of Memory, Sqlite or Cosmos."
+            );
         }
         else if (_environment == NashaEnvironment.Local)
         {
             // Design rule 2: Local never reaches Azure.
             if (provider == StorageProvider.Cosmos)
             {
-                failures.Add($"{providerKey} can't be Cosmos in Local (design rule 2); use Memory or Sqlite.");
+                failures.Add(
+                    $"{providerKey} can't be Cosmos in Local (design rule 2); use Memory or Sqlite."
+                );
             }
 
-            if (provider == StorageProvider.Sqlite && string.IsNullOrWhiteSpace(options.SqlitePath))
+            if (
+                provider == StorageProvider.Sqlite
+                && string.IsNullOrWhiteSpace(options.SqlitePath)
+            )
             {
-                failures.Add($"{StorageOptions.SectionName}:{nameof(StorageOptions.SqlitePath)} must name the database file.");
+                failures.Add(
+                    $"{StorageOptions.SectionName}:{nameof(StorageOptions.SqlitePath)} must name the database file."
+                );
             }
 
-            if (provider == StorageProvider.Sqlite && string.IsNullOrWhiteSpace(options.MediaPath))
+            if (
+                provider == StorageProvider.Sqlite
+                && string.IsNullOrWhiteSpace(options.MediaPath)
+            )
             {
-                failures.Add($"{StorageOptions.SectionName}:{nameof(StorageOptions.MediaPath)} must name the media folder.");
+                failures.Add(
+                    $"{StorageOptions.SectionName}:{nameof(StorageOptions.MediaPath)} must name the media folder."
+                );
             }
 
-            if (provider == StorageProvider.Sqlite && string.IsNullOrWhiteSpace(options.RawPath))
+            if (
+                provider == StorageProvider.Sqlite
+                && string.IsNullOrWhiteSpace(options.RawPath)
+            )
             {
-                failures.Add($"{StorageOptions.SectionName}:{nameof(StorageOptions.RawPath)} must name the raw payload folder.");
+                failures.Add(
+                    $"{StorageOptions.SectionName}:{nameof(StorageOptions.RawPath)} must name the raw payload folder."
+                );
             }
 
-            return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
+            return failures.Count == 0
+                ? ValidateOptionsResult.Success
+                : ValidateOptionsResult.Fail(failures);
         }
         else if (provider != StorageProvider.Cosmos)
         {
             // Never a fallback to memory, and never a file on the host.
-            failures.Add($"{providerKey} '{provider}' is only for Local; Test and Prod use Cosmos.");
+            failures.Add(
+                $"{providerKey} '{provider}' is only for Local; Test and Prod use Cosmos."
+            );
         }
 
         if (!IsHttpsEndpoint(options.CosmosEndpoint))
         {
-            failures.Add($"{StorageOptions.SectionName}:{nameof(StorageOptions.CosmosEndpoint)} must be the Cosmos account's https endpoint.");
+            failures.Add(
+                $"{StorageOptions.SectionName}:{nameof(StorageOptions.CosmosEndpoint)} must be the Cosmos account's https endpoint."
+            );
         }
-        else if (_environment != NashaEnvironment.Prod && IsProductionCosmos(options.CosmosEndpoint!))
+        else if (
+            _environment != NashaEnvironment.Prod
+            && IsProductionCosmos(options.CosmosEndpoint!)
+        )
         {
-            failures.Add($"{StorageOptions.SectionName}:{nameof(StorageOptions.CosmosEndpoint)} is production's account; only Prod may use it.");
+            failures.Add(
+                $"{StorageOptions.SectionName}:{nameof(StorageOptions.CosmosEndpoint)} is production's account; only Prod may use it."
+            );
         }
 
         if (string.IsNullOrWhiteSpace(options.CosmosDatabase))
         {
-            failures.Add($"{StorageOptions.SectionName}:{nameof(StorageOptions.CosmosDatabase)} must name the database.");
+            failures.Add(
+                $"{StorageOptions.SectionName}:{nameof(StorageOptions.CosmosDatabase)} must name the database."
+            );
         }
 
         if (!IsHttpsEndpoint(options.BlobEndpoint))
         {
-            failures.Add($"{StorageOptions.SectionName}:{nameof(StorageOptions.BlobEndpoint)} must be the storage account's https blob endpoint.");
+            failures.Add(
+                $"{StorageOptions.SectionName}:{nameof(StorageOptions.BlobEndpoint)} must be the storage account's https blob endpoint."
+            );
         }
-        else if (_environment != NashaEnvironment.Prod && IsProductionStorage(options.BlobEndpoint!))
+        else if (
+            _environment != NashaEnvironment.Prod
+            && IsProductionStorage(options.BlobEndpoint!)
+        )
         {
-            failures.Add($"{StorageOptions.SectionName}:{nameof(StorageOptions.BlobEndpoint)} is production's account; only Prod may use it.");
+            failures.Add(
+                $"{StorageOptions.SectionName}:{nameof(StorageOptions.BlobEndpoint)} is production's account; only Prod may use it."
+            );
         }
 
-        return failures.Count == 0 ? ValidateOptionsResult.Success : ValidateOptionsResult.Fail(failures);
+        return failures.Count == 0
+            ? ValidateOptionsResult.Success
+            : ValidateOptionsResult.Fail(failures);
     }
 
-    // The account itself, or one of its regional endpoints (svnasha-cosmos-eastus2).
+    // The account itself, or one of its regional endpoints
+    // (svnasha-cosmos-eastus2).
     public static bool IsProductionCosmos(Uri endpoint)
     {
         ArgumentNullException.ThrowIfNull(endpoint);
@@ -215,13 +291,19 @@ public sealed class StorageOptionsValidator : IValidateOptions<StorageOptions>
             return true;
         }
 
-        string? region = account.StartsWith(ProductionCosmosAccount + "-", StringComparison.Ordinal)
+        string? region = account.StartsWith(
+            ProductionCosmosAccount + "-",
+            StringComparison.Ordinal
+        )
             ? account[(ProductionCosmosAccount.Length + 1)..]
             : null;
-        // A region is one token of letters and digits (eastus2), so svnasha-cosmos-test-eastus2 isn't one.
+        // A region is one token of letters and digits (eastus2), so
+        // svnasha-cosmos-test-eastus2 isn't one.
         return region is not null
             && region.All(char.IsAsciiLetterOrDigit)
-            && _regionWords.Any(word => region.Contains(word, StringComparison.Ordinal));
+            && _regionWords.Any(word =>
+                region.Contains(word, StringComparison.Ordinal)
+            );
     }
 
     // The account itself, or its read-only secondary.
@@ -230,13 +312,16 @@ public sealed class StorageOptionsValidator : IValidateOptions<StorageOptions>
         ArgumentNullException.ThrowIfNull(endpoint);
 
         string account = AccountOf(endpoint);
-        return account == ProductionStorageAccount || account == ProductionStorageAccount + "-secondary";
+        return account == ProductionStorageAccount
+            || account == ProductionStorageAccount + "-secondary";
     }
 
     private static string AccountOf(Uri endpoint) =>
         endpoint.Host.Split('.')[0].ToLowerInvariant();
 
     private static bool IsHttpsEndpoint(Uri? endpoint) =>
-        endpoint is { IsAbsoluteUri: true } && endpoint.Scheme == Uri.UriSchemeHttps && endpoint.AbsolutePath == "/"
-            && string.IsNullOrEmpty(endpoint.Query);
+        endpoint is { IsAbsoluteUri: true }
+        && endpoint.Scheme == Uri.UriSchemeHttps
+        && endpoint.AbsolutePath == "/"
+        && string.IsNullOrEmpty(endpoint.Query);
 }

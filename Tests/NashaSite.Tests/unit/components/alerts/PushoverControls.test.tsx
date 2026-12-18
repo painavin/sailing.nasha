@@ -48,7 +48,10 @@ describe('PushoverControlsView', () => {
 
   it('offers Unsubscribe to someone who is, and says since when', () => {
     const html = controls({
-      state: { kind: 'ready', status: { subscribed: true, since: '2026-12-01T12:00:00+00:00' } },
+      state: {
+        kind: 'ready',
+        status: { subscribed: true, since: '2026-12-01T12:00:00+00:00' },
+      },
     });
     expect(html).toContain('Subscribed since');
     expect(html).toMatch(/<button[^>]*>Unsubscribe<\/button>/);
@@ -62,7 +65,9 @@ describe('PushoverControlsView', () => {
   });
 
   it('says plainly when the status could not be read', () => {
-    expect(controls({ state: { kind: 'failed' } })).toContain('Could not check your subscription');
+    expect(controls({ state: { kind: 'failed' } })).toContain(
+      'Could not check your subscription',
+    );
   });
 
   it('shows a failure as an alert and disables the button while busy', () => {
@@ -80,18 +85,27 @@ describe('PushoverControlsView', () => {
 
 describe('SubscribedReturnView', () => {
   it('shows the result in a polite status line with a link back to the account', () => {
-    const html = renderToStaticMarkup(<SubscribedReturnView state="subscribed" />);
+    const html = renderToStaticMarkup(
+      <SubscribedReturnView state="subscribed" />,
+    );
     expect(html).toMatch(
       /role="status"[^>]*aria-live="polite"[^>]*>You are subscribed\. Alarms will ring your phone\./,
     );
-    expect(html).toMatch(/<a [^>]*href="\/account\/"[^>]*>Back to your account<\/a>/);
+    expect(html).toMatch(
+      /<a [^>]*href="\/account\/"[^>]*>Back to your account<\/a>/,
+    );
   });
 
   it.each([
     ['unsubscribed', 'You are unsubscribed.'],
     ['declined', 'You did not subscribe.'],
-    ['invalid', 'That link is no longer valid. Go back to your account and press Subscribe again.'],
+    [
+      'invalid',
+      'That link is no longer valid. Go back to your account and press Subscribe again.',
+    ],
   ] as const)('says %s plainly', (state, text) => {
-    expect(renderToStaticMarkup(<SubscribedReturnView state={state} />)).toContain(text);
+    expect(
+      renderToStaticMarkup(<SubscribedReturnView state={state} />),
+    ).toContain(text);
   });
 });

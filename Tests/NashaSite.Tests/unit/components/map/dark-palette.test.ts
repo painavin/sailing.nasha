@@ -9,8 +9,8 @@
  *
  * Abstract
  *
- *      Tests: the dark map colours (contrast, the coast layer, the Seamap and GeoNames recolouring) and that the light
- *      style is untouched.
+ *      Tests: the dark map colours (contrast, the coast layer, the Seamap and
+ *      GeoNames recolouring) and that the light style is untouched.
  *
  * Author
  *
@@ -26,7 +26,11 @@ import {
   darkSeamapLayers,
   hslToHex,
 } from '@site/components/map/dark-palette';
-import { BASEMAP_SOURCE, TRACK_COLOURS, buildStyle } from '@site/components/map/style';
+import {
+  BASEMAP_SOURCE,
+  TRACK_COLOURS,
+  buildStyle,
+} from '@site/components/map/style';
 import { buildZoneStyle } from '@site/components/map/zone-style';
 import { zoneGeoJson } from '@site/components/map/zone-geo';
 import { seamapParts } from '@site/components/map/seamap-layers';
@@ -93,7 +97,9 @@ describe('the dark base map layers', () => {
     const ids = basemapLayers(BASEMAP_SOURCE, 'dark').map((layer) => layer.id);
     expect(ids[0]).toBe('background');
     expect(ids.indexOf('dark-coast')).toBe(ids.indexOf('water') + 1);
-    const earth = basemapLayers(BASEMAP_SOURCE, 'dark').find((layer) => layer.id === 'earth');
+    const earth = basemapLayers(BASEMAP_SOURCE, 'dark').find(
+      (layer) => layer.id === 'earth',
+    );
     expect(earth).toMatchObject({ paint: { 'fill-color': DARK_PALETTE.land } });
   });
 
@@ -105,7 +111,10 @@ describe('the dark base map layers', () => {
         'tiles.pmtiles',
         zoneGeoJson({ lon: 1, lat: 2 }, 25),
       );
-      for (const style of [buildStyle(theme, '/basemap', 'tiles.pmtiles', options), zone]) {
+      for (const style of [
+        buildStyle(theme, '/basemap', 'tiles.pmtiles', options),
+        zone,
+      ]) {
         const ids = style.layers.map((layer) => layer.id);
         expect(new Set(ids).size).toBe(ids.length);
         for (const layer of style.layers) {
@@ -141,7 +150,12 @@ describe('the dark Seamap and GeoNames colours', () => {
       },
     ]);
     expect(layer?.paint).toEqual({
-      'text-color': ['case', ['<=', 1, 2], DARK_PALETTE.seaDanger, DARK_PALETTE.seaLine],
+      'text-color': [
+        'case',
+        ['<=', 1, 2],
+        DARK_PALETTE.seaDanger,
+        DARK_PALETTE.seaLine,
+      ],
       'text-halo-color': `${DARK_PALETTE.halo}d9`,
       'text-halo-width': 2,
     });
@@ -149,9 +163,18 @@ describe('the dark Seamap and GeoNames colours', () => {
 
   it('draws the chart as before in the light theme and recoloured in the dark theme', () => {
     const light = seamapParts('/basemap', 'seamap.pmtiles', '/basemap/sprites');
-    expect(seamapParts('/basemap', 'seamap.pmtiles', '/basemap/sprites', 'light')).toEqual(light);
-    const dark = seamapParts('/basemap', 'seamap.pmtiles', '/basemap/sprites', 'dark');
-    expect(dark.areas.map((layer) => layer.id)).toEqual(light.areas.map((layer) => layer.id));
+    expect(
+      seamapParts('/basemap', 'seamap.pmtiles', '/basemap/sprites', 'light'),
+    ).toEqual(light);
+    const dark = seamapParts(
+      '/basemap',
+      'seamap.pmtiles',
+      '/basemap/sprites',
+      'dark',
+    );
+    expect(dark.areas.map((layer) => layer.id)).toEqual(
+      light.areas.map((layer) => layer.id),
+    );
     expect(JSON.stringify(dark.symbols)).not.toContain('"#333"');
     expect(JSON.stringify(light.symbols)).toContain('"#333"');
   });

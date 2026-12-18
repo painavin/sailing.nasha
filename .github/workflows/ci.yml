@@ -55,8 +55,13 @@ jobs:
           dotnet test Nasha.sln -m:1 -c Release --no-build
           --logger trx --results-directory "${{ github.workspace }}/TestResults"
 
+      # CSharpier owns layout (width 80); dotnet format keeps style and analyzer rules.
       - name: Format check
-        run: dotnet format Nasha.sln --verify-no-changes --no-restore
+        run: |
+          dotnet tool restore
+          dotnet csharpier check .
+          dotnet format style Nasha.sln --verify-no-changes --no-restore
+          dotnet format analyzers Nasha.sln --verify-no-changes --no-restore
 
       - name: Upload test results
         if: ${{ !cancelled() }}

@@ -4,11 +4,13 @@ import { cpSync, existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { defineConfig, type Plugin } from 'vite';
 
-// The site's own map code is imported through @site, not copied. Its bare imports resolve to this project's copies.
+// The site's own map code is imported through @site, not copied. Its bare
+// imports resolve to this project's copies.
 const site = fileURLToPath(new URL('../../../../Webs/NashaSite/src', import.meta.url));
 
-// MapLibre appends .json/.png to the sprite URL, so the chart's sprite sheet (shipped in the package) is served as plain
-// files under seamap-sprites/, beside the page.
+// MapLibre appends .json/.png to the sprite URL, so the chart's sprite sheet
+// (shipped in the package) is served as plain files under seamap-sprites/,
+// beside the page.
 const spriteDist = fileURLToPath(
   new URL('./node_modules/@openwaters/seamap/sprites/dist', import.meta.url),
 );
@@ -40,7 +42,8 @@ function seamapSprites(): Plugin {
 
 export default defineConfig({
   plugins: [react(), seamapSprites()],
-  // Served by NashaWeb under /local/splitter/; built into Apps/NashaWeb/Local/page, which the host copies and serves.
+  // Served by NashaWeb under /local/splitter/; built into
+  // Apps/NashaWeb/Local/page, which the host copies and serves.
   base: '/local/splitter/',
   resolve: {
     alias: { '@site': site },
@@ -50,7 +53,8 @@ export default defineConfig({
   server: {
     port: 5183,
     fs: { allow: ['.', site] },
-    // pnpm dev: the page from vite, the data from a NashaWeb already running (see docs/guides/splitter-analyzer.md).
+    // pnpm dev: the page from vite, the data from a NashaWeb already running
+    // (see docs/guides/splitter-analyzer.md).
     proxy: {
       '/local/splitter/api': 'http://localhost:7183',
       '/api/public-files': 'http://localhost:7183',

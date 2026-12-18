@@ -23,13 +23,10 @@
  */
 using System;
 using System.Collections.Generic;
-
 using Microsoft.ApplicationInsights;
 using Microsoft.ApplicationInsights.DataContracts;
 using Microsoft.Extensions.Logging;
-
 using NashaLib.Common.Visits;
-
 
 namespace NashaApi.Apis;
 
@@ -38,8 +35,17 @@ public static class VisitBots
     // Lower case; matched anywhere in the browser string.
     public static readonly IReadOnlyList<string> Markers =
     [
-        "bot", "crawler", "spider", "slurp", "headless", "lighthouse",
-        "curl", "wget", "python-requests", "scrapy", "monitor",
+        "bot",
+        "crawler",
+        "spider",
+        "slurp",
+        "headless",
+        "lighthouse",
+        "curl",
+        "wget",
+        "python-requests",
+        "scrapy",
+        "monitor",
     ];
 
     // A request with no browser string at all is a script, so it is flagged.
@@ -71,8 +77,9 @@ public sealed class ApplicationInsightsVisitSink(TelemetryClient telemetry)
 
         EventTelemetry events = new(visit.Name);
         events.Properties[VisitEventNames.VisitIdProperty] = visit.VisitId;
-        events.Properties[VisitEventNames.IsBotProperty] =
-            visit.IsBot ? "true" : "false";
+        events.Properties[VisitEventNames.IsBotProperty] = visit.IsBot
+            ? "true"
+            : "false";
         if (visit.Path is { } path)
         {
             events.Properties[VisitEventNames.PathProperty] = path;
@@ -108,6 +115,7 @@ public sealed partial class LogVisitSink(ILogger<LogVisitSink> logger)
 
     [LoggerMessage(
         Level = LogLevel.Information,
-        Message = "Visit {Path} (Local: not recorded)")]
+        Message = "Visit {Path} (Local: not recorded)"
+    )]
     private static partial void LogVisit(ILogger logger, string path);
 }

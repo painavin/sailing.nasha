@@ -10,9 +10,11 @@
  *
  * Abstract
  *
- *      The reader: the body text is TipTap's JSON document, drawn to React elements by TipTap's static renderer (no
- *      HTML string is ever set). Photos come from the media list by mediaId; every mark and node the editor can
- *      produce is drawn, with links limited to https, http and mailto and highlight colours to plain colour values.
+ *      The reader: the body text is TipTap's JSON document, drawn to React
+ *      elements by TipTap's static renderer (no HTML string is ever set).
+ *      Photos come from the media list by mediaId; every mark and node the
+ *      editor can produce is drawn, with links limited to https, http and
+ *      mailto and highlight colours to plain colour values.
  *
  * Author
  *
@@ -32,7 +34,8 @@ export interface PostBodyProps {
   body: string;
   media: readonly PostMediaResponse[];
   onReloadPhoto?: () => void;
-  // The article's header draws the title, so the body's first heading (the title) is left out.
+  // The article's header draws the title, so the body's first heading (the
+  // title) is left out.
   skipTitle?: boolean;
   // The list card draws the text only; its photos are the thumbnail.
   hidePhotos?: boolean;
@@ -47,7 +50,8 @@ interface ImageAttrs {
   textAlign?: string | null;
 }
 
-// A stored size is only a hint: it is held to a sane range, and the page's width still caps it.
+// A stored size is only a hint: it is held to a sane range, and the page's
+// width still caps it.
 const MIN_PHOTO_PX = 40;
 const MAX_PHOTO_PX = 2400;
 
@@ -57,15 +61,22 @@ function photoPx(value: number | null | undefined): number | undefined {
     : undefined;
 }
 
-function photoAlign(value: string | null | undefined): 'left' | 'center' | 'right' | undefined {
-  return value === 'left' || value === 'center' || value === 'right' ? value : undefined;
+function photoAlign(
+  value: string | null | undefined,
+): 'left' | 'center' | 'right' | undefined {
+  return value === 'left' || value === 'center' || value === 'right'
+    ? value
+    : undefined;
 }
 
-// Only these schemes are drawn as links; anything else (javascript:, data:) is plain text.
+// Only these schemes are drawn as links; anything else (javascript:, data:) is
+// plain text.
 const SAFE_LINK = /^(?:https?:|mailto:)/i;
 
-// A colour is a plain value: a hex colour, rgb(), hsl() or a site variable. Nothing that could load an address.
-const SAFE_COLOR = /^(?:#[0-9a-f]{3,8}|(?:rgb|hsl)a?\([0-9.,%\s/]+\)|var\(--[a-z0-9-]+\))$/i;
+// A colour is a plain value: a hex colour, rgb(), hsl() or a site variable.
+// Nothing that could load an address.
+const SAFE_COLOR =
+  /^(?:#[0-9a-f]{3,8}|(?:rgb|hsl)a?\([0-9.,%\s/]+\)|var\(--[a-z0-9-]+\))$/i;
 
 function headingText(node: JSONContent | undefined): string {
   return (node?.content ?? [])
@@ -74,7 +85,8 @@ function headingText(node: JSONContent | undefined): string {
     .trim();
 }
 
-// The body without its first heading when that is the title (or an empty heading nobody can read).
+// The body without its first heading when that is the title (or an empty
+// heading nobody can read).
 function withoutTitle(content: JSONContent, skipTitle: boolean): JSONContent {
   const first = content.content?.[0];
   if (first?.type !== 'heading') {
@@ -112,7 +124,8 @@ export function PostBody({
             }
             const attrs = node.attrs as ImageAttrs;
             const photo = media.find(
-              (item) => item.mediaId === attrs.mediaId && item.status === 'Ready',
+              (item) =>
+                item.mediaId === attrs.mediaId && item.status === 'Ready',
             );
             return (
               <PostPhoto
@@ -122,12 +135,16 @@ export function PostBody({
                 width={photoPx(attrs.width)}
                 height={photoPx(attrs.height)}
                 align={photoAlign(attrs.textAlign)}
-                {...(onReloadPhoto === undefined ? {} : { onReload: onReloadPhoto })}
+                {...(onReloadPhoto === undefined
+                  ? {}
+                  : { onReload: onReloadPhoto })}
               />
             );
           },
           youtube: ({ node }) => {
-            const id = youTubeId((node.attrs as { src?: string | null }).src ?? '');
+            const id = youTubeId(
+              (node.attrs as { src?: string | null }).src ?? '',
+            );
             return id === null ? null : (
               <div className="post-video aspect-video w-full overflow-hidden rounded-lg">
                 <iframe
@@ -143,11 +160,17 @@ export function PostBody({
             );
           },
           taskItem: ({ node, children }) => {
-            const checked = (node.attrs as { checked?: boolean }).checked === true;
+            const checked =
+              (node.attrs as { checked?: boolean }).checked === true;
             return (
-              <li data-type="taskItem" data-checked={checked ? 'true' : 'false'}>
+              <li
+                data-type="taskItem"
+                data-checked={checked ? 'true' : 'false'}
+              >
                 <input type="checkbox" checked={checked} disabled readOnly />
-                <span className="sr-only">{checked ? 'Done: ' : 'To do: '}</span>
+                <span className="sr-only">
+                  {checked ? 'Done: ' : 'To do: '}
+                </span>
                 <div>{children}</div>
               </li>
             );
@@ -168,7 +191,9 @@ export function PostBody({
           highlight: ({ mark, children }) => {
             const color = (mark.attrs as { color?: string | null }).color ?? '';
             return SAFE_COLOR.test(color) ? (
-              <mark style={{ backgroundColor: color, color: '#10151c' }}>{children}</mark>
+              <mark style={{ backgroundColor: color, color: '#10151c' }}>
+                {children}
+              </mark>
             ) : (
               <mark>{children}</mark>
             );

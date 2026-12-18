@@ -5,7 +5,8 @@
  *
  * Abstract
  *
- *      Unset visibility must mean Private (CLAUDE.md: new content defaults to Private).
+ *      Unset visibility must mean Private (CLAUDE.md: new content defaults to
+ *      Private).
  *
  * Author
  *
