@@ -39,6 +39,11 @@ public static class VisitEventNames
     public const string VisitIdProperty = "visitId";
 
     public const string VisibleMsMetric = "visibleMs";
+
+    // The Functions host's own request telemetry for the beacon route
+    // (the function PostVisit): its city, region and country come from the
+    // visitor's address, which Application Insights masks after the lookup.
+    public const string BeaconRequestName = "PostVisit";
 }
 
 public static class VisitQueries
@@ -62,18 +67,27 @@ public static class VisitQueries
                 Measurements["{VisitEventNames.VisibleMsMetric}"]))
                 by visitId = tostring(
                     Properties["{VisitEventNames.VisitIdProperty}"]);
+        let places = AppRequests
+            | where TimeGenerated >= visitFrom - 1h
+            | where TimeGenerated < visitTo + 1h
+            | where Name == "{VisitEventNames.BeaconRequestName}"
+            | summarize city = max(ClientCity),
+                region = max(ClientStateOrProvince),
+                country = max(ClientCountryOrRegion)
+                by OperationId;
         let visits = AppEvents
             | where TimeGenerated >= visitFrom and TimeGenerated < visitTo
             | where Name == "{VisitEventNames.Open}"
             | extend visitId = tostring(
                 Properties["{VisitEventNames.VisitIdProperty}"])
             | join kind=leftouter leaves on visitId
+            | join kind=leftouter places on OperationId
             | project t = TimeGenerated,
                 path = tostring(Properties["{VisitEventNames.PathProperty}"]),
                 isBot = tobool(Properties["{VisitEventNames.IsBotProperty}"]),
-                city = ClientCity,
-                region = ClientStateOrProvince,
-                country = ClientCountryOrRegion,
+                city,
+                region,
+                country,
                 ms = coalesce(ms, 0.0);
         """;
 
