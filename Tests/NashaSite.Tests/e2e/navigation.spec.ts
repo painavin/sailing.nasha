@@ -160,7 +160,7 @@ test.describe('the phone tab bar', () => {
     await ignoreApi(page, '**/api/public/passages');
   });
 
-  test('scrolls sideways, with an edge fade on the side that has more', async ({
+  test('scrolls sideways, with an arrow on the side that has more', async ({
     page,
   }) => {
     await page.goto('/');
@@ -175,6 +175,8 @@ test.describe('the phone tab bar', () => {
 
     await expect(nav).toHaveClass(/\bmore-r\b/);
     await expect(nav).not.toHaveClass(/\bmore-l\b/);
+    await expect(nav.locator('.edge-r')).toHaveCSS('opacity', '1');
+    await expect(nav.locator('.edge-l')).toHaveCSS('opacity', '0');
 
     await row.evaluate((element) => {
       element.scrollLeft = element.scrollWidth;
@@ -182,6 +184,33 @@ test.describe('the phone tab bar', () => {
 
     await expect(nav).toHaveClass(/\bmore-l\b/);
     await expect(nav).not.toHaveClass(/\bmore-r\b/);
+    await expect(nav.locator('.edge-r')).toHaveCSS('opacity', '0');
+    await expect(nav.locator('.edge-l')).toHaveCSS('opacity', '1');
+  });
+
+  test('shows a tab cut off at the edge, and the arrow scrolls', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await waitForAccount(page, 'signedOut');
+    const nav = siteTabs(page);
+    const row = nav.locator('ul');
+    test.skip(
+      !(await row.evaluate((el) => el.scrollWidth > el.clientWidth)),
+      'the six public tabs fit at this width',
+    );
+
+    const cutOff = await row.evaluate((element) => {
+      const edge = element.getBoundingClientRect().right;
+      return [...element.children].some((tab) => {
+        const box = tab.getBoundingClientRect();
+        return box.left < edge && box.right > edge;
+      });
+    });
+    expect(cutOff).toBe(true);
+
+    await nav.locator('.edge-r').click();
+    await expect(nav).toHaveClass(/\bmore-l\b/);
   });
 
   test('never scrolls the page itself sideways', async ({ page }) => {

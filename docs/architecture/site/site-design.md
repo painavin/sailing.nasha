@@ -169,7 +169,7 @@ Sticky, with the same two rows at every width.
   - **Hiding a tab is cosmetic**: the route rules gate the pages and NashaApi checks the area on every request.
   - Any element can use `data-show-for` the same way, as the "live position" box on Where we are does.
 - Signed-in tabs sit after a thin divider, with a lock icon and "(signed in only)" for screen readers.
-- **On a phone** the row scrolls sideways (the scrollbar is hidden) and an edge fade appears on whichever side has more tabs, only while the row overflows.
+- **On a phone** the row scrolls sideways (the scrollbar is hidden) a tab is left cut off at the edge, and an arrow on a page-colour fade appears on whichever side has more tabs, only while the row overflows. Tapping the arrow scrolls the row by about 60% of its width. The tab padding is adjusted so the cut-off tab is about half in view.
   - The current tab is scrolled into view on load.
   - Every tab is at least 48 px tall.
   - Not a bottom bar: there are six to eight tabs, more than a bottom bar holds.
@@ -193,7 +193,7 @@ Sticky, with the same two rows at every width.
      - If it fails or times out, the `/.auth/me` roles stay.
      - A Guest is sent home only from this step, when the server answered signed in with no site role; never from the provisional roles of step 2.
   After steps 2 and 3 the remembered entry is rewritten; a signed-out answer removes it and hides the tabs.
-  The tab bar redoes its edge fades on `TABS_CHANGED_EVENT` each time.
+  The tab bar redoes its arrows and cut-off on `TABS_CHANGED_EVENT` each time.
 - **Timeout and the checking state.**
   - Each of the header's two calls gives up after **10 s** (`ACCOUNT_FETCH_TIMEOUT_MS` in `src/lib/account-control.ts`, the one place that states it): a hung `/api/me` falls back to the `/.auth/me` roles, a hung `/.auth/me` reads as signed out.
   - While checking, the built page's **Sign in** link is there (it works without JavaScript, and most visitors are signed out).
