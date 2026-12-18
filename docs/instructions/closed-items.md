@@ -4,6 +4,7 @@
 
 | # | Item | Closed |
 |---|---|---|
+| 164 | The flaky Our story carousel spec: the order is read by Swiper's slide index with the carousel paused, and the turning and focus checks compare with the photo showing when they start (15 runs with 4 workers, 180 of 180) | 2026-12-17 |
 | 129 | The "at most 3 /api calls in flight per page load" rule is dropped and erased (site-design, observability, features, public-site-values, journal-design, three code comments); the logbook-concurrency e2e spec is removed and the overview unit test no longer asserts a peak; the health check and the public-site refresh still wait for the page's own calls | 2026-12-17 |
 | 162 | Two flaky tests found by the Public files checks: the listing cache test no longer assumes which of equal timestamps is evicted, and the allocation test compares the two smallest of seven samples; both committed | 2026-12-17 |
 | 156 | The chosen dark map colours are in the site (variant C: the base map, the coast, the Seamap layers, the labels and the zone picker); Navin's look at the real map is #163 | 2026-12-17 |

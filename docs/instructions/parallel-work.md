@@ -1,7 +1,7 @@
 # SV Nasha: parallel work with agents
 
-> Last updated: 2026-12-16 (the procedure moved to the agent-orchestration skill; integration of several streams is done by an integration agent).
-> How work is split between agents, and the rules agents work by. The short form of the rules is in [CLAUDE.md](../../.claude/CLAUDE.md#working-with-agents).
+> Last updated: 2026-12-17 (the branch, worktree and merge rules moved here from CLAUDE.md; the procedure is in the agent-orchestration skill; integration of several streams is done by an integration agent).
+> How work is split between agents, and the rules agents work by. The few rules that must never be missed are in [CLAUDE.md](../../.claude/CLAUDE.md#working-with-agents); the detail is here.
 
 ## 1. The rule
 
@@ -27,7 +27,7 @@ Each step follows the same four stages. Only stage 2 runs in parallel.
 **The procedure is in the `agent-orchestration` skill** (`.claude/skills/agent-orchestration/SKILL.md`): splitting into streams, the shared contract and how agents copy it, briefs, progress files, pausing for review, resuming agents, triage into the open items, inspecting a branch with a local server, the integration agent's steps and cleanup. Building a whole feature from a design is the `feature-builder` skill.
 
 **What stays here, always in force:**
-- **One worktree per agent, always**, on its own branch (rules and first steps in [CLAUDE.md](../../.claude/CLAUDE.md#working-with-agents)); each agent has its own ports and `.nasha-data/localdb`.
+- **One worktree per agent, always**, on its own branch (rules and first steps in [section 3](#3-branches-worktrees-and-merging)); each agent has its own ports and `.nasha-data/localdb`.
 - **What every agent's brief contains:** the goal and the architecture document to build to; the files it owns; the contract files it must not change; what counts as done ([definition of done](../../.claude/CLAUDE.md#definition-of-done)); the doc it updates; the test placement; and one line that it does not edit `docs/instructions/open-items.md` and reports its open questions, leftovers and follow-ups instead.
 - **Every agent plans first and reports as it goes** (Navin, 2026-12-08): 3 to 8 steps with weights in tens adding to 100, written to `.claude/progress/<stream>.md`, each ticked the moment it is done, one line to the main chat per step, and any blocked edit or denial reported at once.
 - **Several streams are integrated by an integration agent into a new branch, never `main`** (Navin, 2026-12-16). One agent's branch goes into `main` by the main session only when Navin says so.
@@ -38,3 +38,19 @@ Each step follows the same four stages. Only stage 2 runs in parallel.
 - **Only one stream runs servers on the fixed ports** (NashaWeb on 7180, Astro on 4321). Other streams test through `dotnet test` and Vitest, or are given their own ports in their brief.
 - **Downloads often fail on the first try on this Mac.** Briefs tell agents to retry `pnpm install` and `dotnet restore` once before reporting a failure.
 - **Agent worktrees start from the last pushed commit (`origin/main`), not from local commits.** A contract that is not pushed is missing from the agents' worktrees: each agent copies the listed files from the main checkout (see the skill).
+
+## 3. Branches, worktrees and merging
+
+Every agent works in its own git worktree and on its own branch (Navin's rule, 2026-12-09, branches added 2026-12-11; launch with `isolation: "worktree"`). Never run an agent in the main working tree, and never ask an agent to edit files there.
+
+- **The branch is named `agent/<title>`**, where `<title>` is a short kebab-case name of the work the agent is assigned (for example `agent/passage-visibility`, `agent/settings-export-import`). The agent's first step is to rename its worktree branch (`git branch -m agent/<title>`) and to say it in its first progress line. One branch per assignment; a follow-up to the same assignment stays on the same branch.
+- **A worktree starts from the last pushed commit** (`origin/main`), not from local commits. The agent's second step is `git merge --ff-only main` to pick up the local `main`, and the brief says so when the work builds on unpushed commits.
+- **The agent commits its own work on its branch** (small commits are fine), runs its checks there and finishes the work there: code, tests, docs. It never commits to `main`, never merges into `main`, and never pushes any branch. Its report names the branch, its last commit and the output of `git diff --stat main...agent/<title>`; no patch files.
+- **The main session does the shared contract first** (records, interfaces, containers, tokens). **A separate integration agent merges several streams** (Navin's rule, 2026-12-16) into a new branch in its own worktree, when Navin asks for it; it removes the stubs and temporary members, regenerates the generated files, hooks the pieces together and runs the full build and checks, and never merges into `main` or pushes. If a permission check refuses it an action, it stops and reports. A **separate review agent** then reviews the result; review is required for safety-critical, visibility and location-privacy code.
+- **The main session merges a branch into `main` only when Navin says so, for that branch** (Navin's rule, 2026-12-11): `git merge agent/<title>`, conflicts resolved in the main session, then the full checks. Navin's merge instruction covers that merge commit; pushing is a separate approval. Until then the main session may read the branch (`git diff main...agent/<title>`) and review it, but never merges it unasked.
+- **Keep an agent's worktree and branch after its work is merged**, so the agent can be resumed for follow-ups; **delete them (`git worktree remove`, `git branch -D`) only when Navin says that stream is done** (Navin's rule, 2026-12-10; when he asks for a merge into an integration branch he may ask for the streams' worktrees and branches to be deleted with it). Agent branches are never pushed.
+- **Each agent gets its own ports** for servers and e2e (for example 7181, 7182) and its own `.nasha-data/localdb` database, so nothing is shared. Never use `git stash`, `checkout` or `reset` to move work between trees; a branch is moved only by a merge.
+- **To continue a finished agent's work after `main` has moved**, resume the same agent: it merges `main` into its own branch (`git merge main`) and settles any conflict there.
+- **Follow-up work goes to the agent that did the related work** (Navin's rule, 2026-12-10): resume it with SendMessage instead of launching a new one, because it already knows the code and its worktree is still there. If that agent is busy with another task, launch a new agent; a new agent starts from the last pushed commit, so its first step is `git merge --ff-only main`.
+- **Agents never create Azure resources, push, commit to `main`, or change the sandbox, allowlists or permissions**, and never edit `docs/instructions/open-items.md` (Navin's rule, 2026-12-11): they put open questions, leftovers and status in their final report, and the main session puts them on the list. It is the file that conflicts on every merge.
+
