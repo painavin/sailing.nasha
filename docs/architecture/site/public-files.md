@@ -1,7 +1,7 @@
 # Public files: one token route for every public container
 
 > Feature: [Public files](../../features.md#public-files).
-> Last updated: 2026-12-17 (section 4 chart: Local answers before the rate limit). Reviewed by Navin; the shared contract is written (`Libs/NashaApi/PublicFiles/PublicFilesContracts.cs`), the build is under way.
+> Last updated: 2026-12-20 (the carousel has no arrows, by decision; earlier: 2026-12-17; section 4 chart: Local answers before the rate limit). Reviewed by Navin; the shared contract is written (`Libs/NashaApi/PublicFiles/PublicFilesContracts.cs`), the build is under way.
 
 ## 1. The design in short
 
@@ -99,7 +99,7 @@ sequenceDiagram
 ### 5.1 First use: the Our story carousel
 
 - `humans.photo` stays in `site.ts` as the **built-in fallback**. A small island, `SiteCarousel`, replaces the static photo after load when `our-story/` has one or more files.
-- The photos are a **Swiper coverflow**: the centre photo large and in front, the previous and next tilted behind it at the sides, pagination dots below, turning by itself about every 5 seconds. A visible **Pause** control (WCAG 2.2.2) stops it, and so does focus inside it; reduced-motion visitors get one photo at a time with no tilt and no turning. Details: [public-files-site](public-files-site.md#3-the-carousel).
+- The photos are a **Swiper coverflow**: the centre photo large and in front, the previous and next tilted behind it at the sides, pagination dots below, turning by itself about every 5 seconds. A visible **Pause** control (WCAG 2.2.2) stops it, and so does focus inside it; reduced-motion visitors get one photo at a time with no tilt and no turning. **No previous and next arrows** (Navin, 2026-12-20; the arrow keys and the dots work). Details: [public-files-site](public-files-site.md#3-the-carousel).
 - **The carousel shows every image file in `our-story/`, whatever its name** (the folder is listed, not a fixed set of names). A photo's description is made from its file name (the extension and an optional number prefix removed, dashes as spaces: `02-at-the-helm.jpg` is "at the helm"). The carousel is announced as a carousel. Light and dark themes, keyboard use for the control, no layout shift (the box keeps the fallback photo's aspect ratio).
 
 ### 5.2 Second use: site documentation

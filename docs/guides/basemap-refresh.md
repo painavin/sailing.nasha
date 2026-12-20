@@ -1,6 +1,6 @@
 # Refreshing the basemap, GeoNames and Seamap files
 
-> Last updated: 2026-12-19. A checklist for the recurring chore. The reasons, the URL contract and the file formats are in [basemap and places](../architecture/mapping/basemap-and-places.md); this guide has the commands and nothing else.
+> Last updated: 2026-12-20 (the .nasha-data paths follow its folder layout). A checklist for the recurring chore. The reasons, the URL contract and the file formats are in [basemap and places](../architecture/mapping/basemap-and-places.md); this guide has the commands and nothing else.
 
 Do it when a newer map, place-name or seamark file is wanted. All three go into the private `basemap` container of `svnashastorage`, under a **dated name**, and the Owner chooses the file in Settings. Nothing changes in Bicep.
 
@@ -80,7 +80,7 @@ The script downloads the world file, converts it to a zoom 11 PMTiles file and c
    ```
 2. Build the file without uploading it (it stops if the result is over 600 MB):
    ```powershell
-   .nasha-data/geonames-pmtiles.ps1 -SkipUpload
+   Tests/Scripts/geonames-pmtiles.ps1 -SkipUpload
    ```
    Add `-SkipDownload` to reuse the zip already in `.nasha-data/geonames`, or `-Day yyyymmdd` to name the date. It takes about 5 to 10 minutes.
 3. Check the result:
@@ -89,11 +89,11 @@ The script downloads the world file, converts it to a zoom 11 PMTiles file and c
    - `pmtiles show .nasha-data/geonames/allCountries.pmtiles` says tile type `mvt`, min zoom 11, max zoom 11, about 507,000 tiles.
 4. Preview the upload (changes nothing; it also checks that the file has the **`region`** property and refuses it if not):
    ```powershell
-   .nasha-data/geonames-upload.ps1 -File .nasha-data/geonames/allCountries.pmtiles -WhatIf
+   Tests/Scripts/geonames-upload.ps1 -File .nasha-data/geonames/allCountries.pmtiles -WhatIf
    ```
 5. Upload it under today's date (it asks you to type the blob name, then reads the size back):
    ```powershell
-   .nasha-data/geonames-upload.ps1 -File .nasha-data/geonames/allCountries.pmtiles
+   Tests/Scripts/geonames-upload.ps1 -File .nasha-data/geonames/allCountries.pmtiles
    ```
    The read-back byte count must equal the local file size. Use a new dated name rather than overwriting; add `-BlobName geonames-yyyymmdd.pmtiles` to set it.
 6. Choose it and run a Reprocess (section 2, steps 1 to 4, "GeoNames file in use").
@@ -169,7 +169,7 @@ Only what NashaWeb serves in Local mode; production is not touched.
    ```
 5. Optional, the Seamap seamarks for the same area (78 MB for BVI to Florida; `-DryRun` first, `-Day yyyy-MM-dd`):
    ```powershell
-   .nasha-data/seamap-extract.ps1
+   Tests/Scripts/seamap-extract.ps1
    ```
 
 ## If it does not work
@@ -179,7 +179,7 @@ Only what NashaWeb serves in Local mode; production is not touched.
 | `az rest` says 403 | You lack Storage Blob Data Contributor on the account; check with `az role assignment list`. |
 | 400 about `x-ms-version` | Try an older version such as `2021-08-06`. |
 | `status` stays `pending` with no progress | Wait a few minutes and read it again; if still 0, cancel with `az storage blob copy cancel` and start again. |
-| `failed` or `aborted` | Read `reason` (`statusDescription`) and start again. A 4xx from `openwaters.io` usually means the `User-Agent` rule: cut a regional file instead (`.nasha-data/seamap-extract.ps1`, then upload it as in section 6). |
+| `failed` or `aborted` | Read `reason` (`statusDescription`) and start again. A 4xx from `openwaters.io` usually means the `User-Agent` rule: cut a regional file instead (`Tests/Scripts/seamap-extract.ps1`, then upload it as in section 6). |
 | "The map is not set up yet." | No `maptiles-<yyyymmdd>.pmtiles` is chosen, or the chosen one is not in the container; the Basemap row in Settings says which. Copy one in (section 1) and choose it (section 2). |
 | The map is blank after a good copy | Check the container CORS and the token endpoint ([in Azure](../architecture/mapping/basemap-and-places.md#in-azure-production)). |
 | The upload script refuses the file | It has no `region` property, or the blob already exists. Rebuild it with section 4, step 2, or use a new `-BlobName`. |

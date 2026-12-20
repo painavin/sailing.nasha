@@ -35,6 +35,9 @@ public static class NashaDataFolder
 
     public const string SiteFilesRelative = Name + "/site-files";
 
+    // The settings export and import files (settings-<env>.json).
+    public const string SettingsFolderName = "settings";
+
     // The folder that holds global.json, looked for from `start` upwards; null
     // when there is none (a published app).
     public static string? FindRepositoryRoot(string start)

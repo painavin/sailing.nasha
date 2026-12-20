@@ -1,7 +1,7 @@
 # SV Nasha: technology, tools and dev setup
 
 > Feature: [Hosting and cost](../features.md#hosting-and-cost), [Ways of working](../features.md#ways-of-working).
-> Last updated: 2026-12-17 (the photo carousel; earlier: 2026-12-14 §10 trials list; 2026-12-11: §3 map data is self-hosted PMTiles, §5 telemetry has no TTL; 2026-12-08: §6 names: the availability test).
+> Last updated: 2026-12-20 (Tests/Scripts; earlier: 2026-12-17; the photo carousel; earlier: 2026-12-14 §10 trials list; 2026-12-11: §3 map data is self-hosted PMTiles, §5 telemetry has no TTL; 2026-12-08: §6 names: the availability test).
 > It goes with [features](../features.md).
 > Each row is marked as one of:
 > - **Decided**: agreed in discussion.
@@ -50,6 +50,8 @@ Webs/
                        tests in e2e/. dist/ is what Static Web Apps
                        deploys and what NashaWeb serves. Also staticwebapp.config.json.
 Tests/
+  Scripts/             Throwaway and operator scripts (PowerShell, bash, Python) for trying things
+                       against local or production data; not run by CI. The deploy and site scripts stay in scripts/
   NashaLib.Tests/      xUnit tests ("…Facts.cs") for the libraries, the API and the check-in contract
 Infra/                 Bicep templates, one parameter file per environment
 Build/                 Build output (bin/, obj/), set by Common.targets. Gitignored.

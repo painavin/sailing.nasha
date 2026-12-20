@@ -41,7 +41,6 @@ public sealed class RunBudgetGoneFacts
 
     private static readonly string[] _history =
     [
-        "full-review-report.md",
         "open-items.md",
         "closed-items.md",
         "RunBudgetGoneFacts.cs",

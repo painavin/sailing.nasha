@@ -96,7 +96,6 @@ Update this section at the end of each working session: one short paragraph, not
 | [Parallel work with agents](instructions/parallel-work.md) | The rules for splitting work between agents; the procedure is the agent-orchestration skill |
 | [Trials](instructions/trials.md) | Only the trials not yet closed |
 | [Open items](instructions/open-items.md) | The numbered list of what is open and who each item waits on. Start every session here |
-| [Full independent review report](instructions/full-review-report.md) | The one review of everything built (open item #118): findings by severity, what was checked, questions for Navin |
 | [Closed items](instructions/closed-items.md) | What was closed, one row per item, newest first |
 
 ## Source material

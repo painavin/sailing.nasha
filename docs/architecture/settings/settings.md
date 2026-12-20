@@ -1,7 +1,7 @@
 # Admin settings: how the settings system works
 
 > Feature: [Owner settings](../../features.md#owner-settings).
-> Last updated: 2026-12-19 (a save of a setting a run reads takes the run lock; the run lease setting is gone; the alert list check shared by the page, `settings set` and import; the visitor analytics setting removed; 2026-12-16 the settings search described; 2026-12-11: section 11 export and import; section 9 the Who is alerted card). This is the guide: how the settings store, API and page work. Every setting and its default is in the generated [settings reference](../../guides/settings-reference.md).
+> Last updated: 2026-12-20 (the .nasha-data paths follow its folder layout; earlier 2026-12-19: a save of a setting a run reads takes the run lock; the run lease setting is gone; the alert list check shared by the page, `settings set` and import; the visitor analytics setting removed; 2026-12-16 the settings search described; 2026-12-11: section 11 export and import; section 9 the Who is alerted card). This is the guide: how the settings store, API and page work. Every setting and its default is in the generated [settings reference](../../guides/settings-reference.md).
 
 ## 1. What it is
 
@@ -334,7 +334,7 @@ NashaApp settings import --file <path> [--apply] [--env local|prod]
 ```
 
 - **export** writes the current effective values (the stored value, or the default when nothing is stored).
-  - `--template` writes the catalog defaults instead and reads no stored value. The default path is `<repo root>/.nasha-data/settings-<env>.json`.
+  - `--template` writes the catalog defaults instead and reads no stored value. The default path is `<repo root>/.nasha-data/settings/settings-<env>.json`.
   - On prod it needs the typed `prod` **and** the owner sign-in check, like an apply, because the file holds real zones and emails (`settings list` still needs only the typed word). Any `--file` path is accepted.
 - **import** is a **dry run unless `--apply`**: it prints a diff and writes nothing.
   - On prod, the dry run and `--apply` both need the typed `prod` and the owner sign-in check. **Environment check:** the file's `exportedFrom` must match `--env`; if it differs the dry run prints a warning (and `--apply` still goes ahead: it is the confirmation).

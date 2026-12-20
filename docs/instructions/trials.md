@@ -1,12 +1,12 @@
 # SV Nasha: trials
 
-> Last updated: 2026-12-14.
+> Last updated: 2026-12-20.
 > This file holds only the trials not yet closed. Every closed trial (decided and built) has been removed; its outcome is in the owning docs. The list, with the numbers, is in [tech-stack §10](../architecture/tech-stack.md#10-trials-to-run-first).
 
 ## Trial 1: boat sign-in through the site's `/api`
 
 **Question:** does the boat's Entra access token (client credentials with a certificate) reach `svnasha-fn` through the Static Web Apps proxy in `Authorization`, or must it travel in `X-Boat-Authorization`?
-**Status:** prepared, never run; the boat side is not built yet. The echo endpoint (`POST /api/boat/trial-echo`) and `scripts/trial1-get-token-and-call.sh` exist.
+**Status:** prepared, never run; the boat side is not built yet. The echo endpoint (`POST /api/boat/trial-echo`) and `Tests/Scripts/trial1-get-token-and-call.sh` exist.
 **Held in:** the token checks, the refresh rule and the header fallback are in [boat check-in §2](../architecture/boat/boat-checkin.md#2-how-the-boats-token-is-checked-and-renewed); the registrations and settings it needs are in [dev-setup §5b](../guides/dev-setup.md#5b-boat-sign-in-the-entra-registrations-and-settings).
 
 ## Never run

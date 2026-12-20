@@ -261,7 +261,7 @@ The shared list (`post-extensions.ts`) holds what decides what a document can co
 | Placeholder, Selection | `@tiptap/extensions` | **installed by the CLI** | editor only |
 | Task list and task item, horizontal rule | `@tiptap/extension-list`, `@tiptap/extension-horizontal-rule` | **installed by the CLI** | shared (the reader draws them) |
 | Typography, find and replace | `@tiptap/extension-typography`, `@tiptap/extension-find-and-replace` | **installed by the CLI** | editor only (no saved node or mark) |
-| FileHandler (drop a file onto the text) | `@tiptap/extension-file-handler` | **installed by hand** (`.nasha-data/add-editor-packages.sh`) | editor only |
+| FileHandler (drop a file onto the text) | `@tiptap/extension-file-handler` | **installed by hand** (a one-off script, not kept) | editor only |
 
 Other packages come with the template and are listed in section 5.5. All `@tiptap/*` stay one exact version; `pnpm audit` once.
 

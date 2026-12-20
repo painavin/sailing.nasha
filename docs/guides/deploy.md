@@ -1,6 +1,6 @@
 # Runbook: deploying and publishing SV Nasha
 
-> Last updated: 2026-12-19 (linked-auth note; earlier: 2026-12-10; §4.2 the basemap container, role, egress alert and upload; 2026-12-09: §4 storage settings come before the API that needs them, §4.1 the media container and CORS, locking the audit log, and the outside health check, deferred).
+> Last updated: 2026-12-20 (the .nasha-data paths follow its folder layout; earlier 2026-12-19: linked-auth note; earlier: 2026-12-10; §4.2 the basemap container, role, egress alert and upload; 2026-12-09: §4 storage settings come before the API that needs them, §4.1 the media container and CORS, locking the audit log, and the outside health check, deferred).
 > How to operate the Azure infrastructure: routine Bicep deploys, rebuilding from nothing, rolling back and recovering.
 > Day-to-day publishing of the site and the API (CI's `publish-site`, `publish-fn` and `verify-live`, `scripts/publish.sh`, the sandbox domains) is in [dev-setup §5a](dev-setup.md#5a-publishing-the-site-and-the-api) and isn't repeated here.
 > Names come and [tech-stack §6](../architecture/tech-stack.md#6-azure-layout); CI/CD from [tech-stack §7](../architecture/tech-stack.md#7-cicd-and-code-quality).
@@ -230,7 +230,7 @@ The Stay work changed the splitter rules ([gps-fix-processing §5.3](../architec
 Nothing else is lost: GPS fixes are untouched, and the reprocess carries over every hidden passage and every Owner-set kind.
 
 1. **Publish** by pushing to `main` (CI's `publish-fn` and `publish-site`).
-   **Setup for any production run of `NashaApp`:** the CLI reads three public production values and your Entra object id from the environment: `Nasha__Storage__CosmosEndpoint` (`https://svnasha-cosmos.documents.azure.com:443/`), `Nasha__Storage__BlobEndpoint` (`https://svnashastorage.blob.core.windows.net/`), `Nasha__SecretStore__VaultName` (`svnasha-kv`) and `NASHA_OWNER_OBJECT_ID` (`az ad signed-in-user show --query id -o tsv`, needed to write). `~/.nasha-data/reprocess-prod-stays.ps1` sets them for one run and removes them afterwards.
+   **Setup for any production run of `NashaApp`:** the CLI reads three public production values and your Entra object id from the environment: `Nasha__Storage__CosmosEndpoint` (`https://svnasha-cosmos.documents.azure.com:443/`), `Nasha__Storage__BlobEndpoint` (`https://svnashastorage.blob.core.windows.net/`), `Nasha__SecretStore__VaultName` (`svnasha-kv`) and `NASHA_OWNER_OBJECT_ID` (`az ad signed-in-user show --query id -o tsv`, needed to write). `Tests/Scripts/reprocess-prod-stays.ps1` sets them for one run and removes them afterwards.
 2. **Dry run** with your own sign-in: `NashaApp tracking process --reprocess --env prod`. Read its "Hidden passages" and "Stays" lines; if some have no matching segment after the run, the dry run prints a WARNING, and `--apply` accepts it: those become visible again.
 3. **Apply:** `NashaApp tracking process --apply --reprocess --env prod` (read the WARNING from step 2 first; `--apply` accepts it), then `NashaApp tracking stats --apply --env prod`.
 4. **Check:** the public Where we are page shows the passages and Stays again, and the stats page shows the night counters.
@@ -396,18 +396,18 @@ Uses `NashaApp settings export` and `import` ([admin settings §11](../architect
 
 1. **Get a file to edit.** For a new site, a template of the defaults; to restore or tidy, the current values:
    ```bash
-   dotnet run --project Apps/NashaApp -- settings export --template --file .nasha-data/settings-template.json
-   dotnet run --project Apps/NashaApp -- settings export --env prod --file .nasha-data/settings-prod.json   # type prod; your Azure sign-in is checked too
+   dotnet run --project Apps/NashaApp -- settings export --template --file .nasha-data/settings/settings-template.json
+   dotnet run --project Apps/NashaApp -- settings export --env prod --file .nasha-data/settings/settings-prod.json   # type prod; your Azure sign-in is checked too
    ```
 2. **Edit it.** Change only the `value` of the settings you want; delete the entries you don't care about, or keep them (an unchanged value writes nothing).
 3. **Dry run on prod** (type `prod`; your Azure sign-in is checked; prints a diff, writes nothing, marks the lines that loosen an alarm or privacy setting). If the file came from another environment (`exportedFrom`), it warns:
    ```bash
-   dotnet run --project Apps/NashaApp -- settings import --env prod --file .nasha-data/settings-prod.json
+   dotnet run --project Apps/NashaApp -- settings import --env prod --file .nasha-data/settings/settings-prod.json
    ```
 4. **Read the diff.** Correct any "invalid" line first: one invalid entry refuses the whole file. An import writes only the keys the file names; there is no reset-everything option.
 5. **Apply** (type `prod`; your Azure sign-in is checked):
    ```bash
-   dotnet run --project Apps/NashaApp -- settings import --env prod --file .nasha-data/settings-prod.json --apply
+   dotnet run --project Apps/NashaApp -- settings import --env prod --file .nasha-data/settings/settings-prod.json --apply
    ```
 6. **Check**: run the dry run again; it should say `0 changed`.
 

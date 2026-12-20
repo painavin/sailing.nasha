@@ -1779,7 +1779,12 @@ public sealed class SettingsFileFacts
         );
 
         Assert.Equal(
-            Path.Combine(repoRoot, NashaDataFolder.Name, "settings-prod.json"),
+            Path.Combine(
+                repoRoot,
+                NashaDataFolder.Name,
+                NashaDataFolder.SettingsFolderName,
+                "settings-prod.json"
+            ),
             defaultPath
         );
         Assert.Contains(

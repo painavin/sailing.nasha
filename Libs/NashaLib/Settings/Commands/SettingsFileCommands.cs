@@ -46,7 +46,7 @@ internal static class SettingsFileCommands
         Option<string?> file = new("--file")
         {
             Description =
-                "Where to write it. Default: <repo>/.nasha-data/settings-<env>.json. The default folder is git-ignored.",
+                "Where to write it. Default: <repo>/.nasha-data/settings/settings-<env>.json. The default folder is git-ignored.",
         };
         Option<bool> template = new("--template")
         {
@@ -134,6 +134,7 @@ internal static class SettingsFilePaths
             ? Path.Combine(
                 root,
                 NashaDataFolder.Name,
+                NashaDataFolder.SettingsFolderName,
                 $"settings-{environment.ToString().ToLowerInvariant()}.json"
             )
             : null;
