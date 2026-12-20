@@ -1,7 +1,7 @@
 # Visit telemetry: pages, time spent and where visitors are from, with no personal data stored
 
 > Feature: [Visit telemetry](../../features.md#visit-telemetry).
-> Last updated: 2026-12-17 (the latest visits load 20 at a time; server built, section 12). DRAFT FOR REVIEW: nothing here is built. Rewritten the same day after Navin's decision to store no IP address and nothing on the visitor's device (section 6).
+> Last updated: 2026-12-18 (the place of each visit comes from the beacon request telemetry, joined on OperationId; earlier: the latest visits load 20 at a time; server built, section 12). DRAFT FOR REVIEW: nothing here is built. Rewritten the same day after Navin's decision to store no IP address and nothing on the visitor's device (section 6).
 
 ## 1. The design in short
 

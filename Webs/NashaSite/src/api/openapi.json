@@ -6174,8 +6174,8 @@
           "last",
           "running",
           "requested",
-          "rebuildRequested",
-          "rebuildFailure",
+          "reprocessRequested",
+          "reprocessFailure",
           "nextRun",
           "lateGpsFixes"
         ],
@@ -6197,10 +6197,10 @@
           "requested": {
             "type": "boolean"
           },
-          "rebuildRequested": {
+          "reprocessRequested": {
             "type": "boolean"
           },
-          "rebuildFailure": {
+          "reprocessFailure": {
             "oneOf": [
               {
                 "type": "null"
@@ -6226,7 +6226,7 @@
       "ProcessPositionsRequest": {
         "type": "object",
         "properties": {
-          "rebuild": {
+          "reprocess": {
             "type": "boolean",
             "default": false
           },
@@ -6244,7 +6244,7 @@
         "required": [
           "status",
           "message",
-          "rebuild"
+          "reprocess"
         ],
         "type": "object",
         "properties": {
@@ -6254,7 +6254,7 @@
           "message": {
             "type": "string"
           },
-          "rebuild": {
+          "reprocess": {
             "type": "boolean"
           }
         }
@@ -6288,6 +6288,13 @@
             "items": {
               "$ref": "#/components/schemas/ProcessStepResponse"
             }
+          },
+          "processedUpTo": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },

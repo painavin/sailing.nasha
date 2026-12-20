@@ -200,6 +200,17 @@ public class TrackingApiFacts
             CancellationToken cancellationToken
         ) => throw new InvalidOperationException("reached the store");
 
+        public Task<Result<GpsFixTimeBounds?>> TimeBoundsAsync(
+            string vesselId,
+            CancellationToken cancellationToken
+        ) => throw new InvalidOperationException();
+
+        public Task<Result<int>> CountUpToAsync(
+            string vesselId,
+            DateTimeOffset end,
+            CancellationToken cancellationToken
+        ) => throw new InvalidOperationException();
+
         public Task<Result<IReadOnlyList<GpsFixCount>>> CountAsync(
             string vesselId,
             string? source,

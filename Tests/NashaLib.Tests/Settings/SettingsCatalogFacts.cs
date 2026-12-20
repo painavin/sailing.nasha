@@ -78,7 +78,7 @@ public sealed class SettingsCatalogFacts
             Assert.Contains(all, setting => setting.Area == slug)
         );
         Assert.True(
-            all.Count >= 105,
+            all.Count >= 104,
             $"The catalog should hold the whole inventory; it has {all.Count}."
         );
     }
@@ -200,12 +200,6 @@ public sealed class SettingsCatalogFacts
             typeof(PassageLogProcessor),
         [ProcessOptions.SectionName + ":DelayMinutes"] =
             typeof(ProcessRequests),
-        [ProcessOptions.SectionName + ":RunLeaseMinutes"] =
-            typeof(ProcessRunner),
-        [ProcessOptions.SectionName + ":RunBudgetSeconds"] =
-            typeof(ProcessRunner),
-        [ProcessOptions.SectionName + ":QueueStopMarginSeconds"] =
-            typeof(ProcessRunner),
         [SegmentOptions.SectionName + ":MinLegGpsFixes"] =
             typeof(PassageLogProcessor),
         [SegmentOptions.SectionName + ":LaidUpNights"] =
@@ -540,12 +534,6 @@ public sealed class SettingsCatalogFacts
                 segments.MaxPlausibleSpeedKn,
             [ProcessOptions.SectionName + ":DelayMinutes"] =
                 processing.DelayMinutes,
-            [ProcessOptions.SectionName + ":RunLeaseMinutes"] =
-                processing.RunLeaseMinutes,
-            [ProcessOptions.SectionName + ":RunBudgetSeconds"] =
-                processing.RunBudgetSeconds,
-            [ProcessOptions.SectionName + ":QueueStopMarginSeconds"] =
-                processing.QueueStopMarginSeconds,
             [SegmentOptions.SectionName + ":MinLegGpsFixes"] =
                 segments.MinLegGpsFixes,
             [SegmentOptions.SectionName + ":LaidUpNights"] =

@@ -45,6 +45,9 @@ internal sealed class FakeLogbookDocuments : ILogbookDocuments
     // delete.
     public int? FailBatchesAfter { get; set; }
 
+    // Answers every delete with this status and removes nothing.
+    public DocumentStatus? DeleteStatus { get; set; }
+
     // Runs after a create has been written, before the store's next call: room
     // for a racing delete.
     public Func<Task>? AfterCreate { get; set; }
@@ -171,6 +174,11 @@ internal sealed class FakeLogbookDocuments : ILogbookDocuments
     )
     {
         Called(cancellationToken);
+        if (DeleteStatus is { } forced)
+        {
+            return Task.FromResult(new DocumentWrite(forced));
+        }
+
         lock (_gate)
         {
             if (

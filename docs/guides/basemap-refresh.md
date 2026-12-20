@@ -1,6 +1,6 @@
 # Refreshing the basemap, GeoNames and Seamap files
 
-> Last updated: 2026-12-15. A checklist for the recurring chore. The reasons, the URL contract and the file formats are in [basemap and places](../architecture/mapping/basemap-and-places.md); this guide has the commands and nothing else.
+> Last updated: 2026-12-19. A checklist for the recurring chore. The reasons, the URL contract and the file formats are in [basemap and places](../architecture/mapping/basemap-and-places.md); this guide has the commands and nothing else.
 
 Do it when a newer map, place-name or seamark file is wanted. All three go into the private `basemap` container of `svnashastorage`, under a **dated name**, and the Owner chooses the file in Settings. Nothing changes in Bicep.
 
@@ -38,7 +38,7 @@ Do this after any of sections 1, 4 and 5. The save is immediate and needs no dep
 1. Open Settings, **Map and tracking**, group **Basemap**.
 2. Pick the new file: "Basemap file in use" (`maptiles-<yyyymmdd>.pmtiles`), "GeoNames file in use" (`geonames-<yyyymmdd>.pmtiles`) or "Seamap file in use" (`seamap-<yyyymmdd>.pmtiles`), and save. Only dated names are offered, newest first.
 3. Check the map at `/where-we-are/` signed in as crew: a fresh page load shows the new file within about 5 minutes, open maps at their next token renewal (about an hour at most).
-4. For GeoNames, then run a **Rebuild** so the Stays get their country and place name from the new file.
+4. For GeoNames, then run a **Reprocess** so the Stays get their country and place name from the new file.
 5. Keep the previous dated file for rollback (choosing it again is the rollback). Delete a file only when no setting names it, because each is large:
    ```bash
    az storage blob delete --auth-mode login --account-name svnashastorage -c basemap -n maptiles-<old>.pmtiles
@@ -96,7 +96,7 @@ The script downloads the world file, converts it to a zoom 11 PMTiles file and c
    .nasha-data/geonames-upload.ps1 -File .nasha-data/geonames/allCountries.pmtiles
    ```
    The read-back byte count must equal the local file size. Use a new dated name rather than overwriting; add `-BlobName geonames-yyyymmdd.pmtiles` to set it.
-6. Choose it and run a Rebuild (section 2, steps 1 to 4, "GeoNames file in use").
+6. Choose it and run a Reprocess (section 2, steps 1 to 4, "GeoNames file in use").
 7. When the old file is no longer chosen, delete it (section 2, step 5, with `geonames-<old>.pmtiles`). The local `allCountries.geojsonl` (2.5 GB) can be deleted too.
 
 Optional: `-AlsoZip` on step 2's script, or the Cloud Shell command below, keeps the source zip in the container as `geonames-<yyyymmdd>.zip` (about 420 MB, nothing reads it):
@@ -183,4 +183,4 @@ Only what NashaWeb serves in Local mode; production is not touched.
 | "The map is not set up yet." | No `maptiles-<yyyymmdd>.pmtiles` is chosen, or the chosen one is not in the container; the Basemap row in Settings says which. Copy one in (section 1) and choose it (section 2). |
 | The map is blank after a good copy | Check the container CORS and the token endpoint ([in Azure](../architecture/mapping/basemap-and-places.md#in-azure-production)). |
 | The upload script refuses the file | It has no `region` property, or the blob already exists. Rebuild it with section 4, step 2, or use a new `-BlobName`. |
-| The country or place name is empty after a refresh | No GeoNames file is chosen, or no Rebuild was run after choosing (section 2, step 4). |
+| The country or place name is empty after a refresh | No GeoNames file is chosen, or no Reprocess was run after choosing (section 2, step 4). |

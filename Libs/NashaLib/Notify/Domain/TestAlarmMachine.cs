@@ -49,6 +49,19 @@ public enum TestAlarmOutcome
     DeliveryFailed,
 }
 
+// What is known of a send that ended without an answer. A failure that
+// Pushover answered (a 4xx) is None: it did not ring.
+public enum AlarmSendDoubt
+{
+    None,
+
+    // Outcome unknown; cancelled by tag, so the phone was told to stop.
+    MayHaveRung,
+
+    // Outcome unknown and the cancel by tag failed: it may still be ringing.
+    MayBeRinging,
+}
+
 // Failure and Label are text for the Owner's page: never a key, an email or
 // Pushover's acknowledged_by.
 public sealed record AlarmPerson(string PersonId, string Label)
@@ -67,6 +80,8 @@ public sealed record AlarmPerson(string PersonId, string Label)
 
     // Pushover said this person's key is dead; the service clears it.
     public bool KeyInvalid { get; init; }
+
+    public AlarmSendDoubt Doubt { get; init; }
 }
 
 public sealed record TestAlarmState(
@@ -105,7 +120,8 @@ public sealed record AlarmPolled(
 public sealed record AlarmSendFailed(
     string PersonId,
     string Error,
-    bool KeyInvalid = false
+    bool KeyInvalid = false,
+    AlarmSendDoubt Doubt = AlarmSendDoubt.None
 ) : AlarmEvent;
 
 public sealed record AlarmTimeout : AlarmEvent;
@@ -458,6 +474,7 @@ public static class TestAlarmMachine
                     EndedAt = at,
                     Failure = failed.Error,
                     KeyInvalid = failed.KeyInvalid,
+                    Doubt = failed.Doubt,
                 },
             at,
             []

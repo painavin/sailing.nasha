@@ -110,7 +110,7 @@ public sealed class SegmentPagingFacts
     }
 
     [Fact]
-    public async Task ANewStayOrARebuildMidSessionNeitherShiftsNorRepeatsARow()
+    public async Task ANewStayOrAReprocessMidSessionNeitherShiftsNorRepeatsARow()
     {
         await SeedAsync(100);
         SegmentsApi api = ApiWith(
@@ -119,7 +119,7 @@ public sealed class SegmentPagingFacts
         SegmentListResponse first = (await AskAsync(api)).Value;
 
         // A newer Stay arrives and an already-served Leg is rewritten (a
-        // Rebuild upserts by id).
+        // Reprocess upserts by id).
         await _segments.UpsertAsync(
             Vessels.Nasha,
             [

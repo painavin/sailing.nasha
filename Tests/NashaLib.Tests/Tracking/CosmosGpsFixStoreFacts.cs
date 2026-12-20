@@ -976,6 +976,57 @@ public class CosmosGpsFixStoreFacts
     }
 
     [Fact]
+    public async Task TheTimeBoundsAreTwoSingleRowQueriesByTheTimeIndex()
+    {
+        FakeGpsFixContainer container = new();
+        CosmosGpsFixStore store = new(container, TimeProvider.System);
+        container.QueryResult.Add(
+            new JsonObject { ["time"] = _noon.ToUnixTimeMilliseconds() }
+        );
+
+        GpsFixTimeBounds bounds = (
+            await store.TimeBoundsAsync(Vessels.Nasha, None)
+        ).Value!;
+
+        Assert.Equal(_noon, bounds.Oldest);
+        Assert.Equal(_noon, bounds.Newest);
+        Assert.Equal(
+            [
+                "SELECT TOP 1 c.time FROM c ORDER BY c.time DESC",
+                "SELECT TOP 1 c.time FROM c ORDER BY c.time ASC",
+            ],
+            container.Queries.Select(query => query.Text)
+        );
+    }
+
+    [Fact]
+    public async Task TheTimeBoundsOfAnEmptyVesselAreNullAfterOneQuery()
+    {
+        FakeGpsFixContainer container = new();
+        CosmosGpsFixStore store = new(container, TimeProvider.System);
+
+        Assert.Null((await store.TimeBoundsAsync(Vessels.Nasha, None)).Value);
+        Assert.Single(container.Queries);
+    }
+
+    [Fact]
+    public async Task TheCountUpToIsOneAggregateQueryOnTheTime()
+    {
+        FakeGpsFixContainer container = new();
+        CosmosGpsFixStore store = new(container, TimeProvider.System);
+        container.QueryResult.Add(new JsonObject { ["n"] = 7 });
+
+        Assert.Equal(
+            7,
+            (await store.CountUpToAsync(Vessels.Nasha, _noon, None)).Value
+        );
+        Assert.Equal(
+            "SELECT COUNT(1) AS n FROM c WHERE c.time <= @end",
+            container.Queries.Single().Text
+        );
+    }
+
+    [Fact]
     public async Task CountsAreGroupedBySourceAndDayFromAProjection()
     {
         (

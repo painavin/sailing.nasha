@@ -11,7 +11,7 @@
  *
  *      The country and the place name of a Stay (narrowing #131): what the
  *      processor stores for a Stay from its centre, none for a Leg, and the
- *      rules an ordinary run and a Rebuild keep. Positions are made up.
+ *      rules an ordinary run and a Reprocess keep. Positions are made up.
  *
  * Author
  *
@@ -156,7 +156,7 @@ public sealed class PositionCountriesFacts
     }
 
     [Fact]
-    public async Task AnOrdinaryRunKeepsAStoredCountryAndOnlyARebuildDerivesItAgain()
+    public async Task AnOrdinaryRunKeepsAStoredCountryAndOnlyAReprocessDerivesItAgain()
     {
         PassageLogRig rig = new(countries: FakeCountries.Always("AA"));
         SyntheticTrack track = new SyntheticTrack().Start().Stay(840);
@@ -169,15 +169,15 @@ public sealed class PositionCountriesFacts
 
         await rig.ProcessAsync();
         Segment ordinary = Assert.Single(await rig.StoredAsync());
-        await rig.RebuildAsync();
-        Segment rebuilt = Assert.Single(await rig.StoredAsync());
+        await rig.ReprocessAsync();
+        Segment reprocessed = Assert.Single(await rig.StoredAsync());
 
         Assert.Equal("AA", ordinary.Country);
-        Assert.Equal("BB", rebuilt.Country);
+        Assert.Equal("BB", reprocessed.Country);
     }
 
     [Fact]
-    public async Task ARebuildFillsTheCountryOfStaysStoredWithNone()
+    public async Task AReprocessFillsTheCountryOfStaysStoredWithNone()
     {
         PassageLogRig rig = new();
         await rig.WriteAsync(
@@ -193,7 +193,7 @@ public sealed class PositionCountriesFacts
         Assert.All(await rig.StoredAsync(), segment =>
             Assert.Null(segment.Country)
         );
-        await rig.RebuildAsync();
+        await rig.ReprocessAsync();
 
         List<Segment> stored = [.. await rig.StoredAsync()];
         Assert.All(

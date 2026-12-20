@@ -65,7 +65,7 @@ public sealed record GpsFixIngestResult
     public DateTimeOffset? LastGpsFix { get; init; }
 
     // Written GPS fixes at or before the end of the newest stored segment; only
-    // a Rebuild reprocesses them.
+    // a Reprocess reprocesses them.
     public int LateGpsFixes { get; init; }
 
     public string? RawPayloadName { get; init; }

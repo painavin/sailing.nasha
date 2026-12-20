@@ -12,8 +12,9 @@
  *      The Pushover API over a plain HttpClient. The application token is read
  *      from the secret store on every call. Every failure is a Result carrying
  *      Pushover's own text with the token and the user key removed; nothing is
- *      swallowed and a 4xx is never retried (the resilience handler retries
- *      only 5xx and timeouts).
+ *      swallowed and a 4xx is never retried. The send itself is never retried
+ *      (an unknown outcome is cancelled by tag); other calls retry 5xx and
+ *      timeouts.
  *
  * Author
  *
@@ -48,6 +49,11 @@ public sealed class PushoverClient(
     {
         PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower,
     };
+
+    // Set on the send request: the resilience handler must not retry it.
+    public static readonly HttpRequestOptionsKey<bool> NoRetry = new(
+        "Nasha.Pushover.NoRetry"
+    );
 
     public async Task<Result<PushoverSent>> SendAsync(
         PushoverMessage message,
@@ -100,6 +106,9 @@ public sealed class PushoverClient(
         {
             Content = new FormUrlEncodedContent(form),
         };
+        // Pushover has no idempotency key, so a retry could ring twice; the
+        // caller cancels by tag instead (NotifyServices).
+        request.Options.Set(NoRetry, true);
         Result<Answer> answer = await CallAsync(
             "send",
             request,
@@ -206,6 +215,44 @@ public sealed class PushoverClient(
         };
         Result<Answer> answer = await CallAsync(
             "cancel",
+            request,
+            token.Value,
+            null,
+            cancellationToken
+        );
+        return answer.IsFailure ? answer.Error : Result.Success();
+    }
+
+    public async Task<Result> CancelByTagAsync(
+        string tag,
+        CancellationToken cancellationToken
+    )
+    {
+        if (string.IsNullOrWhiteSpace(tag))
+        {
+            return PushoverErrors.Create(
+                PushoverFailureKind.InvalidMessage,
+                "A message tag is needed to cancel by tag."
+            );
+        }
+
+        Result<string> token = await ReadTokenAsync(cancellationToken);
+        if (token.IsFailure)
+        {
+            return token.Error;
+        }
+
+        using HttpRequestMessage request = new(
+            HttpMethod.Post,
+            $"1/receipts/cancel_by_tag/{Uri.EscapeDataString(tag)}.json"
+        )
+        {
+            Content = new FormUrlEncodedContent(
+                new Dictionary<string, string> { ["token"] = token.Value }
+            ),
+        };
+        Result<Answer> answer = await CallAsync(
+            "cancel by tag",
             request,
             token.Value,
             null,

@@ -32,8 +32,8 @@ function render(patch: Partial<ProcessViewProps> = {}) {
       phase="idle"
       notice={null}
       onProcess={noop}
-      onAskRebuild={noop}
-      onRebuild={noop}
+      onAskReprocess={noop}
+      onReprocess={noop}
       onCancel={noop}
       {...patch}
     />,
@@ -41,33 +41,33 @@ function render(patch: Partial<ProcessViewProps> = {}) {
 }
 
 describe('ProcessPositionsView', () => {
-  it('has a Process button and a Rebuild button, both enabled when idle', () => {
+  it('has a Process button and a Reprocess button, both enabled when idle', () => {
     const html = render();
     expect(html).toContain('>Process positions</button>');
-    expect(html).toContain('>Rebuild…</button>');
+    expect(html).toContain('>Reprocess…</button>');
     expect(html).not.toContain('disabled=""');
-    expect(html).not.toContain('Rebuild all stored segments');
+    expect(html).not.toContain('Reprocess all stored segments');
   });
 
-  it('shows the confirmation panel for a rebuild', () => {
+  it('shows the confirmation panel for a reprocess', () => {
     const html = render({ phase: 'confirm' });
     expect(html).toContain(
-      'Rebuild all stored segments with the current settings?',
+      'Reprocess all stored segments with the current settings?',
     );
-    expect(html).toContain('>Rebuild</button>');
+    expect(html).toContain('>Reprocess</button>');
     expect(html).toContain('>Cancel</button>');
   });
 
-  it("asks a second time, with the server's count, when a rebuild would lose the id of hidden passages", () => {
+  it("asks a second time, with the server's count, when a reprocess would lose the id of hidden passages", () => {
     const warning =
-      '2 hidden passages have no matching leg after this rebuild (no leg starts at the same time). A leg over the same time is hidden in its place; check the passages afterwards and hide again any that you want hidden. Confirm to rebuild anyway.';
+      '2 hidden passages have no matching leg after this reprocess (no leg starts at the same time). A leg over the same time is hidden in its place; check the passages afterwards and hide again any that you want hidden. Confirm to reprocess anyway.';
     const html = render({ phase: 'confirmHidden', hiddenWarning: warning });
     expect(html).toContain('2 hidden passages have no matching leg');
     expect(html).toContain('hide again any that you want hidden');
-    expect(html).toContain('>Rebuild anyway</button>');
+    expect(html).toContain('>Reprocess anyway</button>');
     expect(html).toContain('>Cancel</button>');
-    expect(html).not.toContain('Rebuild all stored segments');
-    // The Rebuild… button waits while either question is open.
+    expect(html).not.toContain('Reprocess all stored segments');
+    // The Reprocess… button waits while either question is open.
     expect(html).toContain('disabled=""');
   });
 
@@ -98,32 +98,32 @@ describe('ProcessPositionsView', () => {
     expect(html).not.toContain('Sending the request');
   });
 
-  it('shows an aborted rebuild as an error alert in the server words', () => {
+  it('shows an aborted reprocess as an error alert in the server words', () => {
     const html = render({
       failure: {
         message:
-          'The rebuild failed at step 1 (Passage log). It was not retried. The passages may be incomplete: check them and run Rebuild again.',
+          'The reprocess failed at step 1 (Passage log). It was not retried. The passages may be incomplete: check them and run Reprocess again.',
         at: '2026-12-10T15:09:00+00:00',
       },
     });
     expect(html).toContain('role="alert"');
     expect(html).toContain(
-      'The rebuild failed at step 1 (Passage log). It was not retried.',
+      'The reprocess failed at step 1 (Passage log). It was not retried.',
     );
     expect(html).not.toContain('Nothing was left half done');
     expect(render()).not.toContain('process-failure');
   });
 
-  it('says a queued rebuild is a rebuild, and that a running one is going', () => {
+  it('says a queued reprocess is a reprocess, and that a running one is going', () => {
     expect(
       render({
-        last: { ...sampleLastRun, requested: true, rebuildRequested: true },
+        last: { ...sampleLastRun, requested: true, reprocessRequested: true },
       }),
-    ).toContain('A rebuild is queued');
+    ).toContain('A reprocess is queued');
     const running = render({
-      last: { ...sampleLastRun, running: true, rebuildRequested: true },
+      last: { ...sampleLastRun, running: true, reprocessRequested: true },
     });
-    expect(running).toContain('A rebuild is going now.');
+    expect(running).toContain('A reprocess is going now.');
     expect(running.match(/disabled=""/g)).toHaveLength(2);
   });
 

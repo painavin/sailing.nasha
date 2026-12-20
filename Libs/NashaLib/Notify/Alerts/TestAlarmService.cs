@@ -458,7 +458,11 @@ public sealed class TestAlarmService(
             {
                 // The client went away mid-run: cancel what has rung, then let
                 // the cancellation go on.
-                await AbortAsync(ring.Run, "the request was cancelled");
+                await AbortAsync(
+                    ring.Run,
+                    "the request was cancelled",
+                    ring.SendInFlight
+                );
                 throw;
             }
             catch (Exception exception)
@@ -469,13 +473,18 @@ public sealed class TestAlarmService(
                 );
                 return await AbortAsync(
                     ring.Run,
-                    $"a step failed unexpectedly ({exception.GetType().Name})"
+                    $"a step failed unexpectedly ({exception.GetType().Name})",
+                    ring.SendInFlight
                 );
             }
 
             if (abortReason is not null)
             {
-                return await AbortAsync(ring.Run, abortReason);
+                return await AbortAsync(
+                    ring.Run,
+                    abortReason,
+                    ring.SendInFlight
+                );
             }
         }
 
@@ -531,6 +540,10 @@ public sealed class TestAlarmService(
         public TestAlarmRecord Record { get; set; } = record;
 
         public string ETag { get; set; } = etag;
+
+        // True from the start of a send until it answers; still true when it
+        // is cut off or throws, so the abort cancels by tag.
+        public bool SendInFlight { get; set; }
     }
 
     // One person: send, apply, clear a dead key, save. The context is updated
@@ -547,14 +560,17 @@ public sealed class TestAlarmService(
     {
         AlarmEvent outcome;
         string? fatal = null;
+        string? doubtProblem = null;
         try
         {
-            (outcome, fatal) = await SendOneAsync(
+            ring.SendInFlight = true;
+            (outcome, fatal, doubtProblem) = await SendOneAsync(
                 recipient,
                 id,
                 timing,
                 cancellationToken
             );
+            ring.SendInFlight = false;
         }
         catch (Exception exception)
             when (exception is not OperationCanceledException)
@@ -580,7 +596,11 @@ public sealed class TestAlarmService(
             outcome,
             timeProvider.GetUtcNow()
         );
-        ring.Run = ring.Run with { State = ring.Step.State };
+        ring.Run = ring.Run with
+        {
+            State = ring.Step.State,
+            Problems = AddProblem([.. ring.Run.Problems], doubtProblem),
+        };
         if (outcome is AlarmSendFailed { KeyInvalid: true })
         {
             Result removed = await recipients.ClearPushoverKeyAsync(
@@ -725,7 +745,11 @@ public sealed class TestAlarmService(
     // this run, close the record if that can be done, audit it, and fail
     // loudly. Nothing here may stop the audit: a store that throws only means
     // the record stays as it was.
-    private async Task<Error> AbortAsync(TestAlarmRun local, string reason)
+    private async Task<Error> AbortAsync(
+        TestAlarmRun local,
+        string reason,
+        bool sendInFlight
+    )
     {
         CancellationToken none = CancellationToken.None;
         DateTimeOffset now = timeProvider.GetUtcNow();
@@ -762,6 +786,33 @@ public sealed class TestAlarmService(
             }
         }
 
+        // A send cut off or thrown has no receipt; the tag reaches it anyway.
+        string tagResult = string.Empty;
+        if (sendInFlight)
+        {
+            string? tagProblem;
+            try
+            {
+                tagProblem = await CancelByTagProblemAsync(
+                    local.State.Id,
+                    none
+                );
+            }
+            catch (Exception exception)
+            {
+                logger.LogError(
+                    "Test alarm cancel by tag threw {ExceptionType}.",
+                    exception.GetType().Name
+                );
+                tagProblem = TagCancelFailed(exception.GetType().Name);
+            }
+
+            tagResult = tagProblem is null
+                ? "cancelled by tag"
+                : "cancel by tag failed";
+            AddProblem(problems, tagProblem);
+        }
+
         AddProblem(problems, $"The test alarm was stopped because {reason}.");
         TestAlarmRun closed = local with
         {
@@ -787,13 +838,19 @@ public sealed class TestAlarmService(
         // Written after the receipts are cancelled, so a failing audit log
         // cannot leave a phone ringing; it still throws, loudly.
         await audit.AppendAsync(
-            AbortEntry(closed, now, notCancelledIds.Count),
+            AbortEntry(closed, now, notCancelledIds.Count, tagResult),
             none
         );
         string tail =
             notCancelledIds.Count == 0
                 ? "Every phone that had rung was told to stop."
                 : $"{notCancelledIds.Count} receipt(s) could not be cancelled, so a phone may keep ringing until it runs out; the cancel is tried again.";
+        if (tagResult == "cancel by tag failed")
+        {
+            tail +=
+                " A send was cut off and its cancel by tag failed, so a phone may be ringing with no receipt.";
+        }
+
         string kept = stored
             ? string.Empty
             : " The record itself could not be updated.";
@@ -855,7 +912,11 @@ public sealed class TestAlarmService(
 
     // Fatal: the secret store or the token could not be used, so no one else
     // could be rung either.
-    private async Task<(AlarmEvent Event, string? Fatal)> SendOneAsync(
+    private async Task<(
+        AlarmEvent Event,
+        string? Fatal,
+        string? Problem
+    )> SendOneAsync(
         AlertRecipient recipient,
         string id,
         EmergencyTiming timing,
@@ -868,7 +929,7 @@ public sealed class TestAlarmService(
             Priority = PushoverPriority.Emergency,
             Retry = timing.Retry,
             Expire = timing.Expire,
-            Tag = $"test-{id}",
+            Tag = TagOf(id),
         };
         Result<PushoverSent> sent = await pushover.SendAsync(
             message,
@@ -878,20 +939,65 @@ public sealed class TestAlarmService(
         {
             PushoverFailureKind? kind = PushoverErrors.KindOf(sent.Error);
             logger.LogWarning("Test alarm send failed ({Kind}).", kind);
+            string text = sent.Error.Message;
+            AlarmSendDoubt doubt = AlarmSendDoubt.None;
+            string? problem = null;
+            if (kind == PushoverFailureKind.Unavailable)
+            {
+                // Unknown outcome: Pushover may have accepted it. Cancel by
+                // tag, and never let that hide the failure above.
+                string? tagProblem = await CancelByTagProblemAsync(
+                    id,
+                    CancellationToken.None
+                );
+                doubt = tagProblem is null
+                    ? AlarmSendDoubt.MayHaveRung
+                    : AlarmSendDoubt.MayBeRinging;
+                text = tagProblem is null
+                    ? $"{text} It may have rung; it was cancelled by tag."
+                    : $"{text} It may be ringing; cancel failed.";
+                problem = tagProblem;
+            }
+
             AlarmEvent failed = new AlarmSendFailed(
                 recipient.PersonId,
-                sent.Error.Message,
-                kind == PushoverFailureKind.InvalidUserKey
+                text,
+                kind == PushoverFailureKind.InvalidUserKey,
+                doubt
             );
             return (
                 failed,
                 kind == PushoverFailureKind.TokenMissing
                     ? $"the Pushover token could not be used ({sent.Error.Message})"
-                    : null
+                    : null,
+                problem
             );
         }
 
-        return (new AlarmSent(recipient.PersonId, sent.Value.Receipt), null);
+        return (
+            new AlarmSent(recipient.PersonId, sent.Value.Receipt),
+            null,
+            null
+        );
+    }
+
+    public static string TagOf(string runId) => $"test-{runId}";
+
+    private static string TagCancelFailed(string why) =>
+        $"A phone may be ringing with no receipt; cancel by tag failed: {why}";
+
+    private async Task<string?> CancelByTagProblemAsync(
+        string runId,
+        CancellationToken cancellationToken
+    )
+    {
+        Result cancelled = await pushover.CancelByTagAsync(
+            TagOf(runId),
+            cancellationToken
+        );
+        return cancelled.IsFailure
+            ? TagCancelFailed(cancelled.Error.Message)
+            : null;
     }
 
     private async Task<IReadOnlyList<TestAlarmEmailResult>> SendEmailsAsync(
@@ -1312,7 +1418,8 @@ public sealed class TestAlarmService(
     private static AuditEntry AbortEntry(
         TestAlarmRun run,
         DateTimeOffset at,
-        int notCancelled
+        int notCancelled,
+        string tagResult
     )
     {
         List<string> fields =
@@ -1320,6 +1427,11 @@ public sealed class TestAlarmService(
             "outcome: Aborted, the run could not be recorded or continued",
             $"receipts not cancelled: {notCancelled}",
         ];
+        if (tagResult.Length > 0)
+        {
+            fields.Add($"a send was in flight: {tagResult}");
+        }
+
         fields.AddRange(
             run.State.People.Select(person =>
                 Field(
@@ -1372,7 +1484,13 @@ public sealed class TestAlarmService(
                     person.State switch
                     {
                         AlarmPersonState.Acknowledged => "acknowledged",
-                        AlarmPersonState.Failed => "failed",
+                        AlarmPersonState.Failed => person.Doubt switch
+                        {
+                            AlarmSendDoubt.MayHaveRung => "may have rung",
+                            AlarmSendDoubt.MayBeRinging =>
+                                "may be ringing, cancel failed",
+                            _ => "failed",
+                        },
                         _ => "not acknowledged",
                     },
                     person.Label

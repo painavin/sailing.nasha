@@ -1121,15 +1121,15 @@ export interface components {
             last: null | components["schemas"]["ProcessRunResponse"];
             running: boolean;
             requested: boolean;
-            rebuildRequested: boolean;
-            rebuildFailure: null | components["schemas"]["ProcessFailureResponse"];
+            reprocessRequested: boolean;
+            reprocessFailure: null | components["schemas"]["ProcessFailureResponse"];
             nextRun: string;
             /** Format: int32 */
             lateGpsFixes: number | string;
         };
         ProcessPositionsRequest: {
             /** @default false */
-            rebuild: boolean;
+            reprocess: boolean;
             /** @default false */
             confirm: boolean;
             /** @default false */
@@ -1138,7 +1138,7 @@ export interface components {
         ProcessQueuedResponse: {
             status: string;
             message: string;
-            rebuild: boolean;
+            reprocess: boolean;
         };
         ProcessRunResponse: {
             status: string;
@@ -1148,6 +1148,8 @@ export interface components {
             /** Format: date-time */
             finishedAt: string;
             steps: components["schemas"]["ProcessStepResponse"][];
+            /** Format: date-time */
+            processedUpTo?: null | string;
         };
         ProcessStepResponse: {
             name: string;

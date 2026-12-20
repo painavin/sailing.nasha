@@ -11,7 +11,8 @@
  *
  *      DI registration for alarm delivery: the Pushover client over an
  *      HttpClient with the standard resilience handler (retries only for 5xx
- *      and timeouts, never a 4xx), the alarm email, and the test alarm service.
+ *      and timeouts, never a 4xx and never the send), the alarm email, and
+ *      the test alarm service.
  *      The API hosts call this; the alert recipients seam (IAlertRecipients) is
  *      registered with the people stores.
  *
@@ -21,6 +22,7 @@
  *
  */
 using System;
+using System.Net;
 using System.Net.Http;
 using System.Threading.Tasks;
 using Azure.Core;
@@ -30,12 +32,32 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using NashaLib.Common;
 using Polly;
+using Polly.Retry;
 using Polly.Timeout;
 
 namespace NashaLib.Notify;
 
 public static class NotifyServices
 {
+    // A send has no idempotency key: a retry after an unknown outcome could
+    // ring twice, so only the caller's cancel by tag follows it.
+    private static bool ShouldRetry(
+        RetryPredicateArguments<HttpResponseMessage> arguments
+    ) =>
+        !IsSend(arguments.Context)
+        && (
+            arguments.Outcome.Exception
+                is HttpRequestException
+                    or TimeoutRejectedException
+            || arguments.Outcome.Result
+                is { StatusCode: >= HttpStatusCode.InternalServerError }
+        );
+
+    private static bool IsSend(ResilienceContext context) =>
+        context.GetRequestMessage() is { } request
+        && request.Options.TryGetValue(PushoverClient.NoRetry, out bool noRetry)
+        && noRetry;
+
     public static IServiceCollection AddNashaNotify(
         this IServiceCollection services,
         IConfiguration configuration
@@ -84,18 +106,7 @@ public static class NotifyServices
             options.Retry.BackoffType = DelayBackoffType.Constant;
             options.Retry.UseJitter = false;
             options.Retry.ShouldHandle = arguments =>
-                ValueTask.FromResult(
-                    arguments.Outcome.Exception
-                        is HttpRequestException
-                            or TimeoutRejectedException
-                        || arguments.Outcome.Result
-                            is {
-                                StatusCode: >= System
-                                    .Net
-                                    .HttpStatusCode
-                                    .InternalServerError
-                            }
-                );
+                ValueTask.FromResult(ShouldRetry(arguments));
             options.AttemptTimeout.Timeout = TimeSpan.FromSeconds(
                 PushoverLimits.AttemptTimeoutSeconds
             );

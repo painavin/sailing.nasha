@@ -62,7 +62,7 @@ public sealed record SegmentFreshness(
             : "  No segments are stored.";
         if (Behind)
         {
-            yield return "  Warning: the segments are older than the newest GPS fix. Run NashaApp tracking process first; this command does not rebuild them.";
+            yield return "  Warning: the segments are older than the newest GPS fix. Run NashaApp tracking process first; this command does not reprocess them.";
         }
     }
 

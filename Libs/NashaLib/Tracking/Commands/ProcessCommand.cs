@@ -13,7 +13,7 @@
  *      "NashaApp tracking process": cuts the stored GPS fixes into Legs and
  *      Stays (D0, gps-fix-processing section 5.3). A dry run unless --apply;
  *      prints counts and durations only, never a position, a place or a GPS fix
- *      time. --rebuild first removes every stored segment and works them all
+ *      time. --reprocess first removes every stored segment and works them all
  *      out again, and keeps the Owner's hidden Legs hidden by id; it warns
  *      about those it cannot; --apply accepts that.
  *
@@ -56,21 +56,21 @@ internal sealed class ProcessCommand(
         Option<bool> apply = new("--apply")
         {
             Description =
-                "Store the segments, in loops that each stop a margin before the run budget and start again until nothing is left. Without it nothing is written.",
+                "Store the segments in one run that takes the run lock and goes to the end. Without it nothing is written.",
         };
-        Option<bool> rebuild = new("--rebuild")
+        Option<bool> reprocess = new("--reprocess")
         {
             Description =
-                "Remove every stored segment first and derive them all again, including their time zones (the one way to apply a changed rule to the stored ones).",
+                "Derive every segment again, including their time zones, write them all and then remove the stale ones (the one way to apply a changed rule to the stored ones).",
         };
         Command verb = new(
             VerbName,
-            "Process the GPS fixes not yet processed into legs and stays, looping until nothing is left (dry run unless --apply). Use --rebuild to work out everything again."
+            "Process the GPS fixes not yet processed into legs and stays, looping until nothing is left (dry run unless --apply). Use --reprocess to work out everything again."
         )
         {
             vessel,
             apply,
-            rebuild,
+            reprocess,
         };
         cli.SetVerbAction<ProcessCommand>(
             verb,
@@ -81,7 +81,7 @@ internal sealed class ProcessCommand(
                     )
                     {
                         Apply = parseResult.GetValue(apply),
-                        Rebuild = parseResult.GetValue(rebuild),
+                        Reprocess = parseResult.GetValue(reprocess),
                         ConfirmHiddenLoss = true,
                     },
                     cancellationToken
@@ -106,17 +106,9 @@ internal sealed class ProcessCommand(
                 return actor.Error;
             }
 
-            // A hand apply takes the run lock for this one step, and starts
-            // again where the loop stopped until nothing is left; each loop
-            // takes and releases the lease. A rebuild cannot stop part way, so
-            // it is one loop and renews its lease while it runs. A dry run
-            // touches nothing.
-            ran = await ApplyInLoopsAsync(
-                request,
-                actor.Value,
-                watch,
-                cancellationToken
-            );
+            // A hand apply takes the run lock for this one step and runs to
+            // the end. A dry run touches nothing.
+            ran = await ApplyAsync(request, actor.Value, cancellationToken);
         }
         else
         {
@@ -213,7 +205,7 @@ internal sealed class ProcessCommand(
         await output.WriteLineAsync($"  Record: {run.RecordId}");
         await output.WriteLineAsync(
             request.Apply ? "Applied."
-            : run.Loss.Total > 0 && request.Rebuild
+            : run.Loss.Total > 0 && request.Reprocess
                 ? "Dry run: nothing was written. The WARNING above is what --apply would lose; add --apply to store the segments."
             : "Dry run: nothing was written. Add --apply to store the segments."
         );
@@ -223,82 +215,47 @@ internal sealed class ProcessCommand(
         return Result.Success();
     }
 
-    private async Task<Result<SegmentsRun>> ApplyInLoopsAsync(
+    private Task<Result<SegmentsRun>> ApplyAsync(
         SegmentRunRequest request,
         string actor,
-        Stopwatch watch,
         CancellationToken cancellationToken
     )
     {
-        SegmentsRun? total = null;
-        int loopIdx = 0;
-        while (true)
+        SegmentRunRequest apply = new(request.VesselId)
         {
-            loopIdx++;
-            SegmentRunRequest loopRequest = new(request.VesselId)
-            {
-                Apply = true,
-                Rebuild = request.Rebuild,
-                ConfirmHiddenLoss = request.ConfirmHiddenLoss,
-                StopAt = request.Rebuild ? null : runner.StopAtFromNow(),
-                Actor = actor,
-                Source = "cli",
-            };
-            Result<SegmentsRun> ran = await runner.RunHandStepAsync(
-                new HandStep<SegmentsRun>(
-                    request.VesselId,
-                    new ProcessRunRequest(actor, ProcessRunSource.Cli)
-                    {
-                        Rebuild = request.Rebuild,
-                        ConfirmHiddenLoss = request.ConfirmHiddenLoss,
-                    },
-                    stepToken => processor.RunAsync(loopRequest, stepToken)
-                )
+            Apply = true,
+            Reprocess = request.Reprocess,
+            ConfirmHiddenLoss = request.ConfirmHiddenLoss,
+            Actor = actor,
+            Source = "cli",
+        };
+        return runner.RunHandStepAsync(
+            new HandStep<SegmentsRun>(
+                request.VesselId,
+                new ProcessRunRequest(actor, ProcessRunSource.Cli)
                 {
-                    IsComplete = run => !run.Stopped,
+                    Reprocess = request.Reprocess,
+                    ConfirmHiddenLoss = request.ConfirmHiddenLoss,
                 },
-                cancellationToken
-            );
-            if (ran.IsFailure)
-            {
-                return ran.Error;
-            }
-
-            total = total is null
-                ? ran.Value
-                : PassageLogProcessor.Merge(total, ran.Value);
-            if (!request.Rebuild)
-            {
-                // Counts and plain words only, never a position, a time or a
-                // zone.
-                SegmentsRun loop = ran.Value;
-                CultureInfo number = CultureInfo.InvariantCulture;
-                await console.Out.WriteLineAsync(
-                    string.Create(
-                        number,
-                        $"Loop {loopIdx}: {loop.Chunks:N0} chunks, {loop.Split.GpsFixesRead:N0} GPS fixes processed, {loop.Written.Created + loop.Written.Updated:N0} segments written, {(loop.Stopped ? "more left" : "nothing left")}, {watch.Elapsed.TotalSeconds:0} s so far"
+                (lease, stepToken) =>
+                    processor.RunAsync(
+                        new SegmentRunRequest(apply.VesselId)
+                        {
+                            Apply = true,
+                            Reprocess = apply.Reprocess,
+                            ConfirmHiddenLoss = apply.ConfirmHiddenLoss,
+                            Actor = apply.Actor,
+                            Source = apply.Source,
+                            Lease = lease,
+                        },
+                        stepToken
                     )
-                );
-            }
-
-            if (!ran.Value.Stopped)
+            )
             {
-                if (!request.Rebuild)
-                {
-                    await console.Out.WriteLineAsync(
-                        string.Create(
-                            CultureInfo.InvariantCulture,
-                            $"Done in {loopIdx} {(loopIdx == 1 ? "loop" : "loops")}, nothing left to process"
-                        )
-                    );
-                }
-
-                return total with
-                {
-                    Stopped = false,
-                };
-            }
-        }
+                LateDuringRun = run => run.LateDuringRun,
+            },
+            cancellationToken
+        );
     }
 
     private static string Format(TimeSpan span) =>

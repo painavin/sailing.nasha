@@ -89,6 +89,7 @@ public sealed class TimelapseApiFacts
         public Task<Result<SegmentWriteCounts>> UpsertAsync(
             string vesselId,
             IReadOnlyList<Segment> segments,
+            SegmentUpsertOptions options,
             CancellationToken cancellationToken
         ) => throw new InvalidOperationException("The segments were written.");
 
@@ -118,11 +119,6 @@ public sealed class TimelapseApiFacts
             StayKind kind,
             CancellationToken cancellationToken
         ) => throw new InvalidOperationException("The segments were written.");
-
-        public Task<Result<int>> DeleteAllAsync(
-            string vesselId,
-            CancellationToken cancellationToken
-        ) => throw new InvalidOperationException("The segments were deleted.");
     }
 
     private sealed class ThrowingGpsFixStore : IGpsFixStore
@@ -138,6 +134,17 @@ public sealed class TimelapseApiFacts
 
         public Task<Result<IReadOnlyList<GpsFix>>> ReadAsync(
             GpsFixRangeQuery query,
+            CancellationToken cancellationToken
+        ) => throw new InvalidOperationException("The GPS fixes were touched.");
+
+        public Task<Result<GpsFixTimeBounds?>> TimeBoundsAsync(
+            string vesselId,
+            CancellationToken cancellationToken
+        ) => throw new InvalidOperationException("The GPS fixes were touched.");
+
+        public Task<Result<int>> CountUpToAsync(
+            string vesselId,
+            DateTimeOffset end,
             CancellationToken cancellationToken
         ) => throw new InvalidOperationException("The GPS fixes were touched.");
 

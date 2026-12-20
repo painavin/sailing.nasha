@@ -121,7 +121,6 @@ public static class NashaApiServices
         services.TryAddSingleton(provider =>
             ActivatorUtilities.CreateInstance<AlertPeopleAdmin>(provider)
         );
-        services.TryAddSingleton<AlertRecipientsCheck>();
         services.AddSingleton(provider =>
             ActivatorUtilities.CreateInstance<AlertsApi>(provider)
         );

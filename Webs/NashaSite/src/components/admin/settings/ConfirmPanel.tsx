@@ -6,7 +6,7 @@
  * Abstract
  *
  *      The amber "are you sure" panel shared by a setting that needs confirming
- *      and by the Rebuild button.
+ *      and by the Reprocess button.
  *
  * Author
  *

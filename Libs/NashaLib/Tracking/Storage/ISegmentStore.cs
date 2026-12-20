@@ -14,8 +14,9 @@
  *      The derived Legs and Stays of a vessel (D0), one document each. Upsert
  *      writes by deterministic id and leaves an identical document alone, so a
  *      rerun over the same GPS fixes changes nothing. Upsert never changes the
- *      Owner's public flag or an Owner-set Stay kind of a stored segment; only
- *      SetPublicVisibleAsync and SetStayKindAsync do. Segments are private
+ *      Owner's public flag, Owner-set Stay kind or Owner-set place of a
+ *      stored segment, in either mode; only SetPublicVisibleAsync and
+ *      SetStayKindAsync do. Segments are private
  *      data.
  *
  * Author
@@ -44,12 +45,12 @@ public sealed record SegmentWriteCounts(
     int Unchanged
 );
 
-// What a rebuild keeps of a stored segment (Leg or Stay): its id, the Owner's
+// What a reprocess keeps of a stored segment (Leg or Stay): its id, the Owner's
 // public flag and, on a Stay, its kind and who set it. A flag that cannot be
 // read as a boolean reads as false. Start and End are read tolerantly and are
 // null when the stored document has no readable time span. A Stay's kind or
 // source that is none of the allowed values is StayKindUnreadable (both null),
-// so a rebuild can warn rather than lose an Owner's choice silently.
+// so a reprocess can warn rather than lose an Owner's choice silently.
 public sealed record StoredLegVisibility(
     string Id,
     bool PublicVisible,
@@ -72,6 +73,42 @@ public sealed record StoredLegVisibility(
     public bool PlaceUnreadable { get; init; }
 }
 
+// RefreshDerived (a Reprocess): the incoming derived values (spans, zones,
+// country, detected kind and place) replace the stored ones, even in a
+// document that cannot be read; the Owner's fields (the public flag, an
+// Owner-set Stay kind and an Owner-set place) are always the stored ones.
+public sealed record SegmentUpsertOptions
+{
+    public static readonly SegmentUpsertOptions Default = new();
+
+    public bool RefreshDerived { get; init; }
+
+    // Ids that end hidden in the same write (a segment over a hidden Leg), so
+    // a stored visible one is never public for a moment; never makes one
+    // visible.
+    public IReadOnlySet<string> HideIds { get; init; } = new HashSet<string>();
+}
+
+public static class SegmentStoreExtensions
+{
+    public static Task<Result<SegmentWriteCounts>> UpsertAsync(
+        this ISegmentStore store,
+        string vesselId,
+        IReadOnlyList<Segment> segments,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(store);
+
+        return store.UpsertAsync(
+            vesselId,
+            segments,
+            SegmentUpsertOptions.Default,
+            cancellationToken
+        );
+    }
+}
+
 public interface ISegmentStore
 {
     // Oldest start first.
@@ -84,6 +121,7 @@ public interface ISegmentStore
     Task<Result<SegmentWriteCounts>> UpsertAsync(
         string vesselId,
         IReadOnlyList<Segment> segments,
+        SegmentUpsertOptions options,
         CancellationToken cancellationToken
     );
 
@@ -114,17 +152,11 @@ public interface ISegmentStore
         CancellationToken cancellationToken
     );
 
-    // Ids already gone are skipped; returns how many were removed.
+    // Ids already gone are skipped; returns how many were removed. Works by id,
+    // so a document in an old shape that cannot be read goes too.
     Task<Result<int>> DeleteAsync(
         string vesselId,
         IReadOnlyList<string> ids,
-        CancellationToken cancellationToken
-    );
-
-    // Removes every stored segment of the vessel without reading it, so a
-    // document in an old shape goes too; returns how many.
-    Task<Result<int>> DeleteAllAsync(
-        string vesselId,
         CancellationToken cancellationToken
     );
 }
@@ -259,7 +291,7 @@ internal static class SegmentChecks
         }
 
         // The place follows the kind: an Owner's value is never overwritten,
-        // else a stored name stays (an ordinary run keeps it; only a Rebuild
+        // else a stored name stays (an ordinary run keeps it; only a Reprocess
         // derives it again).
         if (stored.PlaceSource == ValueSource.Owner)
         {
@@ -277,6 +309,48 @@ internal static class SegmentChecks
             {
                 Place = name,
                 PlaceSource = stored.PlaceSource ?? ValueSource.Detected,
+            }
+            : kept;
+    }
+
+    // A Reprocess's write (RefreshDerived): every derived field is the incoming
+    // one; only the Owner's fields are the stored ones. A Stay that has just
+    // turned Laid up is hidden, as in KeepOwnerChoices.
+    public static Segment RefreshDerived(Segment incoming, Segment stored)
+    {
+        Segment kept = incoming with { PublicVisible = stored.PublicVisible };
+        if (stored.Kind != SegmentKind.Stay)
+        {
+            return kept;
+        }
+
+        if (stored.StayKindSource == ValueSource.Owner)
+        {
+            kept = kept with
+            {
+                StayKind = stored.StayKind,
+                StayKindSource = ValueSource.Owner,
+            };
+        }
+        else if (
+            StayKindDetector.HidesByDefault(
+                incoming.StayKind,
+                incoming.StayKindSource
+            )
+            && !StayKindDetector.HidesByDefault(
+                stored.StayKind,
+                stored.StayKindSource
+            )
+        )
+        {
+            kept = kept with { PublicVisible = false };
+        }
+
+        return stored.PlaceSource == ValueSource.Owner
+            ? kept with
+            {
+                Place = stored.Place,
+                PlaceSource = ValueSource.Owner,
             }
             : kept;
     }

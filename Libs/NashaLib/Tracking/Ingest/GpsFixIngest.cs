@@ -136,7 +136,7 @@ public sealed partial class GpsFixIngest(
         // read fails, nothing is stored, and a retry still writes, audits and
         // requests. A written GPS fix at or before the end of the newest stored
         // segment is late: ordinary processing starts after that end, so only a
-        // Rebuild picks it up.
+        // Reprocess picks it up.
         int lateCandidates = await CountLateAsync(
             request.Source.VesselId,
             toWrite,

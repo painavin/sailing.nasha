@@ -31,9 +31,9 @@ internal static class GpsFixReads
     // One query never has to hold years of GPS fixes.
     [FixedLimit(
         FixedLimitArea.Processing,
-        "The span of GPS fixes read in one store query for the public passages and lifetime stats"
+        "The span of GPS fixes read in one store query (a run renews its lock after each query)"
     )]
-    public static readonly TimeSpan Window = TimeSpan.FromDays(31);
+    public static readonly TimeSpan Window = TimeSpan.FromDays(3);
 
     public static async Task<Result<List<GpsFix>>> ReadRangeAsync(
         IGpsFixStore store,

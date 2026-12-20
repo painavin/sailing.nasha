@@ -37,16 +37,6 @@ public sealed class ProcessModesFacts
         return harness;
     }
 
-    private static ProcessOptions Budget(
-        int budgetSeconds = 20,
-        int marginSeconds = 10
-    ) =>
-        new()
-        {
-            RunBudgetSeconds = budgetSeconds,
-            QueueStopMarginSeconds = marginSeconds,
-        };
-
     [Fact]
     public async Task ANewGpsFixRequestSetsPositionsPendingAndAddsTheLateCountWithOneMessage()
     {
@@ -266,46 +256,6 @@ public sealed class ProcessModesFacts
         );
     }
 
-    [Fact]
-    public async Task ARunStopsAMarginBeforeItsBudgetWritesWhatItFinishedAndQueuesTheRest()
-    {
-        ProcessHarness harness = null!;
-        int secondsPerRead = 4;
-        harness = new ProcessHarness(
-            Budget(),
-            readHook: () =>
-            {
-                harness!.Time.Advance(TimeSpan.FromSeconds(secondsPerRead));
-                return Task.CompletedTask;
-            },
-            chunkSpan: TimeSpan.FromHours(6)
-        );
-        await harness.SeedAsync();
-        await harness.Requests.RequestAsync(Vessels.Nasha, 0, None);
-        harness.Queue.Sent.Clear();
-
-        await harness.Handler.HandleAsync(Vessels.Nasha, 1, None);
-
-        TrackingRun run = await RecordAsync(harness);
-        ProcessStepSummary log = run.LastSummary!.Steps[0];
-        Assert.Equal(ProcessRunStatus.Stopped, run.LastSummary.Status);
-        Assert.InRange(log.Counts["chunks"], 1, 4);
-        Assert.NotEmpty(
-            (
-                await harness.Segments.ListAsync(
-                    Vessels.Nasha,
-                    new SegmentRange(),
-                    None
-                )
-            ).Value
-        );
-        Assert.Equal((true, true), (run.PositionsPending, run.StatsPending));
-        Assert.Equal([(Vessels.Nasha, TimeSpan.Zero)], harness.Queue.Sent);
-        Assert.Null(
-            (await harness.StatsStore.GetAsync(Vessels.Nasha, None)).Value
-        );
-    }
-
     private static async Task<DateTimeOffset> LastGpsFixTimeAsync(
         ProcessHarness harness
     ) =>
@@ -321,133 +271,13 @@ public sealed class ProcessModesFacts
         ).Value.Max(gpsFix => gpsFix.Time);
 
     [Fact]
-    public async Task ARunThatStopsTwiceThenFinishesCoversAllTheGpsFixes()
-    {
-        ProcessHarness harness = null!;
-        int runsThatAreSlow = 2;
-        int slowSeconds = 4;
-        harness = new ProcessHarness(
-            Budget(),
-            readHook: () =>
-            {
-                harness!.Time.Advance(
-                    TimeSpan.FromSeconds(runsThatAreSlow > 0 ? slowSeconds : 0)
-                );
-                return Task.CompletedTask;
-            },
-            chunkSpan: TimeSpan.FromHours(6)
-        );
-        await harness.SeedAsync();
-        await harness.Requests.RequestAsync(Vessels.Nasha, 0, None);
-        int stops = 0;
-
-        for (int attempt = 1; attempt <= 6; attempt++)
-        {
-            await harness.Handler.HandleAsync(Vessels.Nasha, 1, None);
-            TrackingRun run = await RecordAsync(harness);
-            if (run.LastSummary!.Status == ProcessRunStatus.Stopped)
-            {
-                stops++;
-                runsThatAreSlow--;
-                continue;
-            }
-
-            break;
-        }
-
-        Assert.Equal(
-            await LastGpsFixTimeAsync(harness),
-            (
-                await harness.Segments.ListAsync(
-                    Vessels.Nasha,
-                    new SegmentRange(),
-                    None
-                )
-            ).Value.Max(segment => segment.End)
-        );
-        Assert.Equal(2, stops);
-        TrackingRun finished = await RecordAsync(harness);
-        Assert.Equal(
-            (ProcessRunStatus.Done, false, false),
-            (
-                finished.LastSummary!.Status,
-                finished.PositionsPending,
-                finished.StatsPending
-            )
-        );
-        Assert.NotNull(
-            (await harness.StatsStore.GetAsync(Vessels.Nasha, None)).Value
-        );
-    }
-
-    [Fact]
-    public async Task AFailureToRequeueIsLoudSoTheQueueRetriesAndInTheEndPoisonsTheMessage()
+    public async Task ARunsSummaryAuditAndLogCarryCountsAndWordsOnlyHoweverLongItTakes()
     {
         ProcessHarness harness = null!;
         harness = new ProcessHarness(
-            Budget(),
             readHook: () =>
             {
-                harness!.Time.Advance(TimeSpan.FromSeconds(4));
-                return Task.CompletedTask;
-            },
-            chunkSpan: TimeSpan.FromHours(6)
-        );
-        await harness.SeedAsync();
-        await harness.Requests.RequestAsync(Vessels.Nasha, 0, None);
-        harness.Queue.Fail = true;
-
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            harness.Handler.HandleAsync(Vessels.Nasha, 1, None)
-        );
-
-        Assert.Contains(((InMemoryAuditLog)harness.Audit).Entries, entry =>
-            entry.Action == AuditActions.TrackingProcessRequestFailed
-        );
-        Assert.True((await RecordAsync(harness)).PositionsPending);
-    }
-
-    [Fact]
-    public async Task TheButtonStopsAtTheSameMarginAndQueuesNothing()
-    {
-        ProcessHarness harness = null!;
-        harness = new ProcessHarness(
-            Budget(),
-            readHook: () =>
-            {
-                harness!.Time.Advance(TimeSpan.FromSeconds(4));
-                return Task.CompletedTask;
-            },
-            chunkSpan: TimeSpan.FromHours(6)
-        );
-        await harness.SeedAsync();
-
-        ProcessRunSummary summary = (
-            await harness.Runner.RunAsync(
-                Vessels.Nasha,
-                harness.Request(),
-                None
-            )
-        ).Value;
-
-        Assert.Equal(ProcessRunStatus.Stopped, summary.Status);
-        Assert.Empty(harness.Queue.Sent);
-        Assert.Contains(
-            "Press Process positions again",
-            NashaApi.Apis.ProcessApi.Words(summary),
-            StringComparison.Ordinal
-        );
-    }
-
-    [Fact]
-    public async Task AStoppedRunsSummaryAuditAndLogCarryCountsAndWordsOnly()
-    {
-        ProcessHarness harness = null!;
-        harness = new ProcessHarness(
-            Budget(),
-            readHook: () =>
-            {
-                harness!.Time.Advance(TimeSpan.FromSeconds(4));
+                harness!.Time.Advance(TimeSpan.FromMinutes(4));
                 return Task.CompletedTask;
             },
             chunkSpan: TimeSpan.FromHours(6)
@@ -471,7 +301,7 @@ public sealed class ProcessModesFacts
     }
 
     [Fact]
-    public async Task ARebuildThatFinishedClearsTheLateGpsFixesItCountedAtItsStart()
+    public async Task AReprocessThatFinishedClearsTheLateGpsFixesItCountedAtItsStart()
     {
         ProcessHarness harness = await SeededAndProcessedAsync();
         await harness.Requests.RequestAsync(Vessels.Nasha, 4, None);
@@ -480,7 +310,7 @@ public sealed class ProcessModesFacts
             Vessels.Nasha,
             new ProcessRunRequest("owner-1", ProcessRunSource.Button)
             {
-                Rebuild = true,
+                Reprocess = true,
                 ConfirmHiddenLoss = true,
             },
             None
@@ -495,22 +325,77 @@ public sealed class ProcessModesFacts
     }
 
     [Fact]
-    public async Task ACommandLineRunThatNeedsThreeLoopsFinishesInOneInvocationAndPrintsThreeLoopLines()
+    public async Task ALongRunOnAFakeClockIsNeverStoppedAndCoversEveryGpsFix()
     {
         ProcessHarness harness = null!;
-        int slowReads = 0;
         harness = new ProcessHarness(
-            Budget(),
             readHook: () =>
             {
-                // The first two loops each use up the time; the third finds the
-                // clock still.
-                if (slowReads < 8)
-                {
-                    slowReads++;
-                    harness!.Time.Advance(TimeSpan.FromSeconds(4));
-                }
+                // Far longer than the old time budget and stop margin.
+                harness!.Time.Advance(TimeSpan.FromMinutes(30));
+                return Task.CompletedTask;
+            },
+            chunkSpan: TimeSpan.FromHours(6)
+        );
+        await harness.SeedAsync();
+        await harness.Requests.RequestAsync(Vessels.Nasha, 0, None);
+        harness.Queue.Sent.Clear();
 
+        await harness.Handler.HandleAsync(Vessels.Nasha, 1, None);
+
+        TrackingRun run = await RecordAsync(harness);
+        Assert.Equal(ProcessRunStatus.Done, run.LastSummary!.Status);
+        Assert.All(run.LastSummary.Steps, step =>
+            Assert.Equal(ProcessStepStatus.Done, step.Status)
+        );
+        Assert.Equal((false, false), (run.PositionsPending, run.StatsPending));
+        Assert.Empty(harness.Queue.Sent);
+        Assert.Equal(
+            await LastGpsFixTimeAsync(harness),
+            (
+                await harness.Segments.ListAsync(
+                    Vessels.Nasha,
+                    new SegmentRange(),
+                    None
+                )
+            ).Value.Max(segment => segment.End)
+        );
+    }
+
+    [Fact]
+    public async Task TheButtonRunsToTheEndWhateverTheClockSays()
+    {
+        ProcessHarness harness = null!;
+        harness = new ProcessHarness(
+            readHook: () =>
+            {
+                harness!.Time.Advance(TimeSpan.FromMinutes(30));
+                return Task.CompletedTask;
+            },
+            chunkSpan: TimeSpan.FromHours(6)
+        );
+        await harness.SeedAsync();
+
+        ProcessRunSummary summary = (
+            await harness.Runner.RunAsync(
+                Vessels.Nasha,
+                harness.Request(),
+                None
+            )
+        ).Value;
+
+        Assert.Equal(ProcessRunStatus.Done, summary.Status);
+        Assert.Empty(harness.Queue.Sent);
+    }
+
+    [Fact]
+    public async Task ACommandLineRunIsOneRunWithNoLoopLines()
+    {
+        ProcessHarness harness = null!;
+        harness = new ProcessHarness(
+            readHook: () =>
+            {
+                harness!.Time.Advance(TimeSpan.FromMinutes(30));
                 return Task.CompletedTask;
             },
             chunkSpan: TimeSpan.FromHours(6)
@@ -532,20 +417,9 @@ public sealed class ProcessModesFacts
 
         string output = console.Out.ToString()!;
         Assert.True(result.IsSuccess);
-        Assert.True(
-            output
-                .Split('\n')
-                .Count(line =>
-                    line.StartsWith("Loop ", StringComparison.Ordinal)
-                ) >= 3,
-            output
-        );
-        Assert.Contains(
-            "nothing left to process",
-            output,
-            StringComparison.Ordinal
-        );
-        Assert.Contains("more left", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("Loop", output, StringComparison.Ordinal);
+        Assert.DoesNotContain("more left", output, StringComparison.Ordinal);
+        Assert.Contains("Applied.", output, StringComparison.Ordinal);
         TrackingRun record = await RecordAsync(harness);
         Assert.Equal(ProcessRunState.Idle, record.State);
         Assert.Null(record.LeaseUntil);
@@ -562,24 +436,16 @@ public sealed class ProcessModesFacts
     }
 
     [Fact]
-    public async Task AFailureInTheSecondLoopStopsTheCommandWithTheErrorAndTheLeaseIsReleasedBetweenLoops()
+    public async Task AFailureInACommandLineRunFailsTheCommandAndReleasesTheLease()
     {
         ProcessHarness harness = null!;
-        int reads = 0;
-        List<ProcessRunState> statesSeen = [];
         harness = new ProcessHarness(
-            Budget(),
-            readHook: async () =>
+            readHook: () =>
             {
-                reads++;
-                harness!.Time.Advance(TimeSpan.FromSeconds(4));
-                statesSeen.Add((await RecordAsync(harness)).State);
-                if (reads > 6)
-                {
-                    harness.GpsFixReads.ReadError = Error.Conflict(
-                        "The GPS fix store is busy."
-                    );
-                }
+                harness!.GpsFixReads.ReadError = Error.Conflict(
+                    "The GPS fix store is busy."
+                );
+                return Task.CompletedTask;
             },
             chunkSpan: TimeSpan.FromHours(6)
         );
@@ -599,14 +465,6 @@ public sealed class ProcessModesFacts
         );
 
         Assert.True(result.IsFailure);
-        Assert.Contains(
-            "Loop 1",
-            console.Out.ToString(),
-            StringComparison.Ordinal
-        );
         Assert.Equal(ProcessRunState.Idle, (await RecordAsync(harness)).State);
-        Assert.All(statesSeen, state =>
-            Assert.Equal(ProcessRunState.Running, state)
-        );
     }
 }

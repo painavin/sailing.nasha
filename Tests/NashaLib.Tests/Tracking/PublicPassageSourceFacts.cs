@@ -549,7 +549,7 @@ public sealed class PublicPassageSourceFacts
     }
 
     [Fact]
-    public async Task AHiddenLegIsLeftOutAtOnceAndShownAgainAtOnceWithNoRebuild()
+    public async Task AHiddenLegIsLeftOutAtOnceAndShownAgainAtOnceWithNoReprocess()
     {
         await SeedAsync();
         PublicPassageSource source = Source();
@@ -622,7 +622,7 @@ public sealed class PublicPassageSourceFacts
     }
 
     [Fact]
-    public async Task AChangedZoneDelayOrHoldBackTakesEffectOnTheNextCallWithNoRebuild()
+    public async Task AChangedZoneDelayOrHoldBackTakesEffectOnTheNextCallWithNoReprocess()
     {
         await SeedAsync();
         MutableMonitor monitor = new(OneZone());
@@ -1532,6 +1532,7 @@ public sealed class PublicPassageSourceFacts
         public Task<Result<SegmentWriteCounts>> UpsertAsync(
             string vesselId,
             IReadOnlyList<Segment> segments,
+            SegmentUpsertOptions options,
             CancellationToken cancellationToken
         ) => throw new InvalidOperationException();
 
@@ -1559,11 +1560,6 @@ public sealed class PublicPassageSourceFacts
         public Task<Result<int>> DeleteAsync(
             string vesselId,
             IReadOnlyList<string> ids,
-            CancellationToken cancellationToken
-        ) => throw new InvalidOperationException();
-
-        public Task<Result<int>> DeleteAllAsync(
-            string vesselId,
             CancellationToken cancellationToken
         ) => throw new InvalidOperationException();
     }

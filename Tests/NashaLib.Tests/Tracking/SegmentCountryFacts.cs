@@ -146,7 +146,7 @@ public sealed class SegmentCountryFacts
     }
 
     [Fact]
-    public async Task AnOrdinaryFullAndIncrementalRunKeepTheStoredStayCountryAndOnlyARebuildClearsIt()
+    public async Task AnOrdinaryFullAndIncrementalRunKeepTheStoredStayCountryAndOnlyAReprocessClearsIt()
     {
         List<GpsFix> all = new SyntheticTrack()
             .Start()
@@ -181,7 +181,7 @@ public sealed class SegmentCountryFacts
             stay => Assert.Equal("US", stay.Country)
         );
 
-        await rig.RebuildAsync();
+        await rig.ReprocessAsync();
 
         Assert.All(await rig.StoredAsync(), segment =>
             Assert.Null(segment.Country)

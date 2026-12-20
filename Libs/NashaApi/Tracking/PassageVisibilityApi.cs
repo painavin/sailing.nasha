@@ -67,6 +67,7 @@ public sealed class PassageVisibilityApi(
     ISegmentStore segmentStore,
     IPublicAnswerCache publicAnswer,
     IAuditLog auditLog,
+    RunLock runLock,
     RoleGuard roleGuard,
     TimeProvider timeProvider
 )
@@ -111,29 +112,39 @@ public sealed class PassageVisibilityApi(
             return Error.NotFound(NotFoundMessage);
         }
 
-        // The entry is written first, so a change is never unaudited; a repeat
-        // is audited too (Owner only, rare). Field names only: no id and no
-        // time.
         string actor = principal.User?.Value
             ?? throw new InvalidOperationException(
                 "A passage visibility change reached the service without a signed-in actor."
             );
-        await auditLog.AppendAsync(
-            new AuditEntry(
-                timeProvider.GetUtcNow(),
-                actor,
-                Vessels.Nasha,
-                AuditActions.TrackingPassageVisibility,
-                Segment.DocumentType,
-                $"{Segment.DocumentType}s:{Vessels.Nasha}",
-                [visible ? "shown" : "hidden"]
-            ),
-            cancellationToken
-        );
-        Result<bool> set = await segmentStore.SetPublicVisibleAsync(
+
+        // A run rewrites the segments, so the change takes the run lock for
+        // its audit entry and its write.
+        Result<bool> set = await runLock.EditAsync(
             Vessels.Nasha,
-            segmentId,
-            visible,
+            async lockedToken =>
+            {
+                // The entry is written first, so a change is never unaudited;
+                // a repeat is audited too (Owner only, rare). Field names
+                // only: no id and no time.
+                await auditLog.AppendAsync(
+                    new AuditEntry(
+                        timeProvider.GetUtcNow(),
+                        actor,
+                        Vessels.Nasha,
+                        AuditActions.TrackingPassageVisibility,
+                        Segment.DocumentType,
+                        $"{Segment.DocumentType}s:{Vessels.Nasha}",
+                        [visible ? "shown" : "hidden"]
+                    ),
+                    lockedToken
+                );
+                return await segmentStore.SetPublicVisibleAsync(
+                    Vessels.Nasha,
+                    segmentId,
+                    visible,
+                    lockedToken
+                );
+            },
             cancellationToken
         );
         if (set.IsFailure)

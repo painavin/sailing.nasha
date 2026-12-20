@@ -35,7 +35,7 @@ public static partial class SettingsReference
 
     // Change this only when the layout of the file changes; the file carries no
     // generation time.
-    private const string LastUpdated = "2026-12-11";
+    private const string LastUpdated = "2026-12-19";
 
     private const string NoneYet = "none yet";
 

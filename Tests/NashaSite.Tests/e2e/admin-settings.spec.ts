@@ -150,7 +150,7 @@ async function stubSettings(
 }
 
 interface ProcessBody {
-  rebuild: boolean;
+  reprocess: boolean;
   confirm: boolean;
   confirmHidden: boolean;
 }
@@ -169,7 +169,7 @@ const FINISHED_AT = '2026-12-10T15:09:00+00:00';
 
 const failureShown = {
   message:
-    'The rebuild failed at step 1 (Passage log). It was not retried. The passages may be incomplete: check them and run Rebuild again.',
+    'The reprocess failed at step 1 (Passage log). It was not retried. The passages may be incomplete: check them and run Reprocess again.',
   at: FINISHED_AT,
 };
 
@@ -183,12 +183,12 @@ function lastIn(state: LastState, late: number) {
     case 'failedAborted':
       return {
         ...base,
-        rebuildFailure: failureShown,
+        reprocessFailure: failureShown,
         last: {
           ...sampleRun,
           status: 'failed',
           message:
-            'The rebuild failed at step 1 (Passage log). It was not retried.',
+            'The reprocess failed at step 1 (Passage log). It was not retried.',
           finishedAt: FINISHED_AT,
         },
       };
@@ -233,13 +233,13 @@ async function stubProcess(
       // The server clears an acknowledged failure, so no later read carries it.
       return route.fulfill({
         json:
-          stub.acks.length > 0 ? { ...answer, rebuildFailure: null } : answer,
+          stub.acks.length > 0 ? { ...answer, reprocessFailure: null } : answer,
       });
     }
     const body = route.request().postDataJSON() as ProcessBody;
-    // A rebuild that would make hidden passages visible again is refused until
+    // A reprocess that would make hidden passages visible again is refused until
     // it is confirmed a second time.
-    if (body.rebuild && options.hiddenLoss && !body.confirmHidden) {
+    if (body.reprocess && options.hiddenLoss && !body.confirmHidden) {
       stub.posts.push(body);
       return route.fulfill({
         status: 400,
@@ -249,7 +249,7 @@ async function stubProcess(
           status: 400,
           errors: {
             confirmHidden: [
-              `${String(options.hiddenLoss)} hidden passages have no matching leg after this rebuild (no leg starts at the same time). A leg over the same time is hidden in its place; check the passages afterwards and hide again any that you want hidden. Confirm to rebuild anyway.`,
+              `${String(options.hiddenLoss)} hidden passages have no matching leg after this reprocess (no leg starts at the same time). A leg over the same time is hidden in its place; check the passages afterwards and hide again any that you want hidden. Confirm to reprocess anyway.`,
             ],
           },
         },
@@ -261,10 +261,10 @@ async function stubProcess(
       status: 202,
       json: {
         status: 'queued',
-        message: body.rebuild
-          ? 'Triggered: the rebuild is queued and runs in the background. This card shows the result when it finishes.'
+        message: body.reprocess
+          ? 'Triggered: the reprocess is queued and runs in the background. This card shows the result when it finishes.'
           : 'Triggered: processing is queued and runs in the background. This card shows the result when it finishes.',
-        rebuild: body.rebuild,
+        reprocess: body.reprocess,
       },
     });
   });
@@ -295,9 +295,9 @@ async function showProcessRow(page: Page) {
     .click();
   const row = page.locator('#settings-row-Nasha-Tracking-ProcessNow');
   await expect(row.getByText(/Last run finished/)).toBeVisible();
-  await row.getByRole('button', { name: 'Rebuild…' }).click();
+  await row.getByRole('button', { name: 'Reprocess…' }).click();
   await expect(
-    row.getByText('Rebuild all stored segments with the current settings?'),
+    row.getByText('Reprocess all stored segments with the current settings?'),
   ).toBeVisible();
 }
 
@@ -594,7 +594,7 @@ test.describe('settings page, desktop', () => {
     await expect(
       row.getByRole('button', { name: 'Process positions' }),
     ).toBeEnabled();
-    await expect(row.getByRole('button', { name: 'Rebuild…' })).toBeEnabled();
+    await expect(row.getByRole('button', { name: 'Reprocess…' })).toBeEnabled();
     await expect(row.getByText('Coming soon')).toHaveCount(0);
     await expect(
       row.getByText(/Last run finished .* Done: 13 legs and 13 stays/),
@@ -653,11 +653,11 @@ test.describe('settings page, desktop', () => {
       row.getByRole('button', { name: 'Process positions' }),
     ).toBeEnabled();
     expect(process.posts).toEqual([
-      { rebuild: false, confirm: false, confirmHidden: false },
+      { reprocess: false, confirm: false, confirmHidden: false },
     ]);
   });
 
-  test('the Process card says how many GPS fixes arrived late and that a Rebuild takes them in', async ({
+  test('the Process card says how many GPS fixes arrived late and that a Reprocess takes them in', async ({
     page,
   }) => {
     await stubProcess(page, { late: 3 });
@@ -668,12 +668,12 @@ test.describe('settings page, desktop', () => {
     const row = page.locator('#settings-row-Nasha-Tracking-ProcessNow');
     await expect(
       row.getByText(
-        '3 GPS fixes arrived that are older than the newest segment: run Rebuild.',
+        '3 GPS fixes arrived that are older than the newest segment: run Reprocess.',
       ),
     ).toBeVisible();
   });
 
-  test('Rebuild asks first, sends nothing on Cancel, and sends the confirm on Rebuild', async ({
+  test('Reprocess asks first, sends nothing on Cancel, and sends the confirm on Reprocess', async ({
     page,
   }) => {
     const process = await stubProcess(page);
@@ -682,23 +682,23 @@ test.describe('settings page, desktop', () => {
       .getByRole('button', { name: 'Map and tracking', exact: true })
       .click();
     const row = page.locator('#settings-row-Nasha-Tracking-ProcessNow');
-    await row.getByRole('button', { name: 'Rebuild…' }).click();
+    await row.getByRole('button', { name: 'Reprocess…' }).click();
     await expect(
-      row.getByText('Rebuild all stored segments with the current settings?'),
+      row.getByText('Reprocess all stored segments with the current settings?'),
     ).toBeVisible();
     await row.getByRole('button', { name: 'Cancel' }).click();
-    await expect(row.getByText('Rebuild all stored segments')).toHaveCount(0);
+    await expect(row.getByText('Reprocess all stored segments')).toHaveCount(0);
     expect(process.posts).toEqual([]);
 
-    await row.getByRole('button', { name: 'Rebuild…' }).click();
-    await row.getByRole('button', { name: 'Rebuild', exact: true }).click();
+    await row.getByRole('button', { name: 'Reprocess…' }).click();
+    await row.getByRole('button', { name: 'Reprocess', exact: true }).click();
     await expect(row.getByText(/^Done: 3 legs and 4 stays/)).toBeVisible();
     expect(process.posts).toEqual([
-      { rebuild: true, confirm: true, confirmHidden: false },
+      { reprocess: true, confirm: true, confirmHidden: false },
     ]);
   });
 
-  test('a rebuild that would make hidden passages visible asks again with the count and sends the second confirm only on Rebuild anyway', async ({
+  test('a reprocess that would make hidden passages visible asks again with the count and sends the second confirm only on Reprocess anyway', async ({
     page,
   }) => {
     const process = await stubProcess(page, { hiddenLoss: 2 });
@@ -707,8 +707,8 @@ test.describe('settings page, desktop', () => {
       .getByRole('button', { name: 'Map and tracking', exact: true })
       .click();
     const row = page.locator('#settings-row-Nasha-Tracking-ProcessNow');
-    await row.getByRole('button', { name: 'Rebuild…' }).click();
-    await row.getByRole('button', { name: 'Rebuild', exact: true }).click();
+    await row.getByRole('button', { name: 'Reprocess…' }).click();
+    await row.getByRole('button', { name: 'Reprocess', exact: true }).click();
     await expect(
       row.getByText(/^2 hidden passages have no matching leg/),
     ).toBeVisible();
@@ -720,21 +720,21 @@ test.describe('settings page, desktop', () => {
       row.getByText(/hidden passages have no matching leg/),
     ).toHaveCount(0);
     expect(process.posts).toEqual([
-      { rebuild: true, confirm: true, confirmHidden: false },
+      { reprocess: true, confirm: true, confirmHidden: false },
     ]);
 
-    await row.getByRole('button', { name: 'Rebuild…' }).click();
-    await row.getByRole('button', { name: 'Rebuild', exact: true }).click();
-    await row.getByRole('button', { name: 'Rebuild anyway' }).click();
+    await row.getByRole('button', { name: 'Reprocess…' }).click();
+    await row.getByRole('button', { name: 'Reprocess', exact: true }).click();
+    await row.getByRole('button', { name: 'Reprocess anyway' }).click();
     await expect(row.getByText(/^Done: 3 legs and 4 stays/)).toBeVisible();
     expect(process.posts.at(-1)).toEqual({
-      rebuild: true,
+      reprocess: true,
       confirm: true,
       confirmHidden: true,
     });
   });
 
-  test('a queued Rebuild that fails is shown as an error, not retried, and acknowledged once so it is not shown again', async ({
+  test('a queued Reprocess that fails is shown as an error, not retried, and acknowledged once so it is not shown again', async ({
     page,
   }) => {
     const process = await stubProcess(page, { states: ['failedAborted'] });
@@ -743,11 +743,11 @@ test.describe('settings page, desktop', () => {
       .getByRole('button', { name: 'Map and tracking', exact: true })
       .click();
     const row = page.locator('#settings-row-Nasha-Tracking-ProcessNow');
-    await row.getByRole('button', { name: 'Rebuild…' }).click();
-    await row.getByRole('button', { name: 'Rebuild', exact: true }).click();
+    await row.getByRole('button', { name: 'Reprocess…' }).click();
+    await row.getByRole('button', { name: 'Reprocess', exact: true }).click();
     const alert = row.getByTestId('process-failure');
     await expect(alert).toContainText(
-      'The rebuild failed at step 1 (Passage log). It was not retried.',
+      'The reprocess failed at step 1 (Passage log). It was not retried.',
     );
     await expect(alert).toContainText('The passages may be incomplete');
     await expect(row.getByText('Nothing was left half done')).toHaveCount(0);
@@ -903,7 +903,7 @@ test('the privacy zone editor asks before removing a zone', async ({
   expect(sent).toEqual([{ confirm: false }, { confirm: true }]);
 });
 
-// The Process positions row, with its Rebuild confirmation open, in both themes
+// The Process positions row, with its Reprocess confirmation open, in both themes
 // at a wide, a middle and a phone width.
 for (const scheme of ['light', 'dark'] as const) {
   for (const width of [1280, 1024, 390]) {

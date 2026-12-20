@@ -1,7 +1,7 @@
 # Observability
 
 > Feature: [Monitoring and diagnostics](../../features.md#monitoring-and-diagnostics).
-> Last updated: 2026-12-15. How the site watches itself and how a failure is diagnosed. How to read the timing and diagnose an error: [section 8](#8-operations-diagnosing-a-failure-and-reading-timing). Rate limits: [rate-limiting](rate-limiting.md).
+> Last updated: 2026-12-19 (the run lock lease telemetry, section 8.6). How the site watches itself and how a failure is diagnosed. How to read the timing and diagnose an error: [section 8](#8-operations-diagnosing-a-failure-and-reading-timing). Rate limits: [rate-limiting](rate-limiting.md).
 
 Code: `Libs/NashaApi/Common/Diagnostics/` (`TraceReference`, `RequestTimer`, `ApiTiming`, `DependencyTimingListener`, `ProcessInfo`, `HostStartLogger`, `UnhandledFailure`), `Libs/NashaApi/Diagnostics/` (`HealthApi`, `ClientLogApi`), `Infra/modules/{monitoring,budget,availabilityTest,actionGroup,processPoisonAlert}.bicep`.
 
@@ -29,7 +29,7 @@ The slow-call threshold is owned by `ApiTiming.SlowThreshold`; [section 8.2](#82
 
 Logbook reads time out and retry once on the site (`AbortSignal.timeout` and `AbortSignal.any`); writes are never retried (a repeated POST could create a second note).
 
-The server states its own timeouts: `functionTimeout` in `Webs/NashaFn/host.json` is ten minutes, an app-wide fixed bound (never -1) well under the scale-in grace and with room for a Rebuild; one passage-log run may use up to nine of them (values: [settings reference](../../guides/settings-reference.md)).
+The server states its own timeouts: `functionTimeout` in `Webs/NashaFn/host.json` is ten minutes, an app-wide fixed bound (never -1) well under the scale-in grace and with room for a Reprocess; one passage-log run may use up to nine of them (values: [settings reference](../../guides/settings-reference.md)).
 
 ## 6. The outside availability test
 
@@ -454,3 +454,20 @@ Locally (`NashaWeb`) there is no Application Insights and no `Server-Timing` hea
 6. Trigger a harmless failure on a logbook page (offline, then Try again) and see a `ClientEvent` row ("browser reports by event" query). If the call is refused with 401 or 403 the request did not carry the sign-in; if 404 the route did not deploy.
 7. Start a photo upload and block `svnashastorage.blob.core.windows.net` in DevTools: the `put` event should arrive with `ErrorName` `NetworkError`.
 8. `ErrorCode` on a refused blob write comes from the `x-ms-error-code` response header, which the page can read because the blob CORS rule exposes `x-ms-*` (`Infra/modules/storage.bicep`). If it is always empty on a refused write, the rule was changed; the status still arrives. Changing it is a Bicep change that needs Navin's approval.
+
+### 8.6 Tune the run lock lease
+
+A processing run holds a 60 second lock that it renews after every successful operation ([GPS fix processing, renewing the lock](gps-fix-processing.md)). To see whether 60 seconds is right, read how long a run went between two renewals.
+Each run logs one line per chunk, one for its start listing and one for its end delete, with named template properties (so they are in `customDimensions`): `RunId`, `Vessel`, `ChunkIndex`, `ReadMs`, `SplitMs`, `LookupMs`, `WriteMs`, `LongestGapMs` and `Renewals`. They hold counts and milliseconds only: no position, no name, no person.
+The run record's last summary also keeps `Renewals` and `LongestRenewalGapMs`; they are not in the API answer.
+
+```kusto
+// The longest gap between two lease renewals, per run, worst first.
+AppTraces
+| where Message startswith "Run " and Message has " longest renewal gap "
+| extend RunId = tostring(Properties.RunId), LongestGapMs = tolong(Properties.LongestGapMs)
+| summarize LongestGapMs = max(LongestGapMs), Lines = count(), First = min(TimeGenerated) by RunId
+| order by LongestGapMs desc
+```
+
+A gap near 60000 means a run came close to losing its lock: a step is too long (look at the chunk line with the large `ReadMs`, `SplitMs`, `LookupMs` or `WriteMs`) and should be made smaller or renewed inside. A run that did lose its lock logs `ProcessLeaseLost` and the audit entry `tracking.process.lease-lost`.

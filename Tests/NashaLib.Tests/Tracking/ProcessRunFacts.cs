@@ -8,6 +8,8 @@ using System.Linq;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Testing;
 using Microsoft.Extensions.Options;
@@ -46,9 +48,16 @@ internal sealed class RecordingQueue : IProcessQueue
 internal sealed class CountingGpsFixStore(InMemoryGpsFixStore inner)
     : IGpsFixStore
 {
-    public Func<Task>? Hook { get; init; }
+    public Func<Task>? Hook { get; set; }
+
+    // Runs after a read has been answered: a GPS fix arrives while the run
+    // works on what it read.
+    public Func<Task>? AfterRead { get; set; }
 
     public Error? ReadError { get; set; }
+
+    // The late-arrival count at the end of a Reprocess fails.
+    public Error? CountUpToError { get; set; }
 
     public int Queries { get; private set; }
 
@@ -89,8 +98,27 @@ internal sealed class CountingGpsFixStore(InMemoryGpsFixStore inner)
             cancellationToken
         );
         GpsFixesRead += read.IsSuccess ? read.Value.Count : 0;
+        if (AfterRead is not null)
+        {
+            await AfterRead();
+        }
+
         return read;
     }
+
+    public Task<Result<GpsFixTimeBounds?>> TimeBoundsAsync(
+        string vesselId,
+        CancellationToken cancellationToken
+    ) => inner.TimeBoundsAsync(vesselId, cancellationToken);
+
+    public Task<Result<int>> CountUpToAsync(
+        string vesselId,
+        DateTimeOffset end,
+        CancellationToken cancellationToken
+    ) =>
+        CountUpToError is { } error
+            ? Task.FromResult<Result<int>>(error)
+            : inner.CountUpToAsync(vesselId, end, cancellationToken);
 
     public Task<Result<IReadOnlyList<GpsFixCount>>> CountAsync(
         string vesselId,
@@ -120,7 +148,8 @@ internal sealed class ProcessHarness
         ProcessOptions? processOptions = null,
         IAuditLog? audit = null,
         Func<Task>? readHook = null,
-        TimeSpan? chunkSpan = null
+        TimeSpan? chunkSpan = null,
+        Func<ISegmentStore, ISegmentStore>? wrapSegments = null
     )
     {
         Time = new FakeTimeProvider(Now);
@@ -143,13 +172,14 @@ internal sealed class ProcessHarness
         );
         PassageLog = new PassageLogProcessor(
             gpsFixes,
-            Segments,
+            wrapSegments?.Invoke(Segments) ?? Segments,
             new LegStaySplitter(FakeZones.Always("UTC")),
             NoPositionCountries.Instance,
             Audit,
             segmentOptions,
             settings,
-            Time
+            Time,
+            PassageLogLog
         )
         {
             ChunkSpan = chunkSpan ?? PassageLogProcessor.ReadWindow,
@@ -169,7 +199,6 @@ internal sealed class ProcessHarness
             LifetimeStats,
             BoatZone,
             Audit,
-            new TestOptionsMonitor<ProcessOptions>(ProcessOptions),
             Time,
             RunnerLog
         );
@@ -183,7 +212,6 @@ internal sealed class ProcessHarness
         Handler = new ProcessRequestHandler(
             Runner,
             Queue,
-            Requests,
             new TestOptionsMonitor<ProcessOptions>(ProcessOptions),
             HandlerLog
         );
@@ -222,6 +250,8 @@ internal sealed class ProcessHarness
     public RecordingQueue Queue { get; } = new();
 
     public FakeLogger<ProcessRunner> RunnerLog { get; } = new();
+
+    public FakeLogger<PassageLogProcessor> PassageLogLog { get; } = new();
 
     public FakeLogger<ProcessRequestHandler> HandlerLog { get; } = new();
 
@@ -395,7 +425,7 @@ public sealed class ProcessRunFacts
     }
 
     [Fact]
-    public async Task ARebuildFromTheQueueIsRefusedAndOneFromTheButtonReplacesTheOldSegments()
+    public async Task AReprocessFromTheQueueIsRefusedAndOneFromTheButtonReplacesTheOldSegments()
     {
         ProcessHarness harness = new();
         await harness.SeedAsync();
@@ -409,25 +439,25 @@ public sealed class ProcessRunFacts
             Vessels.Nasha,
             new ProcessRunRequest("system", ProcessRunSource.Queue)
             {
-                Rebuild = true,
+                Reprocess = true,
             },
             None
         );
-        ProcessRunSummary rebuilt = (
+        ProcessRunSummary reprocessed = (
             await harness.Runner.RunAsync(
                 Vessels.Nasha,
                 new ProcessRunRequest("owner-1", ProcessRunSource.Button)
                 {
-                    Rebuild = true,
+                    Reprocess = true,
                 },
                 None
             )
         ).Value;
 
         Assert.Equal(ErrorKind.Validation, refused.Error!.Kind);
-        Assert.Equal(ProcessRunStatus.Done, rebuilt.Status);
+        Assert.Equal(ProcessRunStatus.Done, reprocessed.Status);
         Assert.Contains(((InMemoryAuditLog)harness.Audit).Entries, entry =>
-            entry.Action == AuditActions.TrackingProcessRebuild
+            entry.Action == AuditActions.TrackingProcessReprocess
         );
     }
 
@@ -504,26 +534,24 @@ public sealed class ProcessRunFacts
     }
 
     [Fact]
-    public async Task TheLeaseSettingDecidesHowLongALockHolds()
+    public async Task ALockHoldsForTheLeaseAndThenAnotherRunTakesItOver()
     {
-        ProcessHarness harness = new(
-            processOptions: new ProcessOptions { RunLeaseMinutes = 2 }
-        );
+        ProcessHarness harness = new();
         await harness.SeedAsync();
         TrackingRun held = new(Vessels.Nasha, ProcessRunState.Running)
         {
             StartedAt = ProcessHarness.Now,
-            LeaseUntil = ProcessHarness.Now.AddMinutes(2),
+            LeaseUntil = ProcessHarness.Now + ProcessOptions.Lease,
         };
         await harness.RunStore.TryWriteAsync(Vessels.Nasha, held, null, None);
 
-        harness.Time.Advance(TimeSpan.FromMinutes(1));
+        harness.Time.Advance(ProcessOptions.Lease - TimeSpan.FromSeconds(1));
         Result<ProcessRunSummary> busy = await harness.Runner.RunAsync(
             Vessels.Nasha,
             harness.Request(),
             None
         );
-        harness.Time.Advance(TimeSpan.FromMinutes(2));
+        harness.Time.Advance(TimeSpan.FromSeconds(2));
         Result<ProcessRunSummary> free = await harness.Runner.RunAsync(
             Vessels.Nasha,
             harness.Request(),
@@ -532,53 +560,6 @@ public sealed class ProcessRunFacts
 
         Assert.Equal(ErrorKind.Conflict, busy.Error!.Kind);
         Assert.True(free.IsSuccess);
-    }
-
-    [Fact]
-    public async Task AChunkThatTakesLongerThanTheWholeBudgetFailsTheRunInsteadOfStoppingAndRequeuingForever()
-    {
-        ProcessHarness? harness = null;
-        harness = new ProcessHarness(
-            processOptions: new ProcessOptions { RunBudgetSeconds = 15 },
-            readHook: () =>
-            {
-                harness!.Time.Advance(TimeSpan.FromSeconds(16));
-                return Task.CompletedTask;
-            }
-        );
-        await harness.SeedAsync();
-
-        ProcessRunSummary summary = (
-            await harness.Runner.RunAsync(
-                Vessels.Nasha,
-                harness.Request(),
-                None
-            )
-        ).Value;
-
-        Assert.Equal(ProcessRunStatus.Failed, summary.Status);
-        Assert.Equal(1, summary.FailedStep);
-        Assert.Contains(
-            "longer than the whole time budget",
-            summary.Steps[0].Message,
-            StringComparison.Ordinal
-        );
-        Assert.Null(
-            (await harness.StatsStore.GetAsync(Vessels.Nasha, None)).Value
-        );
-        Assert.Equal(
-            ProcessRunState.Idle,
-            (await harness.RunStore.GetAsync(Vessels.Nasha, None))
-                .Value!
-                .Run
-                .State
-        );
-        Assert.True(
-            (await harness.RunStore.GetAsync(Vessels.Nasha, None))
-                .Value!
-                .Run
-                .PositionsPending
-        );
     }
 
     [Fact]
@@ -1088,18 +1069,11 @@ public sealed class ProcessHandlerFacts
 public sealed class ProcessOptionsFacts
 {
     [Fact]
-    public void TheDefaultsAreFiveMinutesTwelveMinutesAndTwoHundredFortySeconds()
+    public void TheDefaultDelayIsFiveMinutes()
     {
         ProcessOptions options = new();
 
-        Assert.Equal(
-            (5, 12, 240),
-            (
-                options.DelayMinutes,
-                options.RunLeaseMinutes,
-                options.RunBudgetSeconds
-            )
-        );
+        Assert.Equal(5, options.DelayMinutes);
         Assert.True(
             new ProcessOptionsValidator().Validate(null, options).Succeeded
         );
@@ -1110,17 +1084,6 @@ public sealed class ProcessOptionsFacts
     [InlineData("DelayMinutes", 1, true)]
     [InlineData("DelayMinutes", 60, true)]
     [InlineData("DelayMinutes", 61, false)]
-    [InlineData("RunLeaseMinutes", 0, false)]
-    [InlineData("RunLeaseMinutes", 60, true)]
-    [InlineData("RunLeaseMinutes", 61, false)]
-    [InlineData("RunBudgetSeconds", 14, false)]
-    [InlineData("RunBudgetSeconds", 15, true)]
-    [InlineData("QueueStopMarginSeconds", 0, false)]
-    [InlineData("QueueStopMarginSeconds", 1, true)]
-    [InlineData("QueueStopMarginSeconds", 30, true)]
-    [InlineData("QueueStopMarginSeconds", 31, false)]
-    [InlineData("RunBudgetSeconds", 540, true)]
-    [InlineData("RunBudgetSeconds", 541, false)]
     public void EachSettingIsValidatedAtItsEdges(
         string field,
         int value,
@@ -1129,34 +1092,6 @@ public sealed class ProcessOptionsFacts
     {
         ProcessOptions options = new();
         typeof(ProcessOptions).GetProperty(field)!.SetValue(options, value);
-
-        Assert.Equal(
-            valid,
-            new ProcessOptionsValidator().Validate(null, options).Succeeded
-        );
-    }
-
-    [Theory]
-    [InlineData(1, 15, 10, true)]
-    [InlineData(12, 540, 30, true)]
-    [InlineData(10, 540, 30, true)]
-    [InlineData(9, 540, 30, false)]
-    [InlineData(1, 50, 10, false)]
-    [InlineData(1, 49, 10, true)]
-    [InlineData(1, 60, 1, false)]
-    public void TheLeaseMustOutlastTheBudgetPlusTheMargin(
-        int leaseMinutes,
-        int budgetSeconds,
-        int marginSeconds,
-        bool valid
-    )
-    {
-        ProcessOptions options = new()
-        {
-            RunLeaseMinutes = leaseMinutes,
-            RunBudgetSeconds = budgetSeconds,
-            QueueStopMarginSeconds = marginSeconds,
-        };
 
         ValidateOptionsResult result = new ProcessOptionsValidator().Validate(
             null,
@@ -1167,7 +1102,7 @@ public sealed class ProcessOptionsFacts
         if (!valid)
         {
             Assert.Contains(
-                "RunLeaseMinutes",
+                field,
                 result.FailureMessage,
                 StringComparison.Ordinal
             );
@@ -1175,35 +1110,91 @@ public sealed class ProcessOptionsFacts
     }
 
     [Fact]
-    public void TheLargestBudgetPlusMarginFitsInsideTheFunctionTimeout()
+    public void TheLeaseIsSixtySecondsAndNotASetting()
     {
-        DirectoryInfo? dir = new(AppContext.BaseDirectory);
-        while (
-            dir is not null
-            && !File.Exists(
-                Path.Combine(dir.FullName, "Webs", "NashaFn", "host.json")
+        Assert.Equal(TimeSpan.FromSeconds(60), ProcessOptions.Lease);
+        Assert.Null(typeof(ProcessOptions).GetProperty("Run" + "LeaseMinutes"));
+    }
+
+    [Fact]
+    public void TheRemovedTimeBudgetSettingsAreGone()
+    {
+        Assert.Null(
+            typeof(ProcessOptions).GetProperty("Run" + "BudgetSeconds")
+        );
+        Assert.Null(
+            typeof(ProcessOptions).GetProperty("QueueStop" + "MarginSeconds")
+        );
+        Assert.DoesNotContain(SettingsCatalog.All, setting =>
+            setting.Key.EndsWith(
+                ":Run" + "BudgetSeconds",
+                StringComparison.Ordinal
             )
-        )
+            || setting.Key.EndsWith(
+                ":QueueStop" + "MarginSeconds",
+                StringComparison.Ordinal
+            )
+        );
+    }
+
+    [Fact]
+    public void AStoredOverrideOfARemovedSettingDoesNotBreakStartup()
+    {
+        ServiceCollection services = new();
+        IConfiguration configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(
+                new Dictionary<string, string?>
+                {
+                    [ProcessOptions.SectionName + ":Run" + "BudgetSeconds"] =
+                        "240",
+                    [
+                        ProcessOptions.SectionName
+                            + ":QueueStop"
+                            + "MarginSeconds"
+                    ] = "10",
+                }
+            )
+            .Build();
+        services
+            .AddOptions<ProcessOptions>()
+            .Bind(configuration.GetSection(ProcessOptions.SectionName))
+            .ValidateOnStart();
+        services.AddSingleton<
+            IValidateOptions<ProcessOptions>,
+            ProcessOptionsValidator
+        >();
+        using ServiceProvider provider = services.BuildServiceProvider();
+
+        ProcessOptions options = provider
+            .GetRequiredService<IOptions<ProcessOptions>>()
+            .Value;
+
+        Assert.Equal(5, options.DelayMinutes);
+    }
+
+    [Fact]
+    public void AStoredSummaryThatSaysStoppedStillLoads()
+    {
+        TrackingRun run = new(Vessels.Nasha, ProcessRunState.Idle)
         {
-            dir = dir.Parent;
-        }
+            LastSummary = new ProcessRunSummary(
+                ProcessRunStatus.Stopped,
+                DateTimeOffset.UnixEpoch,
+                DateTimeOffset.UnixEpoch,
+                "Stopped after step 1.",
+                []
+            ),
+        };
 
-        Assert.NotNull(dir);
-        using JsonDocument host = JsonDocument.Parse(
-            File.ReadAllText(
-                Path.Combine(dir!.FullName, "Webs", "NashaFn", "host.json")
-            )
-        );
-        TimeSpan timeout = TimeSpan.Parse(
-            host.RootElement.GetProperty("functionTimeout").GetString()!,
-            CultureInfo.InvariantCulture
-        );
+        string json = JsonSerializer.Serialize(run);
+        TrackingRun back = JsonSerializer.Deserialize<TrackingRun>(json)!;
 
-        Assert.True(
-            TimeSpan.FromSeconds(
-                ProcessOptions.MaxRunBudgetSeconds
-                    + ProcessOptions.MinQueueStopMarginSeconds
-            ) < timeout
+        Assert.Contains("\"Stopped\"", json, StringComparison.Ordinal);
+        Assert.Equal(ProcessRunStatus.Stopped, back.LastSummary!.Status);
+        Assert.Contains(
+            "stopped part way",
+            NashaApi.Apis.ProcessApi.Words(back.LastSummary),
+            StringComparison.Ordinal
         );
     }
 }

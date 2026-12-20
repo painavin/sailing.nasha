@@ -14,6 +14,8 @@ The site, the logbook, the passage log, the people and settings administration a
 
 Posts: the body is TipTap's JSON kept as one text the server never parses; the posts API, the stores, the photo routes and the pages (reader by TipTap's static renderer, TipTap editor, no preview pane) are built and merged into `main` (not yet pushed). The editor has no photo description dialog (the image node keeps TipTap's own `alt` and `title`); photos resize with TipTap's Image `resize` option and align with the toolbar's align buttons ([post editor](architecture/site/post-editor.md)).
 
+Processing (2026-12-19, review R-002, R-009, C-001 and C-002): the run lock is a 60 second lease that the run renews after every successful operation (no timer, no setting), a lost lease stops the run, and the hide, the Stay kind and a run-read setting save take the same lock ([processing](architecture/tracking/gps-fix-processing.md));  a Reprocess is the ordinary chunked Process started at the oldest GPS fix, writing with `RefreshDerived`: it refreshes what a run derives and never overwrites the Owner's hide, Stay kind or place, and removes the stale ids once, at the end, so a failure, a host death or a late hide never empties the store, publishes a hidden Leg or loses an Owner choice ([matrix](architecture/tracking/reprocess-failure-matrix.md)); a run pins its end to the newest GPS fix time and goes to the end (no time budget); hide, Stay kind and the settings a run reads are refused while a run holds the lock ([processing](architecture/tracking/gps-fix-processing.md)).
+
 Planned and not built: the boat link (check-in, Signal K data, remote commands), real alarm sources and escalation, cameras, the blog, share links, documents, equipment and maintenance. What is open, and who each item waits on, is the numbered list in [instructions/open-items.md](instructions/open-items.md): start every session there. The dated history of changes is in git.
 
 Update this section at the end of each working session: one short paragraph, not a log.
@@ -57,6 +59,7 @@ Update this section at the end of each working session: one short paragraph, not
 | [GPS fix intake](architecture/tracking/position-data.md) | The GPS fix, the telemetry document, the Garmin mapping, the ingest core and raw payloads |
 | [GPS fix processing](architecture/tracking/gps-fix-processing.md) | How a stored GPS fix becomes Legs, Stays and counters, and what to do when processing is stuck |
 | [GPS fix privacy](architecture/tracking/gps-fix-privacy.md) | What may leave: the allow-list, the delay, zones, the rule order, hiding a passage, the leak checklist |
+| [Reprocess failure matrix](architecture/tracking/reprocess-failure-matrix.md) | What a failed or killed Reprocess shows the public and the Owner, and the tests that prove it (with the purge-first history) |
 | [GPS fix serving](architecture/tracking/gps-fix-serving.md) | The crew segments API, the latest GPS fix, the anonymous passages and stats routes |
 | [Season timelapse](architecture/tracking/timelapse.md) | The season card on the stats page and its two endpoints |
 | [Where we are](architecture/site/where-we-are.md) | The page, its cards, how the audience is decided, and the `TrackMap` component contract |
@@ -91,6 +94,7 @@ Update this section at the end of each working session: one short paragraph, not
 | [Parallel work with agents](instructions/parallel-work.md) | The rules for splitting work between agents; the procedure is the agent-orchestration skill |
 | [Trials](instructions/trials.md) | Only the trials not yet closed |
 | [Open items](instructions/open-items.md) | The numbered list of what is open and who each item waits on. Start every session here |
+| [Full independent review report](instructions/full-review-report.md) | The one review of everything built (open item #118): findings by severity, what was checked, questions for Navin |
 | [Closed items](instructions/closed-items.md) | What was closed, one row per item, newest first |
 
 ## Source material

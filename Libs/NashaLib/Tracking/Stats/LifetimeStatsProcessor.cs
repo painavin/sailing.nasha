@@ -15,7 +15,7 @@
  *      the open one included, with no delay, works out the lifetime stats and
  *      stores them. It does not read the public passages or apply zones. A dry
  *      run unless asked to apply; an apply writes one audit entry. It never
- *      rebuilds the segments. The CLI verb and the processing run call this.
+ *      reprocesses the segments. The CLI verb and the processing run call this.
  *
  * Author
  *
@@ -65,6 +65,9 @@ public sealed class LifetimeStatsRunRequest(string vesselId, string actor)
     // A hand run: "cli" puts `source:cli` on the audit entry, so a hand run has
     // one entry of the same shape as the passage log's.
     public string? Source { get; init; }
+
+    // The lock the run holds; every store call renews it.
+    public IRunLease? Lease { get; init; }
 }
 
 public sealed class LifetimeStatsProcessor(
@@ -77,6 +80,22 @@ public sealed class LifetimeStatsProcessor(
     TimeProvider timeProvider
 )
 {
+    internal bool Leased { get; init; }
+
+    private LifetimeStatsProcessor WithLease(IRunLease lease) =>
+        new(
+            new LeasedGpsFixStore(gpsFixStore, lease),
+            new LeasedSegmentStore(segmentStore, lease),
+            new LeasedStatsStore(statsStore, lease),
+            new LeasedAuditLog(auditLog, lease),
+            statsOptions,
+            new LeasedSettingsReader(settings, lease),
+            timeProvider
+        )
+        {
+            Leased = true,
+        };
+
     public Task<Result<LifetimeStatsRun>> RunAsync(
         string vesselId,
         bool apply,
@@ -94,6 +113,11 @@ public sealed class LifetimeStatsProcessor(
     )
     {
         ArgumentNullException.ThrowIfNull(request);
+
+        if (request.Lease is { } lease && !Leased)
+        {
+            return await WithLease(lease).RunAsync(request, cancellationToken);
+        }
 
         string vesselId = request.VesselId;
         bool apply = request.Apply;

@@ -1,6 +1,6 @@
 // The late GPS fix signal: a GPS fix written at or before the end of the newest
 // segment is counted, audited, kept on the run record, shown on the Process
-// card and said by the import; only a Rebuild reprocesses it. Positions are
+// card and said by the import; only a Reprocess reprocesses it. Positions are
 // synthetic.
 using System;
 using System.Linq;
@@ -155,7 +155,7 @@ public sealed class LateGpsFixFacts
     }
 
     [Fact]
-    public async Task TheProcessCardAnswersTheLateCountAndARebuildClearsIt()
+    public async Task TheProcessCardAnswersTheLateCountAndAReprocessClearsIt()
     {
         (
             ProcessHarness harness,
@@ -183,7 +183,7 @@ public sealed class LateGpsFixFacts
             Vessels.Nasha,
             new ProcessRunRequest("owner-1", ProcessRunSource.Button)
             {
-                Rebuild = true,
+                Reprocess = true,
                 ConfirmHiddenLoss = true,
             },
             None

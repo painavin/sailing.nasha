@@ -94,12 +94,13 @@ internal sealed class StatsCommand(
                 new HandStep<LifetimeStatsRun>(
                     vesselId,
                     new ProcessRunRequest(actor.Value, ProcessRunSource.Cli),
-                    stepToken =>
+                    (lease, stepToken) =>
                         processor.RunAsync(
                             new LifetimeStatsRunRequest(vesselId, actor.Value)
                             {
                                 Apply = true,
                                 Source = "cli",
+                                Lease = lease,
                             },
                             stepToken
                         )

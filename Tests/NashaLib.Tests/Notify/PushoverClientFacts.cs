@@ -956,6 +956,142 @@ public sealed class PushoverClientFacts
         Assert.Equal(5, PushoverLimits.RetryDelaySeconds);
     }
 
+    [Fact]
+    public async Task CancelByTagPostsTheTokenToTheTagAddressAndASecondCancelIsHarmless()
+    {
+        (PushoverClient client, StubHandler handler, _, _) = Make(
+            (_, _) => (HttpStatusCode.OK, Good)
+        );
+
+        Result first = await client.CancelByTagAsync(
+            "test-1",
+            CancellationToken.None
+        );
+        Result second = await client.CancelByTagAsync(
+            "test-1",
+            CancellationToken.None
+        );
+
+        Assert.True(first.IsSuccess, first.Error?.Message);
+        Assert.True(second.IsSuccess, second.Error?.Message);
+        Assert.All(handler.Requests, request =>
+        {
+            Assert.Equal(HttpMethod.Post, request.Method);
+            Assert.EndsWith(
+                "/1/receipts/cancel_by_tag/test-1.json",
+                request.Url,
+                StringComparison.Ordinal
+            );
+            Assert.Contains(
+                "token=" + FakeKeys.Token,
+                request.Body,
+                StringComparison.Ordinal
+            );
+        });
+    }
+
+    [Fact]
+    public async Task CancelByTagFailureIsAResultThatNeverShowsTheToken()
+    {
+        (PushoverClient client, _, _, _) = Make(
+            (_, _) => (HttpStatusCode.ServiceUnavailable, "{}")
+        );
+
+        Result cancelled = await client.CancelByTagAsync(
+            "test-1",
+            CancellationToken.None
+        );
+
+        Assert.True(cancelled.IsFailure);
+        Assert.Equal(
+            PushoverFailureKind.Unavailable,
+            PushoverErrors.KindOf(cancelled.Error)
+        );
+        Assert.DoesNotContain(
+            FakeKeys.Token,
+            cancelled.Error.Message,
+            StringComparison.Ordinal
+        );
+        Result blank = await client.CancelByTagAsync(
+            " ",
+            CancellationToken.None
+        );
+        Assert.Equal(
+            PushoverFailureKind.InvalidMessage,
+            PushoverErrors.KindOf(blank.Error)
+        );
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task TheRealPipelineNeverRetriesASendSoATimeoutThenSuccessCannotRingTwice(
+        bool networkError
+    )
+    {
+        int calls = 0;
+        StubHandler handler = new(
+            (_, _) =>
+            {
+                if (calls++ > 0)
+                {
+                    return (
+                        HttpStatusCode.OK,
+                        "{\"status\":1,\"request\":\"r\",\"receipt\":\"rAAAA\"}"
+                    );
+                }
+
+                return networkError
+                    ? throw new HttpRequestException("fake: connection lost")
+                    : (HttpStatusCode.ServiceUnavailable, "{}");
+            }
+        );
+        await using ServiceProvider provider = await RealPipelineAsync(handler);
+
+        Result<PushoverSent> sent = await provider
+            .GetRequiredService<IPushoverClient>()
+            .SendAsync(Emergency(), CancellationToken.None);
+
+        Assert.True(sent.IsFailure);
+        Assert.Equal(
+            PushoverFailureKind.Unavailable,
+            PushoverErrors.KindOf(sent.Error)
+        );
+        Assert.Single(handler.Requests);
+    }
+
+    private static async Task<ServiceProvider> RealPipelineAsync(
+        StubHandler handler
+    )
+    {
+        IConfiguration configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(
+                new Dictionary<string, string?>
+                {
+                    ["Nasha:Environment"] = "Local",
+                }
+            )
+            .Build();
+        ServiceCollection services = new();
+        services.AddLogging();
+        services.AddSingleton<ISecretStore>(
+            provider => new InMemorySecretStore()
+        );
+        services.AddNashaNotify(configuration);
+        services
+            .AddHttpClient<IPushoverClient, PushoverClient>()
+            .ConfigurePrimaryHttpMessageHandler(() => handler);
+        ServiceProvider provider = services.BuildServiceProvider();
+        await provider
+            .GetRequiredService<ISecretStore>()
+            .SetAsync(
+                SecretNames.PushoverToken,
+                FakeKeys.Token,
+                CancellationToken.None
+            );
+        return provider;
+    }
+
     private sealed class BrokenSecrets : ISecretStore
     {
         public Task<Result<string?>> GetAsync(

@@ -69,6 +69,14 @@ internal sealed class FakePushoverClient : IPushoverClient
             "The alarm channel routes never cancel."
         );
 
+    public Task<Result> CancelByTagAsync(
+        string tag,
+        CancellationToken cancellationToken
+    ) =>
+        throw new NotSupportedException(
+            "The alarm channel routes never cancel."
+        );
+
     public Task<Result<PushoverUserCheck>> ValidateAsync(
         string userKey,
         CancellationToken cancellationToken

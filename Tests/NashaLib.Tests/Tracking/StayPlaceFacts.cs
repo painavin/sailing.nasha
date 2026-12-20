@@ -11,7 +11,7 @@
  *
  *      The place name of a Stay: stored on Stays only with a source like the
  *      Stay kind, trimmed and capped, kept by an ordinary run, protected when
- *      the Owner set it (an ordinary run, an upsert and a Rebuild never
+ *      the Owner set it (an ordinary run, an upsert and a Reprocess never
  *      overwrite it), carried to a new Stay by id and by overlap with the same
  *      confirmation as the kind, and told to everyone who may read segments
  *      (the public sees it only on a public Stay). Positions are made up.
@@ -323,7 +323,7 @@ public sealed class StayPlaceStoreFacts
     }
 }
 
-public sealed class StayPlaceRebuildFacts
+public sealed class StayPlaceReprocessFacts
 {
     private static CancellationToken None => CancellationToken.None;
 
@@ -385,6 +385,17 @@ public sealed class StayPlaceRebuildFacts
                     20,
                     true
                 ),
+                // A later GPS fix, so the range covers the made-up segments.
+                new GpsFix(
+                    Vessels.Nasha,
+                    "sample",
+                    GpsFixSourceKind.Import,
+                    "g2",
+                    SyntheticTrack.Origin.AddHours(500),
+                    10,
+                    20,
+                    true
+                ),
             ],
             None
         );
@@ -407,11 +418,11 @@ public sealed class StayPlaceRebuildFacts
         );
     }
 
-    private static SegmentRunRequest Run(bool rebuild, bool confirm = true) =>
+    private static SegmentRunRequest Run(bool reprocess, bool confirm = true) =>
         new(Vessels.Nasha)
         {
             Apply = true,
-            Rebuild = rebuild,
+            Reprocess = reprocess,
             ConfirmHiddenLoss = confirm,
         };
 
@@ -431,16 +442,16 @@ public sealed class StayPlaceRebuildFacts
             { true, true },
         };
 
-    // The overlap carry and its counts are for a Rebuild (an ordinary run of an
+    // The overlap carry and its counts are for a Reprocess (an ordinary run of an
     // unchanged layout has nothing newer to process), as the Stay kind tests
     // do.
-    public static TheoryData<bool, bool> RebuildModes() =>
+    public static TheoryData<bool, bool> ReprocessModes() =>
         new() { { true, false }, { true, true } };
 
     [Theory]
     [MemberData(nameof(Modes))]
     public async Task AStayGetsItsNameFromTheLookupWithSourceDetectedAndALegGetsNone(
-        bool rebuild,
+        bool reprocess,
         bool cosmos
     )
     {
@@ -449,7 +460,7 @@ public sealed class StayPlaceRebuildFacts
         );
         _splitter.Stays = [(0, 30)];
 
-        await processor.RunAsync(Run(rebuild), None);
+        await processor.RunAsync(Run(reprocess), None);
 
         Segment stay = Assert.Single(await StaysAsync(store));
         Assert.Equal(
@@ -460,8 +471,8 @@ public sealed class StayPlaceRebuildFacts
 
     [Theory]
     [MemberData(nameof(Modes))]
-    public async Task AnOwnersPlaceSurvivesARunAndARebuildByIdWhileADetectedOneIsOnlyLookedUpAgainByARebuild(
-        bool rebuild,
+    public async Task AnOwnersPlaceSurvivesARunAndAReprocessByIdWhileADetectedOneIsOnlyLookedUpAgainByAReprocess(
+        bool reprocess,
         bool cosmos
     )
     {
@@ -484,7 +495,9 @@ public sealed class StayPlaceRebuildFacts
         );
         _lookup = "New Cove";
 
-        SegmentsRun run = (await processor.RunAsync(Run(rebuild), None)).Value;
+        SegmentsRun run = (
+            await processor.RunAsync(Run(reprocess), None)
+        ).Value;
 
         List<Segment> after = await StaysAsync(store);
         Assert.Equal(
@@ -492,21 +505,21 @@ public sealed class StayPlaceRebuildFacts
             (after[0].Place, after[0].PlaceSource!.Value)
         );
         Assert.Equal(
-            (rebuild ? "New Cove" : "Old Cove", ValueSource.Detected),
+            (reprocess ? "New Cove" : "Old Cove", ValueSource.Detected),
             (after[1].Place, after[1].PlaceSource!.Value)
         );
-        // An ordinary run restarts at the newest segment, so only a Rebuild
+        // An ordinary run restarts at the newest segment, so only a Reprocess
         // counts what it keeps.
         Assert.Equal(
-            (rebuild ? 1 : 0, 0),
+            (reprocess ? 1 : 0, 0),
             (run.StayPlacesKept, run.StayPlacesLost)
         );
     }
 
     [Theory]
     [MemberData(nameof(Modes))]
-    public async Task ALookupThatFindsNothingClearsADetectedNameOnARebuildButNeverAnOwnersAndAnOrdinaryRunKeepsBoth(
-        bool rebuild,
+    public async Task ALookupThatFindsNothingClearsADetectedNameOnAReprocessButNeverAnOwnersAndAnOrdinaryRunKeepsBoth(
+        bool reprocess,
         bool cosmos
     )
     {
@@ -529,23 +542,23 @@ public sealed class StayPlaceRebuildFacts
         );
         _lookup = null;
 
-        await processor.RunAsync(Run(rebuild), None);
+        await processor.RunAsync(Run(reprocess), None);
 
         List<Segment> after = await StaysAsync(store);
         Assert.Equal("Owner Name", after[0].Place);
         Assert.Equal(
             (
-                rebuild ? null : "Old Cove",
-                rebuild ? null : (ValueSource?)ValueSource.Detected
+                reprocess ? null : "Old Cove",
+                reprocess ? null : (ValueSource?)ValueSource.Detected
             ),
             (after[1].Place, after[1].PlaceSource)
         );
     }
 
     [Theory]
-    [MemberData(nameof(RebuildModes))]
+    [MemberData(nameof(ReprocessModes))]
     public async Task AStayOverlappingAnOwnersPlaceStayTakesItAndALostOneWarnsAndAnApplyNeedsConfirmation(
-        bool rebuild,
+        bool reprocess,
         bool cosmos
     )
     {
@@ -569,7 +582,9 @@ public sealed class StayPlaceRebuildFacts
 
         // The Stay starts later and ends later: a new id over the same time.
         _splitter.Stays = [(5, 30)];
-        SegmentsRun run = (await processor.RunAsync(Run(rebuild), None)).Value;
+        SegmentsRun run = (
+            await processor.RunAsync(Run(reprocess), None)
+        ).Value;
 
         Segment moved = Assert.Single(await StaysAsync(store), segment =>
             segment.Start == SyntheticTrack.Origin.AddHours(5)
@@ -613,7 +628,7 @@ public sealed class StayPlaceRebuildFacts
         _splitter.Stays = [(300, 10)];
         SegmentsRun dry = (
             await processor.RunAsync(
-                new SegmentRunRequest(Vessels.Nasha) { Rebuild = true },
+                new SegmentRunRequest(Vessels.Nasha) { Reprocess = true },
                 None
             )
         ).Value;

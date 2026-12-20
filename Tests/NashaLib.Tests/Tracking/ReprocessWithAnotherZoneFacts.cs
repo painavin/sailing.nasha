@@ -1,4 +1,4 @@
-// A rebuild may derive a Stay's zone differently from the stored one: what
+// A reprocess may derive a Stay's zone differently from the stored one: what
 // survives of the Owner's choices (open item #87). Positions are made up.
 using System.Collections.Generic;
 using System.Linq;
@@ -10,7 +10,7 @@ using Xunit;
 
 namespace NashaLib.Tests;
 
-public sealed class RebuildWithAnotherZoneFacts
+public sealed class ReprocessWithAnotherZoneFacts
 {
     private static CancellationToken None => CancellationToken.None;
 
@@ -26,7 +26,7 @@ public sealed class RebuildWithAnotherZoneFacts
     }
 
     [Fact]
-    public async Task ARebuildThatKeepsTheStayKeepsItsHiddenFlagAndKindAndOnlyTheZoneIsDerivedAgain()
+    public async Task AReprocessThatKeepsTheStayKeepsItsHiddenFlagAndKindAndOnlyTheZoneIsDerivedAgain()
     {
         List<GpsFix> track = new SyntheticTrack()
             .Start()
@@ -55,7 +55,7 @@ public sealed class RebuildWithAnotherZoneFacts
         );
         rig.Upgrade(FakeZones.Always("Europe/Paris"));
 
-        SegmentsRun run = await rig.RebuildAsync();
+        SegmentsRun run = await rig.ReprocessAsync();
 
         Segment after = (await rig.StoredAsync()).First(segment =>
             segment.Id == stay.Id
@@ -81,7 +81,7 @@ public sealed class RebuildWithAnotherZoneFacts
     }
 
     [Fact]
-    public async Task ARebuildInAZoneThatEndsTheStayReportsTheLossAndWillNotApplyWithoutConfirmation()
+    public async Task AReprocessInAZoneThatEndsTheStayReportsTheLossAndWillNotApplyWithoutConfirmation()
     {
         List<GpsFix> track = new SyntheticTrack().Start().Stay(840).GpsFixes;
         PassageLogRig rig = await StoredUnderAsync(
@@ -101,7 +101,7 @@ public sealed class RebuildWithAnotherZoneFacts
         rig.Upgrade(FakeZones.Always("Pacific/Kiritimati"));
         SegmentsRun dry = (
             await rig.Processor.RunAsync(
-                new SegmentRunRequest(Vessels.Nasha) { Rebuild = true },
+                new SegmentRunRequest(Vessels.Nasha) { Reprocess = true },
                 None
             )
         ).Value;
@@ -109,7 +109,7 @@ public sealed class RebuildWithAnotherZoneFacts
             new SegmentRunRequest(Vessels.Nasha)
             {
                 Apply = true,
-                Rebuild = true,
+                Reprocess = true,
             },
             None
         );
@@ -120,7 +120,7 @@ public sealed class RebuildWithAnotherZoneFacts
     }
 
     [Fact]
-    public async Task ARebuildThatMovesTheStaysStartCarriesTheHiddenFlagAndKindByOverlap()
+    public async Task AReprocessThatMovesTheStaysStartCarriesTheHiddenFlagAndKindByOverlap()
     {
         // The boat drifts slowly, so a stop is a run of overlapping candidates;
         // a zone an hour east picks the candidate that spans its midnight an
@@ -157,7 +157,7 @@ public sealed class RebuildWithAnotherZoneFacts
         }
 
         rig.Upgrade(FakeZones.Always("Europe/Paris"));
-        await rig.RebuildAsync();
+        await rig.ReprocessAsync();
 
         List<Segment> after =
         [

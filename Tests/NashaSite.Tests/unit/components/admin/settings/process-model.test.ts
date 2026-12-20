@@ -26,7 +26,7 @@ import {
   noticeOfQueued,
   noticeOfRun,
   POLL_MS,
-  REBUILD_QUESTION,
+  REPROCESS_QUESTION,
   statusLines,
   STILL_RUNNING_NOTICE,
   watchStep,
@@ -46,7 +46,7 @@ describe('the Process positions notices', () => {
     });
   });
 
-  it('keeps the done line and the stopped budget in plain words', () => {
+  it('keeps the done line and a stored stopped summary in plain words', () => {
     const done = noticeOfRun(
       withRun({
         message: 'Done: 3 legs and 4 stays; stats updated.',
@@ -57,12 +57,13 @@ describe('the Process positions notices', () => {
     const stopped = noticeOfRun(
       withRun({
         status: 'stopped',
-        message: 'Stopped after step 1 of 2 because the time ran out.',
+        message:
+          'An earlier run stopped part way. Press Process positions to run it again.',
       }),
     );
     expect(stopped).toEqual({
       tone: 'neutral',
-      text: 'Stopped after step 1 of 2 because the time ran out.',
+      text: 'An earlier run stopped part way. Press Process positions to run it again.',
     });
   });
 
@@ -90,15 +91,15 @@ describe('the Process positions notices', () => {
     expect(
       noticeOfQueued({
         status: 'queued',
-        message: 'Triggered: the rebuild is queued.',
-        rebuild: true,
+        message: 'Triggered: the reprocess is queued.',
+        reprocess: true,
       }),
-    ).toEqual({ tone: 'neutral', text: 'Triggered: the rebuild is queued.' });
+    ).toEqual({ tone: 'neutral', text: 'Triggered: the reprocess is queued.' });
   });
 
-  it('asks the rebuild question the guide gives', () => {
-    expect(REBUILD_QUESTION).toBe(
-      'Rebuild all stored segments with the current settings?',
+  it('asks the reprocess question the guide gives', () => {
+    expect(REPROCESS_QUESTION).toBe(
+      'Reprocess all stored segments with the current settings?',
     );
   });
 });
@@ -114,6 +115,21 @@ describe('the Process positions status line', () => {
     );
   });
 
+  it('says how far the last run read when the server sends it', () => {
+    const last = sampleLastRun.last;
+    if (last === null) {
+      throw new Error('the sample has a last run');
+    }
+    const lines = statusLines({
+      ...sampleLastRun,
+      last: { ...last, processedUpTo: '2026-12-19T10:20:00Z' },
+    });
+    expect(lines[1]).toMatch(/^Processed up to .+\.$/);
+    expect(statusLines(sampleLastRun).join('|')).not.toContain(
+      'Processed up to',
+    );
+  });
+
   it('says a run is going, or queued, before anything else', () => {
     expect(statusLines({ ...sampleLastRun, running: true })[0]).toBe(
       'A run is going now.',
@@ -124,14 +140,14 @@ describe('the Process positions status line', () => {
     expect(statusLines(sampleLastRun)[0]).not.toContain('queued');
   });
 
-  it('says how many GPS fixes arrived late and that only a Rebuild takes them in, and nothing when none did', () => {
+  it('says how many GPS fixes arrived late and that only a Reprocess takes them in, and nothing when none did', () => {
     expect(statusLines({ ...sampleLastRun, lateGpsFixes: 1 })).toContain(
-      '1 GPS fix arrived that is older than the newest segment: run Rebuild.',
+      '1 GPS fix arrived that is older than the newest segment: run Reprocess.',
     );
     expect(statusLines({ ...sampleLastRun, lateGpsFixes: 3 })).toContain(
-      '3 GPS fixes arrived that are older than the newest segment: run Rebuild.',
+      '3 GPS fixes arrived that are older than the newest segment: run Reprocess.',
     );
-    expect(statusLines(sampleLastRun).join(' ')).not.toContain('Rebuild');
+    expect(statusLines(sampleLastRun).join(' ')).not.toContain('Reprocess');
   });
 
   it('says so when nothing has run yet', () => {
@@ -169,7 +185,7 @@ describe('following a press until it finishes', () => {
       ...newer,
       status: 'failed',
       message:
-        'The rebuild failed at step 1 (Passage log). It was not retried.',
+        'The reprocess failed at step 1 (Passage log). It was not retried.',
     };
     expect(noticeOfFinished({ ...sampleLastRun, last: failed }).tone).toBe(
       'bad',

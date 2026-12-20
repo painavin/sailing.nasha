@@ -10,12 +10,12 @@
  * Abstract
  *
  *      What happens to a queue message: take the lock (clearing the requested
- *      flag in the same write), run the steps, release. The run is a Rebuild
- *      when the Owner's press left RebuildRequested on the run record (as that
+ *      flag in the same write), run the steps, release. The run is a Reprocess
+ *      when the Owner's press left ReprocessRequested on the run record (as that
  *      Owner), else an incremental run as "system". A held lock puts the
  *      message back after the delay setting and stops. A failed step throws so
  *      the queue retries it (3 tries) and then moves it to the poison queue; a
- *      log line names the vessel and step (counts only). A failed Rebuild is
+ *      log line names the vessel and step (counts only). A failed Reprocess is
  *      the exception: it is aborted at once (no retry) with the same alert
  *      line. No Functions types here: NashaFn's trigger and the local worker
  *      both call this.
@@ -64,7 +64,6 @@ public sealed class ProcessStepFailedException(
 public sealed class ProcessRequestHandler(
     ProcessRunner runner,
     IProcessQueue queue,
-    IProcessRequests requests,
     IOptionsMonitor<ProcessOptions> options,
     ILogger<ProcessRequestHandler>? logger = null
 )
@@ -96,7 +95,7 @@ public sealed class ProcessRequestHandler(
                 )
                 {
                     ClearRequested = true,
-                    TakeRebuildFromRecord = true,
+                    TakeReprocessFromRecord = true,
                 },
                 cancellationToken
             );
@@ -142,13 +141,13 @@ public sealed class ProcessRequestHandler(
         }
 
         ProcessRunSummary summary = ran.Value;
-        if (ProcessRunner.RebuildAborted(summary))
+        if (ProcessRunner.ReprocessAborted(summary))
         {
             // No retry. Returning normally deletes the message, so the queue
-            // never runs the Rebuild again; the alert line is raised now and
+            // never runs the Reprocess again; the alert line is raised now and
             // the run record carries the failure for the Owner.
             _logger.LogError(
-                "ProcessRequestPoisoned: the Rebuild for {Vessel} failed and is aborted, not retried: {Message}",
+                "ProcessRequestPoisoned: the Reprocess for {Vessel} failed and is aborted, not retried: {Message}",
                 vesselId,
                 ProcessRunner.FailureWords(summary)
             );
@@ -183,37 +182,6 @@ public sealed class ProcessRequestHandler(
                 step,
                 summary.Message
             );
-        }
-
-        if (summary.Status == ProcessRunStatus.Stopped)
-        {
-            // The run wrote what it finished and the rest is derived from the
-            // data: queue it. If that fails the exception fails the message, so
-            // the queue retries and in the end poisons it.
-            _logger.LogWarning(
-                "Processing for {Vessel} stopped at its time budget: {Message}",
-                vesselId,
-                summary.Message
-            );
-            try
-            {
-                await requests.RequeueAsync(vesselId, cancellationToken);
-            }
-            catch (Exception failure)
-                when (failure is not OperationCanceledException
-                    && dequeueCount >= MaxAttempts
-                )
-            {
-                // The owed work stays marked (PositionsPending, StatsPending)
-                // and the next new GPS fix queues it; until then the poison
-                // alert is the signal.
-                _logger.LogError(
-                    failure,
-                    "ProcessRequestPoisoned: the rest of the request for {Vessel} could not be queued and goes to the poison queue",
-                    vesselId
-                );
-                throw;
-            }
         }
 
         return ProcessHandling.Handled;

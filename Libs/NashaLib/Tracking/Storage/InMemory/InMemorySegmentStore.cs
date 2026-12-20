@@ -68,6 +68,7 @@ internal sealed class InMemorySegmentStore : ISegmentStore
     public Task<Result<SegmentWriteCounts>> UpsertAsync(
         string vesselId,
         IReadOnlyList<Segment> segments,
+        SegmentUpsertOptions options,
         CancellationToken cancellationToken
     )
     {
@@ -91,13 +92,25 @@ internal sealed class InMemorySegmentStore : ISegmentStore
             )
             {
                 (string vesselId, string Id) key = (vesselId, segment.Id);
-                if (!_segments.TryGetValue(key, out Segment? stored))
+                _segments.TryGetValue(key, out Segment? stored);
+
+                // The splitter owns none of the Owner's fields, so a stored
+                // segment keeps its own; a Reprocess also takes the derived ones.
+                Segment wanted =
+                    stored is null ? segment
+                    : options.RefreshDerived
+                        ? SegmentChecks.RefreshDerived(segment, stored)
+                    : SegmentChecks.KeepOwnerChoices(segment, stored);
+                if (options.HideIds.Contains(segment.Id))
+                {
+                    wanted = wanted with { PublicVisible = false };
+                }
+
+                if (stored is null)
                 {
                     created++;
                 }
-                else if (
-                    stored == SegmentChecks.KeepOwnerChoices(segment, stored)
-                )
+                else if (stored == wanted)
                 {
                     unchanged++;
                     continue;
@@ -107,11 +120,7 @@ internal sealed class InMemorySegmentStore : ISegmentStore
                     updated++;
                 }
 
-                // The splitter owns neither the public flag nor an Owner's Stay
-                // kind; a stored segment keeps its own.
-                _segments[key] = stored is null
-                    ? segment
-                    : SegmentChecks.KeepOwnerChoices(segment, stored);
+                _segments[key] = wanted;
             }
         }
 
@@ -238,27 +247,6 @@ internal sealed class InMemorySegmentStore : ISegmentStore
                 StayKindSource = ValueSource.Owner,
             };
             return Task.FromResult(Result.Success(true));
-        }
-    }
-
-    public Task<Result<int>> DeleteAllAsync(
-        string vesselId,
-        CancellationToken cancellationToken
-    )
-    {
-        cancellationToken.ThrowIfCancellationRequested();
-        if (SegmentChecks.CheckVessel(vesselId) is { } error)
-        {
-            return Task.FromResult<Result<int>>(error);
-        }
-
-        lock (_gate)
-        {
-            List<(string VesselId, string Id)> ids = _segments
-                .Keys.Where(key => key.VesselId == vesselId)
-                .ToList();
-            ids.ForEach(key => _segments.Remove(key));
-            return Task.FromResult(Result.Success(ids.Count));
         }
     }
 

@@ -31,6 +31,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using NashaLib.Common;
+using NashaLib.Notify;
 using NashaLib.Settings;
 using NashaLib.Tracking;
 using Xunit;
@@ -71,7 +72,8 @@ public sealed class SettingsFileFacts
         public Rig(
             bool alarmsWired = true,
             NashaEnvironment environment = NashaEnvironment.Local,
-            string? owner = null
+            string? owner = null,
+            bool checkable = true
         )
         {
             // The alert settings are not wired yet, so the alarm rules are
@@ -93,14 +95,16 @@ public sealed class SettingsFileFacts
             FakeTimeProvider time = new(
                 new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero)
             );
+            SettingsReader reader = new(Store, time);
             Service = new SettingsService(
                 Store,
-                new SettingsReader(Store, time),
+                reader,
                 Flaky,
                 [],
                 [],
                 time,
-                Catalog
+                Catalog,
+                checkable ? SubscribedPeople.CheckOver(reader, time) : null
             );
             Transfer = new SettingsTransfer(Service, Catalog);
             NashaOptions = Options.Create(
@@ -924,6 +928,106 @@ public sealed class SettingsFileFacts
             )
         );
         Assert.Contains(invalid.Problems, problem => problem.Key == Recipients);
+    }
+
+    [Fact]
+    public async Task AnImportWithAnUnsubscribedOrMadeUpIdIsRefusedAndNothingIsSaved()
+    {
+        Rig rig = new();
+        string unset = await rig.ExportTextAsync();
+        string before = (await rig.ValueAsync(Recipients))!.ToJsonString();
+        string[] ids =
+        [
+            SubscribedPeople.NotSubscribed,
+            "00000000-0000-4000-8000-0000000000ff",
+        ];
+        foreach (string id in ids)
+        {
+            SettingsImportPlan plan = await rig.PlanAsync(
+                With(unset, Recipients, Json($"[\"{id}\"]"))
+            );
+
+            SettingsFileProblem problem = Assert.Single(plan.Problems, found =>
+                found.Key == Recipients
+            );
+            Assert.Equal(
+                AlertRecipientsCheck.NotSubscribedMessage,
+                problem.Reason
+            );
+            Assert.True((await rig.ApplyAsync(plan)).IsFailure);
+        }
+
+        Assert.Equal(0, rig.Applied);
+        Assert.Equal(
+            before,
+            (await rig.ValueAsync(Recipients))!.ToJsonString()
+        );
+    }
+
+    [Fact]
+    public async Task AnImportWithASubscribedIdIsAccepted()
+    {
+        Rig rig = new();
+        SettingsImportPlan plan = await rig.PlanAsync(
+            With(
+                await rig.ExportTextAsync(),
+                Recipients,
+                Json($"[\"{SubscribedPeople.Second}\"]")
+            )
+        );
+
+        Assert.Empty(plan.Problems);
+        Assert.True((await rig.ApplyAsync(plan)).IsSuccess);
+        Assert.Equal(
+            SubscribedPeople.Second,
+            (await rig.ValueAsync(Recipients))![0]!.GetValue<string>()
+        );
+    }
+
+    [Fact]
+    public async Task ARefusedRecipientsKeyLeavesTheOtherKeysAsTheyWere()
+    {
+        Rig rig = new();
+        string text = With(
+            await rig.ExportTextAsync(),
+            Recipients,
+            Json($"[\"{SubscribedPeople.NotSubscribed}\"]")
+        );
+        text = With(
+            text,
+            SettingKeys.PublicDelayMinutes,
+            JsonValue.Create(2160)!
+        );
+
+        SettingsImportPlan plan = await rig.PlanAsync(text);
+
+        Assert.Single(plan.Problems, problem => problem.Key == Recipients);
+        Assert.Contains(plan.Entries, entry =>
+            entry.Definition.Key == SettingKeys.PublicDelayMinutes
+            && entry.Action == ImportAction.Change
+        );
+        Assert.True((await rig.ApplyAsync(plan)).IsFailure);
+        Assert.Equal(0, rig.Applied);
+    }
+
+    [Fact]
+    public async Task AnImportOfTheAlertListIsRefusedWhenNothingCanCheckIt()
+    {
+        Rig rig = new(checkable: false);
+        string before = (await rig.ValueAsync(Recipients))!.ToJsonString();
+        SettingsImportPlan plan = await rig.PlanAsync(
+            With(
+                await rig.ExportTextAsync(),
+                Recipients,
+                Json($"[\"{SubscribedPeople.First}\"]")
+            )
+        );
+
+        Assert.Single(plan.Problems, problem => problem.Key == Recipients);
+        Assert.Equal(
+            before,
+            (await rig.ValueAsync(Recipients))!.ToJsonString()
+        );
     }
 
     // ---- A privacy rig shared by the write-order tests

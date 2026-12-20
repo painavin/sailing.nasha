@@ -131,8 +131,7 @@ public sealed class SettingsApi(
     RoleGuard roleGuard,
     IPeopleDirectory people,
     ServiceIdentity identity,
-    Microsoft.Extensions.Options.IOptions<NashaOptions> nasha,
-    AlertRecipientsCheck? recipientsCheck = null
+    Microsoft.Extensions.Options.IOptions<NashaOptions> nasha
 )
 {
     // Hosts refuse a larger body unread: a zone list is at most 50 small
@@ -255,31 +254,6 @@ public sealed class SettingsApi(
         if (request is null)
         {
             return Error.Validation("The request needs a JSON body.");
-        }
-
-        // Only people who may be alerted and have subscribed can be added to
-        // the alert list.
-        if (key == SettingKeys.AlertRecipients && recipientsCheck is not null)
-        {
-            List<string> proposed = request.Value is JsonArray ids
-                ?
-                [
-                    .. ids.OfType<JsonValue>()
-                        .Select(id =>
-                            id.TryGetValue(out string? text)
-                                ? text
-                                : string.Empty
-                        ),
-                ]
-                : [];
-            Error? refused = await recipientsCheck.CheckAsync(
-                proposed,
-                cancellationToken
-            );
-            if (refused is not null)
-            {
-                return refused;
-            }
         }
 
         SettingsEdit edit = new(Actor(principal), access.Value, key, ifMatch)

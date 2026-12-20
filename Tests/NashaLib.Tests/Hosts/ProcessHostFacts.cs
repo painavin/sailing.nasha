@@ -11,7 +11,7 @@
  * Abstract
  *
  *      The Process positions button (D8): Owner only on both hosts, role before
- *      body, a rebuild needs a confirm, a press queues and answers 202 even
+ *      body, a reprocess needs a confirm, a press queues and answers 202 even
  *      while a run is live, counts and plain words only in the answer, and the
  *      owner's id in the audit entry. Made-up zone and ocean data only.
  *
@@ -112,7 +112,7 @@ public sealed class ProcessApiFacts
         Assert.True(queued.IsSuccess, queued.Error?.Message);
         Assert.Equal(
             ("queued", false),
-            (queued.Value.Status, queued.Value.Rebuild)
+            (queued.Value.Status, queued.Value.Reprocess)
         );
         Assert.Equal(
             (Vessels.Nasha, TimeSpan.Zero),
@@ -139,7 +139,7 @@ public sealed class ProcessApiFacts
                 record.PressRequested,
                 record.PositionsPending,
                 record.StatsPending,
-                record.RebuildRequested
+                record.ReprocessRequested
             )
         );
         Assert.False(record.Requested);
@@ -163,7 +163,7 @@ public sealed class ProcessApiFacts
         Assert.Contains("source:queue", entry.ChangedFields);
         Assert.DoesNotContain(
             ((InMemoryAuditLog)harness.Audit).Entries,
-            audit => audit.Action == AuditActions.TrackingProcessRebuild
+            audit => audit.Action == AuditActions.TrackingProcessReprocess
         );
         Assert.Equal(
             ProcessRunStatus.Done,
@@ -176,7 +176,7 @@ public sealed class ProcessApiFacts
     }
 
     [Fact]
-    public async Task ARebuildWithoutAConfirmIsA400OnTheConfirmFieldAndQueuesNothing()
+    public async Task AReprocessWithoutAConfirmIsA400OnTheConfirmFieldAndQueuesNothing()
     {
         ProcessHarness harness = new();
         await harness.SeedAsync();
@@ -184,7 +184,7 @@ public sealed class ProcessApiFacts
         Result<ProcessQueuedResponse> queued = await ApiFor(harness)
             .RequestAsync(
                 LogbookApiFixture.Owner,
-                new ProcessPositionsRequest(Rebuild: true),
+                new ProcessPositionsRequest(Reprocess: true),
                 None
             );
 
@@ -198,7 +198,7 @@ public sealed class ProcessApiFacts
     }
 
     [Fact]
-    public async Task AConfirmedRebuildIsQueuedAndTheHandlerRunsItAsThatOwnerThenClearsTheRequest()
+    public async Task AConfirmedReprocessIsQueuedAndTheHandlerRunsItAsThatOwnerThenClearsTheRequest()
     {
         ProcessHarness harness = new();
         await harness.SeedAsync();
@@ -207,7 +207,7 @@ public sealed class ProcessApiFacts
         Result<ProcessQueuedResponse> queued = await ApiFor(harness)
             .RequestAsync(
                 owner,
-                new ProcessPositionsRequest(Rebuild: true, Confirm: true),
+                new ProcessPositionsRequest(Reprocess: true, Confirm: true),
                 None
             );
         TrackingRun before = (
@@ -218,11 +218,11 @@ public sealed class ProcessApiFacts
         Assert.Empty(((InMemoryAuditLog)harness.Audit).Entries);
         await harness.Handler.HandleAsync(Vessels.Nasha, 1, None);
 
-        Assert.True(queued.Value.Rebuild);
-        Assert.True(before.RebuildRequested);
+        Assert.True(queued.Value.Reprocess);
+        Assert.True(before.ReprocessRequested);
         AuditEntry entry = Assert.Single(
             ((InMemoryAuditLog)harness.Audit).Entries,
-            audit => audit.Action == AuditActions.TrackingProcessRebuild
+            audit => audit.Action == AuditActions.TrackingProcessReprocess
         );
         Assert.Equal(owner.User!.Value, entry.Actor);
         TrackingRun after = (
@@ -233,8 +233,8 @@ public sealed class ProcessApiFacts
         Assert.Equal(
             (false, false, null),
             (
-                after.RebuildRequested,
-                after.RebuildConfirmHidden,
+                after.ReprocessRequested,
+                after.ReprocessConfirmHidden,
                 after.RequestedBy
             )
         );
@@ -300,7 +300,7 @@ public sealed class ProcessApiFacts
     }
 
     [Fact]
-    public async Task TwoPressesSendOneMessageAndALaterPlainPressNeverClearsAnEarlierRebuild()
+    public async Task TwoPressesSendOneMessageAndALaterPlainPressNeverClearsAnEarlierReprocess()
     {
         ProcessHarness harness = new();
         await harness.SeedAsync();
@@ -308,7 +308,7 @@ public sealed class ProcessApiFacts
 
         await api.RequestAsync(
             LogbookApiFixture.Owner,
-            new ProcessPositionsRequest(Rebuild: true, Confirm: true),
+            new ProcessPositionsRequest(Reprocess: true, Confirm: true),
             None
         );
         await api.RequestAsync(LogbookApiFixture.Owner, _plain, None);
@@ -317,19 +317,19 @@ public sealed class ProcessApiFacts
         Assert.True(
             (await api.LastAsync(LogbookApiFixture.Owner, None))
                 .Value
-                .RebuildRequested
+                .ReprocessRequested
         );
     }
 
     [Fact]
-    public async Task AFailedRebuildIsAbortedNotRetriedAndRecordedForTheOwner()
+    public async Task AFailedReprocessIsAbortedNotRetriedAndRecordedForTheOwner()
     {
         ProcessHarness harness = new();
         await harness.SeedAsync();
         ProcessApi api = ApiFor(harness);
         await api.RequestAsync(
             LogbookApiFixture.Owner,
-            new ProcessPositionsRequest(Rebuild: true, Confirm: true),
+            new ProcessPositionsRequest(Reprocess: true, Confirm: true),
             None
         );
         harness.GpsFixReads.ReadError = Error.Conflict(
@@ -353,23 +353,23 @@ public sealed class ProcessApiFacts
         await harness.Handler.HandleAsync(Vessels.Nasha, 2, None);
 
         Assert.Equal(ProcessHandling.Handled, handling);
-        Assert.False(failed.RebuildRequested);
+        Assert.False(failed.ReprocessRequested);
         Assert.Equal(
             LogbookApiFixture.Owner.User!.Value,
-            failed.RebuildFailure!.RequestedBy
+            failed.ReprocessFailure!.RequestedBy
         );
         Assert.Equal(
-            "The rebuild failed at step 1 (Passage log).",
-            failed.RebuildFailure.Message
+            "The reprocess failed at step 1 (Passage log).",
+            failed.ReprocessFailure.Message
         );
         Assert.Contains(
             "It was not retried.",
-            last.RebuildFailure!.Message,
+            last.ReprocessFailure!.Message,
             StringComparison.Ordinal
         );
         Assert.DoesNotContain(
             "busy",
-            last.RebuildFailure.Message,
+            last.ReprocessFailure.Message,
             StringComparison.OrdinalIgnoreCase
         );
         Assert.Contains(harness.HandlerLog.Collector.GetSnapshot(), record =>
@@ -380,7 +380,7 @@ public sealed class ProcessApiFacts
         );
         Assert.Single(harness.Queue.Sent);
         Assert.Single(((InMemoryAuditLog)harness.Audit).Entries, audit =>
-            audit.Action == AuditActions.TrackingProcessRebuild
+            audit.Action == AuditActions.TrackingProcessReprocess
         );
     }
 
@@ -392,7 +392,7 @@ public sealed class ProcessApiFacts
         ProcessApi api = ApiFor(harness);
         await api.RequestAsync(
             LogbookApiFixture.Owner,
-            new ProcessPositionsRequest(Rebuild: true, Confirm: true),
+            new ProcessPositionsRequest(Reprocess: true, Confirm: true),
             None
         );
         harness.GpsFixReads.ReadError = Error.Conflict(
@@ -403,7 +403,7 @@ public sealed class ProcessApiFacts
             await api.LastAsync(LogbookApiFixture.Owner, None)
         )
             .Value
-            .RebuildFailure!
+            .ReprocessFailure!
             .At;
         TrackingRun beforeRead = (
             await harness.RunStore.GetAsync(Vessels.Nasha, None)
@@ -424,7 +424,7 @@ public sealed class ProcessApiFacts
         bool stillThere =
             (await api.LastAsync(LogbookApiFixture.Owner, None))
                 .Value
-                .RebuildFailure
+                .ReprocessFailure
             is not null;
         Result cleared = await api.AcknowledgeFailureAsync(
             LogbookApiFixture.Owner,
@@ -451,9 +451,9 @@ public sealed class ProcessApiFacts
         Assert.Null(
             (await api.LastAsync(LogbookApiFixture.Owner, None))
                 .Value
-                .RebuildFailure
+                .ReprocessFailure
         );
-        Assert.NotNull(beforeRead.RebuildFailure);
+        Assert.NotNull(beforeRead.ReprocessFailure);
     }
 
     [Fact]
@@ -464,7 +464,7 @@ public sealed class ProcessApiFacts
         ProcessApi api = ApiFor(harness);
         await api.RequestAsync(
             LogbookApiFixture.Owner,
-            new ProcessPositionsRequest(Rebuild: true, Confirm: true),
+            new ProcessPositionsRequest(Reprocess: true, Confirm: true),
             None
         );
         harness.GpsFixReads.ReadError = Error.Conflict(
@@ -495,7 +495,7 @@ public sealed class ProcessApiFacts
         await api.RequestAsync(LogbookApiFixture.Owner, _plain, None);
         await api.RequestAsync(
             LogbookApiFixture.Owner,
-            new ProcessPositionsRequest(Rebuild: true, Confirm: true),
+            new ProcessPositionsRequest(Reprocess: true, Confirm: true),
             None
         );
 
@@ -528,7 +528,7 @@ public sealed class ProcessApiFacts
     }
 
     [Fact]
-    public async Task APressWhoseQueueIsDownFailsLoudlyAndLeavesNoRebuildRequestBehind()
+    public async Task APressWhoseQueueIsDownFailsLoudlyAndLeavesNoReprocessRequestBehind()
     {
         ProcessHarness harness = new();
         await harness.SeedAsync();
@@ -538,7 +538,7 @@ public sealed class ProcessApiFacts
             ApiFor(harness)
                 .RequestAsync(
                     LogbookApiFixture.Owner,
-                    new ProcessPositionsRequest(Rebuild: true, Confirm: true),
+                    new ProcessPositionsRequest(Reprocess: true, Confirm: true),
                     None
                 )
         );
@@ -550,7 +550,7 @@ public sealed class ProcessApiFacts
             .Run;
         Assert.Equal(
             (false, false, null),
-            (record.Requested, record.RebuildRequested, record.RequestedBy)
+            (record.Requested, record.ReprocessRequested, record.RequestedBy)
         );
         Assert.Contains(((InMemoryAuditLog)harness.Audit).Entries, audit =>
             audit.Action == AuditActions.TrackingProcessRequestFailed
@@ -591,7 +591,7 @@ public sealed class ProcessApiFacts
                 "latitude",
                 "longitude",
                 "NashaApp",
-                "--rebuild",
+                "--reprocess",
             }
         )
         {
@@ -622,38 +622,26 @@ public sealed class ProcessApiFacts
     }
 
     [Fact]
-    public void WhenTheBudgetRunsOutTheAnswerSaysAfterWhichStepWithoutDeveloperWords()
+    public void AStoredStoppedSummaryReadsAsAnEarlierRunWithoutDeveloperWords()
     {
         DateTimeOffset started = ProcessHarness.Now;
         ProcessRunSummary stopped = new(
             ProcessRunStatus.Stopped,
             started,
             started,
-            "Stopped after step 1: the time budget ran out; what is left is still to process.",
-            [
-                new ProcessStepSummary(
-                    ProcessRunner.PassageLogStep,
-                    ProcessStepStatus.Done,
-                    "x",
-                    new Dictionary<string, int> { ["legs"] = 1 }
-                ),
-                new ProcessStepSummary(
-                    ProcessRunner.LifetimeStatsStep,
-                    ProcessStepStatus.NotRun,
-                    "Not started.",
-                    new Dictionary<string, int>()
-                ),
-            ]
+            "Stopped after step 1.",
+            []
         );
 
         string words = ProcessApi.Words(stopped);
 
         Assert.StartsWith(
-            "Stopped after step 1 of 2 because the time ran out.",
+            "An earlier run stopped part way.",
             words,
             StringComparison.Ordinal
         );
         Assert.DoesNotContain("NashaApp", words, StringComparison.Ordinal);
+        Assert.DoesNotContain("budget", words, StringComparison.Ordinal);
     }
 
     [Fact]
@@ -683,7 +671,7 @@ public sealed class ProcessApiFacts
             StringComparison.Ordinal
         );
         Assert.DoesNotContain(
-            "--rebuild",
+            "--reprocess",
             last.Message,
             StringComparison.Ordinal
         );
@@ -757,7 +745,7 @@ public sealed class ProcessHostFacts
         new(json, Encoding.UTF8, "application/json");
 
     private static string Big() =>
-        $"{{\"rebuild\":false,\"padding\":\"{new string('x', ProcessRoutes.MaxRequestBytes + 10)}\"}}";
+        $"{{\"reprocess\":false,\"padding\":\"{new string('x', ProcessRoutes.MaxRequestBytes + 10)}\"}}";
 
     // ---- NashaWeb
 
@@ -777,7 +765,7 @@ public sealed class ProcessHostFacts
 
         using HttpResponseMessage post = await client.PostAsync(
             Process,
-            Json("{\"rebuild\":false,\"confirm\":false}")
+            Json("{\"reprocess\":false,\"confirm\":false}")
         );
         using HttpResponseMessage get = await client.GetAsync(Last);
 
@@ -791,7 +779,7 @@ public sealed class ProcessHostFacts
     }
 
     [Fact]
-    public async Task NashaWebARebuildWithoutAConfirmIsA400AndTheRoleIsCheckedBeforeTheBody()
+    public async Task NashaWebAReprocessWithoutAConfirmIsA400AndTheRoleIsCheckedBeforeTheBody()
     {
         await using WebApplication app = await StartAsync();
         using HttpClient owner = ClientFor(app, "owner");
@@ -799,7 +787,7 @@ public sealed class ProcessHostFacts
 
         using HttpResponseMessage noConfirm = await owner.PostAsync(
             Process,
-            Json("{\"rebuild\":true,\"confirm\":false}")
+            Json("{\"reprocess\":true,\"confirm\":false}")
         );
         using HttpResponseMessage tooBig = await owner.PostAsync(
             Process,
@@ -811,7 +799,7 @@ public sealed class ProcessHostFacts
         );
         using HttpResponseMessage notJson = await owner.PostAsync(
             Process,
-            new StringContent("rebuild", Encoding.UTF8, "text/plain")
+            new StringContent("reprocess", Encoding.UTF8, "text/plain")
         );
 
         Assert.Equal(HttpStatusCode.BadRequest, noConfirm.StatusCode);
@@ -847,7 +835,7 @@ public sealed class ProcessHostFacts
 
         using HttpResponseMessage response = await owner.PostAsync(
             Process,
-            Json("{\"rebuild\":false,\"confirm\":false}")
+            Json("{\"reprocess\":false,\"confirm\":false}")
         );
         using HttpResponseMessage last = await owner.GetAsync(Last);
 
@@ -1249,7 +1237,7 @@ public sealed class ProcessHostFacts
         DefaultHttpContext post = Context(
             "POST",
             role,
-            "{\"rebuild\":false,\"confirm\":false}"
+            "{\"reprocess\":false,\"confirm\":false}"
         );
         DefaultHttpContext get = Context("GET", role);
         ProcessPositions trigger = new(
@@ -1277,7 +1265,7 @@ public sealed class ProcessHostFacts
     }
 
     [Fact]
-    public async Task NashaFnTheRoleIsCheckedBeforeTheBodyAndARebuildNeedsAConfirm()
+    public async Task NashaFnTheRoleIsCheckedBeforeTheBodyAndAReprocessNeedsAConfirm()
     {
         using ApiHarness harness = new();
         ProcessPositions trigger = new(
@@ -1297,12 +1285,12 @@ public sealed class ProcessHostFacts
             Context(
                 "POST",
                 Role.Owner,
-                "{\"rebuild\":true,\"confirm\":false}"
+                "{\"reprocess\":true,\"confirm\":false}"
             ).Request,
             CancellationToken.None
         );
         IActionResult notJson = await trigger.Run(
-            Context("POST", Role.Owner, "rebuild", "text/plain").Request,
+            Context("POST", Role.Owner, "reprocess", "text/plain").Request,
             CancellationToken.None
         );
 
@@ -1338,7 +1326,7 @@ public sealed class ProcessHostFacts
             Context(
                 "POST",
                 Role.Owner,
-                "{\"rebuild\":false,\"confirm\":false}"
+                "{\"reprocess\":false,\"confirm\":false}"
             ).Request,
             CancellationToken.None
         );

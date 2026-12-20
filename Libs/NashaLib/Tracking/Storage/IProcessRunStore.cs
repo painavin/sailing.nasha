@@ -60,11 +60,11 @@ internal static class ProcessRunChecks
             FinishedAt = Trim(run.FinishedAt),
             LeaseUntil = Trim(run.LeaseUntil),
             RequestedAt = Trim(run.RequestedAt),
-            RebuildFailure = run.RebuildFailure is null
+            ReprocessFailure = run.ReprocessFailure is null
                 ? null
-                : run.RebuildFailure with
+                : run.ReprocessFailure with
                 {
-                    At = Trim(run.RebuildFailure.At),
+                    At = Trim(run.ReprocessFailure.At),
                 },
             LastSummary = run.LastSummary is null
                 ? null

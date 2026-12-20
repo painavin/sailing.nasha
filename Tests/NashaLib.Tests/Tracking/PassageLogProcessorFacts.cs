@@ -10,7 +10,7 @@
  * Abstract
  *
  *      The segment processor, its verb and its options (D0, gps-fix-processing
- *      section 5.3): dry run, apply, rerun, rebuild, audit and validation.
+ *      section 5.3): dry run, apply, rerun, reprocess, audit and validation.
  *      Positions are synthetic.
  *
  * Author
@@ -203,7 +203,7 @@ public sealed class PassageLogProcessorFacts
     }
 
     [Fact]
-    public async Task AChangedThresholdAppliesForwardOnlySoOnlyARebuildReplacesTheOldOutput()
+    public async Task AChangedThresholdAppliesForwardOnlySoOnlyAReprocessReplacesTheOldOutput()
     {
         await SeedAsync();
         await Processor()
@@ -227,20 +227,20 @@ public sealed class PassageLogProcessorFacts
         Assert.True(ordinary.IsSuccess);
         Assert.Equal(3, stored.Count);
 
-        SegmentsRun rebuilt = (
+        SegmentsRun reprocessed = (
             await Processor(changed)
                 .RunAsync(
                     new SegmentRunRequest(Vessels.Nasha)
                     {
                         Apply = true,
-                        Rebuild = true,
+                        Reprocess = true,
                     },
                     None
                 )
         ).Value;
 
         Assert.Equal(
-            rebuilt.Split.Segments.Count,
+            reprocessed.Split.Segments.Count,
             (await _segments.ListAsync(Vessels.Nasha, new SegmentRange(), None))
                 .Value
                 .Count
@@ -248,7 +248,7 @@ public sealed class PassageLogProcessorFacts
     }
 
     [Fact]
-    public async Task GpsFixesRemovedFromTheStoreChangeNothingUntilARebuildAndThenTheirSegmentsGo()
+    public async Task GpsFixesRemovedFromTheStoreChangeNothingAndAReprocessKeepsTheSegmentsOutsideTheNewRange()
     {
         await SeedAsync();
         await Processor()
@@ -285,27 +285,26 @@ public sealed class PassageLogProcessorFacts
             )
         );
 
-        SegmentsRun rebuilt = (
+        SegmentsRun reprocessed = (
             await Processor()
                 .RunAsync(
                     new SegmentRunRequest(Vessels.Nasha)
                     {
                         Apply = true,
-                        Rebuild = true,
+                        Reprocess = true,
                     },
                     None
                 )
         ).Value;
 
-        Assert.Equal(3, rebuilt.Removed);
-        Assert.Single(
-            (
-                await _segments.ListAsync(
-                    Vessels.Nasha,
-                    new SegmentRange(),
-                    None
-                )
-            ).Value
+        // The segments outside the range the Reprocess covered are never
+        // deleted; the one still produced is rewritten in place.
+        Assert.Equal(0, reprocessed.Removed);
+        Assert.Equal(
+            3,
+            (await _segments.ListAsync(Vessels.Nasha, new SegmentRange(), None))
+                .Value
+                .Count
         );
     }
 

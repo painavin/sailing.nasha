@@ -168,6 +168,17 @@ internal sealed class FakePushover : IPushoverClient
 
     public bool CancelThrows { get; set; }
 
+    // Cancel by tag: the tags asked for, whether it fails or throws.
+    public List<string> TagsCancelled { get; } = new();
+
+    public bool CancelByTagFails { get; set; }
+
+    public bool CancelByTagThrows { get; set; }
+
+    // A send cut off mid-call by the client going away.
+    public HashSet<string> SendCancelledFor { get; } =
+        new(StringComparer.Ordinal);
+
     public TimeProvider? Clock { get; set; }
 
     // Receipts that have been acknowledged, with the time.
@@ -186,6 +197,11 @@ internal sealed class FakePushover : IPushoverClient
     )
     {
         Calls.Add("send:" + message.UserKey);
+        if (SendCancelledFor.Contains(message.UserKey))
+        {
+            throw new OperationCanceledException("fake: the client left");
+        }
+
         if (SendThrowsFor.Contains(message.UserKey))
         {
             throw new Azure.Identity.CredentialUnavailableException(
@@ -287,6 +303,28 @@ internal sealed class FakePushover : IPushoverClient
 
         Cancelled.Add(receipt);
         return Task.FromResult(Result.Success());
+    }
+
+    public Task<Result> CancelByTagAsync(
+        string tag,
+        CancellationToken cancellationToken
+    )
+    {
+        Calls.Add("cancel-tag:" + tag);
+        TagsCancelled.Add(tag);
+        if (CancelByTagThrows)
+        {
+            throw new InvalidOperationException("fake: cancel by tag blew up");
+        }
+
+        return Task.FromResult<Result>(
+            CancelByTagFails
+                ? PushoverErrors.Create(
+                    PushoverFailureKind.Unavailable,
+                    "Pushover is not working (HTTP 503)."
+                )
+                : Result.Success()
+        );
     }
 
     public Task<Result<PushoverUserCheck>> ValidateAsync(

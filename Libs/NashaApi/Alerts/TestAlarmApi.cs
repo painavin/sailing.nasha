@@ -238,6 +238,16 @@ public sealed class TestAlarmApi(TestAlarmService service, RoleGuard roleGuard)
             ? string.Empty
             : $" Email only, not rung: {string.Join(", ", names)}.";
 
+    private static string[] Labels(
+        TestAlarmState state,
+        AlarmSendDoubt doubt
+    ) =>
+        [
+            .. state
+                .People.Where(person => person.Doubt == doubt)
+                .Select(person => person.Label),
+        ];
+
     public static string Words(TestAlarmState state)
     {
         ArgumentNullException.ThrowIfNull(state);
@@ -261,9 +271,14 @@ public sealed class TestAlarmApi(TestAlarmService service, RoleGuard roleGuard)
         string[] notRung =
         [
             .. state
-                .People.Where(person => person.State == AlarmPersonState.Failed)
+                .People.Where(person =>
+                    person.State == AlarmPersonState.Failed
+                    && person.Doubt == AlarmSendDoubt.None
+                )
                 .Select(person => person.Label),
         ];
+        string[] mayHaveRung = Labels(state, AlarmSendDoubt.MayHaveRung);
+        string[] mayBeRinging = Labels(state, AlarmSendDoubt.MayBeRinging);
 
         // Someone listed who was never rung is said in words, whatever the rest
         // did.
@@ -271,6 +286,17 @@ public sealed class TestAlarmApi(TestAlarmService service, RoleGuard roleGuard)
             notRung.Length == 0
                 ? string.Empty
                 : $" Not rung: {string.Join(", ", notRung)}.";
+        notRungWords +=
+            (
+                mayHaveRung.Length == 0
+                    ? string.Empty
+                    : $" May have rung: {string.Join(", ", mayHaveRung)}."
+            )
+            + (
+                mayBeRinging.Length == 0
+                    ? string.Empty
+                    : $" May be ringing; cancel failed: {string.Join(", ", mayBeRinging)}."
+            );
         return state.Outcome switch
         {
             TestAlarmOutcome.Running => string.Create(

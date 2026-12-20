@@ -73,6 +73,12 @@ public sealed class GpsFixRangeQuery(
     public string? Source { get; init; }
 }
 
+// The oldest and the newest GPS fix time of a vessel (UTC).
+public sealed record GpsFixTimeBounds(
+    DateTimeOffset Oldest,
+    DateTimeOffset Newest
+);
+
 public interface IGpsFixStore
 {
     // Fails with NotFound when the store's container doesn't exist; it never
@@ -89,6 +95,21 @@ public interface IGpsFixStore
     // Oldest first; equal times in id order.
     Task<Result<IReadOnlyList<GpsFix>>> ReadAsync(
         GpsFixRangeQuery query,
+        CancellationToken cancellationToken
+    );
+
+    // Null when the vessel has no GPS fix. Two single-row queries, never a
+    // recount of the days: a run reads the newest once and pins its end to it.
+    Task<Result<GpsFixTimeBounds?>> TimeBoundsAsync(
+        string vesselId,
+        CancellationToken cancellationToken
+    );
+
+    // How many GPS fixes of the vessel have a time up to and including end: a
+    // count only, so a Reprocess can tell whether any arrived while it ran.
+    Task<Result<int>> CountUpToAsync(
+        string vesselId,
+        DateTimeOffset end,
         CancellationToken cancellationToken
     );
 

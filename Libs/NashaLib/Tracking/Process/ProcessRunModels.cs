@@ -13,7 +13,7 @@
  *
  *      The run record (one per vessel: the lock, the lease and the "requested"
  *      flag) and the summary of a run. Counts and plain words only: never a
- *      position, a time inside the log or a zone.
+ *      position or a zone (the one time is the pinned end of the run).
  *
  * Author
  *
@@ -59,6 +59,9 @@ public enum ProcessStepStatus
 public enum ProcessRunStatus
 {
     Done = 1,
+
+    // No run produces this any more; kept so a summary stored before the time
+    // budget was removed still loads.
     Stopped = 2,
     Skipped = 3,
     Failed = 4,
@@ -69,7 +72,12 @@ public sealed record ProcessStepSummary(
     ProcessStepStatus Status,
     string Message,
     IReadOnlyDictionary<string, int> Counts
-);
+)
+{
+    // The passage log step: the newest GPS fix time the run read up to (a
+    // time, never a position).
+    public DateTimeOffset? ProcessedUpTo { get; init; }
+}
 
 public sealed record ProcessRunSummary(
     ProcessRunStatus Status,
@@ -79,9 +87,19 @@ public sealed record ProcessRunSummary(
     IReadOnlyList<ProcessStepSummary> Steps
 )
 {
-    // Set by the runner: this run was a Rebuild (the handler aborts a failed
+    // The lease renewals of the run and the longest time between two of them
+    // (milliseconds), kept to tune the lease; never in an API answer.
+    public int Renewals { get; init; }
+
+    public long LongestRenewalGapMs { get; init; }
+
+    // Set by the runner: this run was a Reprocess (the handler aborts a failed
     // one and never retries it).
-    public bool Rebuild { get; init; }
+    public bool Reprocess { get; init; }
+
+    // The newest GPS fix time the passage log step read up to, or null.
+    public DateTimeOffset? ProcessedUpTo =>
+        Steps.Count > 0 ? Steps[0].ProcessedUpTo : null;
 
     // The step that failed, counted from 1, or null.
     public int? FailedStep
@@ -101,14 +119,23 @@ public sealed record ProcessRunSummary(
     }
 }
 
-// A Rebuild that failed and was aborted: a short plain message (no positions,
+// A Reprocess that failed and was aborted: a short plain message (no positions,
 // no stack trace), who asked and when. Shown once to the Owner, then
 // acknowledged and cleared.
-public sealed record RebuildFailure(
+public sealed record ReprocessFailure(
     string Message,
     string? RequestedBy,
     DateTimeOffset At
 );
+
+// Who holds the lock while the record is Running: a processing run, or an
+// edit (a hide, a Stay kind, a setting a run reads).
+[JsonConverter(typeof(JsonStringEnumConverter))]
+public enum LockHolderKind
+{
+    Run = 1,
+    Edit = 2,
+}
 
 public sealed record TrackingRun(string VesselId, ProcessRunState State)
 {
@@ -118,8 +145,15 @@ public sealed record TrackingRun(string VesselId, ProcessRunState State)
 
     public DateTimeOffset? FinishedAt { get; init; }
 
-    // While Running: when another request may take the lock over.
+    // While Running: when another request may take the lock over. The holder
+    // renews it after every successful operation (ProcessOptions.Lease).
     public DateTimeOffset? LeaseUntil { get; init; }
+
+    // While Running: who holds the lock, so only the holder renews or
+    // releases it.
+    public string? HolderId { get; init; }
+
+    public LockHolderKind HolderKind { get; init; } = LockHolderKind.Run;
 
     public string? Actor { get; init; }
 
@@ -139,22 +173,22 @@ public sealed record TrackingRun(string VesselId, ProcessRunState State)
     public bool StatsPending { get; init; }
 
     // GPS fixes written that are older than the newest stored segment: ordinary
-    // processing does not reprocess them, only a Rebuild does.
+    // processing does not reprocess them, only a Reprocess does.
     public int LateGpsFixes { get; init; }
 
     // A button press has its own queued message (it runs at once, not after the
     // batching delay); this says one is waiting, so two presses send one.
     public bool PressRequested { get; init; }
 
-    // The Owner's Rebuild press, kept here and not on the queue message (which
-    // carries only the vessel). Cleared when the Rebuild ends, finished or
+    // The Owner's Reprocess press, kept here and not on the queue message (which
+    // carries only the vessel). Cleared when the Reprocess ends, finished or
     // failed: a failed one is aborted, never retried.
-    public bool RebuildRequested { get; init; }
+    public bool ReprocessRequested { get; init; }
 
-    public RebuildFailure? RebuildFailure { get; init; }
+    public ReprocessFailure? ReprocessFailure { get; init; }
 
     // The Owner's answer to the hidden-loss warning, given with that press.
-    public bool RebuildConfirmHidden { get; init; }
+    public bool ReprocessConfirmHidden { get; init; }
 
     // Who pressed the button, so the queued run is audited as that Owner; null
     // when nobody pressed it.
@@ -170,16 +204,16 @@ public sealed record TrackingRun(string VesselId, ProcessRunState State)
 public sealed record HandStep<T>(
     string VesselId,
     ProcessRunRequest Request,
-    Func<CancellationToken, Task<Result<T>>> Run
+    Func<IRunLease, CancellationToken, Task<Result<T>>> Run
 )
 {
     // What the step covers when it succeeds: the passage log or the stats
     // recount.
     public ProcessSteps Steps { get; init; } = ProcessSteps.PassageLog;
 
-    // A result that says the work is not finished (a loop stopped at its
-    // deadline) leaves the step owed.
-    public Func<T, bool>? IsComplete { get; init; }
+    // A Reprocess's count of GPS fixes that arrived while it ran (see
+    // SegmentsRun.LateDuringRun).
+    public Func<T, int>? LateDuringRun { get; init; }
 }
 
 // The steps a run does: a Stay kind change needs only the stats; new GPS fixes
@@ -201,9 +235,9 @@ public sealed class ProcessRunRequest(string actor, ProcessRunSource source)
     public ProcessRunSource Source { get; } = source;
 
     // Passed to the first step only; the queue can never ask for it.
-    public bool Rebuild { get; init; }
+    public bool Reprocess { get; init; }
 
-    // The rebuild may make hidden passages without a matching Leg visible
+    // The reprocess may make hidden passages without a matching Leg visible
     // again; without this the first step refuses it.
     public bool ConfirmHiddenLoss { get; init; }
 
@@ -211,8 +245,8 @@ public sealed class ProcessRunRequest(string actor, ProcessRunSource source)
     // takes the lock.
     public bool ClearRequested { get; init; }
 
-    // The queue handler: the lock-taking write reads the Owner's Rebuild
+    // The queue handler: the lock-taking write reads the Owner's Reprocess
     // request from the record, so a press landing during the handoff is never
     // lost or doubled.
-    public bool TakeRebuildFromRecord { get; init; }
+    public bool TakeReprocessFromRecord { get; init; }
 }

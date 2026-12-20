@@ -32,7 +32,7 @@ import {
   noticeOfFinished,
   noticeOfQueued,
   POLL_MS,
-  REBUILD_QUESTION,
+  REPROCESS_QUESTION,
   statusLines,
   STILL_RUNNING_NOTICE,
   watchStep,
@@ -58,16 +58,16 @@ export interface ProcessViewProps {
   loadFailed: boolean;
   phase: ProcessPhase;
   notice: Notice | null;
-  // A Rebuild that failed and was aborted: shown as an error until the Owner
+  // A Reprocess that failed and was aborted: shown as an error until the Owner
   // leaves or presses again.
   failure?: ProcessFailure | null;
   // The server's warning, with the count, shown in the second confirmation
   // (phase 'confirmHidden').
   hiddenWarning?: string | null;
   onProcess: () => void;
-  onAskRebuild: () => void;
-  onRebuild: () => void;
-  onRebuildAnyway?: () => void;
+  onAskReprocess: () => void;
+  onReprocess: () => void;
+  onReprocessAnyway?: () => void;
   onCancel: () => void;
 }
 
@@ -100,24 +100,24 @@ export function ProcessPositionsView(props: ProcessViewProps) {
           className={button}
           disabled={busy || phase === 'confirm' || phase === 'confirmHidden'}
           aria-describedby={idOf(settingKey, 'help')}
-          onClick={props.onAskRebuild}
+          onClick={props.onAskReprocess}
         >
-          Rebuild…
+          Reprocess…
         </button>
       </div>
       {phase === 'confirm' ? (
         <ConfirmPanel
-          message={REBUILD_QUESTION}
-          confirmLabel="Rebuild"
-          onConfirm={props.onRebuild}
+          message={REPROCESS_QUESTION}
+          confirmLabel="Reprocess"
+          onConfirm={props.onReprocess}
           onCancel={props.onCancel}
         />
       ) : null}
       {phase === 'confirmHidden' && hiddenWarning ? (
         <ConfirmPanel
           message={hiddenWarning}
-          confirmLabel="Rebuild anyway"
-          onConfirm={props.onRebuildAnyway ?? props.onRebuild}
+          confirmLabel="Reprocess anyway"
+          onConfirm={props.onReprocessAnyway ?? props.onReprocess}
           onCancel={props.onCancel}
         />
       ) : null}
@@ -214,7 +214,7 @@ export function ProcessPositionsCtl({
   // A failure the server holds is copied into the card; the next effect
   // acknowledges it once it has been rendered.
   useEffect(() => {
-    const held = last?.rebuildFailure ?? null;
+    const held = last?.reprocessFailure ?? null;
     if (held !== null && !acknowledged.current.has(held.at)) {
       acknowledged.current.add(held.at);
       setFailure(held);
@@ -260,10 +260,14 @@ export function ProcessPositionsCtl({
   }, [polling, last, reads]);
 
   const start = useCallback(
-    async (rebuild: boolean, confirmHidden = false) => {
+    async (reprocess: boolean, confirmHidden = false) => {
       setPhase('sending');
       setNotice(null);
-      const outcome = await requestProcessing(rebuild, rebuild, confirmHidden);
+      const outcome = await requestProcessing(
+        reprocess,
+        reprocess,
+        confirmHidden,
+      );
       if (!alive.current) {
         return;
       }
@@ -302,14 +306,14 @@ export function ProcessPositionsCtl({
       onProcess={() => {
         void start(false);
       }}
-      onAskRebuild={() => {
+      onAskReprocess={() => {
         setNotice(null);
         setPhase('confirm');
       }}
-      onRebuild={() => {
+      onReprocess={() => {
         void start(true);
       }}
-      onRebuildAnyway={() => {
+      onReprocessAnyway={() => {
         void start(true, true);
       }}
       onCancel={() => {

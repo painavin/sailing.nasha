@@ -176,7 +176,7 @@ export const sampleSettingList: SettingView[] = [
     help: 'Brings the legs and stays, the public passages and the lifetime stats up to date from the stored positions: it queues a run that starts at once, and the card shows when it is done. New positions are also processed on their own a few minutes after they arrive.',
     kind: 'action',
     value: 'Process positions',
-    keywords: ['process', 'rebuild', 'recalculate'],
+    keywords: ['process', 'reprocess', 'recalculate'],
   }),
   sampleSetting({
     key: 'Nasha:Data:Export',
@@ -258,8 +258,8 @@ export const sampleLastRun: ProcessLast = {
   last: sampleRun,
   running: false,
   requested: false,
-  rebuildRequested: false,
-  rebuildFailure: null,
+  reprocessRequested: false,
+  reprocessFailure: null,
   nextRun: 'The next run starts about 5 minutes after new positions arrive.',
   lateGpsFixes: 0,
 };

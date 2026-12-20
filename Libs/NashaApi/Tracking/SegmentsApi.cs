@@ -144,7 +144,7 @@ public sealed class SegmentsApi(
     }
 
     // Newest first by (start, id), cut after the cursor's position: a position,
-    // not an offset, so a rebuild or a new Stay can't shift or repeat a row. A
+    // not an offset, so a reprocess or a new Stay can't shift or repeat a row. A
     // page never runs past ApiMaxSegments in all; PageSize is far below its
     // smallest value.
     private async Task<Result<SegmentListResponse>> GetPageAsync(

@@ -104,7 +104,7 @@ public sealed class HandRunLockFacts
         await harness.SeedAsync();
 
         Result<SegmentsRun> ran = await harness.Runner.RunHandStepAsync(
-            new HandStep<SegmentsRun>(Vessels.Nasha, Hand, token =>
+            new HandStep<SegmentsRun>(Vessels.Nasha, Hand, (_, token) =>
                 harness.PassageLog.RunAsync(
                     new SegmentRunRequest(Vessels.Nasha)
                     {
@@ -132,7 +132,7 @@ public sealed class HandRunLockFacts
             audit =>
                 audit.Action
                     is AuditActions.TrackingProcessRun
-                        or AuditActions.TrackingProcessRebuild
+                        or AuditActions.TrackingProcessReprocess
         );
     }
 
@@ -147,7 +147,7 @@ public sealed class HandRunLockFacts
         );
 
         Result<LifetimeStatsRun> ran = await harness.Runner.RunHandStepAsync(
-            new HandStep<LifetimeStatsRun>(Vessels.Nasha, Hand, token =>
+            new HandStep<LifetimeStatsRun>(Vessels.Nasha, Hand, (_, token) =>
                 harness.LifetimeStats.RunAsync(
                     new LifetimeStatsRunRequest(Vessels.Nasha, Hand.Actor)
                     {
@@ -177,18 +177,18 @@ public sealed class HandRunLockFacts
     }
 
     [Fact]
-    public async Task ARebuildByHandMarksItsOneAuditEntryRebuild()
+    public async Task AReprocessByHandMarksItsOneAuditEntryReprocess()
     {
         ProcessHarness harness = new();
         await harness.SeedAsync();
 
         await harness.Runner.RunHandStepAsync(
-            new HandStep<SegmentsRun>(Vessels.Nasha, Hand, token =>
+            new HandStep<SegmentsRun>(Vessels.Nasha, Hand, (_, token) =>
                 harness.PassageLog.RunAsync(
                     new SegmentRunRequest(Vessels.Nasha)
                     {
                         Apply = true,
-                        Rebuild = true,
+                        Reprocess = true,
                         ConfirmHiddenLoss = true,
                         Actor = Hand.Actor,
                         Source = "cli",
@@ -202,7 +202,7 @@ public sealed class HandRunLockFacts
         AuditEntry entry = Assert.Single(
             ((InMemoryAuditLog)harness.Audit).Entries
         );
-        Assert.Equal(["source:cli", "rebuild"], entry.ChangedFields.Take(2));
+        Assert.Equal(["source:cli", "reprocess"], entry.ChangedFields.Take(2));
     }
 
     [Fact]
@@ -262,7 +262,7 @@ public sealed class HandRunLockFacts
         ProcessHarness harness = new();
 
         Result<int> ran = await harness.Runner.RunHandStepAsync(
-            new HandStep<int>(Vessels.Nasha, Hand, _ =>
+            new HandStep<int>(Vessels.Nasha, Hand, (_, _) =>
                 Task.FromResult<Result<int>>(Error.Validation("no"))
             ),
             None
@@ -282,7 +282,7 @@ public sealed class HandRunLockFacts
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             harness.Runner.RunHandStepAsync(
-                new HandStep<int>(Vessels.Nasha, Hand, _ =>
+                new HandStep<int>(Vessels.Nasha, Hand, (_, _) =>
                     throw new InvalidOperationException("boom")
                 ),
                 None
@@ -303,7 +303,7 @@ public sealed class HandRunLockFacts
 
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
             harness.Runner.RunHandStepAsync(
-                new HandStep<int>(Vessels.Nasha, Hand, async token =>
+                new HandStep<int>(Vessels.Nasha, Hand, async (_, token) =>
                 {
                     await cancel.CancelAsync();
                     token.ThrowIfCancellationRequested();
@@ -329,7 +329,7 @@ public sealed class HandRunLockFacts
 
         await Assert.ThrowsAsync<InvalidOperationException>(() =>
             harness.Runner.RunHandStepAsync(
-                new HandStep<SegmentsRun>(Vessels.Nasha, Hand, token =>
+                new HandStep<SegmentsRun>(Vessels.Nasha, Hand, (_, token) =>
                     harness.PassageLog.RunAsync(
                         new SegmentRunRequest(Vessels.Nasha)
                         {
@@ -399,7 +399,7 @@ public sealed class HandRunLockFacts
         TrackingRun before = (await RunRecordAsync(harness))!;
 
         await harness.Runner.RunHandStepAsync(
-            new HandStep<int>(Vessels.Nasha, Hand, _ =>
+            new HandStep<int>(Vessels.Nasha, Hand, (_, _) =>
                 Task.FromResult<Result<int>>(1)
             ),
             None
@@ -417,7 +417,7 @@ public sealed class HandRunLockFacts
         ProcessHarness harness = new();
         await harness.SeedAsync();
         await harness.Runner.RunHandStepAsync(
-            new HandStep<int>(Vessels.Nasha, Hand, _ =>
+            new HandStep<int>(Vessels.Nasha, Hand, (_, _) =>
                 Task.FromResult<Result<int>>(1)
             ),
             None
@@ -461,7 +461,7 @@ public sealed class HandRunLockFacts
             None
         );
         Result<int> unknown = await harness.Runner.RunHandStepAsync(
-            new HandStep<int>("atlantis", Hand, _ =>
+            new HandStep<int>("atlantis", Hand, (_, _) =>
                 Task.FromResult<Result<int>>(1)
             ),
             None

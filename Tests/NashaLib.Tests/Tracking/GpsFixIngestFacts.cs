@@ -818,6 +818,17 @@ internal sealed class RecordingGpsFixStore : IGpsFixStore
             : _inner.ReadAsync(query, cancellationToken);
     }
 
+    public Task<Result<GpsFixTimeBounds?>> TimeBoundsAsync(
+        string vesselId,
+        CancellationToken cancellationToken
+    ) => _inner.TimeBoundsAsync(vesselId, cancellationToken);
+
+    public Task<Result<int>> CountUpToAsync(
+        string vesselId,
+        DateTimeOffset end,
+        CancellationToken cancellationToken
+    ) => _inner.CountUpToAsync(vesselId, end, cancellationToken);
+
     public Task<Result<IReadOnlyList<GpsFixCount>>> CountAsync(
         string vesselId,
         string? source,

@@ -31,6 +31,8 @@ using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
 using NashaLib.Logbook;
 using NashaLib.Mapping.GeoNames;
+using NashaLib.Notify;
+using NashaLib.People;
 using NashaLib.Settings;
 using NashaLib.Tracking;
 
@@ -112,8 +114,7 @@ public static class NashaLibServices
                 SegmentOptionsValidator
             >()
         );
-        // D8: how new positions are processed (the delay, the lease and the
-        // time budget).
+        // D8: how new positions are processed (the delay and the lease).
         services
             .AddOptions<ProcessOptions>()
             .Bind(configuration.GetSection(ProcessOptions.SectionName))
@@ -137,6 +138,8 @@ public static class NashaLibServices
                 provider.GetService<Microsoft.Extensions.Logging.ILogger<SettingsReader>>()
             )
         );
+        // No people store in the host: the alert list cannot be changed at
+        // all, because the service fails closed without the check.
         services.TryAddSingleton(provider => new SettingsService(
             provider.GetService<ISettingsStore>()
                 ?? new InMemorySettingsStore(),
@@ -144,7 +147,17 @@ public static class NashaLibServices
             provider.GetRequiredService<IAuditLog>(),
             provider.GetServices<ISettingsOptionsCheck>(),
             provider.GetServices<ISettingChoiceSource>(),
-            provider.GetRequiredService<TimeProvider>()
+            provider.GetRequiredService<TimeProvider>(),
+            recipientsCheck: provider.GetService<IPeopleAlertStore>()
+                is { } people
+                ? new AlertRecipientsCheck(
+                    people,
+                    provider.GetRequiredService<ISettingsReader>()
+                )
+                : null,
+            runLock: provider.GetService<IProcessRunStore>() is not null
+                ? provider.GetService<RunLock>()
+                : null
         ));
         services.AddSettingsBackedOptions<PublicTrackingOptions>(
             PublicTrackingOptions.SectionName
@@ -220,6 +233,7 @@ public static class NashaLibServices
         services.TryAddSingleton<IPublicPassageSource, PublicPassageSource>();
         services.TryAddTransient<LifetimeStatsProcessor>();
         services.TryAddSingleton<BoatTimeZoneDeriver>();
+        services.TryAddSingleton<RunLock>();
         services.TryAddSingleton<ProcessRunner>();
         services.TryAddSingleton<ProcessRequestHandler>();
         services.TryAddSingleton<IProcessRequests, ManualProcessRequests>();

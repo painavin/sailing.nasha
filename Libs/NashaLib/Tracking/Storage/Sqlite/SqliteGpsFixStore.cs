@@ -128,6 +128,54 @@ internal sealed class SqliteGpsFixStore : IGpsFixStore
         return found;
     }
 
+    public async Task<Result<GpsFixTimeBounds?>> TimeBoundsAsync(
+        string vesselId,
+        CancellationToken cancellationToken
+    )
+    {
+        await using SqliteConnection connection = await _database.OpenAsync(
+            cancellationToken
+        );
+        await using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT MIN(time_ms), MAX(time_ms) FROM gps_fixes
+            WHERE vessel_id = @vessel
+            """;
+        command.Parameters.AddWithValue("@vessel", vesselId);
+        await using SqliteDataReader reader = await command.ExecuteReaderAsync(
+            cancellationToken
+        );
+        await reader.ReadAsync(cancellationToken);
+        return reader.IsDBNull(0)
+            ? null
+            : new GpsFixTimeBounds(
+                DateTimeOffset.FromUnixTimeMilliseconds(reader.GetInt64(0)),
+                DateTimeOffset.FromUnixTimeMilliseconds(reader.GetInt64(1))
+            );
+    }
+
+    public async Task<Result<int>> CountUpToAsync(
+        string vesselId,
+        DateTimeOffset end,
+        CancellationToken cancellationToken
+    )
+    {
+        await using SqliteConnection connection = await _database.OpenAsync(
+            cancellationToken
+        );
+        await using SqliteCommand command = connection.CreateCommand();
+        command.CommandText = """
+            SELECT COUNT(*) FROM gps_fixes
+            WHERE vessel_id = @vessel AND time_ms <= @end
+            """;
+        command.Parameters.AddWithValue("@vessel", vesselId);
+        command.Parameters.AddWithValue("@end", end.ToUnixTimeMilliseconds());
+        return Convert.ToInt32(
+            await command.ExecuteScalarAsync(cancellationToken),
+            CultureInfo.InvariantCulture
+        );
+    }
+
     public async Task<Result<IReadOnlyList<GpsFixCount>>> CountAsync(
         string vesselId,
         string? source,

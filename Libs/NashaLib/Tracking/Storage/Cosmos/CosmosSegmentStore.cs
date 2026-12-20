@@ -78,6 +78,7 @@ internal sealed class CosmosSegmentStore(ILogbookDocuments documents)
     public async Task<Result<SegmentWriteCounts>> UpsertAsync(
         string vesselId,
         IReadOnlyList<Segment> segments,
+        SegmentUpsertOptions options,
         CancellationToken cancellationToken
     )
     {
@@ -95,7 +96,14 @@ internal sealed class CosmosSegmentStore(ILogbookDocuments documents)
             Segment? segment in segments.Select(SegmentChecks.ToStoredPrecision)
         )
         {
-            switch (await UpsertOneAsync(vesselId, segment, cancellationToken))
+            switch (
+                await UpsertOneAsync(
+                    vesselId,
+                    segment,
+                    options,
+                    cancellationToken
+                )
+            )
             {
                 case WriteOutcome.Created:
                     created++;
@@ -322,57 +330,25 @@ internal sealed class CosmosSegmentStore(ILogbookDocuments documents)
         int removed = 0;
         foreach (string id in ids)
         {
-            // Already gone is fine: the goal is that it isn't there.
+            // Already gone is fine: the goal is that it isn't there. Any
+            // other answer is an infrastructure failure and stops the run.
             DocumentWrite deleted = await documents.DeleteAsync(
                 vesselId,
                 id,
                 null,
                 cancellationToken
             );
-            if (deleted.Status == DocumentStatus.Ok)
+            switch (deleted.Status)
             {
-                removed++;
-            }
-        }
-
-        return removed;
-    }
-
-    public async Task<Result<int>> DeleteAllAsync(
-        string vesselId,
-        CancellationToken cancellationToken
-    )
-    {
-        if (SegmentChecks.CheckVessel(vesselId) is { } error)
-        {
-            return error;
-        }
-
-        IReadOnlyList<StoredDocument> stored = await documents.QueryAsync(
-            vesselId,
-            new LogbookQuery(LogbookQueryKind.Segments),
-            cancellationToken
-        );
-        int removed = 0;
-        foreach (StoredDocument document in stored)
-        {
-            string? id = document
-                .Body[CosmosDocumentMapping.IdProperty]
-                ?.ToString();
-            if (id is null)
-            {
-                continue;
-            }
-
-            DocumentWrite deleted = await documents.DeleteAsync(
-                vesselId,
-                id,
-                null,
-                cancellationToken
-            );
-            if (deleted.Status == DocumentStatus.Ok)
-            {
-                removed++;
+                case DocumentStatus.Ok:
+                    removed++;
+                    break;
+                case DocumentStatus.NotFound:
+                    break;
+                default:
+                    throw new InvalidOperationException(
+                        $"Deleting segment {id} gave {deleted.Status}."
+                    );
             }
         }
 
@@ -382,10 +358,11 @@ internal sealed class CosmosSegmentStore(ILogbookDocuments documents)
     private async Task<WriteOutcome> UpsertOneAsync(
         string vesselId,
         Segment segment,
+        SegmentUpsertOptions options,
         CancellationToken cancellationToken
     )
     {
-        JsonObject document = SegmentDocument.ToDocument(segment);
+        bool refreshDerived = options.RefreshDerived;
         for (int attemptIdx = 0; attemptIdx < MaxWriteAttempts; attemptIdx++)
         {
             StoredDocument? stored = await documents.ReadAsync(
@@ -393,32 +370,55 @@ internal sealed class CosmosSegmentStore(ILogbookDocuments documents)
                 segment.Id,
                 cancellationToken
             );
-            // The splitter owns neither the public flag nor an Owner's Stay
-            // kind; a stored segment keeps its own.
-            Segment? current = stored is null
-                ? null
-                : SegmentDocument.FromDocument(vesselId, stored.Body);
-            Segment? wanted = current is null
-                ? null
-                : SegmentChecks.KeepOwnerChoices(segment, current);
+            // The splitter owns none of the Owner's fields, so a stored
+            // segment keeps its own. A Reprocess also replaces a document that
+            // cannot be read, keeping the Owner's fields it can still read.
+            Segment? current = null;
+            Segment wanted = segment;
+            if (stored is not null)
+            {
+                try
+                {
+                    current = SegmentDocument.FromDocument(
+                        vesselId,
+                        stored.Body
+                    );
+                    wanted = refreshDerived
+                        ? SegmentChecks.RefreshDerived(segment, current)
+                        : SegmentChecks.KeepOwnerChoices(segment, current);
+                }
+                catch (InvalidDataException) when (refreshDerived)
+                {
+                    wanted = SegmentDocument.RefreshUnreadable(
+                        segment,
+                        stored.Body
+                    );
+                }
+            }
+
+            if (options.HideIds.Contains(segment.Id))
+            {
+                wanted = wanted with { PublicVisible = false };
+            }
+
             if (current is not null && current == wanted)
             {
                 return WriteOutcome.Unchanged;
             }
 
-            DocumentWrite written =
-                stored is null || current is null
-                    ? await documents.CreateAsync(
-                        vesselId,
-                        document,
-                        cancellationToken
-                    )
-                    : await documents.ReplaceAsync(
-                        vesselId,
-                        SegmentDocument.ToDocument(wanted!),
-                        stored.ETag,
-                        cancellationToken
-                    );
+            JsonObject document = SegmentDocument.ToDocument(wanted);
+            DocumentWrite written = stored is null
+                ? await documents.CreateAsync(
+                    vesselId,
+                    document,
+                    cancellationToken
+                )
+                : await documents.ReplaceAsync(
+                    vesselId,
+                    document,
+                    stored.ETag,
+                    cancellationToken
+                );
 
             // Someone else wrote first: read again and decide afresh.
             if (
@@ -486,6 +486,56 @@ internal static class SegmentDocument
         return document;
     }
 
+    // A Reprocess replaces a document it cannot read with the incoming derived
+    // values and the Owner's fields it can still read; a flag that cannot be
+    // read reads as hidden, an unreadable kind or place is not carried.
+    public static Segment RefreshUnreadable(Segment incoming, JsonObject body)
+    {
+        ArgumentNullException.ThrowIfNull(body);
+
+        Segment kept = incoming with
+        {
+            PublicVisible = ReadPublicVisible(body),
+        };
+        if (incoming.Kind != SegmentKind.Stay)
+        {
+            return kept;
+        }
+
+        (StayKind? kind, ValueSource? source, bool kindBad) = ReadStayKind(
+            body
+        );
+        if (!kindBad && source == ValueSource.Owner && kind is not null)
+        {
+            kept = kept with
+            {
+                StayKind = kind,
+                StayKindSource = ValueSource.Owner,
+            };
+        }
+        else if (
+            StayKindDetector.HidesByDefault(
+                incoming.StayKind,
+                incoming.StayKindSource
+            ) && !StayKindDetector.HidesByDefault(kind, source)
+        )
+        {
+            kept = kept with { PublicVisible = false };
+        }
+
+        (string? place, ValueSource? placeSource, bool placeBad) = ReadPlace(
+            body
+        );
+        return
+            !placeBad && placeSource == ValueSource.Owner && place is not null
+            ? kept with
+            {
+                Place = place,
+                PlaceSource = ValueSource.Owner,
+            }
+            : kept;
+    }
+
     // Absent means a segment written before gps-fix-privacy section 9
     // (visible); present but not a boolean reads as hidden, never as visible.
     public static bool ReadPublicVisible(JsonObject document)
@@ -502,7 +552,7 @@ internal static class SegmentDocument
             && flag;
     }
 
-    // A Stay's kind and source for a rebuild, read tolerantly: absent is (null,
+    // A Stay's kind and source for a reprocess, read tolerantly: absent is (null,
     // null, false); a value that is none of the allowed ones is unreadable.
     public static (
         StayKind? Kind,
@@ -523,7 +573,7 @@ internal static class SegmentDocument
             : (null, null, true);
     }
 
-    // A Stay's place and source for a rebuild, read tolerantly: absent is
+    // A Stay's place and source for a reprocess, read tolerantly: absent is
     // (null, null, false); a source with no name, or a value of another type,
     // is unreadable.
     public static (

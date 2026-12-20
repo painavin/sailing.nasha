@@ -84,9 +84,9 @@ public sealed class DatedFileKind
             Noun = "GeoNames",
             LocalText = "Local reads the file set in Nasha:Places.",
             NotChosenText =
-                "No GeoNames file is chosen; segments get no country until one is and a Rebuild runs.",
+                "No GeoNames file is chosen; segments get no country until one is and a Reprocess runs.",
             MissingText =
-                "The chosen GeoNames file is not in the container; segments get no country until another is chosen and a Rebuild runs.",
+                "The chosen GeoNames file is not in the container; segments get no country until another is chosen and a Reprocess runs.",
         };
 }
 

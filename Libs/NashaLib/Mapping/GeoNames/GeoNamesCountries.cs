@@ -268,7 +268,7 @@ public sealed class GeoNamesCountries(
             _warned = true;
             logger.LogWarning(
                 exception,
-                "The GeoNames places file cannot be read, so segments get no country until one is chosen and a Rebuild runs."
+                "The GeoNames places file cannot be read, so segments get no country until one is chosen and a Reprocess runs."
             );
         }
     }

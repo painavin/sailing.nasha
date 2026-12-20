@@ -8,6 +8,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using NashaLib.Common;
+using NashaLib.Notify;
 using NashaLib.Settings;
 using Xunit;
 
@@ -25,19 +26,23 @@ public sealed class SettingsCommandFacts
 
     private SettingsCommand Command(
         NashaEnvironment environment = NashaEnvironment.Local,
-        string? owner = null
+        string? owner = null,
+        bool checkable = true
     )
     {
         FakeTimeProvider time = new(
             new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero)
         );
+        SettingsReader reader = new(_store, time);
         SettingsService service = new(
             _store,
-            new SettingsReader(_store, time),
+            reader,
             _audit,
             [],
             [],
-            time
+            time,
+            SettingsServiceFacts.WiredAlarmCatalog,
+            checkable ? SubscribedPeople.CheckOver(reader, time) : null
         );
         return new SettingsCommand(
             service,
@@ -45,6 +50,76 @@ public sealed class SettingsCommandFacts
             Options.Create(new NashaOptions { Environment = environment }),
             Options.Create(new ProductionGuardOptions { OwnerObjectId = owner })
         );
+    }
+
+    private async Task<Result> SetAlertListAsync(
+        string id,
+        bool apply,
+        bool checkable = true
+    )
+    {
+        string path = Path.GetTempFileName();
+        try
+        {
+            await File.WriteAllTextAsync(path, $"[\"{id}\"]", None);
+            return await Command(checkable: checkable)
+                .SetAsync(
+                    SettingKeys.AlertRecipients,
+                    null,
+                    new FileInfo(path),
+                    apply,
+                    SettingsCodec.DefaultETag,
+                    None
+                );
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public async Task SettingTheAlertListToSomeoneNotSubscribedIsRefusedOnDryRunAndApply()
+    {
+        foreach (bool apply in new[] { false, true })
+        {
+            Result refused = await SetAlertListAsync(
+                SubscribedPeople.NotSubscribed,
+                apply
+            );
+
+            Assert.Equal(ErrorKind.Validation, refused.Error!.Kind);
+            Assert.Equal(
+                AlertRecipientsCheck.NotSubscribedMessage,
+                refused.Error.Message
+            );
+        }
+
+        Assert.Empty(_audit.Entries);
+    }
+
+    [Fact]
+    public async Task SettingTheAlertListToASubscribedPersonIsSaved()
+    {
+        Result applied = await SetAlertListAsync(
+            SubscribedPeople.First,
+            apply: true
+        );
+
+        Assert.True(applied.IsSuccess, applied.ToString());
+    }
+
+    [Fact]
+    public async Task SettingTheAlertListIsRefusedWhenNothingCanCheckIt()
+    {
+        Result refused = await SetAlertListAsync(
+            SubscribedPeople.First,
+            apply: true,
+            checkable: false
+        );
+
+        Assert.Equal(ErrorKind.Validation, refused.Error!.Kind);
+        Assert.Empty(_audit.Entries);
     }
 
     [Fact]

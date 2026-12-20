@@ -34,6 +34,8 @@ using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using NashaLib.Common;
+using NashaLib.Notify;
+using NashaLib.Tracking;
 
 namespace NashaLib.Settings;
 
@@ -80,7 +82,9 @@ public sealed class SettingsService(
     IEnumerable<ISettingsOptionsCheck> optionsChecks,
     IEnumerable<ISettingChoiceSource> choiceSources,
     TimeProvider timeProvider,
-    IReadOnlyList<SettingDefinition>? catalog = null
+    IReadOnlyList<SettingDefinition>? catalog = null,
+    AlertRecipientsCheck? recipientsCheck = null,
+    RunLock? runLock = null
 )
 {
     [FixedLimit(
@@ -455,7 +459,50 @@ public sealed class SettingsService(
             validated.Value,
             await reader.GetAsync(cancellationToken)
         );
-        return optionsFailure is not null ? optionsFailure : validated;
+        if (optionsFailure is not null)
+        {
+            return optionsFailure;
+        }
+
+        Error? recipientsFailure = await CheckRecipientsAsync(
+            definition.Key,
+            validated.Value,
+            cancellationToken
+        );
+        return recipientsFailure is not null ? recipientsFailure : validated;
+    }
+
+    // Who may be added to the alert list is decided here, so the settings
+    // page, "settings set" and a file import share it. No check, no save.
+    public async Task<Error?> CheckRecipientsAsync(
+        string key,
+        JsonNode? value,
+        CancellationToken cancellationToken
+    )
+    {
+        if (key != SettingKeys.AlertRecipients)
+        {
+            return null;
+        }
+
+        if (recipientsCheck is null)
+        {
+            return Error.Validation(
+                "value",
+                "The alert list cannot be checked here, so it is not changed."
+            );
+        }
+
+        List<string> proposed = value is JsonArray ids
+            ?
+            [
+                .. ids.OfType<JsonValue>()
+                    .Select(id =>
+                        id.TryGetValue(out string? text) ? text : string.Empty
+                    ),
+            ]
+            : [];
+        return await recipientsCheck.CheckAsync(proposed, cancellationToken);
     }
 
     private Error? CheckOptions(
@@ -514,6 +561,40 @@ public sealed class SettingsService(
             return editable;
         }
 
+        // A run reads this setting, so changing it now would change how the
+        // segments are made: the save takes the run lock for its own writes.
+        if (runLock is not null && SettingsCatalog.IsReadByRun(edit.Key))
+        {
+            return await runLock.EditAllAsync(
+                lockedToken =>
+                    ChangeLockedAsync(
+                        definition,
+                        edit,
+                        proposed,
+                        reset,
+                        lockedToken
+                    ),
+                cancellationToken
+            );
+        }
+
+        return await ChangeLockedAsync(
+            definition,
+            edit,
+            proposed,
+            reset,
+            cancellationToken
+        );
+    }
+
+    private async Task<Result<SettingState>> ChangeLockedAsync(
+        SettingDefinition definition,
+        SettingsEdit edit,
+        JsonNode? proposed,
+        bool reset,
+        CancellationToken cancellationToken
+    )
+    {
         if (
             string.IsNullOrWhiteSpace(edit.IfMatch)
             || edit.IfMatch.Trim() == "*"

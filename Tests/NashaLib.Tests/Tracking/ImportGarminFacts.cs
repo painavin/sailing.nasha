@@ -463,6 +463,17 @@ public sealed class ImportGarminFacts : IDisposable
                 "Should not read when the container is missing."
             );
 
+        public Task<Result<GpsFixTimeBounds?>> TimeBoundsAsync(
+            string vesselId,
+            CancellationToken cancellationToken
+        ) => throw new InvalidOperationException("reached the store");
+
+        public Task<Result<int>> CountUpToAsync(
+            string vesselId,
+            DateTimeOffset end,
+            CancellationToken cancellationToken
+        ) => throw new InvalidOperationException("reached the store");
+
         public Task<Result<IReadOnlyList<GpsFixCount>>> CountAsync(
             string vesselId,
             string? source,
@@ -737,7 +748,7 @@ public sealed class ImportGarminFacts : IDisposable
     }
 
     [Fact]
-    public async Task TheImportSaysHowManyGpsFixesAreOlderThanTheNewestSegmentAndThatARebuildTakesThemIn()
+    public async Task TheImportSaysHowManyGpsFixesAreOlderThanTheNewestSegmentAndThatAReprocessTakesThemIn()
     {
         CliHarness harness = new(interactive: false);
         await harness.Segments.UpsertAsync(
@@ -790,7 +801,7 @@ public sealed class ImportGarminFacts : IDisposable
             StringComparison.Ordinal
         );
         Assert.Contains(
-            "tracking process --rebuild",
+            "tracking process --reprocess",
             output,
             StringComparison.Ordinal
         );

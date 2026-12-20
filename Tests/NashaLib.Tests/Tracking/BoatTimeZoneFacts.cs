@@ -326,23 +326,23 @@ public sealed class BoatTimeZoneFacts
     }
 
     [Fact]
-    public async Task ARebuildReDerivesTheZoneFromTheNewestGpsFixAndAnUnansweredOneKeepsIt()
+    public async Task AReprocessReDerivesTheZoneFromTheNewestGpsFixAndAnUnansweredOneKeepsIt()
     {
         ProcessHarness harness = new();
         await harness.SeedAsync();
         await harness.Runner.RunAsync(Vessels.Nasha, harness.Request(), None);
-        ProcessRunRequest rebuild = new("owner-1", ProcessRunSource.Button)
+        ProcessRunRequest reprocess = new("owner-1", ProcessRunSource.Button)
         {
-            Rebuild = true,
+            Reprocess = true,
         };
 
         harness.BoatZoneAnswer = "America/Denver";
-        await harness.Runner.RunAsync(Vessels.Nasha, rebuild, None);
+        await harness.Runner.RunAsync(Vessels.Nasha, reprocess, None);
         Assert.Equal("America/Denver", StoredZone(harness.SettingsStore));
         Assert.Equal(2, harness.BoatZones.Lookups);
 
         harness.BoatZoneAnswer = null;
-        await harness.Runner.RunAsync(Vessels.Nasha, rebuild, None);
+        await harness.Runner.RunAsync(Vessels.Nasha, reprocess, None);
         Assert.Equal("America/Denver", StoredZone(harness.SettingsStore));
         Assert.Equal(3, harness.BoatZones.Lookups);
     }

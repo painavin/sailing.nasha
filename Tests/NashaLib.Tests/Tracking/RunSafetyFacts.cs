@@ -1,7 +1,6 @@
-// Run safety: the ingest counts late GPS fixes before it writes, a requeue that
-// fails on the last attempt poisons, a chunk longer than the budget fails, a
-// rebuild cannot be cancelled after its purge, and the open flag and the late
-// count stay right. Positions are synthetic.
+// Run safety: the ingest counts late GPS fixes before it writes, a reprocess
+// cannot be cancelled once it writes, and the open flag and the late count
+// stay right. Positions are synthetic.
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -34,8 +33,9 @@ internal sealed class FailingReadSegmentStore(ISegmentStore inner)
     public Task<Result<SegmentWriteCounts>> UpsertAsync(
         string vesselId,
         IReadOnlyList<Segment> segments,
+        SegmentUpsertOptions options,
         CancellationToken cancellationToken
-    ) => inner.UpsertAsync(vesselId, segments, cancellationToken);
+    ) => inner.UpsertAsync(vesselId, segments, options, cancellationToken);
 
     public Task<Result<IReadOnlyList<StoredLegVisibility>>> ListVisibilityAsync(
         string vesselId,
@@ -67,11 +67,6 @@ internal sealed class FailingReadSegmentStore(ISegmentStore inner)
         IReadOnlyList<string> ids,
         CancellationToken cancellationToken
     ) => inner.DeleteAsync(vesselId, ids, cancellationToken);
-
-    public Task<Result<int>> DeleteAllAsync(
-        string vesselId,
-        CancellationToken cancellationToken
-    ) => inner.DeleteAllAsync(vesselId, cancellationToken);
 }
 
 public sealed class RunSafetyFacts
@@ -169,90 +164,8 @@ public sealed class RunSafetyFacts
         );
     }
 
-    private static ProcessHarness Slow(int secondsPerRead)
-    {
-        ProcessHarness harness = null!;
-        harness = new ProcessHarness(
-            new ProcessOptions
-            {
-                RunBudgetSeconds = 20,
-                QueueStopMarginSeconds = 10,
-            },
-            readHook: () =>
-            {
-                harness!.Time.Advance(TimeSpan.FromSeconds(secondsPerRead));
-                return Task.CompletedTask;
-            },
-            chunkSpan: TimeSpan.FromHours(6)
-        );
-        return harness;
-    }
-
-    private static bool Poisoned(ProcessHarness harness) =>
-        harness
-            .HandlerLog.Collector.GetSnapshot()
-            .Any(record =>
-                record.Message.Contains(
-                    "ProcessRequestPoisoned",
-                    StringComparison.Ordinal
-                )
-            );
-
     [Fact]
-    public async Task ARequeueThatFailsOnTheLastAttemptLogsThePoisonLineAndAnEarlierOneDoesNot()
-    {
-        ProcessHarness harness = Slow(4);
-        await harness.SeedAsync();
-        await harness.Requests.RequestAsync(Vessels.Nasha, 0, None);
-        harness.Queue.Fail = true;
-
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            harness.Handler.HandleAsync(Vessels.Nasha, 1, None)
-        );
-        Assert.False(Poisoned(harness));
-
-        await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            harness.Handler.HandleAsync(
-                Vessels.Nasha,
-                ProcessRequestHandler.MaxAttempts,
-                None
-            )
-        );
-
-        Assert.True(Poisoned(harness));
-        Assert.True(
-            (await harness.RunStore.GetAsync(Vessels.Nasha, None))
-                .Value!
-                .Run
-                .PositionsPending
-        );
-    }
-
-    [Fact]
-    public async Task AChunkLongerThanTheBudgetFailsTheRunSoTheQueueRetriesAndOnTheLastAttemptPoisons()
-    {
-        ProcessHarness harness = Slow(25);
-        await harness.SeedAsync();
-        await harness.Requests.RequestAsync(Vessels.Nasha, 0, None);
-
-        await Assert.ThrowsAsync<ProcessStepFailedException>(() =>
-            harness.Handler.HandleAsync(Vessels.Nasha, 1, None)
-        );
-        Assert.False(Poisoned(harness));
-        await Assert.ThrowsAsync<ProcessStepFailedException>(() =>
-            harness.Handler.HandleAsync(
-                Vessels.Nasha,
-                ProcessRequestHandler.MaxAttempts,
-                None
-            )
-        );
-
-        Assert.True(Poisoned(harness));
-        Assert.Single(harness.Queue.Sent);
-    }
-
-    [Fact]
-    public async Task ARebuildCancelledRightAfterItsPurgeStillWritesEverySegmentAndKeepsTheHiddenFlagAndTheKind()
+    public async Task AReprocessCancelledRightAfterItsUpsertStillRemovesTheStaleSegmentsAndKeepsTheHiddenFlagAndTheKind()
     {
         List<GpsFix> all = new SyntheticTrack()
             .Start()
@@ -267,13 +180,13 @@ public sealed class RunSafetyFacts
         await rig.KindOfStayAsync(0, StayKind.Mooring);
         List<Segment> before = await rig.StoredAsync();
         using CancellationTokenSource cancel = new();
-        rig.Segments.AfterDeleteAll = cancel.Cancel;
+        rig.Segments.AfterUpsert = cancel.Cancel;
 
         Result<SegmentsRun> ran = await rig.Processor.RunAsync(
             new SegmentRunRequest(Vessels.Nasha)
             {
                 Apply = true,
-                Rebuild = true,
+                Reprocess = true,
                 ConfirmHiddenLoss = true,
             },
             cancel.Token

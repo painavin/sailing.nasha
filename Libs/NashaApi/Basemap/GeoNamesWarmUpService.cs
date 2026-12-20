@@ -6,7 +6,7 @@
  * Abstract
  *
  *      Host start (Azure only): reads the header and root directory of the
- *      chosen GeoNames file in the background, so the first Process or Rebuild
+ *      chosen GeoNames file in the background, so the first Process or Reprocess
  *      lookup is not cold. It never fails or slows the host; no choice or an
  *      unreadable file is one log line.
  *

@@ -30,6 +30,7 @@ using Microsoft.Extensions.Time.Testing;
 using NashaApi.Apis;
 using NashaApi.Helpers;
 using NashaLib.Common;
+using NashaLib.Notify;
 using NashaLib.People;
 using NashaLib.Settings;
 using Xunit;
@@ -74,6 +75,67 @@ public sealed class SettingsApiFacts
                 new NashaOptions { Environment = NashaEnvironment.Local }
             )
         );
+    }
+
+    private static SettingsApi ApiWithRecipientsCheck()
+    {
+        FakeTimeProvider time = new(
+            new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero)
+        );
+        InMemorySettingsStore store = new();
+        SettingsReader reader = new(store, time);
+        SettingsService service = new(
+            store,
+            reader,
+            new InMemoryAuditLog(),
+            [],
+            [],
+            time,
+            SettingsServiceFacts.WiredAlarmCatalog,
+            SubscribedPeople.CheckOver(reader, time)
+        );
+        return new SettingsApi(
+            service,
+            new RoleGuard(),
+            new FakePeople(),
+            new ServiceIdentity("NashaWeb", "1.2.3+abcdef012345"),
+            Options.Create(
+                new NashaOptions { Environment = NashaEnvironment.Local }
+            )
+        );
+    }
+
+    [Fact]
+    public async Task TheAlertListRuleStillHoldsOnThePutRoute()
+    {
+        SettingsApi api = ApiWithRecipientsCheck();
+        foreach (
+            (string id, bool accepted) in new[]
+            {
+                (SubscribedPeople.NotSubscribed, false),
+                ("00000000-0000-4000-8000-0000000000ff", false),
+                (SubscribedPeople.First, true),
+            }
+        )
+        {
+            Result<SettingView> put = await api.SaveAsync(
+                Owner,
+                SettingKeys.AlertRecipients,
+                new SaveSettingRequest(new JsonArray(id), Confirm: true),
+                SettingsCodec.DefaultETag,
+                CancellationToken.None
+            );
+
+            Assert.Equal(accepted, put.IsSuccess);
+            if (!accepted)
+            {
+                Assert.Equal(ErrorKind.Validation, put.Error!.Kind);
+                Assert.Equal(
+                    AlertRecipientsCheck.NotSubscribedMessage,
+                    put.Error.Message
+                );
+            }
+        }
     }
 
     private static NashaPrincipal Owner =>
@@ -242,7 +304,7 @@ public sealed class SettingsApiFacts
             await _api.ListAsync(Owner, CancellationToken.None)
         ).Value;
         Assert.Equal(9, response.Categories.Count);
-        Assert.True(response.Settings.Count >= 105);
+        Assert.True(response.Settings.Count >= 104);
         Assert.Contains(response.Settings, view =>
             view.Key == SettingKeys.PublicPrivacyZones && view.Sensitive
         );

@@ -1,7 +1,7 @@
 # Position data: GPS fixes, the telemetry store and the Garmin import
 
 > Feature: [GPS fix intake](../../features.md#gps-fix-intake).
-> Last updated: 2026-12-11.
+> Last updated: 2026-12-19.
 > Owns the GPS fix contract, the stored `telemetry` document, the id and partition rules, the index and TTL policy, the Garmin KML mapping and the ingest core (§9) and the `tracking import-garmin` command.
 >
 > What happens to a GPS fix after it is stored (Legs, Stays, public passages, lifetime stats) is owned by [GPS fix processing](gps-fix-processing.md) (how it is processed), [GPS fix privacy](gps-fix-privacy.md) (what may leave) and [GPS fix serving](gps-fix-serving.md) (how it is served).
@@ -71,7 +71,7 @@ What that means in practice:
 - **Stored GPS fixes under the old names are not read any more.** Reimport them with `NashaApp tracking import-garmin --apply` (it writes the new names and is safe to repeat).
   - In Azure, any document already in the `telemetry` container under the old names stays unread until it is deleted; whether the container holds any in production could not be checked from the repository, so Navin decides: delete the old documents and reimport.
 - **A stored custom value for the old setting key is ignored**, so `MinLegGpsFixes` is at its default until it is set again.
-- **Stored Segments** are rebuilt with `NashaApp tracking process --apply --rebuild` (hidden passages are kept by Leg id and a confirmation is needed when some would be lost); the public passages follow at once because they are computed from the Segments. An applied rebuild removes every stored segment unread, so segments written under the old names go too.
+- **Stored Segments** are reprocessed with `NashaApp tracking process --apply --reprocess` (hidden passages are kept by Leg id and a confirmation is needed when some would be lost); the public passages follow at once because they are computed from the Segments. An applied reprocess removes every stored segment unread, so segments written under the old names go too.
 - **Old audit rows keep the old target value** (`fixes`): history, never migrated. Nothing reads the target type back.
 - **A local `.nasha-data/localdb/nasha.db` from before the rename** keeps an unused `fixes` table; it still opens, because the new table is created when missing. Delete the file and reimport (see [dev setup](../../guides/dev-setup.md)).
 
@@ -101,7 +101,7 @@ What that means in practice:
   - The archive tier that would make expiry safe does not exist yet, and imported history must never expire.
   - Adding a TTL later is a new decision (it supersedes #82's rule) and must come with the archive.
   - **The planned TTL is 90 days**: live processing must never need GPS fixes older than the TTL, and the TTL must exceed the longest passage (45 days). It is not set; it comes with the archive ([section 10](#10-planned-not-built)).
-- **Tiers:** the hot tier is the Cosmos `telemetry` container; a daily blob archive kept for good (not built) will hold every day; derived data (Segments, the lifetime stats record) lives in the `logbook` container and can be rebuilt from the GPS fixes.
+- **Tiers:** the hot tier is the Cosmos `telemetry` container; a daily blob archive kept for good (not built) will hold every day; derived data (Segments, the lifetime stats record) lives in the `logbook` container and can be reprocessed from the GPS fixes.
 
 ## 5. Garmin KML mapping
 

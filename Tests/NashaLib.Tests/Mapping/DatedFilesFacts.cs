@@ -285,7 +285,7 @@ public sealed class DatedFilesFacts
         Assert.True(gone.Warning);
         Assert.Null(fine);
         Assert.Equal(
-            "No GeoNames file is chosen; segments get no country until one is and a Rebuild runs.",
+            "No GeoNames file is chosen; segments get no country until one is and a Reprocess runs.",
             noPlaces!.Text
         );
     }

@@ -208,12 +208,12 @@ public sealed class StayGapTimeFacts
     }
 
     [Fact]
-    public async Task AnIncrementalRunEqualsAFullRebuildWhateverTheCutAroundTheDepartureGpsFix()
+    public async Task AnIncrementalRunEqualsAFullReprocessWhateverTheCutAroundTheDepartureGpsFix()
     {
         (List<GpsFix> all, int pingIdx) = ArriveSilentDepart(stayMinutes: 25);
         PassageLogRig reference = new();
         await reference.WriteAsync(all);
-        await reference.RebuildAsync();
+        await reference.ReprocessAsync();
         List<Segment> expected = await reference.StoredAsync();
         Assert.Equal(
             all[pingIdx].Time,

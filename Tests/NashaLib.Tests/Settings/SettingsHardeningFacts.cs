@@ -56,14 +56,16 @@ public sealed class SettingsHardeningFacts
     )
     {
         ISettingsStore settings = store ?? _store;
+        SettingsReader reader = new(settings, _time, logger);
         return new SettingsService(
             settings,
-            new SettingsReader(settings, _time, logger),
+            reader,
             audit ?? _audit,
             [],
             [],
             _time,
-            SettingsServiceFacts.WiredAlarmCatalog
+            SettingsServiceFacts.WiredAlarmCatalog,
+            SubscribedPeople.CheckOver(reader, _time)
         );
     }
 

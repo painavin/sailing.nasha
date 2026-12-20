@@ -1,7 +1,7 @@
 # GPS fix serving: how the processed data is served
 
 > Feature: [Public passages and location privacy](../../features.md#public-passages-and-location-privacy), [Stats page](../../features.md#stats-page).
-> Last updated: 2026-12-15. How the Segments, the newest GPS fix, the public passages and the lifetime counters are served through the API: routes, roles, paging, caches, rate limits and the cache header. Moved out of [GPS fix processing](gps-fix-processing.md) (its old sections 5.5, 5.6, 6.4, 6.6, 6.7, 7.3 and 8) and folded together with the old passage log, public passages and lifetime stats guides. Built from the code on `main` (the code is the truth).
+> Last updated: 2026-12-19. How the Segments, the newest GPS fix, the public passages and the lifetime counters are served through the API: routes, roles, paging, caches, rate limits and the cache header. Moved out of [GPS fix processing](gps-fix-processing.md) (its old sections 5.5, 5.6, 6.4, 6.6, 6.7, 7.3 and 8) and folded together with the old passage log, public passages and lifetime stats guides. Built from the code on `main` (the code is the truth).
 > Siblings: [GPS fix processing](gps-fix-processing.md) (how GPS fixes become Segments and counters) and [GPS fix privacy](gps-fix-privacy.md) (the rules that decide what may leave: the delay, the hold-back, zones, the Owner's hide). This page says **how an answer is carried**; it never restates a privacy rule.
 
 **Where the numbers live.** Every tunable setting has its default, range and unit in the generated [settings reference](../../guides/settings-reference.md), and only there; section 10 says what each does.
@@ -119,7 +119,7 @@ flowchart TD
 
 - **With no range** (the Where we are page): the whole log, **newest first, `SegmentsApi.PageSize` at a time** (a constant, [section 11](#11-constants-of-serving)), by a cursor.
   `SegmentCursor` is an opaque base64url JSON `{vessel, start ticks, id, loaded}`: the oldest segment sent so far and how many have been sent.
-- The next page is the segments strictly before that `(start, id)`, so a Rebuild or a new Stay arriving between pages cannot shift or repeat a row (a position, not an offset).
+- The next page is the segments strictly before that `(start, id)`, so a Reprocess or a new Stay arriving between pages cannot shift or repeat a row (a position, not an offset).
 - A cursor for another vessel, a bad one or one sent with a range is a 400, never an exception.
 - The total sent stops at [`ApiMaxSegments`](../../guides/settings-reference.md#nasha-tracking-segments-apimaxsegments) (the cursor carries `loaded`): the last page is cut to fit, carries `capped: true` and no `nextCursor` when older segments remain, and the page says "Older passages are not shown."
   A page can never trip the refusal of a range, because the smallest `ApiMaxSegments` is far above the page size.

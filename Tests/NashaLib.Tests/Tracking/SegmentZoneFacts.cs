@@ -162,7 +162,7 @@ public sealed class SegmentZoneFacts
     }
 
     [Fact]
-    public async Task AStoredZoneIsNotRejudgedByAnOrdinaryRunAfterAPackageUpgradeAndOnlyARebuildDerivesItAgain()
+    public async Task AStoredZoneIsNotRejudgedByAnOrdinaryRunAfterAPackageUpgradeAndOnlyAReprocessDerivesItAgain()
     {
         List<GpsFix> all = new SyntheticTrack()
             .Start()
@@ -187,7 +187,7 @@ public sealed class SegmentZoneFacts
             )
         );
 
-        await rig.RebuildAsync();
+        await rig.ReprocessAsync();
 
         Assert.All(await rig.StoredAsync(), segment =>
             Assert.Equal(
@@ -205,7 +205,7 @@ public sealed class SegmentZoneFacts
         await rig.WriteAsync(all.Take(all.Count - 5));
         await rig.ProcessAsync();
         Segment stored = Assert.Single(await rig.StoredAsync());
-        await rig.Inner.DeleteAllAsync(Vessels.Nasha, None);
+        await rig.Inner.DeleteAsync(Vessels.Nasha, [stored.Id], None);
         await rig.Inner.UpsertAsync(
             Vessels.Nasha,
             [stored with { StartTimeZone = null, EndTimeZone = "Not/AZone" }],

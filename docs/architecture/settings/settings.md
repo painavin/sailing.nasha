@@ -1,7 +1,7 @@
 # Admin settings: how the settings system works
 
 > Feature: [Owner settings](../../features.md#owner-settings).
-> Last updated: 2026-12-17 (the visitor analytics setting removed; 2026-12-16 the settings search described; 2026-12-11: section 11 export and import; section 9 the Who is alerted card). This is the guide: how the settings store, API and page work. Every setting and its default is in the generated [settings reference](../../guides/settings-reference.md).
+> Last updated: 2026-12-19 (a save of a setting a run reads takes the run lock; the run lease setting is gone; the alert list check shared by the page, `settings set` and import; the visitor analytics setting removed; 2026-12-16 the settings search described; 2026-12-11: section 11 export and import; section 9 the Who is alerted card). This is the guide: how the settings store, API and page work. Every setting and its default is in the generated [settings reference](../../guides/settings-reference.md).
 
 ## 1. What it is
 
@@ -27,7 +27,7 @@ A [`SettingDefinition`](../../../Libs/NashaLib/Settings/Domain/SettingDefinition
 | `MinItems` | A list that must not be empty once set (alarm recipients: at least 1). A save below it is refused, and **reading an unset or empty one throws**, never an empty list. |
 | `ReadOnly` | Shown, never saved: roles and sign-up (section 8). |
 | `Publishes` | The value goes to the public site. Once wired, it is served by the one anonymous read `GET /api/public/site` ([public site values](../site/public-site-values.md)); today that is the general plans only, and an edit reaches visitors within the cache windows stated there. |
-| `Kind` | `Value`, or `Fact`, `Action`, `Link` for rows that show something but hold nothing. An `Action` is "Coming soon" until `Wired` is set on it, which means an endpoint behind it works; today only **Process positions** (`Nasha:Tracking:ProcessNow`) is wired. It draws a Process button and a Rebuild button with the confirmation panel (each press queues the work and says it was triggered; the card then follows it by reading the last run about every 5 seconds: queued, going, the result; a Rebuild that fails is aborted, never retried, shown once as an error and then cleared) and a status line instead of a value control ([GPS fix processing §3.7](../tracking/gps-fix-processing.md#37-the-process-positions-card-and-its-routes)). |
+| `Kind` | `Value`, or `Fact`, `Action`, `Link` for rows that show something but hold nothing. An `Action` is "Coming soon" until `Wired` is set on it, which means an endpoint behind it works; today only **Process positions** (`Nasha:Tracking:ProcessNow`) is wired. It draws a Process button and a Reprocess button with the confirmation panel (each press queues the work and says it was triggered; the card then follows it by reading the last run about every 5 seconds: queued, going, the result; a Reprocess that fails is aborted, never retried, shown once as an error and then cleared) and a status line instead of a value control ([GPS fix processing §3.7](../tracking/gps-fix-processing.md#37-the-process-positions-card-and-its-routes)). |
 | `Consumer` | The class that reads a wired key; shown in the reference's "Used by" column. |
 
 Types: `bool`, `int`, `decimal`, `text`, `choice`, `duration` (a whole number of its `Unit`), `instant` (ISO 8601 UTC on the wire, epoch milliseconds in the document) and `list` (`strings`, `toggles` or `zones`).
@@ -112,6 +112,7 @@ Alarm and delay numbers record `before` and `after` (they are not secret, and th
 - **Two kinds of consumer.** A request handler (`LogbookApi`, `ContainerReadToken`, `StatsApi`, the media stores) reads `CurrentValue` on every call, so a saved value reaches it within the 30 second cache (a save refreshes the process that saved at once).
   - A command or processor (`CleanPendingCommand`, `OrphanScanner`, `ImportProjectsCommand`) is a short run with a reader that has loaded nothing, so it awaits `RefreshAsync` first and fails loudly if the store cannot be read.
   - A basemap token already cached keeps the lifetime it was signed with; the next one uses the new value.
+- **A save of a setting a processing run reads takes the run lock** (`SettingsCatalog.RunReadKeys`: the splitter rules, the boat time zone, the GeoNames file, the stats start). `SettingsService.ChangeAsync` finds the setting with the caller's roles first (a role outside the list gets Forbidden), then takes the lock of every vessel for 60 seconds, does the audit entries and the store write, and releases it; while a run or another edit holds it the answer is Busy (409). The lease is a constant, not a setting (the lease row is gone from the catalog, and a value saved for it is ignored). See [GPS fix processing, While a run is going](../tracking/gps-fix-processing.md#while-a-run-is-going-design-rule-navin-2026-12-18).
 - **Name lists.** A stored list of names binds as plain strings; a toggle list (assignable roles) binds as the names switched on.
   - A list with nothing left (no categories, every role off) is refused on save rather than meaning "the defaults".
   - A stored category list always keeps "Imported", so projects from the sheet import stay valid.
@@ -202,7 +203,7 @@ Tests use made-up coordinates; the real zone is entered through the page.
 - **How it is derived:** [`BoatTimeZoneDeriver`](../../../Libs/NashaLib/Tracking/BoatTimeZoneDeriver.cs) is called by `ProcessRunner` once, after a passage log step that finished and handled new GPS fixes.
   - It takes the **last valid GPS fix the run handled** (`SegmentsRun.LastGpsFix`, internal so a position is never serialised) and does one `IPositionZones` lookup (the lookup the splitter uses), however many GPS fixes the run handled.
   - It writes only when that zone differs from the stored one. The same zone, a position the lookup cannot place (open sea answers a fixed-offset `Etc/` zone, which counts as no answer) and a run with no new GPS fix (a kind change, a stats-only run, nothing new) all write nothing and keep the stored zone.
-    - A Rebuild handles every GPS fix, so it re-derives from the newest one.
+    - A Reprocess handles every GPS fix, so it re-derives from the newest one.
   - It runs for the real boat only, never the simulated vessel. If nothing was ever stored the default applies (`LogbookOptions.DefaultBoatTimeZone`, a code constant).
 - **Where it lives:** the row stays in the catalog (so the reader and `IOptionsMonitor<LogbookOptions>` carry it to every consumer) as a read-only, system-written row (`SettingDefinition.SystemWritten`, `ReadOnly`). The write goes through `ISettingsStore.UpdateAsync` into the General document.
   - A save or reset through the API or the CLI is refused as read-only, an import file naming it is refused, and an export leaves it out.
@@ -238,7 +239,7 @@ Read-only, as in section 8; roles are changed in Entra and there is no write pat
 
 The **Alarm recipients, in order** row (`Nasha:Alerts:Recipients`) is not a list of words: it holds **person ids** in escalation order and is drawn as a card (`AlertPeopleCard.tsx`). The people, their channels and the masked email come from `GET /api/alerts/people`; the key and an unmasked email are never sent. The full flow, routes and rules are in [alarm delivery](../notify/alarm-delivery.md); in short:
 
-- **The list:** Move up, Move down and Remove from list save the setting, so they ask for the alarm confirmation and are audited like every alarm setting. **Add to the alert list** offers anyone who has subscribed and is not yet on it; the server refuses anyone else. Removing someone from the list does not unsubscribe them.
+- **The list:** Move up, Move down and Remove from list save the setting, so they ask for the alarm confirmation and are audited like every alarm setting. **Add to the alert list** offers anyone who has subscribed and is not yet on it; the server refuses anyone else, on the page, on `settings set` and on an import. Removing someone from the list does not unsubscribe them.
 - **Per person:** the Pushover state and since when, the masked alert email (add, replace, remove), and **Remove subscriber**, which clears their stored key and says plainly that it does not unsubscribe them at Pushover.
 - **Your own Pushover alarms:** the same Subscribe or Unsubscribe as the Account page.
 - **Check subscribers:** asks Pushover about every stored key (nothing is sent), removes the ones it no longer accepts and says so per person.
@@ -371,7 +372,7 @@ Anything unknown is an error, never skipped: a top-level property, area, section
 
 1. **Validate everything first, write nothing until all is valid.** Every entry goes through the same validation as `set` (type, range, patterns, list item rules, read-only, wired), and the options validators are run over the whole set. One invalid entry refuses the whole file; the message names the key and the reason and never the value.
 2. **Loosenings are marked, not gated**: an alarm setting, lowering the public delay or setting it to 0, setting the hold-back to 0, removing or shrinking a privacy zone.
-   - The dry run marks each one "loosens an alarm or privacy setting" and counts them; `--apply` alone saves them. An empty or invalid alarm recipient list is refused (a read of unset recipients throws).
+   - The dry run marks each one "loosens an alarm or privacy setting" and counts them; `--apply` alone saves them. An empty or invalid alarm recipient list is refused (a read of unset recipients throws), and so is a list that adds anyone who has not subscribed ([alarm-delivery 6.2](../notify/alarm-delivery.md#62-who-is-alerted)).
 3. **Unchanged keys write nothing.** A key whose file value equals the value in force is "unchanged".
 4. **Only the keys in the file are written.** There is no reset-everything option; a key the file leaves out is left alone.
 5. **Concurrency.** The plan records each key's ETag, and each key is saved through `SettingsService` with that ETag, exactly like `set --if-match`.

@@ -867,6 +867,195 @@ public sealed class TestAlarmServiceFacts
         Assert.True(stored.Current!.State.IsFinished);
     }
 
+    private static Error Unknown() =>
+        PushoverErrors.Create(
+            PushoverFailureKind.Unavailable,
+            "Pushover could not be reached (TimeoutRejectedException)."
+        );
+
+    [Fact]
+    public async Task ASendThatTimedOutIsCancelledByTheTagItSentAndIsWordedMayHaveRungNotNotRung()
+    {
+        _pushover.SendFailsFor[FakeKeys.Shannon] = Unknown();
+
+        TestAlarmRun run = await StartedAsync();
+
+        string tag = TestAlarmService.TagOf(run.State.Id);
+        Assert.Equal([tag], _pushover.TagsCancelled);
+        Assert.Equal(tag, Assert.Single(_pushover.Sent).Tag);
+        AlarmPerson shannon = run.State.People.Single(person =>
+            person.Label == "Shannon"
+        );
+        Assert.Equal(AlarmSendDoubt.MayHaveRung, shannon.Doubt);
+        Assert.Contains(
+            "TimeoutRejectedException",
+            shannon.Failure,
+            StringComparison.Ordinal
+        );
+        string words = TestAlarmApi.Words(run.State);
+        Assert.Contains(
+            "May have rung: Shannon.",
+            words,
+            StringComparison.Ordinal
+        );
+        Assert.DoesNotContain("Not rung", words, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task EveryAttemptTimingOutReadsMayHaveRungInTheResultAndTheAudit()
+    {
+        _pushover.SendFails = Unknown();
+
+        TestAlarmRun run = await StartedAsync();
+
+        Assert.Equal(TestAlarmOutcome.DeliveryFailed, run.State.Outcome);
+        Assert.Equal(2, _pushover.TagsCancelled.Count);
+        Assert.Equal(
+            "The test alarm could not be delivered to anyone. May have rung: Navin, Shannon.",
+            TestAlarmApi.Words(run.State)
+        );
+        AuditEntry result = Assert.Single(_audit.Entries, entry =>
+            entry.Action == TestAlarmAudit.Result
+        );
+        Assert.Contains("may have rung: Navin", result.ChangedFields);
+        Assert.DoesNotContain(result.ChangedFields, field =>
+            field.StartsWith("failed:", StringComparison.Ordinal)
+        );
+    }
+
+    [Fact]
+    public async Task AFailedCancelByTagIsReportedAsMayBeRingingAndDoesNotHideTheOriginalFailure()
+    {
+        _pushover.SendFailsFor[FakeKeys.Shannon] = Unknown();
+        _pushover.CancelByTagFails = true;
+
+        TestAlarmRun run = await StartedAsync();
+
+        AlarmPerson shannon = run.State.People.Single(person =>
+            person.Label == "Shannon"
+        );
+        Assert.Equal(AlarmSendDoubt.MayBeRinging, shannon.Doubt);
+        Assert.Contains(
+            "TimeoutRejectedException",
+            shannon.Failure,
+            StringComparison.Ordinal
+        );
+        Assert.Contains(
+            "may be ringing; cancel failed",
+            shannon.Failure,
+            StringComparison.OrdinalIgnoreCase
+        );
+        Assert.Contains(run.Problems, problem =>
+            problem.Contains("cancel by tag failed", StringComparison.Ordinal)
+        );
+        Assert.Contains(
+            "May be ringing; cancel failed: Shannon.",
+            TestAlarmApi.Words(run.State),
+            StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
+    public async Task AKnownRefusalDoesNotCancelByTagAndKeepsItsNotRungWording()
+    {
+        _pushover.SendFailsFor[FakeKeys.Shannon] = PushoverErrors.Create(
+            PushoverFailureKind.Rejected,
+            "Pushover refused the call (HTTP 400): message cannot be blank"
+        );
+
+        TestAlarmRun run = await StartedAsync();
+
+        Assert.Empty(_pushover.TagsCancelled);
+        AlarmPerson shannon = run.State.People.Single(person =>
+            person.Label == "Shannon"
+        );
+        Assert.Equal(AlarmSendDoubt.None, shannon.Doubt);
+        Assert.Contains(
+            "Not rung: Shannon.",
+            TestAlarmApi.Words(run.State),
+            StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
+    public async Task AClientCancelledMidSendCancelsByTagAndTheReceiptsAndAuditsIt()
+    {
+        _pushover.SendCancelledFor.Add(FakeKeys.Shannon);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            Service().StartAsync(Owner, CancellationToken.None)
+        );
+
+        TestAlarmRun stored = await StoredRunAsync();
+        Assert.Equal(
+            [TestAlarmService.TagOf(stored.State.Id)],
+            _pushover.TagsCancelled
+        );
+        Assert.Equal(
+            [_pushover.ReceiptOf(FakeKeys.Navin)],
+            _pushover.Cancelled
+        );
+        Assert.Contains(
+            "a send was in flight: cancelled by tag",
+            AbortAudit().ChangedFields
+        );
+    }
+
+    [Fact]
+    public async Task AClientCancelledMidSendWhoseTagCancelFailsIsAuditedAndNamedLoudly()
+    {
+        _pushover.SendCancelledFor.Add(FakeKeys.Shannon);
+        _pushover.CancelByTagFails = true;
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            Service().StartAsync(Owner, CancellationToken.None)
+        );
+
+        Assert.Contains(
+            "a send was in flight: cancel by tag failed",
+            AbortAudit().ChangedFields
+        );
+        Assert.Contains((await StoredRunAsync()).Problems, problem =>
+            problem.Contains("cancel by tag failed", StringComparison.Ordinal)
+        );
+    }
+
+    [Fact]
+    public async Task ACancelByTagThatThrowsInTheAbortIsStillAuditedNotSwallowed()
+    {
+        _pushover.SendThrowsFor.Add(FakeKeys.Shannon);
+        _pushover.CancelByTagThrows = true;
+
+        Result<TestAlarmRecord> started = await Service()
+            .StartAsync(Owner, CancellationToken.None);
+
+        Assert.True(started.IsFailure);
+        Assert.Contains(
+            "may be ringing with no receipt",
+            started.Error.Message,
+            StringComparison.Ordinal
+        );
+        Assert.Contains(
+            "a send was in flight: cancel by tag failed",
+            AbortAudit().ChangedFields
+        );
+    }
+
+    [Fact]
+    public async Task AnUnusableTokenNeverReachedPushoverSoNothingIsCancelledByTag()
+    {
+        _pushover.SendFailsFor[FakeKeys.Shannon] = PushoverErrors.Create(
+            PushoverFailureKind.TokenMissing,
+            "The Pushover application token is not set."
+        );
+
+        Result<TestAlarmRecord> started = await Service()
+            .StartAsync(Owner, CancellationToken.None);
+
+        Assert.True(started.IsFailure);
+        Assert.Empty(_pushover.TagsCancelled);
+    }
+
     private async Task<TestAlarmRun> StoredRunAsync() =>
         (await _store.GetAsync(Vessels.Nasha, CancellationToken.None))
             .Value!

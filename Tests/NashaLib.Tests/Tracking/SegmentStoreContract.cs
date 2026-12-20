@@ -243,8 +243,212 @@ public abstract class SegmentStoreContract
         );
     }
 
+    private static SegmentUpsertOptions Refresh =>
+        new() { RefreshDerived = true };
+
     [Fact]
-    public async Task DeleteAllRemovesEveryStoredSegmentOfOneVesselAndNoOther()
+    public async Task RefreshDerivedKeepsTheOwnersFieldsAndTakesTheDerivedOnes()
+    {
+        Segment stay = Make(0, SegmentKind.Stay) with
+        {
+            StartTimeZone = "Asia/Tokyo",
+            Country = "JP",
+            Place = "Owner name",
+            PlaceSource = ValueSource.Owner,
+            StayKind = StayKind.Mooring,
+            StayKindSource = ValueSource.Owner,
+            PublicVisible = false,
+        };
+        await Store.UpsertAsync(Vessels.Nasha, [stay], None);
+        Segment incoming = Make(0, SegmentKind.Stay) with
+        {
+            StartTimeZone = "Europe/Paris",
+            Country = "FR",
+            Place = "New name",
+            PlaceSource = ValueSource.Detected,
+            RadiusM = 55,
+        };
+
+        await Store.UpsertAsync(Vessels.Nasha, [incoming], Refresh, None);
+
+        Segment stored = Assert.Single(
+            (
+                await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None)
+            ).Value
+        );
+        Assert.False(stored.PublicVisible);
+        Assert.Equal(StayKind.Mooring, stored.StayKind);
+        Assert.Equal(ValueSource.Owner, stored.StayKindSource);
+        Assert.Equal("Owner name", stored.Place);
+        Assert.Equal(ValueSource.Owner, stored.PlaceSource);
+        Assert.Equal("Europe/Paris", stored.StartTimeZone);
+        Assert.Equal("FR", stored.Country);
+        Assert.Equal(55, stored.RadiusM);
+    }
+
+    [Fact]
+    public async Task RefreshDerivedTakesADetectedKindAndPlaceButKeepsTheFlag()
+    {
+        Segment stay = Make(0, SegmentKind.Stay) with
+        {
+            Place = "Old detected",
+            PlaceSource = ValueSource.Detected,
+            PublicVisible = false,
+        };
+        await Store.UpsertAsync(Vessels.Nasha, [stay], None);
+        Segment incoming = Make(0, SegmentKind.Stay) with
+        {
+            StayKind = StayKind.Anchor,
+            StayKindSource = ValueSource.Detected,
+            Place = "New detected",
+            PlaceSource = ValueSource.Detected,
+        };
+
+        await Store.UpsertAsync(Vessels.Nasha, [incoming], Refresh, None);
+
+        Segment stored = Assert.Single(
+            (
+                await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None)
+            ).Value
+        );
+        Assert.False(stored.PublicVisible);
+        Assert.Equal(StayKind.Anchor, stored.StayKind);
+        Assert.Equal(ValueSource.Detected, stored.StayKindSource);
+        Assert.Equal("New detected", stored.Place);
+    }
+
+    [Fact]
+    public async Task RefreshDerivedKeepsALegsHiddenFlagAndRefreshesItsZones()
+    {
+        Segment leg = Make(0) with
+        {
+            StartTimeZone = "Asia/Tokyo",
+            EndTimeZone = "Asia/Tokyo",
+            PublicVisible = false,
+        };
+        await Store.UpsertAsync(Vessels.Nasha, [leg], None);
+
+        await Store.UpsertAsync(
+            Vessels.Nasha,
+            [
+                Make(0) with
+                {
+                    StartTimeZone = "Europe/Paris",
+                    EndTimeZone = "Europe/Paris",
+                    DistanceM = 9999,
+                },
+            ],
+            Refresh,
+            None
+        );
+
+        Segment stored = Assert.Single(
+            (
+                await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None)
+            ).Value
+        );
+        Assert.False(stored.PublicVisible);
+        Assert.Equal("Europe/Paris", stored.StartTimeZone);
+        Assert.Equal("Europe/Paris", stored.EndTimeZone);
+        Assert.Equal(9999, stored.DistanceM);
+    }
+
+    [Fact]
+    public async Task RefreshDerivedHidesAStayThatHasJustTurnedLaidUp()
+    {
+        await Store.UpsertAsync(
+            Vessels.Nasha,
+            [Make(0, SegmentKind.Stay)],
+            None
+        );
+
+        await Store.UpsertAsync(
+            Vessels.Nasha,
+            [
+                Make(0, SegmentKind.Stay) with
+                {
+                    StayKind = StayKind.LaidUp,
+                    StayKindSource = ValueSource.Detected,
+                    PublicVisible = false,
+                },
+            ],
+            Refresh,
+            None
+        );
+
+        Segment stored = Assert.Single(
+            (
+                await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None)
+            ).Value
+        );
+        Assert.False(stored.PublicVisible);
+        Assert.Equal(StayKind.LaidUp, stored.StayKind);
+    }
+
+    [Fact]
+    public async Task ADefaultUpsertStillKeepsTheStoredZonesCountryAndDetectedPlace()
+    {
+        Segment stay = Make(0, SegmentKind.Stay) with
+        {
+            StartTimeZone = "Asia/Tokyo",
+            Country = "JP",
+            Place = "Kept",
+            PlaceSource = ValueSource.Detected,
+        };
+        await Store.UpsertAsync(Vessels.Nasha, [stay], None);
+
+        await Store.UpsertAsync(
+            Vessels.Nasha,
+            [
+                Make(0, SegmentKind.Stay) with
+                {
+                    StartTimeZone = "Europe/Paris",
+                    Country = "FR",
+                    Place = "Dropped",
+                    PlaceSource = ValueSource.Detected,
+                },
+            ],
+            None
+        );
+
+        Segment stored = Assert.Single(
+            (
+                await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None)
+            ).Value
+        );
+        Assert.Equal("Asia/Tokyo", stored.StartTimeZone);
+        Assert.Equal("JP", stored.Country);
+        Assert.Equal("Kept", stored.Place);
+    }
+
+    [Fact]
+    public async Task ADefaultUpsertStillKeepsTheStoredFlagAndTheOwnersKind()
+    {
+        Segment stay = Make(0, SegmentKind.Stay) with
+        {
+            StayKind = StayKind.Mooring,
+            StayKindSource = ValueSource.Owner,
+            PublicVisible = false,
+        };
+        await Store.UpsertAsync(Vessels.Nasha, [stay], None);
+
+        await Store.UpsertAsync(
+            Vessels.Nasha,
+            [Make(0, SegmentKind.Stay)],
+            None
+        );
+
+        Segment stored = Assert.Single(
+            (
+                await Store.ListAsync(Vessels.Nasha, new SegmentRange(), None)
+            ).Value
+        );
+        Assert.False(stored.PublicVisible);
+        Assert.Equal(StayKind.Mooring, stored.StayKind);
+    }
+
+    [Fact]
+    public async Task DeleteByIdRemovesTheListedSegmentsOfOneVesselAndNoOther()
     {
         await Store.UpsertAsync(
             Vessels.Nasha,
@@ -257,7 +461,12 @@ public abstract class SegmentStoreContract
             None
         );
 
-        Result<int> removed = await Store.DeleteAllAsync(Vessels.Nasha, None);
+        List<string> ids = (
+            await Store.ListVisibilityAsync(Vessels.Nasha, None)
+        )
+            .Value.Select(item => item.Id)
+            .ToList();
+        Result<int> removed = await Store.DeleteAsync(Vessels.Nasha, ids, None);
 
         Assert.Equal(2, removed.Value);
         Assert.Empty(
@@ -270,7 +479,7 @@ public abstract class SegmentStoreContract
         );
         Assert.Equal(
             ErrorKind.NotFound,
-            (await Store.DeleteAllAsync("nope", None)).Error!.Kind
+            (await Store.DeleteAsync("nope", ["x"], None)).Error!.Kind
         );
     }
 
@@ -671,8 +880,156 @@ public sealed class SegmentDocumentFacts
         return (documents, segment);
     }
 
+    private static async Task<Segment> RefreshOverOldShapeAsync(
+        FakeLogbookDocuments documents,
+        Segment segment,
+        Action<JsonObject> damage
+    )
+    {
+        StoredDocument stored = (
+            await documents.ReadAsync(Vessels.Nasha, segment.Id, None)
+        )!;
+        JsonObject old = (JsonObject)stored.Body.DeepClone();
+        old.Remove("gpsFixes");
+        damage(old);
+        await documents.ReplaceAsync(Vessels.Nasha, old, stored.ETag, None);
+        CosmosSegmentStore store = new(documents);
+
+        Result<SegmentWriteCounts> written = await store.UpsertAsync(
+            Vessels.Nasha,
+            [segment],
+            new SegmentUpsertOptions { RefreshDerived = true },
+            None
+        );
+
+        Assert.Equal(1, written.Value.Updated);
+        return Assert.Single(
+            (
+                await store.ListAsync(Vessels.Nasha, new SegmentRange(), None)
+            ).Value
+        );
+    }
+
     [Fact]
-    public async Task DeleteAllRemovesADocumentInAnOldShapeThatCannotBeRead()
+    public async Task RefreshDerivedReplacesADocumentInAnOldShapeWithTheSameIdAndAnOrdinaryUpsertStillThrows()
+    {
+        (FakeLogbookDocuments documents, Segment segment) =
+            await StoredOneAsync();
+        CosmosSegmentStore plain = new(documents);
+        StoredDocument first = (
+            await documents.ReadAsync(Vessels.Nasha, segment.Id, None)
+        )!;
+        JsonObject broken = (JsonObject)first.Body.DeepClone();
+        broken.Remove("gpsFixes");
+        await documents.ReplaceAsync(Vessels.Nasha, broken, first.ETag, None);
+
+        await Assert.ThrowsAsync<InvalidDataException>(() =>
+            plain.UpsertAsync(Vessels.Nasha, [segment], None)
+        );
+        Segment stored = await RefreshOverOldShapeAsync(documents, segment, _ =>
+        { });
+
+        Assert.Equal(segment, stored);
+    }
+
+    [Fact]
+    public async Task RefreshDerivedOverAnUnreadableDocumentReadsAMalformedFlagAsHidden()
+    {
+        (FakeLogbookDocuments documents, Segment segment) =
+            await StoredOneAsync();
+
+        Segment stored = await RefreshOverOldShapeAsync(
+            documents,
+            segment,
+            body => body["publicVisible"] = "yes"
+        );
+
+        Assert.False(stored.PublicVisible);
+    }
+
+    [Fact]
+    public async Task RefreshDerivedOverAnUnreadableDocumentKeepsAHiddenFlagAndTheOwnersKindAndPlace()
+    {
+        (FakeLogbookDocuments documents, Segment segment) =
+            await StoredOneAsync();
+
+        Segment stored = await RefreshOverOldShapeAsync(
+            documents,
+            segment,
+            body =>
+            {
+                body["publicVisible"] = false;
+                body["stayKind"] = "Mooring";
+                body["stayKindSource"] = "Owner";
+                body["place"] = "Owner name";
+                body["placeSource"] = "Owner";
+            }
+        );
+
+        Assert.False(stored.PublicVisible);
+        Assert.Equal(StayKind.Mooring, stored.StayKind);
+        Assert.Equal(ValueSource.Owner, stored.StayKindSource);
+        Assert.Equal("Owner name", stored.Place);
+        Assert.Equal(ValueSource.Owner, stored.PlaceSource);
+    }
+
+    [Fact]
+    public async Task RefreshDerivedOverAnUnreadableDocumentDoesNotCarryAnUnreadableKind()
+    {
+        (FakeLogbookDocuments documents, Segment segment) =
+            await StoredOneAsync();
+
+        Segment stored = await RefreshOverOldShapeAsync(
+            documents,
+            segment,
+            body =>
+            {
+                body["stayKind"] = "Nonsense";
+                body["stayKindSource"] = "Owner";
+            }
+        );
+
+        Assert.Equal(segment.StayKind, stored.StayKind);
+        Assert.Equal(segment.StayKindSource, stored.StayKindSource);
+    }
+
+    [Theory]
+    [InlineData((int)DocumentStatus.PreconditionFailed)]
+    [InlineData((int)DocumentStatus.AlreadyExists)]
+    public async Task ADeleteThatIsNeitherDoneNorAlreadyGoneFailsLoudly(
+        int status
+    )
+    {
+        (FakeLogbookDocuments documents, Segment segment) =
+            await StoredOneAsync();
+        documents.DeleteStatus = (DocumentStatus)status;
+        CosmosSegmentStore store = new(documents);
+
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            store.DeleteAsync(Vessels.Nasha, [segment.Id], None)
+        );
+        Assert.Single(
+            (
+                await store.ListAsync(Vessels.Nasha, new SegmentRange(), None)
+            ).Value
+        );
+    }
+
+    [Fact]
+    public async Task AnIdAlreadyGoneIsNotAFailureOfADelete()
+    {
+        (FakeLogbookDocuments documents, Segment segment) =
+            await StoredOneAsync();
+        CosmosSegmentStore store = new(documents);
+
+        Assert.Equal(
+            0,
+            (await store.DeleteAsync(Vessels.Nasha, ["leg:none"], None)).Value
+        );
+    }
+
+    [Fact]
+    public async Task DeleteByIdRemovesADocumentInAnOldShapeThatCannotBeRead()
     {
         (FakeLogbookDocuments documents, Segment segment) =
             await StoredOneAsync();
@@ -697,7 +1054,7 @@ public sealed class SegmentDocumentFacts
         );
         Assert.Equal(
             1,
-            (await store.DeleteAllAsync(Vessels.Nasha, None)).Value
+            (await store.DeleteAsync(Vessels.Nasha, [segment.Id], None)).Value
         );
         Assert.Empty(
             (

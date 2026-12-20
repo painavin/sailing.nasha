@@ -441,6 +441,22 @@ public sealed class SettingsTransfer(
             return null;
         }
 
+        Error? recipientsRefused = await service.CheckRecipientsAsync(
+            definition.Key,
+            validated.Value,
+            cancellationToken
+        );
+        if (recipientsRefused is not null)
+        {
+            problems.Add(
+                new SettingsFileProblem(
+                    definition.Key,
+                    recipientsRefused.Message
+                )
+            );
+            return null;
+        }
+
         if (SettingsCodec.SameValue(validated.Value, state.Value))
         {
             return new PlannedEntry(

@@ -407,14 +407,19 @@ public sealed class AlertsApiFacts
     // ---- saving the list in the settings API
 
     [Fact]
-    public void TheRecipientsRuleIsPassedToTheSettingsApiAsAnOptionalCheck()
+    public void TheRecipientsRuleLivesInTheSettingsServiceNotTheApi()
     {
-        System.Reflection.ConstructorInfo constructor =
+        System.Reflection.ConstructorInfo service =
+            typeof(Settings.SettingsService).GetConstructors()[0];
+        System.Reflection.ConstructorInfo api =
             typeof(SettingsApi).GetConstructors()[0];
 
-        Assert.Contains(constructor.GetParameters(), parameter =>
+        Assert.Contains(service.GetParameters(), parameter =>
             parameter.ParameterType == typeof(AlertRecipientsCheck)
             && parameter.HasDefaultValue
+        );
+        Assert.DoesNotContain(api.GetParameters(), parameter =>
+            parameter.ParameterType == typeof(AlertRecipientsCheck)
         );
     }
 }

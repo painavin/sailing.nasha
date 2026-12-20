@@ -193,7 +193,7 @@ public sealed class LegStaySplitter(IPositionZones zones) : ILegStaySplitter
             if (resume.Checkpoint.GpsFixes >= options.MinLegGpsFixes)
             {
                 // The Stay that starts right after the checkpoint GPS fix
-                // shares its first GPS fix with the Leg, as a Rebuild does.
+                // shares its first GPS fix with the Leg, as a Reprocess does.
                 bool shareEnd =
                     built.Count > 0
                     && built[0].Segment.Kind == SegmentKind.Stay
@@ -217,7 +217,7 @@ public sealed class LegStaySplitter(IPositionZones zones) : ILegStaySplitter
             else
             {
                 // A Leg too short to be one is dropped here as well, so a
-                // Rebuild and a run agree.
+                // Reprocess and a run agree.
                 drops.Legs++;
                 drops.GpsFixes += resume.Checkpoint.GpsFixes;
                 request.Trace?.Emit(
@@ -954,7 +954,7 @@ public sealed class LegStaySplitter(IPositionZones zones) : ILegStaySplitter
     )
     {
         // A resumed Leg carries on from its checkpoint: the sums start there,
-        // in the same order a Rebuild adds them, and its start is the stored
+        // in the same order a Reprocess adds them, and its start is the stored
         // one.
         SegmentCheckpoint? seed = extras?.Resume?.Checkpoint;
         Segment? origin = extras?.Resume?.Leg;

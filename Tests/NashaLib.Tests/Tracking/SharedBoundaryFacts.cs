@@ -339,7 +339,7 @@ public sealed class SharedBoundaryFacts
     }
 
     [Fact]
-    public async Task AnIncrementalRunEqualsAFullRebuildWhateverTheCutAroundTheStayToLegBoundary()
+    public async Task AnIncrementalRunEqualsAFullReprocessWhateverTheCutAroundTheStayToLegBoundary()
     {
         List<GpsFix> all = StayLegStay().GpsFixes;
         LegStaySplit whole = Split(all);
@@ -347,7 +347,7 @@ public sealed class SharedBoundaryFacts
         DateTimeOffset stayFirst = whole.Segments[2].Start;
         PassageLogRig reference = new();
         await reference.WriteAsync(all);
-        await reference.RebuildAsync();
+        await reference.ReprocessAsync();
         List<Segment> expected = await reference.StoredAsync();
         int lastIdx = all.FindIndex(gpsFix => gpsFix.Time == stayLast);
         int firstIdx = all.FindIndex(gpsFix => gpsFix.Time == stayFirst);
@@ -394,7 +394,7 @@ public sealed class SharedBoundaryFacts
         DateTimeOffset stayFirst = whole.Segments[^1].Start;
         PassageLogRig reference = new();
         await reference.WriteAsync(all);
-        await reference.RebuildAsync();
+        await reference.ReprocessAsync();
         List<Segment> expected = await reference.StoredAsync();
         int firstIdx = all.FindIndex(gpsFix => gpsFix.Time == stayFirst);
 
@@ -411,12 +411,12 @@ public sealed class SharedBoundaryFacts
     }
 
     [Fact]
-    public async Task AnOwnerHiddenLegStaysHiddenAfterARebuildThatMovesItsStartAndNoStayIsHidden()
+    public async Task AnOwnerHiddenLegStaysHiddenAfterAReprocessThatMovesItsStartAndNoStayIsHidden()
     {
         List<GpsFix> all = StayLegStay().GpsFixes;
         PassageLogRig rig = new();
         await rig.WriteAsync(all);
-        await rig.RebuildAsync();
+        await rig.ReprocessAsync();
         List<Segment> current = await rig.StoredAsync();
         (Segment stay, Segment leg) = (current[0], current[1]);
 
@@ -427,7 +427,11 @@ public sealed class SharedBoundaryFacts
             Start = stay.End.AddMinutes(5),
             PublicVisible = false,
         };
-        await rig.Inner.DeleteAllAsync(Vessels.Nasha, CancellationToken.None);
+        await rig.Inner.DeleteAsync(
+            Vessels.Nasha,
+            [stay.Id, leg.Id, current[2].Id],
+            CancellationToken.None
+        );
         await rig.Inner.UpsertAsync(
             Vessels.Nasha,
             [stay, old, current[2]],
@@ -435,21 +439,21 @@ public sealed class SharedBoundaryFacts
         );
         Assert.NotEqual(old.Id, leg.Id);
 
-        SegmentsRun run = await rig.RebuildAsync();
+        SegmentsRun run = await rig.ReprocessAsync();
 
-        List<Segment> rebuilt = await rig.StoredAsync();
+        List<Segment> reprocessed = await rig.StoredAsync();
         Assert.Equal(
             leg.Id,
             Assert
-                .Single(rebuilt, segment => segment.Kind == SegmentKind.Leg)
+                .Single(reprocessed, segment => segment.Kind == SegmentKind.Leg)
                 .Id
         );
         Assert.All(
-            rebuilt.Where(segment => segment.Kind == SegmentKind.Leg),
+            reprocessed.Where(segment => segment.Kind == SegmentKind.Leg),
             segment => Assert.False(segment.PublicVisible)
         );
         Assert.All(
-            rebuilt.Where(segment => segment.Kind == SegmentKind.Stay),
+            reprocessed.Where(segment => segment.Kind == SegmentKind.Stay),
             segment => Assert.True(segment.PublicVisible)
         );
         Assert.Equal(1, run.HiddenByOverlap);

@@ -259,7 +259,7 @@ internal sealed class ImportGarminCommand(
             await console.Out.WriteLineAsync(
                 string.Create(
                     number,
-                    $"{outcome.LateGpsFixes} GPS fix(es) are older than the newest segment: tracking process does not reprocess them. Run tracking process --rebuild to include them."
+                    $"{outcome.LateGpsFixes} GPS fix(es) are older than the newest segment: tracking process does not reprocess them. Run tracking process --reprocess to include them."
                 )
             );
         }

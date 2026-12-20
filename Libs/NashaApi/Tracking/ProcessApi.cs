@@ -14,7 +14,7 @@
  *      call. A press checks, records the request on the run record, queues one
  *      message and answers 202 at once; the queue handler is the only caller of
  *      ProcessRunner. Answers are plain words with counts only: never a
- *      position, a zone or a time inside the log. A rebuild needs an explicit
+ *      position, a zone or a time inside the log. A reprocess needs an explicit
  *      confirm, and a second one when it would make hidden passages visible
  *      again; both are checked before anything is queued.
  *
@@ -55,9 +55,9 @@ public static class ProcessRoutes
 }
 
 // ConfirmHidden accepts that hidden passages with no matching leg after a
-// rebuild become visible again.
+// reprocess become visible again.
 public sealed record ProcessPositionsRequest(
-    bool Rebuild = false,
+    bool Reprocess = false,
     bool Confirm = false,
     bool ConfirmHidden = false
 );
@@ -67,10 +67,10 @@ public sealed record ProcessPositionsRequest(
 public sealed record ProcessQueuedResponse(
     string Status,
     string Message,
-    bool Rebuild
+    bool Reprocess
 );
 
-// A Rebuild that failed and was aborted: plain words and the time it failed
+// A Reprocess that failed and was aborted: plain words and the time it failed
 // (the card sends the time back to acknowledge it).
 public sealed record ProcessFailureResponse(string Message, DateTimeOffset At);
 
@@ -92,18 +92,23 @@ public sealed record ProcessRunResponse(
     DateTimeOffset StartedAt,
     DateTimeOffset FinishedAt,
     IReadOnlyList<ProcessStepResponse> Steps
-);
+)
+{
+    // The newest GPS fix time the run read up to (a time, never a position);
+    // null when it read none.
+    public DateTimeOffset? ProcessedUpTo { get; init; }
+}
 
 // LateGpsFixes: written GPS fixes older than the newest segment, which only a
-// Rebuild reprocesses (a count, no time or place). Requested: a message is
-// waiting in the queue. RebuildRequested: an Owner's Rebuild is owed (queued,
+// Reprocess reprocesses (a count, no time or place). Requested: a message is
+// waiting in the queue. ReprocessRequested: an Owner's Reprocess is owed (queued,
 // running, or failed and waiting for its retry).
 public sealed record ProcessLastResponse(
     ProcessRunResponse? Last,
     bool Running,
     bool Requested,
-    bool RebuildRequested,
-    ProcessFailureResponse? RebuildFailure,
+    bool ReprocessRequested,
+    ProcessFailureResponse? ReprocessFailure,
     string NextRun,
     int LateGpsFixes
 );
@@ -122,7 +127,7 @@ public sealed class ProcessApi(
     private const int AcknowledgeAttempts = 3;
 
     public const string ConfirmMessage =
-        "A rebuild replaces every stored leg and stay, so it needs to be confirmed.";
+        "A reprocess replaces every stored leg and stay, so it needs to be confirmed.";
 
     // The role check every call starts with, so a host can run it before
     // reading a body.
@@ -150,14 +155,14 @@ public sealed class ProcessApi(
             return Error.Validation("The request needs a JSON body.");
         }
 
-        if (request.Rebuild && !request.Confirm)
+        if (request.Reprocess && !request.Confirm)
         {
             return Error.Validation("confirm", ConfirmMessage);
         }
 
-        // Say how many hidden passages, hidden Stays and Stay kinds the rebuild
+        // Say how many hidden passages, hidden Stays and Stay kinds the reprocess
         // would lose before anything is changed.
-        if (request.Rebuild && !request.ConfirmHidden)
+        if (request.Reprocess && !request.ConfirmHidden)
         {
             Result<OwnerChoiceLoss> lost = await runner.PreviewHiddenLossAsync(
                 Vessels.Nasha,
@@ -188,15 +193,15 @@ public sealed class ProcessApi(
             Vessels.Nasha,
             new ProcessPress(actor)
             {
-                Rebuild = request.Rebuild,
+                Reprocess = request.Reprocess,
                 ConfirmHiddenLoss = request.ConfirmHidden,
             },
             cancellationToken
         );
         return new ProcessQueuedResponse(
             "queued",
-            QueuedWords(request.Rebuild),
-            request.Rebuild
+            QueuedWords(request.Reprocess),
+            request.Reprocess
         );
     }
 
@@ -221,15 +226,13 @@ public sealed class ProcessApi(
         }
 
         TrackingRun? run = read.Value?.Run;
-        bool running =
-            run is { State: ProcessRunState.Running, LeaseUntil: { } until }
-            && until > timeProvider.GetUtcNow();
+        bool running = RunLock.IsRun(run, timeProvider.GetUtcNow());
         return new ProcessLastResponse(
             run?.LastSummary is { } summary ? ToResponse(summary) : null,
             running,
             (run?.Requested ?? false) || (run?.PressRequested ?? false),
-            run?.RebuildRequested ?? false,
-            run?.RebuildFailure is { } failure
+            run?.ReprocessRequested ?? false,
+            run?.ReprocessFailure is { } failure
                 ? new ProcessFailureResponse(
                     FailureText(failure.Message),
                     failure.At.ToUniversalTime()
@@ -240,10 +243,10 @@ public sealed class ProcessApi(
         );
     }
 
-    // After a purge the passages may be incomplete, so the words never promise
-    // that nothing was changed.
+    // A failed Reprocess may have written part of the new set, so the words never
+    // promise that nothing was changed.
     public static string FailureText(string message) =>
-        $"{message} It was not retried. The passages may be incomplete: check them and run Rebuild again.";
+        $"{message} It was not retried. The passages may be incomplete: check them and run Reprocess again.";
 
     // Clears the shown failure (the card calls this once it has rendered it).
     // Owner only; GET last never writes.
@@ -277,7 +280,7 @@ public sealed class ProcessApi(
 
             if (
                 read.Value is not { } stored
-                || stored.Run.RebuildFailure is not { } failure
+                || stored.Run.ReprocessFailure is not { } failure
                 || failure.At.ToUniversalTime() != request.At.ToUniversalTime()
             )
             {
@@ -288,7 +291,7 @@ public sealed class ProcessApi(
                 Vessels.Nasha,
                 stored.Run with
                 {
-                    RebuildFailure = null,
+                    ReprocessFailure = null,
                 },
                 stored.ETag,
                 cancellationToken
@@ -307,9 +310,9 @@ public sealed class ProcessApi(
         return Error.Conflict("The run record kept changing; try again.");
     }
 
-    public static string QueuedWords(bool rebuild) =>
-        rebuild
-            ? "Triggered: the rebuild is queued and runs in the background. This card shows the result when it finishes."
+    public static string QueuedWords(bool reprocess) =>
+        reprocess
+            ? "Triggered: the reprocess is queued and runs in the background. This card shows the result when it finishes."
             : "Triggered: processing is queued and runs in the background. This card shows the result when it finishes.";
 
     public static string NextRunWords(int delayMinutes) =>
@@ -331,7 +334,10 @@ public sealed class ProcessApi(
                     step.Counts
                 )),
             ]
-        );
+        )
+        {
+            ProcessedUpTo = summary.ProcessedUpTo?.ToUniversalTime(),
+        };
 
     // Counts and fixed phrases only: the runner's own messages are not passed
     // on, so nothing a step said can reach the page.
@@ -347,23 +353,13 @@ public sealed class ProcessApi(
             case ProcessRunStatus.Skipped:
                 return ProcessRunner.NoPositionsMessage;
             case ProcessRunStatus.Stopped:
-                int finished = steps.Count(step =>
-                    step.Status
-                        is ProcessStepStatus.Done
-                            or ProcessStepStatus.Skipped
-                );
-                string where =
-                    finished == 0
-                        ? "before the first step finished"
-                        : string.Create(
-                            CultureInfo.InvariantCulture,
-                            $"after step {finished} of 2"
-                        );
-                return $"Stopped {where} because the time ran out. Press Process positions again to do the rest.";
+                // No run produces this any more; a summary stored before the
+                // time budget was removed still reads.
+                return "An earlier run stopped part way. Press Process positions to run it again.";
             default:
-                // A Rebuild that failed has purged by now, so these words never
-                // say "Nothing was changed".
-                if (summary.Rebuild)
+                // A Reprocess that failed may have written part of the new set, so
+                // these words never say "Nothing was changed".
+                if (summary.Reprocess)
                 {
                     return ProcessRunner.FailureWords(summary)
                         + " It was not retried.";
@@ -379,7 +375,7 @@ public sealed class ProcessApi(
                                 ? " Nothing was changed."
                                 : " The earlier steps are saved; the later ones did not run."
                         )
-                        + " Try again; if it keeps failing, use Rebuild."
+                        + " Try again; if it keeps failing, use Reprocess."
                     : "The last run did not finish.";
         }
     }

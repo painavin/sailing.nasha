@@ -1,6 +1,6 @@
 # Splitter analyzer (local only)
 
-> Last updated: 2026-12-16. The server side and the page are built; the page is a local development tool.
+> Last updated: 2026-12-19. The server side and the page are built; the page is a local development tool.
 
 A developer tool for looking inside the Leg and Stay splitter ([GPS fix processing §5.3](../architecture/tracking/gps-fix-processing.md#53-the-splitter-legstaysplitter)). It reads the GPS fixes in **your local database**, runs the real `LegStaySplitter` on a window of them with a trace switched on, and answers with the GPS fixes, the splitter's decisions and the segments, as JSON for a page to play back. **It is never deployed, never public and never in the site build.**
 
@@ -228,7 +228,7 @@ A problem is the standard problem JSON (400 for a bad request with the field in 
 
 ### `GET /local/splitter/api/window`
 
-The traced full run of the window (what a Rebuild of exactly those GPS fixes would give), the stored segments it overlaps and the diff against them.
+The traced full run of the window (what a Reprocess of exactly those GPS fixes would give), the stored segments it overlaps and the diff against them.
 
 ```json
 {

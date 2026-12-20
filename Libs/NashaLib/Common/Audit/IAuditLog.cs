@@ -164,7 +164,7 @@ public static class AuditActions
     public const string StatsLifetimeCompute = "stats.lifetime.compute";
 
     // One entry per processing run (the queue or the Process button), a
-    // stronger one for a rebuild, one for a lease takeover, and one when a
+    // stronger one for a reprocess, one for a lease takeover, and one when a
     // processing request couldn't be queued (D8); field names only, never a
     // position.
     public const string TrackingProcessRun = "tracking.process.run";
@@ -178,9 +178,13 @@ public static class AuditActions
     // which, no id, time or value.
     public const string TrackingStayKind = "tracking.stay.kind";
 
-    public const string TrackingProcessRebuild = "tracking.process.rebuild";
+    public const string TrackingProcessReprocess = "tracking.process.reprocess";
 
     public const string TrackingProcessTakeover = "tracking.process.takeover";
+
+    // A run's lock was taken from it and the run stopped.
+    public const string TrackingProcessLeaseLost =
+        "tracking.process.lease-lost";
 
     public const string TrackingProcessRequestFailed =
         "tracking.process.request.failed";

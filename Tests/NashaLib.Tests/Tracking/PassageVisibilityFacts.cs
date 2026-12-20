@@ -11,8 +11,8 @@
  *
  *      Hiding one passage, the flag stored on the Leg: the builder leaves a
  *      hidden Leg out (rules off too) and still holds other Legs back near it,
- *      the stamp changes with the flag, a run and a rebuild keep the flag by
- *      Leg id, a rebuild warns and needs a confirm when a hidden Leg's id is
+ *      the stamp changes with the flag, a run and a reprocess keep the flag by
+ *      Leg id, a reprocess warns and needs a confirm when a hidden Leg's id is
  *      gone, and the toggle API is Owner only. Made-up positions near 10, 20.
  *
  * Author
@@ -315,13 +315,13 @@ public sealed class PassageVisibilityProcessingFacts
         );
 
     private static SegmentRunRequest Apply(
-        bool rebuild = false,
+        bool reprocess = false,
         bool confirm = false
     ) =>
         new(Vessels.Nasha)
         {
             Apply = true,
-            Rebuild = rebuild,
+            Reprocess = reprocess,
             ConfirmHiddenLoss = confirm,
         };
 
@@ -398,7 +398,7 @@ public sealed class PassageVisibilityProcessingFacts
         await SeedAndHideAsync();
         await _gpsFixes.DeleteVesselAsync(Vessels.Nasha, None);
         await _gpsFixes.WriteAsync(
-            new SyntheticTrack().Start().Stay(840).GpsFixes,
+            new SyntheticTrack().Start().Stay(2280).GpsFixes,
             None
         );
 
@@ -408,7 +408,7 @@ public sealed class PassageVisibilityProcessingFacts
                     new SegmentRunRequest(Vessels.Nasha)
                     {
                         Apply = true,
-                        Rebuild = true,
+                        Reprocess = true,
                         ConfirmHiddenLoss = true,
                     },
                     None
@@ -429,7 +429,7 @@ public sealed class PassageVisibilityProcessingFacts
     }
 
     [Fact]
-    public async Task ARebuildCarriesTheFlagToTheLegWithTheSameIdAndNeedsNoConfirm()
+    public async Task AReprocessCarriesTheFlagToTheLegWithTheSameIdAndNeedsNoConfirm()
     {
         Segment leg = await SeedAndHideAsync();
         SegmentOptions changed = new() { GapHours = 2 };
@@ -437,16 +437,16 @@ public sealed class PassageVisibilityProcessingFacts
         SegmentsRun dry = (
             await Processor(changed)
                 .RunAsync(
-                    new SegmentRunRequest(Vessels.Nasha) { Rebuild = true },
+                    new SegmentRunRequest(Vessels.Nasha) { Reprocess = true },
                     None
                 )
         ).Value;
-        SegmentsRun rebuilt = (
-            await Processor(changed).RunAsync(Apply(rebuild: true), None)
+        SegmentsRun reprocessed = (
+            await Processor(changed).RunAsync(Apply(reprocess: true), None)
         ).Value;
 
         Assert.Equal((1, 0), (dry.HiddenKept, dry.HiddenLost));
-        Assert.Equal((1, 0), (rebuilt.HiddenKept, rebuilt.HiddenLost));
+        Assert.Equal((1, 0), (reprocessed.HiddenKept, reprocessed.HiddenLost));
         Segment after = await LegOfAsync(_segments);
         Assert.Equal(leg.Id, after.Id);
         Assert.False(after.PublicVisible);
@@ -463,7 +463,7 @@ public sealed class PassageVisibilityProcessingFacts
     }
 
     [Fact]
-    public async Task ARebuildThatLosesAHiddenLegWarnsInTheDryRunAndRefusesAnApplyWithoutAConfirmBeforeChangingAnything()
+    public async Task AReprocessThatLosesAHiddenLegWarnsInTheDryRunAndRefusesAnApplyWithoutAConfirmBeforeChangingAnything()
     {
         Segment leg = await SeedAndHideAsync();
         await _gpsFixes.DeleteVesselAsync(Vessels.Nasha, None);
@@ -472,12 +472,12 @@ public sealed class PassageVisibilityProcessingFacts
         SegmentsRun dry = (
             await Processor()
                 .RunAsync(
-                    new SegmentRunRequest(Vessels.Nasha) { Rebuild = true },
+                    new SegmentRunRequest(Vessels.Nasha) { Reprocess = true },
                     None
                 )
         ).Value;
         Result<SegmentsRun> refused = await Processor()
-            .RunAsync(Apply(rebuild: true), None);
+            .RunAsync(Apply(reprocess: true), None);
 
         Assert.Equal((0, 1), (dry.HiddenKept, dry.HiddenLost));
         Assert.False(dry.Applied);
@@ -498,7 +498,7 @@ public sealed class PassageVisibilityProcessingFacts
     }
 
     [Fact]
-    public async Task AConfirmedRebuildThatLosesAHiddenLegIdHidesTheOverlappingNewLegAndSaysSo()
+    public async Task AConfirmedReprocessThatLosesAHiddenLegIdHidesTheOverlappingNewLegAndSaysSo()
     {
         Segment leg = await SeedAndHideAsync();
         await _gpsFixes.DeleteVesselAsync(Vessels.Nasha, None);
@@ -506,7 +506,7 @@ public sealed class PassageVisibilityProcessingFacts
 
         SegmentsRun run = (
             await Processor()
-                .RunAsync(Apply(rebuild: true, confirm: true), None)
+                .RunAsync(Apply(reprocess: true, confirm: true), None)
         ).Value;
 
         Segment after = await LegOfAsync(_segments);
@@ -516,28 +516,35 @@ public sealed class PassageVisibilityProcessingFacts
     }
 
     [Fact]
-    public async Task TheDryRunAndTheApplyOfARebuildReportTheSameCounts()
+    public async Task TheDryRunAndTheApplyOfAReprocessReportTheSameCounts()
     {
         await SeedAndHideAsync();
 
         SegmentsRun dry = (
             await Processor()
                 .RunAsync(
-                    new SegmentRunRequest(Vessels.Nasha) { Rebuild = true },
+                    new SegmentRunRequest(Vessels.Nasha) { Reprocess = true },
                     None
                 )
         ).Value;
         SegmentsRun applied = (
-            await Processor().RunAsync(Apply(rebuild: true), None)
+            await Processor().RunAsync(Apply(reprocess: true), None)
         ).Value;
 
-        Assert.Equal(dry.Written, applied.Written);
+        // The dry run does not compare with the stored segments, so it counts
+        // every one as created; the apply says what the store did.
+        Assert.Equal(
+            dry.Written.Created + dry.Written.Updated + dry.Written.Unchanged,
+            applied.Written.Created
+                + applied.Written.Updated
+                + applied.Written.Unchanged
+        );
         Assert.Equal(dry.Removed, applied.Removed);
-        Assert.Equal(3, applied.Removed);
+        Assert.Equal(0, applied.Removed);
     }
 
     [Fact]
-    public async Task ARebuildReadsTheFlagsTolerantlyFromDocumentsInAnOldShapeAndAMalformedFlagStaysHidden()
+    public async Task AReprocessReadsTheFlagsTolerantlyFromDocumentsInAnOldShapeAndAMalformedFlagStaysHidden()
     {
         FakeLogbookDocuments documents = new();
         CosmosSegmentStore store = new(documents);
@@ -574,12 +581,12 @@ public sealed class PassageVisibilityProcessingFacts
         SegmentsRun dry = (
             await Processor(store: store)
                 .RunAsync(
-                    new SegmentRunRequest(Vessels.Nasha) { Rebuild = true },
+                    new SegmentRunRequest(Vessels.Nasha) { Reprocess = true },
                     None
                 )
         ).Value;
         SegmentsRun run = (
-            await Processor(store: store).RunAsync(Apply(rebuild: true), None)
+            await Processor(store: store).RunAsync(Apply(reprocess: true), None)
         ).Value;
 
         Assert.Equal(
@@ -644,12 +651,12 @@ public sealed class PassageVisibilityProcessingFacts
         );
 
         Result dry = await command.RunAsync(
-            new SegmentRunRequest(Vessels.Nasha) { Rebuild = true },
+            new SegmentRunRequest(Vessels.Nasha) { Reprocess = true },
             None
         );
-        Result refused = await command.RunAsync(Apply(rebuild: true), None);
+        Result refused = await command.RunAsync(Apply(reprocess: true), None);
         Result confirmed = await command.RunAsync(
-            Apply(rebuild: true, confirm: true),
+            Apply(reprocess: true, confirm: true),
             None
         );
 
@@ -671,7 +678,7 @@ public sealed class PassageVisibilityProcessingFacts
     }
 
     [Fact]
-    public async Task TheRunnerRefusesTheSameRebuildAtStepOneAndChangesNothingUntilItIsConfirmed()
+    public async Task TheRunnerRefusesTheSameReprocessAtStepOneAndChangesNothingUntilItIsConfirmed()
     {
         ProcessHarness harness = new();
         await harness.SeedAsync();
@@ -699,7 +706,7 @@ public sealed class PassageVisibilityProcessingFacts
                 Vessels.Nasha,
                 new ProcessRunRequest("owner-1", ProcessRunSource.Button)
                 {
-                    Rebuild = true,
+                    Reprocess = true,
                 },
                 None
             )
@@ -710,7 +717,7 @@ public sealed class PassageVisibilityProcessingFacts
                 Vessels.Nasha,
                 new ProcessRunRequest("owner-1", ProcessRunSource.Button)
                 {
-                    Rebuild = true,
+                    Reprocess = true,
                     ConfirmHiddenLoss = true,
                 },
                 None
@@ -759,14 +766,14 @@ public sealed class PassageVisibilityProcessingFacts
 
         Result<ProcessQueuedResponse> first = await api.RequestAsync(
             LogbookApiFixture.Owner,
-            new ProcessPositionsRequest(Rebuild: true, Confirm: true),
+            new ProcessPositionsRequest(Reprocess: true, Confirm: true),
             None
         );
         Assert.Empty(harness.Queue.Sent);
         Result<ProcessQueuedResponse> second = await api.RequestAsync(
             LogbookApiFixture.Owner,
             new ProcessPositionsRequest(
-                Rebuild: true,
+                Reprocess: true,
                 Confirm: true,
                 ConfirmHidden: true
             ),
@@ -787,7 +794,7 @@ public sealed class PassageVisibilityProcessingFacts
             StringComparison.Ordinal
         );
         Assert.Single(((InMemoryAuditLog)harness.Audit).Entries, audit =>
-            audit.Action == AuditActions.TrackingProcessRebuild
+            audit.Action == AuditActions.TrackingProcessReprocess
         );
         Assert.True(second.IsSuccess, second.Error?.Message);
         Assert.Contains(
@@ -798,7 +805,7 @@ public sealed class PassageVisibilityProcessingFacts
     }
 
     [Fact]
-    public async Task AnUnconfirmedRebuildWithNothingToLoseNeedsNoSecondConfirm()
+    public async Task AnUnconfirmedReprocessWithNothingToLoseNeedsNoSecondConfirm()
     {
         ProcessHarness harness = new();
         await harness.SeedAsync();
@@ -813,7 +820,7 @@ public sealed class PassageVisibilityProcessingFacts
 
         Result<ProcessQueuedResponse> queued = await api.RequestAsync(
             LogbookApiFixture.Owner,
-            new ProcessPositionsRequest(Rebuild: true, Confirm: true),
+            new ProcessPositionsRequest(Reprocess: true, Confirm: true),
             None
         );
 
@@ -886,6 +893,17 @@ public sealed class PassageVisibilityOverlapFacts
                     20,
                     true
                 ),
+                // A later GPS fix, so the range covers the made-up segments.
+                new GpsFix(
+                    Vessels.Nasha,
+                    "sample",
+                    GpsFixSourceKind.Import,
+                    "g2",
+                    SyntheticTrack.Origin.AddHours(500),
+                    10,
+                    20,
+                    true
+                ),
             ],
             None
         );
@@ -914,11 +932,11 @@ public sealed class PassageVisibilityOverlapFacts
             ).Value.Where(segment => segment.Kind == SegmentKind.Leg),
         ];
 
-    private static SegmentRunRequest Run(bool rebuild) =>
+    private static SegmentRunRequest Run(bool reprocess) =>
         new(Vessels.Nasha)
         {
             Apply = true,
-            Rebuild = rebuild,
+            Reprocess = reprocess,
             ConfirmHiddenLoss = true,
         };
 
@@ -937,7 +955,7 @@ public sealed class PassageVisibilityOverlapFacts
         );
     }
 
-    // Every case in a rebuild (the only run that re-splits what is stored),
+    // Every case in a reprocess (the only run that re-splits what is stored),
     // over memory and over the Cosmos store on its fake.
     public static TheoryData<bool, bool> Modes() =>
         new() { { true, false }, { true, true } };
@@ -945,7 +963,7 @@ public sealed class PassageVisibilityOverlapFacts
     [Theory]
     [MemberData(nameof(Modes))]
     public async Task AHiddenLegThatSplitsIntoTwoOrThreeIsHiddenInEveryPart(
-        bool rebuild,
+        bool reprocess,
         bool cosmos
     )
     {
@@ -957,11 +975,13 @@ public sealed class PassageVisibilityOverlapFacts
         await HideAsync(store, 0);
 
         _splitter.Legs = [(2, 10), (20, 22)];
-        SegmentsRun two = (await processor.RunAsync(Run(rebuild), None)).Value;
+        SegmentsRun two = (
+            await processor.RunAsync(Run(reprocess), None)
+        ).Value;
         List<Segment> afterTwo = await LegsAsync(store);
         _splitter.Legs = [(2, 10), (20, 10), (34, 8)];
         SegmentsRun three = (
-            await processor.RunAsync(Run(rebuild), None)
+            await processor.RunAsync(Run(reprocess), None)
         ).Value;
         List<Segment> afterThree = await LegsAsync(store);
 
@@ -982,7 +1002,7 @@ public sealed class PassageVisibilityOverlapFacts
     [Theory]
     [MemberData(nameof(Modes))]
     public async Task MergingAHiddenLegWithAVisibleNeighbourHidesTheWholeLegHiddenWins(
-        bool rebuild,
+        bool reprocess,
         bool cosmos
     )
     {
@@ -994,7 +1014,7 @@ public sealed class PassageVisibilityOverlapFacts
         await HideAsync(store, 1);
 
         _splitter.Legs = [(2, 40)];
-        await processor.RunAsync(Run(rebuild), None);
+        await processor.RunAsync(Run(reprocess), None);
 
         Segment merged = Assert.Single(await LegsAsync(store));
         Assert.False(merged.PublicVisible);
@@ -1003,7 +1023,7 @@ public sealed class PassageVisibilityOverlapFacts
     [Theory]
     [MemberData(nameof(Modes))]
     public async Task ALegWhoseStartMovedReplacesAHiddenOneAndIsHiddenToo(
-        bool rebuild,
+        bool reprocess,
         bool cosmos
     )
     {
@@ -1016,7 +1036,9 @@ public sealed class PassageVisibilityOverlapFacts
         await HideAsync(store, 0);
 
         _splitter.Legs = [(5, 20)];
-        SegmentsRun run = (await processor.RunAsync(Run(rebuild), None)).Value;
+        SegmentsRun run = (
+            await processor.RunAsync(Run(reprocess), None)
+        ).Value;
 
         Segment after = Assert.Single(await LegsAsync(store));
         Assert.NotEqual(before.Id, after.Id);
@@ -1028,7 +1050,7 @@ public sealed class PassageVisibilityOverlapFacts
     [Theory]
     [MemberData(nameof(Modes))]
     public async Task AHiddenLegRemovedAltogetherLeavesNothingNew(
-        bool rebuild,
+        bool reprocess,
         bool cosmos
     )
     {
@@ -1040,7 +1062,9 @@ public sealed class PassageVisibilityOverlapFacts
         await HideAsync(store, 0);
 
         _splitter.Legs = [];
-        SegmentsRun run = (await processor.RunAsync(Run(rebuild), None)).Value;
+        SegmentsRun run = (
+            await processor.RunAsync(Run(reprocess), None)
+        ).Value;
 
         Assert.Empty(await LegsAsync(store));
         Assert.Equal(1, run.HiddenLost);
@@ -1050,7 +1074,7 @@ public sealed class PassageVisibilityOverlapFacts
     [Theory]
     [MemberData(nameof(Modes))]
     public async Task ANeighbourThatDoesNotOverlapStaysVisibleWhenAHiddenLegSplits(
-        bool rebuild,
+        bool reprocess,
         bool cosmos
     )
     {
@@ -1062,7 +1086,7 @@ public sealed class PassageVisibilityOverlapFacts
         await HideAsync(store, 1);
 
         _splitter.Legs = [(2, 10), (30, 8), (40, 10)];
-        await processor.RunAsync(Run(rebuild), None);
+        await processor.RunAsync(Run(reprocess), None);
 
         List<Segment> legs = await LegsAsync(store);
         Assert.Equal(3, legs.Count);
@@ -1074,7 +1098,7 @@ public sealed class PassageVisibilityOverlapFacts
     [Theory]
     [MemberData(nameof(Modes))]
     public async Task LegsThatMerelyTouchAHiddenOneAreNotHidden(
-        bool rebuild,
+        bool reprocess,
         bool cosmos
     )
     {
@@ -1086,7 +1110,7 @@ public sealed class PassageVisibilityOverlapFacts
         await HideAsync(store, 0);
 
         _splitter.Legs = [(2, 10), (12, 11)];
-        await processor.RunAsync(Run(rebuild), None);
+        await processor.RunAsync(Run(reprocess), None);
 
         List<Segment> legs = await LegsAsync(store);
         Assert.False(legs[0].PublicVisible);
@@ -1142,6 +1166,11 @@ public sealed class PassageVisibilityApiFacts
             _segments,
             _requests,
             _audit,
+            new RunLock(
+                new InMemoryProcessRunStore(),
+                new InMemoryAuditLog(),
+                TimeProvider.System
+            ),
             new RoleGuard(),
             new FixedTimeProvider(_now)
         );
@@ -1298,6 +1327,11 @@ public sealed class PassageVisibilityApiFacts
             _segments,
             _requests,
             new ThrowingAuditLog(),
+            new RunLock(
+                new InMemoryProcessRunStore(),
+                new InMemoryAuditLog(),
+                TimeProvider.System
+            ),
             new RoleGuard(),
             new FixedTimeProvider(_now)
         );

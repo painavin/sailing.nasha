@@ -35,7 +35,7 @@ namespace NashaLib.Tracking;
 public interface IProcessRequests
 {
     // New GPS fixes were written; lateGpsFixes of them are at or before the end
-    // of the newest stored segment (only a Rebuild reprocesses those). What is
+    // of the newest stored segment (only a Reprocess reprocesses those). What is
     // unprocessed is derived from the data.
     Task RequestAsync(
         string vesselId,
@@ -47,11 +47,7 @@ public interface IProcessRequests
     // queued at once and not after the batching wait for new GPS fixes.
     Task RequestNowAsync(string vesselId, CancellationToken cancellationToken);
 
-    // A run stopped before it finished: queue the rest at once. Throws if it
-    // cannot, so the failure is never silent.
-    Task RequeueAsync(string vesselId, CancellationToken cancellationToken);
-
-    // An Owner pressed Process positions or Rebuild: record the request on the
+    // An Owner pressed Process positions or Reprocess: record the request on the
     // run record and queue ONE message, visible at once. The run happens in the
     // queue handler.
     Task RequestPressAsync(
@@ -61,15 +57,15 @@ public interface IProcessRequests
     );
 }
 
-// What the Owner's button press leaves on the run record. Rebuild is the
-// Rebuild button; ConfirmHiddenLoss is the answer to the gps-fix-privacy
+// What the Owner's button press leaves on the run record. Reprocess is the
+// Reprocess button; ConfirmHiddenLoss is the answer to the gps-fix-privacy
 // section 9 warning.
 public sealed class ProcessPress(string actor)
 {
     public string Actor { get; } =
         actor ?? throw new ArgumentNullException(nameof(actor));
 
-    public bool Rebuild { get; init; }
+    public bool Reprocess { get; init; }
 
     public bool ConfirmHiddenLoss { get; init; }
 }
@@ -175,11 +171,6 @@ public sealed class ManualProcessRequests(IProcessRunStore? store = null)
         CancellationToken cancellationToken
     ) => Task.CompletedTask;
 
-    public Task RequeueAsync(
-        string vesselId,
-        CancellationToken cancellationToken
-    ) => Task.CompletedTask;
-
     // The command line runs its steps itself; a button press never reaches this
     // implementation.
     public Task RequestPressAsync(
@@ -241,20 +232,8 @@ public sealed class ProcessRequests(
             cancellationToken
         );
 
-    public Task RequeueAsync(
-        string vesselId,
-        CancellationToken cancellationToken
-    ) =>
-        MergeAsync(
-            vesselId,
-            TimeSpan.Zero,
-            press: false,
-            run => run,
-            cancellationToken
-        );
-
-    // A later plain press never clears an earlier Rebuild press; a later
-    // Rebuild press brings its own hidden-loss answer.
+    // A later plain press never clears an earlier Reprocess press; a later
+    // Reprocess press brings its own hidden-loss answer.
     public Task RequestPressAsync(
         string vesselId,
         ProcessPress press,
@@ -273,10 +252,11 @@ public sealed class ProcessRequests(
                     PositionsPending = true,
                     StatsPending = true,
                     RequestedBy = press.Actor,
-                    RebuildRequested = run.RebuildRequested || press.Rebuild,
-                    RebuildConfirmHidden = press.Rebuild
+                    ReprocessRequested =
+                        run.ReprocessRequested || press.Reprocess,
+                    ReprocessConfirmHidden = press.Reprocess
                         ? press.ConfirmHiddenLoss
-                        : run.RebuildConfirmHidden,
+                        : run.ReprocessConfirmHidden,
                 },
             cancellationToken
         );
@@ -396,7 +376,7 @@ public sealed class ProcessRequests(
     }
 
     // Best effort: a stuck flag would block every later request (and a stuck
-    // Rebuild request would rebuild on the next new GPS fix), so un-set them;
+    // Reprocess request would reprocess on the next new GPS fix), so un-set them;
     // if that fails too the audit entry and the log say so.
     private async Task ClearFlagAsync(
         string vesselId,
@@ -420,8 +400,8 @@ public sealed class ProcessRequests(
                     ? stored.Run with
                     {
                         PressRequested = false,
-                        RebuildRequested = false,
-                        RebuildConfirmHidden = false,
+                        ReprocessRequested = false,
+                        ReprocessConfirmHidden = false,
                         RequestedBy = null,
                     }
                     : stored.Run with

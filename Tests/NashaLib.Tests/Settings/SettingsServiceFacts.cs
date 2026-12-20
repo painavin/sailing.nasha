@@ -387,7 +387,7 @@ public sealed class SettingsServiceFacts
         Assert.True(
             (await _service.ListAsync(_owner, CancellationToken.None))
                 .Value
-                .Count >= 105
+                .Count >= 104
         );
     }
 

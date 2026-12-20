@@ -1,7 +1,7 @@
 # Logbook API
 
 > Feature: [Projects, tasks and notes](../../features.md#projects-tasks-and-notes), [Logbook dashboard and search](../../features.md#logbook-dashboard-and-search).
-> Last updated: 2026-12-16. Split out of `architecture.md` section 8 on 2026-12-15; the people part is in [people](../people/people.md) and the note attachments are in [photos-and-attachments](photos-and-attachments.md).
+> Last updated: 2026-12-19. Split out of `architecture.md` section 8 on 2026-12-15; the people part is in [people](../people/people.md) and the note attachments are in [photos-and-attachments](photos-and-attachments.md).
 
 ## 1. Overview and code
 
@@ -45,9 +45,9 @@ Tests: `Tests/NashaLib.Tests/Logbook/` and `Hosts/`, including:
 | DELETE | `settings/{key}?confirm=` | Owner | Reset to default (`If-Match`) |
 | GET | `settings/changes` | Editor, Owner | The last 20 changes, for the settings Home. In NashaFn the `settings/{key}` functions use `SettingsFnRoutes.One`, which leaves `changes` and `people` out: the Functions host answers with the first matching route, not the most specific |
 | PUT | `tracking/stays/{segmentId}/kind` | Owner | Body `{kind}` (Anchor, Mooring or Marina): sets the Stay's kind and its source to Owner; the role is checked before the body is read, the body is capped; an id that is a Leg or unknown 404; audited by field name; asks for a processing run so the night counters follow; `no-store`. [GPS fix privacy §7](../tracking/gps-fix-privacy.md#7-stays-in-the-public-answer) |
-| POST | `tracking/process` | Owner | Body `{rebuild, confirm, confirmHidden}`: queues the work and answers **202** `{status: "queued", message, rebuild}` at once, running nothing; a rebuild needs `confirm` (else 400) and `confirmHidden` when it would lose Owner choices (else 400); nothing is queued on a refusal; a press while a run is live still queues (never 409); `no-store`. [GPS fix processing](../tracking/gps-fix-processing.md) |
-| POST | `tracking/process/failure/acknowledge` | Owner | Body `{at}`: clears the aborted-Rebuild failure the card showed (only the one with that time); 204; role before body; `no-store` |
-| GET | `tracking/process/last` | Owner | The last run's summary, whether a run is going (`running`), a message is queued (`requested`), a Rebuild is queued or running (`rebuildRequested`), an aborted Rebuild's `rebuildFailure`, the late GPS fix count and the delay in words; the card polls it; `no-store` |
+| POST | `tracking/process` | Owner | Body `{reprocess, confirm, confirmHidden}`: queues the work and answers **202** `{status: "queued", message, reprocess}` at once, running nothing; a reprocess needs `confirm` (else 400) and `confirmHidden` when it would lose Owner choices (else 400); nothing is queued on a refusal; a press while a run is live still queues (never 409); `no-store`. [GPS fix processing](../tracking/gps-fix-processing.md) |
+| POST | `tracking/process/failure/acknowledge` | Owner | Body `{at}`: clears the aborted-Reprocess failure the card showed (only the one with that time); 204; role before body; `no-store` |
+| GET | `tracking/process/last` | Owner | The last run's summary, whether a run is going (`running`), a message is queued (`requested`), a Reprocess is queued or running (`reprocessRequested`), an aborted Reprocess's `reprocessFailure`, the late GPS fix count and the delay in words; the card polls it; `no-store` |
 | POST | `alerts/test` | Owner | Body `{confirm: true}` (the role is checked before the body is read; the body is capped): sends the test alarm to everyone on the alert list and answers the running test; no confirm 400; one already running 409; inside the cool-down 429; nobody with a working Pushover subscription 400. [Alarm delivery](../notify/alarm-delivery.md) |
 | GET | `alerts/test` | Owner | The running test (advanced first, reading Pushover's receipts) or the last one, and older results: names, states, times and words only, never a key, an email or a receipt; `no-store` |
 | GET | `settings/people` | Editor, Owner | Query `role`, `q`, `take` (1 to 50), `after`: the counts for every role and a page of names (no email, id or time) for the settings page's people list; `no-store`. [Admin settings guide, people list](../settings/settings.md#the-people-list-summary-groups-search-paging) |

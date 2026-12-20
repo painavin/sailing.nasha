@@ -101,6 +101,13 @@ public interface IPushoverClient
         CancellationToken cancellationToken
     );
 
+    // Cancels every open receipt carrying the tag, for a send whose outcome is
+    // unknown (no receipt came back). Cancelling twice is harmless.
+    Task<Result> CancelByTagAsync(
+        string tag,
+        CancellationToken cancellationToken
+    );
+
     // Sends nothing: says whether a stored key still works and lists the
     // devices behind it.
     Task<Result<PushoverUserCheck>> ValidateAsync(

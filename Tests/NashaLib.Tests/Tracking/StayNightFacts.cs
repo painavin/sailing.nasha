@@ -295,6 +295,11 @@ public sealed class StayNightFacts
             new NoCache(),
             harness.Requests,
             harness.Audit,
+            new RunLock(
+                new InMemoryProcessRunStore(),
+                new InMemoryAuditLog(),
+                TimeProvider.System
+            ),
             new RoleGuard(),
             harness.Time
         );

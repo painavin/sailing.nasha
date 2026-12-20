@@ -134,7 +134,7 @@ public sealed partial class SettingsTextFacts
         );
 
         AssertNoReferences(Strings(json), "API response");
-        Assert.True(response.Settings.Count >= 105);
+        Assert.True(response.Settings.Count >= 104);
     }
 
     [Fact]

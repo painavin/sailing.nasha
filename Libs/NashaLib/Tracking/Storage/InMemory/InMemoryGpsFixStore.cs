@@ -99,6 +99,47 @@ internal sealed class InMemoryGpsFixStore : IGpsFixStore
         return Task.FromResult<Result<IReadOnlyList<GpsFix>>>(found);
     }
 
+    public Task<Result<GpsFixTimeBounds?>> TimeBoundsAsync(
+        string vesselId,
+        CancellationToken cancellationToken
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        lock (_gate)
+        {
+            List<DateTimeOffset> times =
+            [
+                .. _gpsFixes
+                    .Values.Where(gpsFix => gpsFix.VesselId == vesselId)
+                    .Select(gpsFix => gpsFix.Time),
+            ];
+            return Task.FromResult<Result<GpsFixTimeBounds?>>(
+                times.Count == 0
+                    ? null
+                    : new GpsFixTimeBounds(times.Min(), times.Max())
+            );
+        }
+    }
+
+    public Task<Result<int>> CountUpToAsync(
+        string vesselId,
+        DateTimeOffset end,
+        CancellationToken cancellationToken
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+
+        lock (_gate)
+        {
+            return Task.FromResult<Result<int>>(
+                _gpsFixes.Values.Count(gpsFix =>
+                    gpsFix.VesselId == vesselId && gpsFix.Time <= end
+                )
+            );
+        }
+    }
+
     public Task<Result<IReadOnlyList<GpsFixCount>>> CountAsync(
         string vesselId,
         string? source,

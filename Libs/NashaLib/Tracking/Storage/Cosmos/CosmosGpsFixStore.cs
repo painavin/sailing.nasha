@@ -269,6 +269,50 @@ internal sealed class CosmosGpsFixStore : IGpsFixStore
         return found;
     }
 
+    public async Task<Result<GpsFixTimeBounds?>> TimeBoundsAsync(
+        string vesselId,
+        CancellationToken cancellationToken
+    )
+    {
+        IReadOnlyList<JsonObject> newest = await _container.QueryAsync(
+            vesselId,
+            CosmosGpsFixContainer.BuildNewestQuery(),
+            cancellationToken
+        );
+        if (newest.Count == 0)
+        {
+            return (GpsFixTimeBounds?)null;
+        }
+
+        IReadOnlyList<JsonObject> oldest = await _container.QueryAsync(
+            vesselId,
+            CosmosGpsFixContainer.BuildOldestQuery(),
+            cancellationToken
+        );
+        return new GpsFixTimeBounds(
+            DateTimeOffset.FromUnixTimeMilliseconds(
+                oldest[0]["time"]!.GetValue<long>()
+            ),
+            DateTimeOffset.FromUnixTimeMilliseconds(
+                newest[0]["time"]!.GetValue<long>()
+            )
+        );
+    }
+
+    public async Task<Result<int>> CountUpToAsync(
+        string vesselId,
+        DateTimeOffset end,
+        CancellationToken cancellationToken
+    )
+    {
+        IReadOnlyList<JsonObject> rows = await _container.QueryAsync(
+            vesselId,
+            CosmosGpsFixContainer.BuildCountUpToQuery(end),
+            cancellationToken
+        );
+        return rows.Sum(row => row["n"]!.GetValue<int>());
+    }
+
     public async Task<Result<IReadOnlyList<GpsFixCount>>> CountAsync(
         string vesselId,
         string? source,

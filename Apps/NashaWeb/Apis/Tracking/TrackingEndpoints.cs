@@ -374,7 +374,7 @@ public static class TrackingEndpoints
             )
             .WithName("GetLastProcessRun");
 
-        // Owner only, role before body: the card clears a Rebuild failure after
+        // Owner only, role before body: the card clears a Reprocess failure after
         // showing it (GET last never writes).
         tracking
             .MapPost(

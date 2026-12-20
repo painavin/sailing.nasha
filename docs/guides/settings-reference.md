@@ -1,13 +1,13 @@
 # Settings reference
 
-> Last updated: 2026-12-11. Source: the catalog, [`SettingsCatalog.cs`](../../Libs/NashaLib/Settings/Domain/SettingsCatalog.cs). How settings work: [settings](../architecture/settings/settings.md).
+> Last updated: 2026-12-19. Source: the catalog, [`SettingsCatalog.cs`](../../Libs/NashaLib/Settings/Domain/SettingsCatalog.cs). How settings work: [settings](../architecture/settings/settings.md).
 
 > **GENERATED: do not edit by hand.** After changing a catalog entry, run `NashaApp settings docs` and commit the file. A unit test fails if the two differ.
 
 Every setting of the site and its default value. The catalog is the only source of defaults; link here (for example `settings-reference.md#nasha-public-holdbacknm`) instead of restating one.
 An anchor is the key in lower case with every character that is not a letter or a digit replaced by `-`.
 
-**107 settings:** 54 wired, 39 coming soon, 14 shown only (facts and links).
+**104 settings:** 51 wired, 39 coming soon, 14 shown only (facts and links).
 
 ## Contents
 
@@ -15,7 +15,7 @@ An anchor is the key in lower case with every character that is not a letter or 
 |---|---|---|
 | [General](#area-general) | 4 | 3 |
 | [Public and privacy](#area-public) | 16 | 3 |
-| [Map and tracking](#area-map) | 26 | 23 |
+| [Map and tracking](#area-map) | 23 | 20 |
 | [Projects](#area-projects) | 8 | 6 |
 | [Media](#area-media) | 7 | 7 |
 | [People and access](#area-people) | 6 | 0 |
@@ -23,7 +23,7 @@ An anchor is the key in lower case with every character that is not a letter or 
 | [Advanced](#area-advanced) | 10 | 8 |
 | [About](#area-about) | 9 | 0 |
 
-Fixed constants that are not settings: [139 listed below](#constants-not-settings).
+Fixed constants that are not settings: [143 listed below](#constants-not-settings).
 
 ## Kinds
 
@@ -129,14 +129,14 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 
 | Setting | Key | Kind | Default | Range or choices | Unit | Status | Who may edit | What it does | Used by | Notes | Design |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| <a id="nasha-tracking-segments-gaphours"></a>Gap between GPS fixes | `Nasha:Tracking:Segments:GapHours` | Value | 1 hours | 0.25 to 72 | hours | Wired | Owner | A silence longer than this between two GPS fixes counts as a gap; a gap never ends a leg or stay by itself. Fractions are allowed. The average speed across a gap says whether the boat sat still (the GPS fix before it is stopped) or was under way untracked (it is moving); the GPS fix after the gap is judged on its own speed, and a stay's time runs to it after a sat-still gap. A leg shares its first or last GPS fix with the neighbouring stay only when no gap lies between them. A change shows in the stored legs and stays after a Rebuild; a normal run applies it only from the newest segment on. | PassageLogProcessor | - | tracking/gps-fix-processing.md section 5.3; SegmentOptions.GapHours |
-| <a id="nasha-tracking-segments-staydiameterm"></a>Stay diameter | `Nasha:Tracking:Segments:StayDiameterM` | Value | 400 metres | 50 to 2000 | metres | Wired | Owner | Twice the anchor scope plus margin for GPS error. A change shows in the stored legs and stays after a Rebuild; a normal run applies it only from the newest segment on. | PassageLogProcessor | - | tracking/gps-fix-processing.md section 5.3; SegmentOptions.StayDiameterM |
-| <a id="nasha-tracking-segments-stayminminutes"></a>Shortest stay | `Nasha:Tracking:Segments:StayMinMinutes` | Value | 30 minutes | 5 to 720 | minutes | Wired | Owner | The least time a stop must last to be a stay candidate. It is a stay only if it also spans a midnight in the boat time zone; otherwise it is a pause inside the leg. A change shows in the stored legs and stays after a Rebuild; a normal run applies it only from the newest segment on. | PassageLogProcessor | - | tracking/gps-fix-processing.md section 5.3; SegmentOptions.StayMinMinutes |
-| <a id="nasha-tracking-segments-movingspeedkn"></a>Moving speed | `Nasha:Tracking:Segments:MovingSpeedKn` | Value | 0.5 knots | 0.1 to 5 | knots | Wired | Owner | Faster than this over ground counts as underway. A change shows in the stored legs and stays after a Rebuild; a normal run applies it only from the newest segment on. | PassageLogProcessor | - | tracking/gps-fix-processing.md section 5.3; SegmentOptions.MovingSpeedKn |
-| <a id="nasha-tracking-segments-movingminutes"></a>Time to change state | `Nasha:Tracking:Segments:MovingMinutes` | Value | 10 minutes | 1 to 60 | minutes | Wired | Owner | Moving or stopping must last this long before a leg starts or ends, so a brief dip or spike splits nothing. A change shows in the stored legs and stays after a Rebuild; a normal run applies it only from the newest segment on. | PassageLogProcessor | - | tracking/gps-fix-processing.md section 5.3; SegmentOptions.MovingMinutes |
-| <a id="nasha-tracking-segments-maxplausiblespeedkn"></a>Speed gate | `Nasha:Tracking:Segments:MaxPlausibleSpeedKn` | Value | 20 knots | 5 to 100 | knots | Wired | Owner | A GPS fix that implies a faster move than this from the last good GPS fix is dropped as a GPS jump. A change shows in the stored legs and stays after a Rebuild; a normal run applies it only from the newest segment on. | PassageLogProcessor | - | tracking/gps-fix-processing.md section 5.3; SegmentOptions.MaxPlausibleSpeedKn |
-| <a id="nasha-tracking-segments-minleggpsfixes"></a>Fewest GPS fixes in a leg | `Nasha:Tracking:Segments:MinLegGpsFixes` | Value | 2 GPS fixes | 2 to 20 | GPS fixes | Wired | Owner | A leg with fewer GPS fixes is dropped and counted, not stored. A change shows in the stored legs and stays after a Rebuild; a normal run applies it only from the newest segment on. | PassageLogProcessor | - | tracking/gps-fix-processing.md section 5.3; SegmentOptions.MinLegGpsFixes |
-| <a id="nasha-tracking-segments-laidupnights"></a>Nights for a Laid up stay | `Nasha:Tracking:Segments:LaidUpNights` | Value | 60 nights | 1 to 3650 | nights | Wired | Owner | A stay with this many nights or more is marked Laid up and hidden from the public until you show it; its nights count in no night counter. A change shows in the stored stays after a Rebuild; a normal run applies it only from the newest segment on. | PassageLogProcessor | - | open item #123; SegmentOptions.LaidUpNights |
+| <a id="nasha-tracking-segments-gaphours"></a>Gap between GPS fixes | `Nasha:Tracking:Segments:GapHours` | Value | 1 hours | 0.25 to 72 | hours | Wired | Owner | A silence longer than this between two GPS fixes counts as a gap; a gap never ends a leg or stay by itself. Fractions are allowed. The average speed across a gap says whether the boat sat still (the GPS fix before it is stopped) or was under way untracked (it is moving); the GPS fix after the gap is judged on its own speed, and a stay's time runs to it after a sat-still gap. A leg shares its first or last GPS fix with the neighbouring stay only when no gap lies between them. A change shows in the stored legs and stays after a Reprocess; a normal run applies it only from the newest segment on. | PassageLogProcessor | - | tracking/gps-fix-processing.md section 5.3; SegmentOptions.GapHours |
+| <a id="nasha-tracking-segments-staydiameterm"></a>Stay diameter | `Nasha:Tracking:Segments:StayDiameterM` | Value | 400 metres | 50 to 2000 | metres | Wired | Owner | Twice the anchor scope plus margin for GPS error. A change shows in the stored legs and stays after a Reprocess; a normal run applies it only from the newest segment on. | PassageLogProcessor | - | tracking/gps-fix-processing.md section 5.3; SegmentOptions.StayDiameterM |
+| <a id="nasha-tracking-segments-stayminminutes"></a>Shortest stay | `Nasha:Tracking:Segments:StayMinMinutes` | Value | 30 minutes | 5 to 720 | minutes | Wired | Owner | The least time a stop must last to be a stay candidate. It is a stay only if it also spans a midnight in the boat time zone; otherwise it is a pause inside the leg. A change shows in the stored legs and stays after a Reprocess; a normal run applies it only from the newest segment on. | PassageLogProcessor | - | tracking/gps-fix-processing.md section 5.3; SegmentOptions.StayMinMinutes |
+| <a id="nasha-tracking-segments-movingspeedkn"></a>Moving speed | `Nasha:Tracking:Segments:MovingSpeedKn` | Value | 0.5 knots | 0.1 to 5 | knots | Wired | Owner | Faster than this over ground counts as underway. A change shows in the stored legs and stays after a Reprocess; a normal run applies it only from the newest segment on. | PassageLogProcessor | - | tracking/gps-fix-processing.md section 5.3; SegmentOptions.MovingSpeedKn |
+| <a id="nasha-tracking-segments-movingminutes"></a>Time to change state | `Nasha:Tracking:Segments:MovingMinutes` | Value | 10 minutes | 1 to 60 | minutes | Wired | Owner | Moving or stopping must last this long before a leg starts or ends, so a brief dip or spike splits nothing. A change shows in the stored legs and stays after a Reprocess; a normal run applies it only from the newest segment on. | PassageLogProcessor | - | tracking/gps-fix-processing.md section 5.3; SegmentOptions.MovingMinutes |
+| <a id="nasha-tracking-segments-maxplausiblespeedkn"></a>Speed gate | `Nasha:Tracking:Segments:MaxPlausibleSpeedKn` | Value | 20 knots | 5 to 100 | knots | Wired | Owner | A GPS fix that implies a faster move than this from the last good GPS fix is dropped as a GPS jump. A change shows in the stored legs and stays after a Reprocess; a normal run applies it only from the newest segment on. | PassageLogProcessor | - | tracking/gps-fix-processing.md section 5.3; SegmentOptions.MaxPlausibleSpeedKn |
+| <a id="nasha-tracking-segments-minleggpsfixes"></a>Fewest GPS fixes in a leg | `Nasha:Tracking:Segments:MinLegGpsFixes` | Value | 2 GPS fixes | 2 to 20 | GPS fixes | Wired | Owner | A leg with fewer GPS fixes is dropped and counted, not stored. A change shows in the stored legs and stays after a Reprocess; a normal run applies it only from the newest segment on. | PassageLogProcessor | - | tracking/gps-fix-processing.md section 5.3; SegmentOptions.MinLegGpsFixes |
+| <a id="nasha-tracking-segments-laidupnights"></a>Nights for a Laid up stay | `Nasha:Tracking:Segments:LaidUpNights` | Value | 60 nights | 1 to 3650 | nights | Wired | Owner | A stay with this many nights or more is marked Laid up and hidden from the public until you show it; its nights count in no night counter. A change shows in the stored stays after a Reprocess; a normal run applies it only from the newest segment on. | PassageLogProcessor | - | open item #123; SegmentOptions.LaidUpNights |
 | <a id="nasha-tracking-segments-apimaxrangedays"></a>Widest segments range | `Nasha:Tracking:Segments:ApiMaxRangeDays` | Value | 366 days | 1 to 3660 | days | Wired | Owner | The longest range one request for segments may ask for; a request with no range reads the whole log and is not held to it. | SegmentsApi | - | D0; SegmentOptions.ApiMaxRangeDays |
 | <a id="nasha-tracking-segments-apimaxsegments"></a>Most segments loaded in all | `Nasha:Tracking:Segments:ApiMaxSegments` | Value | 2000 segments | 100 to 20000 | segments | Wired | Owner | The most segments the Where we are page loads in all, a page at a time, newest first; older ones are then not shown. A range asked for above this is refused. | SegmentsApi | - | D0; SegmentOptions.ApiMaxSegments |
 
@@ -144,11 +144,8 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 
 | Setting | Key | Kind | Default | Range or choices | Unit | Status | Who may edit | What it does | Used by | Notes | Design |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| <a id="nasha-tracking-processnow"></a>Process positions | `Nasha:Tracking:ProcessNow` | Action | Process positions | 1 to 500 characters | - | Wired | Owner | Brings the legs and stays, the public passages and the lifetime stats up to date from the stored positions: it queues a run that starts at once, and the card shows when it is done. New positions are also processed on their own a few minutes after they arrive, so use this after fixing a track or changing a setting on this page. Rebuild throws away every stored leg and stay and works them out again with the current settings. | ProcessApi | - | D8; ProcessApi |
-| <a id="nasha-tracking-process-delayminutes"></a>Wait after new positions | `Nasha:Tracking:Process:DelayMinutes` | Value | 5 minutes | 1 to 60 | minutes | Wired | Owner | How long to wait after new positions arrive before the log is rebuilt. A longer wait means fewer runs while the boat is moving. | ProcessRequests | - | D8; ProcessOptions.DelayMinutes |
-| <a id="nasha-tracking-process-runleaseminutes"></a>How long a run may hold the lock | `Nasha:Tracking:Process:RunLeaseMinutes` | Value | 12 minutes | 1 to 60 | minutes | Wired | Owner | A run that stops without finishing blocks the next one for this long, then the next run takes over. | ProcessRunner | - | D8; ProcessOptions.RunLeaseMinutes |
-| <a id="nasha-tracking-process-runbudgetseconds"></a>Time one run may use | `Nasha:Tracking:Process:RunBudgetSeconds` | Value | 240 seconds | 15 to 540 | seconds | Wired | Owner | A run stops between steps when this much time has passed. The hosting limit is 10 minutes, so the most is 9 minutes; a longer run is cut off. | ProcessRunner | - | D8; ProcessOptions.RunBudgetSeconds |
-| <a id="nasha-tracking-process-queuestopmarginseconds"></a>Stop this long before the time limit | `Nasha:Tracking:Process:QueueStopMarginSeconds` | Value | 10 seconds | 1 to 30 | seconds | Wired | Owner | Processing works through the GPS fixes in pieces and stops this many seconds before the time one run may use, after writing what it has finished. A run from new GPS fixes then queues the rest by itself; the Process button asks you to press it again. | ProcessRunner | - | D8; ProcessOptions.QueueStopMarginSeconds |
+| <a id="nasha-tracking-processnow"></a>Process positions | `Nasha:Tracking:ProcessNow` | Action | Process positions | 1 to 500 characters | - | Wired | Owner | Brings the legs and stays, the public passages and the lifetime stats up to date from the stored positions: it queues a run that starts at once, and the card shows when it is done. New positions are also processed on their own a few minutes after they arrive, so use this after fixing a track or changing a setting on this page. Reprocess reads every GPS fix again and works the legs and stays out again with the current settings, keeping what you set (hidden passages, stay kinds and place names). | ProcessApi | - | D8; ProcessApi |
+| <a id="nasha-tracking-process-delayminutes"></a>Wait after new positions | `Nasha:Tracking:Process:DelayMinutes` | Value | 5 minutes | 1 to 60 | minutes | Wired | Owner | How long to wait after new positions arrive before the log is reprocessed. A longer wait means fewer runs while the boat is moving. | ProcessRequests | - | D8; ProcessOptions.DelayMinutes |
 
 ### Tracks
 
@@ -375,7 +372,7 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 
 These limits are **fixed in the code and are not settings**: the settings page does not show them, an owner cannot change them, and changing one is a code change. They are listed here so they can be tracked. Each value is read from the constant itself, so this list cannot drift. To list a new one, put `[FixedLimit(...)]` on the constant and run `NashaApp settings docs`.
 
-**139 constants.**
+**143 constants.**
 
 ### Privacy and public output
 
@@ -403,8 +400,10 @@ These limits are **fixed in the code and are not settings**: the settings page d
 | `GpsFix.MaxFutureSkew` | 1 day | A GPS fix dated further ahead of the clock than this is rejected at ingest |
 | `GpsFixIngest.ChunkSize` | 2000 GPS fixes | GPS fixes written to the store in one call |
 | `GpsFixIngest.MaxRawPayloadBytes` | 67108864 bytes | Largest raw import file accepted; a larger one is refused (64 MiB) |
-| `GpsFixReads.Window` | 31 days | The span of GPS fixes read in one store query for the public passages and lifetime stats |
-| `PassageLogProcessor.ReadWindow` | 31 days | The span of GPS fixes read in one query when the segments are built |
+| `GpsFixReads.Window` | 3 days | The span of GPS fixes read in one store query (a run renews its lock after each query) |
+| `LeasedCalls.SliceSize` | 100 segments | Segments written or deleted in one call before the run lock is renewed |
+| `LockLease.RenewAttempts` | 5 attempts | Tries to renew the run lock when the record keeps changing |
+| `PassageLogProcessor.ReadWindow` | 31 days | The span of GPS fixes in one chunk when the segments are built (bounds memory) |
 | `PlaceNameRules.AnchorageMetres` | 1000 m | How far an anchorage may be from a Stay's centre to name it |
 | `PlaceNameRules.BayMetres` | 3000 m | How far a bay may be from a Stay's centre to name it |
 | `PlaceNameRules.HarbourMetres` | 1000 m | How far a harbour may be from a Stay's centre to name it |
@@ -414,9 +413,11 @@ These limits are **fixed in the code and are not settings**: the settings page d
 | `PlaceNameRules.SmallTownMetres` | 1000 m | How far a town below that population may be from a Stay's centre to name it |
 | `PlaceNameRules.TownMetres` | 5000 m | How far a town may be from a Stay's centre to name it |
 | `PlaceNameRules.TownMinPopulation` | 1000 | The population from which a town names a Stay at any distance within its radius |
+| `ProcessOptions.LeaseSeconds` | 60 seconds | How long the run lock lasts without a renewal |
 | `ProcessRequestHandler.MaxAttempts` | 3 attempts | Tries for one queued processing request (matches maxDequeueCount in host.json) |
 | `ProcessRequests.MergeAttempts` | 5 attempts | Tries to merge a processing request into the run record when it keeps changing |
 | `ProcessRunner.LockAttempts` | 3 attempts | Tries to take the run lock when the record keeps changing |
+| `RunLock.Attempts` | 3 attempts | Tries to take or release the run lock when the record keeps changing |
 | `SettingsService.MaxChanges` | 20 changes | Recent settings changes kept in the change history |
 | `TrackingApi.LatestDaysToTry` | 7 days | How many of the newest days with GPS fixes are tried for the latest GPS fix |
 | `TrackingApi.MaxGpsFixes` | 100000 GPS fixes | Most GPS fixes the tracks answer reads; over this the caller must narrow the range |

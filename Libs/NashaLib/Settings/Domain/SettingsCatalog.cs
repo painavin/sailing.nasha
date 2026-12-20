@@ -141,10 +141,6 @@ public static class SettingsCatalog
         [SegmentOptions.SectionName + ":MaxPlausibleSpeedKn"] =
             "PassageLogProcessor",
         [ProcessOptions.SectionName + ":DelayMinutes"] = "ProcessRequests",
-        [ProcessOptions.SectionName + ":RunLeaseMinutes"] = "ProcessRunner",
-        [ProcessOptions.SectionName + ":RunBudgetSeconds"] = "ProcessRunner",
-        [ProcessOptions.SectionName + ":QueueStopMarginSeconds"] =
-            "ProcessRunner",
         [SegmentOptions.SectionName + ":MinLegGpsFixes"] =
             "PassageLogProcessor",
         [SegmentOptions.SectionName + ":LaidUpNights"] = "PassageLogProcessor",
@@ -188,6 +184,26 @@ public static class SettingsCatalog
         [SettingKeys.AlertPushoverSubscriptionUrl] = "PushoverSubscriptions",
     };
 
+    // Settings a Process or Reprocess reads (the splitter rules, the boat time
+    // zone fallback, the GeoNames file and the stats start): a change takes
+    // the run lock for its write (RunLock).
+    private static readonly HashSet<string> _runReadKeys = new(
+        StringComparer.Ordinal
+    )
+    {
+        SegmentOptions.SectionName + ":StayDiameterM",
+        SegmentOptions.SectionName + ":StayMinMinutes",
+        SegmentOptions.SectionName + ":MovingSpeedKn",
+        SegmentOptions.SectionName + ":MovingMinutes",
+        SegmentOptions.SectionName + ":GapHours",
+        SegmentOptions.SectionName + ":MaxPlausibleSpeedKn",
+        SegmentOptions.SectionName + ":LaidUpNights",
+        SegmentOptions.SectionName + ":MinLegGpsFixes",
+        LogbookOptions.SectionName + ":BoatTimeZone",
+        SettingKeys.PlacesGeoNamesFile,
+        SettingKeys.StatsSince,
+    };
+
     private static readonly IReadOnlyList<SettingDefinition> _all =
     [
         .. Build()
@@ -210,6 +226,11 @@ public static class SettingsCatalog
         _all.ToDictionary(setting => setting.Key, StringComparer.Ordinal);
 
     public static IReadOnlyList<SettingDefinition> All => _all;
+
+    public static IReadOnlySet<string> RunReadKeys => _runReadKeys;
+
+    public static bool IsReadByRun(string? key) =>
+        key is not null && _runReadKeys.Contains(key);
 
     public static bool TryGet(string? key, out SettingDefinition definition)
     {
@@ -533,7 +554,7 @@ public static class SettingsCatalog
                 Map,
                 "Legs and stays",
                 "Gap between GPS fixes",
-                "A silence longer than this between two GPS fixes counts as a gap; a gap never ends a leg or stay by itself. Fractions are allowed. The average speed across a gap says whether the boat sat still (the GPS fix before it is stopped) or was under way untracked (it is moving); the GPS fix after the gap is judged on its own speed, and a stay's time runs to it after a sat-still gap. A leg shares its first or last GPS fix with the neighbouring stay only when no gap lies between them. A change shows in the stored legs and stays after a Rebuild; a normal run applies it only from the newest segment on.",
+                "A silence longer than this between two GPS fixes counts as a gap; a gap never ends a leg or stay by itself. Fractions are allowed. The average speed across a gap says whether the boat sat still (the GPS fix before it is stopped) or was under way untracked (it is moving); the GPS fix after the gap is judged on its own speed, and a stay's time runs to it after a sat-still gap. A leg shares its first or last GPS fix with the neighbouring stay only when no gap lies between them. A change shows in the stored legs and stays after a Reprocess; a normal run applies it only from the newest segment on.",
                 (decimal)SegmentOptions.DefaultGapHours,
                 "hours",
                 (decimal)SegmentOptions.MinGapHours,
@@ -547,7 +568,7 @@ public static class SettingsCatalog
                 Map,
                 "Legs and stays",
                 "Stay diameter",
-                "Twice the anchor scope plus margin for GPS error. A change shows in the stored legs and stays after a Rebuild; a normal run applies it only from the newest segment on.",
+                "Twice the anchor scope plus margin for GPS error. A change shows in the stored legs and stays after a Reprocess; a normal run applies it only from the newest segment on.",
                 (decimal)SegmentOptions.DefaultStayDiameterM,
                 "metres",
                 (decimal)SegmentOptions.MinStayDiameterM,
@@ -561,7 +582,7 @@ public static class SettingsCatalog
                 Map,
                 "Legs and stays",
                 "Shortest stay",
-                "The least time a stop must last to be a stay candidate. It is a stay only if it also spans a midnight in the boat time zone; otherwise it is a pause inside the leg. A change shows in the stored legs and stays after a Rebuild; a normal run applies it only from the newest segment on.",
+                "The least time a stop must last to be a stay candidate. It is a stay only if it also spans a midnight in the boat time zone; otherwise it is a pause inside the leg. A change shows in the stored legs and stays after a Reprocess; a normal run applies it only from the newest segment on.",
                 SegmentOptions.DefaultStayMinMinutes,
                 "minutes",
                 SegmentOptions.MinStayMinutes,
@@ -575,7 +596,7 @@ public static class SettingsCatalog
                 Map,
                 "Legs and stays",
                 "Moving speed",
-                "Faster than this over ground counts as underway. A change shows in the stored legs and stays after a Rebuild; a normal run applies it only from the newest segment on.",
+                "Faster than this over ground counts as underway. A change shows in the stored legs and stays after a Reprocess; a normal run applies it only from the newest segment on.",
                 (decimal)SegmentOptions.DefaultMovingSpeedKn,
                 "knots",
                 (decimal)SegmentOptions.MinMovingSpeedKn,
@@ -589,7 +610,7 @@ public static class SettingsCatalog
                 Map,
                 "Legs and stays",
                 "Time to change state",
-                "Moving or stopping must last this long before a leg starts or ends, so a brief dip or spike splits nothing. A change shows in the stored legs and stays after a Rebuild; a normal run applies it only from the newest segment on.",
+                "Moving or stopping must last this long before a leg starts or ends, so a brief dip or spike splits nothing. A change shows in the stored legs and stays after a Reprocess; a normal run applies it only from the newest segment on.",
                 SegmentOptions.DefaultMovingMinutes,
                 "minutes",
                 SegmentOptions.MinMovingMinutes,
@@ -603,7 +624,7 @@ public static class SettingsCatalog
                 Map,
                 "Legs and stays",
                 "Speed gate",
-                "A GPS fix that implies a faster move than this from the last good GPS fix is dropped as a GPS jump. A change shows in the stored legs and stays after a Rebuild; a normal run applies it only from the newest segment on.",
+                "A GPS fix that implies a faster move than this from the last good GPS fix is dropped as a GPS jump. A change shows in the stored legs and stays after a Reprocess; a normal run applies it only from the newest segment on.",
                 (decimal)SegmentOptions.DefaultMaxPlausibleSpeedKn,
                 "knots",
                 (decimal)SegmentOptions.MinPlausibleSpeedKn,
@@ -617,7 +638,7 @@ public static class SettingsCatalog
                 Map,
                 "Legs and stays",
                 "Fewest GPS fixes in a leg",
-                "A leg with fewer GPS fixes is dropped and counted, not stored. A change shows in the stored legs and stays after a Rebuild; a normal run applies it only from the newest segment on.",
+                "A leg with fewer GPS fixes is dropped and counted, not stored. A change shows in the stored legs and stays after a Reprocess; a normal run applies it only from the newest segment on.",
                 SegmentOptions.DefaultMinLegGpsFixes,
                 "GPS fixes",
                 SegmentOptions.MinMinLegGpsFixes,
@@ -633,7 +654,7 @@ public static class SettingsCatalog
                 Map,
                 "Legs and stays",
                 "Nights for a Laid up stay",
-                "A stay with this many nights or more is marked Laid up and hidden from the public until you show it; its nights count in no night counter. A change shows in the stored stays after a Rebuild; a normal run applies it only from the newest segment on.",
+                "A stay with this many nights or more is marked Laid up and hidden from the public until you show it; its nights count in no night counter. A change shows in the stored stays after a Reprocess; a normal run applies it only from the newest segment on.",
                 SegmentOptions.DefaultLaidUpNights,
                 "nights",
                 SegmentOptions.MinLaidUpNights,
@@ -679,7 +700,7 @@ public static class SettingsCatalog
                 Map,
                 "Processing",
                 "Process positions",
-                "Brings the legs and stays, the public passages and the lifetime stats up to date from the stored positions: it queues a run that starts at once, and the card shows when it is done. New positions are also processed on their own a few minutes after they arrive, so use this after fixing a track or changing a setting on this page. Rebuild throws away every stored leg and stay and works them out again with the current settings.",
+                "Brings the legs and stays, the public passages and the lifetime stats up to date from the stored positions: it queues a run that starts at once, and the card shows when it is done. New positions are also processed on their own a few minutes after they arrive, so use this after fixing a track or changing a setting on this page. Reprocess reads every GPS fix again and works the legs and stays out again with the current settings, keeping what you set (hidden passages, stay kinds and place names).",
                 "Process positions",
                 "D8; ProcessApi"
             ) with
@@ -688,7 +709,7 @@ public static class SettingsCatalog
                 Keywords =
                 [
                     "process",
-                    "rebuild",
+                    "reprocess",
                     "recalculate",
                     "stats",
                     "legs",
@@ -702,54 +723,12 @@ public static class SettingsCatalog
                 Map,
                 "Processing",
                 "Wait after new positions",
-                "How long to wait after new positions arrive before the log is rebuilt. A longer wait means fewer runs while the boat is moving.",
+                "How long to wait after new positions arrive before the log is reprocessed. A longer wait means fewer runs while the boat is moving.",
                 ProcessOptions.DefaultDelayMinutes,
                 "minutes",
                 ProcessOptions.MinDelayMinutes,
                 ProcessOptions.MaxDelayMinutes,
                 "D8; ProcessOptions.DelayMinutes",
-                provisional: false,
-                wired: true
-            ),
-            Duration(
-                ProcessOptions.SectionName + ":RunLeaseMinutes",
-                Map,
-                "Processing",
-                "How long a run may hold the lock",
-                "A run that stops without finishing blocks the next one for this long, then the next run takes over.",
-                ProcessOptions.DefaultRunLeaseMinutes,
-                "minutes",
-                ProcessOptions.MinRunLeaseMinutes,
-                ProcessOptions.MaxRunLeaseMinutes,
-                "D8; ProcessOptions.RunLeaseMinutes",
-                provisional: false,
-                wired: true
-            ),
-            Duration(
-                ProcessOptions.SectionName + ":RunBudgetSeconds",
-                Map,
-                "Processing",
-                "Time one run may use",
-                "A run stops between steps when this much time has passed. The hosting limit is 10 minutes, so the most is 9 minutes; a longer run is cut off.",
-                ProcessOptions.DefaultRunBudgetSeconds,
-                "seconds",
-                ProcessOptions.MinRunBudgetSeconds,
-                ProcessOptions.MaxRunBudgetSeconds,
-                "D8; ProcessOptions.RunBudgetSeconds",
-                provisional: false,
-                wired: true
-            ),
-            Duration(
-                ProcessOptions.SectionName + ":QueueStopMarginSeconds",
-                Map,
-                "Processing",
-                "Stop this long before the time limit",
-                "Processing works through the GPS fixes in pieces and stops this many seconds before the time one run may use, after writing what it has finished. A run from new GPS fixes then queues the rest by itself; the Process button asks you to press it again.",
-                ProcessOptions.DefaultQueueStopMarginSeconds,
-                "seconds",
-                ProcessOptions.MinQueueStopMarginSeconds,
-                ProcessOptions.MaxQueueStopMarginSeconds,
-                "D8; ProcessOptions.QueueStopMarginSeconds",
                 provisional: false,
                 wired: true
             ),

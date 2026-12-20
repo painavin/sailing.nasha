@@ -63,6 +63,68 @@ public abstract class GpsFixStoreContract
             Latitude = latitude,
         };
 
+    [Fact]
+    public async Task TheTimeBoundsOfAVesselWithNoGpsFixAreNull()
+    {
+        Assert.Null((await Store.TimeBoundsAsync(Vessels.Nasha, None)).Value);
+    }
+
+    [Fact]
+    public async Task TheTimeBoundsAreTheOldestAndTheNewestGpsFixTimeOfThatVesselOnly()
+    {
+        await Store.WriteAsync(
+            [
+                MakeGpsFix("b", _noon.AddDays(2)),
+                MakeGpsFix("a", _noon),
+                MakeGpsFix("c", _noon.AddDays(1)),
+                MakeGpsFix("s", _noon.AddDays(40), vessel: Vessels.Sim),
+            ],
+            None
+        );
+
+        GpsFixTimeBounds bounds = (
+            await Store.TimeBoundsAsync(Vessels.Nasha, None)
+        ).Value!;
+
+        Assert.Equal(_noon, bounds.Oldest);
+        Assert.Equal(_noon.AddDays(2), bounds.Newest);
+    }
+
+    [Fact]
+    public async Task TheCountUpToIsInclusiveOfTheEndAndCountsOneVesselOnly()
+    {
+        await Store.WriteAsync(
+            [
+                MakeGpsFix("a", _noon),
+                MakeGpsFix("b", _noon.AddHours(1)),
+                MakeGpsFix("c", _noon.AddHours(2)),
+                MakeGpsFix("s", _noon, vessel: Vessels.Sim),
+            ],
+            None
+        );
+
+        Assert.Equal(
+            2,
+            (
+                await Store.CountUpToAsync(
+                    Vessels.Nasha,
+                    _noon.AddHours(1),
+                    None
+                )
+            ).Value
+        );
+        Assert.Equal(
+            0,
+            (
+                await Store.CountUpToAsync(
+                    Vessels.Nasha,
+                    _noon.AddSeconds(-1),
+                    None
+                )
+            ).Value
+        );
+    }
+
     private async Task<GpsFix[]> ReadAllAsync(
         string vessel = Vessels.Nasha,
         string? source = null

@@ -10,7 +10,7 @@
  * Abstract
  *
  *      Processing what is unprocessed (open items #85, #86): an incremental run
- *      from the start of the current segment gives what a Rebuild gives,
+ *      from the start of the current segment gives what a Reprocess gives,
  *      whatever the cut, in chunks or whole, and it reads and writes only its
  *      range. Positions are synthetic; the zone is fixed to UTC by a fake
  *      lookup so midnights are where the tracks say.
@@ -33,6 +33,13 @@ using Xunit;
 
 namespace NashaLib.Tests;
 
+public enum StoreCall
+{
+    ListVisibility,
+    Upsert,
+    Delete,
+}
+
 // Records what the passage log reads and writes of the segments.
 internal sealed class RecordingSegmentStore(InMemorySegmentStore inner)
     : ISegmentStore
@@ -42,6 +49,9 @@ internal sealed class RecordingSegmentStore(InMemorySegmentStore inner)
     public List<string> Upserted { get; } = [];
 
     public List<string> Deleted { get; } = [];
+
+    // "U" for each upsert and "D" for each delete call, in order.
+    public List<string> Order { get; } = [];
 
     public async Task<Result<IReadOnlyList<Segment>>> ListAsync(
         string vesselId,
@@ -66,18 +76,65 @@ internal sealed class RecordingSegmentStore(InMemorySegmentStore inner)
     // the run fails.
     public bool ThrowAfterNextUpsert { get; set; }
 
+    // Runs right after each upsert: a test cancels the run there.
+    public Action? AfterUpsert { get; set; }
+
+    // A host killed inside a call: the first FaultAfterItems items of the next
+    // upsert, delete or visibility listing go through, then the call throws.
+    public StoreCall? FaultOn { get; set; }
+
+    public int FaultAfterItems { get; set; }
+
+    // Calls of the faulted kind that go through whole before the fault.
+    public int FaultSkipCalls { get; set; }
+
+    private bool Faults(StoreCall call)
+    {
+        if (FaultOn != call)
+        {
+            return false;
+        }
+
+        if (FaultSkipCalls > 0)
+        {
+            FaultSkipCalls--;
+            return false;
+        }
+
+        return true;
+    }
+
+    public int Calls { get; private set; }
+
     public async Task<Result<SegmentWriteCounts>> UpsertAsync(
         string vesselId,
         IReadOnlyList<Segment> segments,
+        SegmentUpsertOptions options,
         CancellationToken cancellationToken
     )
     {
+        Calls++;
+        Order.Add("U");
+        if (Faults(StoreCall.Upsert))
+        {
+            FaultOn = null;
+            await inner.UpsertAsync(
+                vesselId,
+                [.. segments.Take(FaultAfterItems)],
+                options,
+                cancellationToken
+            );
+            throw new InvalidOperationException("The host was killed.");
+        }
+
         Upserted.AddRange(segments.Select(segment => segment.Id));
         Result<SegmentWriteCounts> written = await inner.UpsertAsync(
             vesselId,
             segments,
+            options,
             cancellationToken
         );
+        AfterUpsert?.Invoke();
         if (ThrowAfterNextUpsert)
         {
             ThrowAfterNextUpsert = false;
@@ -92,20 +149,35 @@ internal sealed class RecordingSegmentStore(InMemorySegmentStore inner)
     public Task<Result<IReadOnlyList<StoredLegVisibility>>> ListVisibilityAsync(
         string vesselId,
         CancellationToken cancellationToken
-    ) => inner.ListVisibilityAsync(vesselId, cancellationToken);
+    )
+    {
+        Calls++;
+        if (FaultOn == StoreCall.ListVisibility)
+        {
+            FaultOn = null;
+            throw new InvalidOperationException("The host was killed.");
+        }
+
+        return inner.ListVisibilityAsync(vesselId, cancellationToken);
+    }
+
+    public int SetVisibleCalls { get; private set; }
 
     public Task<Result<bool>> SetPublicVisibleAsync(
         string vesselId,
         string segmentId,
         bool visible,
         CancellationToken cancellationToken
-    ) =>
-        inner.SetPublicVisibleAsync(
+    )
+    {
+        SetVisibleCalls++;
+        return inner.SetPublicVisibleAsync(
             vesselId,
             segmentId,
             visible,
             cancellationToken
         );
+    }
 
     public Task<Result<bool>> SetStayKindAsync(
         string vesselId,
@@ -114,30 +186,27 @@ internal sealed class RecordingSegmentStore(InMemorySegmentStore inner)
         CancellationToken cancellationToken
     ) => inner.SetStayKindAsync(vesselId, segmentId, kind, cancellationToken);
 
-    public Task<Result<int>> DeleteAsync(
+    public async Task<Result<int>> DeleteAsync(
         string vesselId,
         IReadOnlyList<string> ids,
         CancellationToken cancellationToken
     )
     {
+        Calls++;
+        Order.Add("D");
+        if (Faults(StoreCall.Delete))
+        {
+            FaultOn = null;
+            await inner.DeleteAsync(
+                vesselId,
+                [.. ids.Take(FaultAfterItems)],
+                cancellationToken
+            );
+            throw new InvalidOperationException("The host was killed.");
+        }
+
         Deleted.AddRange(ids);
-        return inner.DeleteAsync(vesselId, ids, cancellationToken);
-    }
-
-    // Runs right after a purge: a test cancels the run there.
-    public Action? AfterDeleteAll { get; set; }
-
-    public async Task<Result<int>> DeleteAllAsync(
-        string vesselId,
-        CancellationToken cancellationToken
-    )
-    {
-        Result<int> purged = await inner.DeleteAllAsync(
-            vesselId,
-            cancellationToken
-        );
-        AfterDeleteAll?.Invoke();
-        return purged;
+        return await inner.DeleteAsync(vesselId, ids, cancellationToken);
     }
 
     public void Forget()
@@ -145,6 +214,7 @@ internal sealed class RecordingSegmentStore(InMemorySegmentStore inner)
         Listed.Clear();
         Upserted.Clear();
         Deleted.Clear();
+        Order.Clear();
     }
 }
 
@@ -227,30 +297,27 @@ internal sealed class PassageLogRig
     }
 
     // Process positions: what is unprocessed, in chunks.
-    public async Task<SegmentsRun> ProcessAsync(
-        TimeSpan? chunk = null,
-        DateTimeOffset? stopAt = null
-    ) =>
+    public async Task<SegmentsRun> ProcessAsync(TimeSpan? chunk = null) =>
         (
             await Processor.RunAsync(
                 new SegmentRunRequest(Vessels.Nasha)
                 {
                     Apply = true,
                     ChunkSpan = chunk,
-                    StopAt = stopAt,
                 },
                 None
             )
         ).Value;
 
-    public async Task<SegmentsRun> RebuildAsync() =>
+    public async Task<SegmentsRun> ReprocessAsync(TimeSpan? chunk = null) =>
         (
             await Processor.RunAsync(
                 new SegmentRunRequest(Vessels.Nasha)
                 {
                     Apply = true,
-                    Rebuild = true,
+                    Reprocess = true,
                     ConfirmHiddenLoss = true,
+                    ChunkSpan = chunk,
                 },
                 None
             )
@@ -346,7 +413,7 @@ public sealed class IncrementalPassageLogFacts
             .GpsFixes;
 
     [Fact]
-    public async Task ADepartureCutSevenToTenMinutesInMayLeaveTheStayEndAndLegStartLateUntilARebuild()
+    public async Task ADepartureCutSevenToTenMinutesInMayLeaveTheStayEndAndLegStartLateUntilAReprocess()
     {
         // Known limit: the hysteresis moves the start back once confirmed, so a
         // live run whose data ends within MovingSpan of it can be a few minutes
@@ -354,7 +421,7 @@ public sealed class IncrementalPassageLogFacts
         List<GpsFix> all = Departure(40);
         PassageLogRig reference = new();
         await reference.WriteAsync(all);
-        await reference.RebuildAsync();
+        await reference.ReprocessAsync();
         List<Segment> expected = await reference.StoredAsync();
         TimeSpan movingSpan = new SegmentOptions().MovingSpan;
         bool differed = false;
@@ -378,7 +445,7 @@ public sealed class IncrementalPassageLogFacts
                 $"cut {cut}"
             );
 
-            await live.RebuildAsync();
+            await live.ReprocessAsync();
             Assert.Equal(expected, await live.StoredAsync());
         }
 
@@ -389,7 +456,7 @@ public sealed class IncrementalPassageLogFacts
     }
 
     [Fact]
-    public async Task AnIncrementalRunEqualsAFullRebuildWithAGapAtTheBoundary()
+    public async Task AnIncrementalRunEqualsAFullReprocessWithAGapAtTheBoundary()
     {
         // A night at anchor, 1 h 41 min of silence, then a fast GPS fix and a
         // departure (that GPS fix starts the Leg).
@@ -404,7 +471,7 @@ public sealed class IncrementalPassageLogFacts
             .GpsFixes;
         PassageLogRig reference = new();
         await reference.WriteAsync(all);
-        await reference.RebuildAsync();
+        await reference.ReprocessAsync();
         List<Segment> expected = await reference.StoredAsync();
         Assert.Equal(
             all[pingIdx].Time,
@@ -547,7 +614,7 @@ public sealed class IncrementalPassageLogFacts
     }
 
     [Fact]
-    public async Task AFirstRunReadsEveryGpsFixAndARebuildToo()
+    public async Task AFirstRunReadsEveryGpsFixAndAReprocessToo()
     {
         List<GpsFix> all = Trip().GpsFixes;
         PassageLogRig rig = new();
@@ -557,7 +624,7 @@ public sealed class IncrementalPassageLogFacts
         await rig.ProcessAsync();
         int first = rig.GpsFixes.GpsFixesRead;
         rig.GpsFixes.ResetCounts();
-        await rig.RebuildAsync();
+        await rig.ReprocessAsync();
 
         Assert.Equal(all.Count, first);
         Assert.Equal(all.Count, rig.GpsFixes.GpsFixesRead);
@@ -580,7 +647,7 @@ public sealed class IncrementalPassageLogFacts
     }
 
     [Fact]
-    public async Task ALateGpsFixIsNotReprocessedByProcessPositionsAndOnlyARebuildTakesItIn()
+    public async Task ALateGpsFixIsNotReprocessedByProcessPositionsAndOnlyAReprocessTakesItIn()
     {
         List<GpsFix> all = Trip().GpsFixes;
         List<GpsFix> late = [.. all.Skip(40).Take(3)];
@@ -598,8 +665,8 @@ public sealed class IncrementalPassageLogFacts
         Assert.Equal(before, await rig.StoredAsync());
         Assert.Empty(rig.Segments.Upserted);
         await reference.WriteAsync(all);
-        await reference.RebuildAsync();
-        await rig.RebuildAsync();
+        await reference.ReprocessAsync();
+        await rig.ReprocessAsync();
         Assert.Equal(await reference.StoredAsync(), await rig.StoredAsync());
     }
 

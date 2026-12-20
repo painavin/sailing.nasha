@@ -37,6 +37,7 @@ public sealed class StayKindApi(
     IPublicAnswerCache publicAnswer,
     IProcessRequests processRequests,
     IAuditLog auditLog,
+    RunLock runLock,
     RoleGuard roleGuard,
     TimeProvider timeProvider
 )
@@ -81,28 +82,38 @@ public sealed class StayKindApi(
             return Error.NotFound(NotFoundMessage);
         }
 
-        // The entry is written first, so a change is never unaudited. Field
-        // name only: no id, no time, no value.
         string actor = principal.User?.Value
             ?? throw new InvalidOperationException(
                 "A stay kind change reached the service without a signed-in actor."
             );
-        await auditLog.AppendAsync(
-            new AuditEntry(
-                timeProvider.GetUtcNow(),
-                actor,
-                Vessels.Nasha,
-                AuditActions.TrackingStayKind,
-                Segment.DocumentType,
-                $"{Segment.DocumentType}s:{Vessels.Nasha}",
-                ["kind"]
-            ),
-            cancellationToken
-        );
-        Result<bool> set = await segmentStore.SetStayKindAsync(
+
+        // A run rewrites the segments, so the change takes the run lock for
+        // its audit entry and its write.
+        Result<bool> set = await runLock.EditAsync(
             Vessels.Nasha,
-            segmentId,
-            kind,
+            async lockedToken =>
+            {
+                // The entry is written first, so a change is never unaudited.
+                // Field name only: no id, no time, no value.
+                await auditLog.AppendAsync(
+                    new AuditEntry(
+                        timeProvider.GetUtcNow(),
+                        actor,
+                        Vessels.Nasha,
+                        AuditActions.TrackingStayKind,
+                        Segment.DocumentType,
+                        $"{Segment.DocumentType}s:{Vessels.Nasha}",
+                        ["kind"]
+                    ),
+                    lockedToken
+                );
+                return await segmentStore.SetStayKindAsync(
+                    Vessels.Nasha,
+                    segmentId,
+                    kind,
+                    lockedToken
+                );
+            },
             cancellationToken
         );
         if (set.IsFailure)

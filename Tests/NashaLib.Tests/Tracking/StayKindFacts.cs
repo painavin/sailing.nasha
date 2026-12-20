@@ -7,7 +7,7 @@
  *
  *      Open item #75, the kind and the eye of a Stay: the detector is the one
  *      place the guess is made, the kind and the flag live on the stored Stay,
- *      an Owner's choice survives an upsert and a rebuild by id and by overlap,
+ *      an Owner's choice survives an upsert and a reprocess by id and by overlap,
  *      a malformed stored kind fails the read, and only the Owner can set it.
  *
  * Author
@@ -392,7 +392,7 @@ public sealed class StayKindStoredFacts
     }
 
     [Fact]
-    public async Task ARebuildReadsTheKindTolerantlyAndCountsAnUnreadableOneAsLostSoItAsksFirst()
+    public async Task AReprocessReadsTheKindTolerantlyAndCountsAnUnreadableOneAsLostSoItAsksFirst()
     {
         (Segment stay, JsonObject body, string etag) = await SeedAsync();
         body["stayKind"] = "Dock";
@@ -423,14 +423,14 @@ public sealed class StayKindStoredFacts
 
         SegmentsRun dry = (
             await processor.RunAsync(
-                new SegmentRunRequest(Vessels.Nasha) { Rebuild = true },
+                new SegmentRunRequest(Vessels.Nasha) { Reprocess = true },
                 None
             )
         ).Value;
         Result<SegmentsRun> refused = await processor.RunAsync(
             new SegmentRunRequest(Vessels.Nasha)
             {
-                Rebuild = true,
+                Reprocess = true,
                 Apply = true,
             },
             None
@@ -501,7 +501,7 @@ public sealed class StayKindStoredFacts
     }
 }
 
-public sealed class StayKindRebuildFacts
+public sealed class StayKindReprocessFacts
 {
     private static CancellationToken None => CancellationToken.None;
 
@@ -573,6 +573,17 @@ public sealed class StayKindRebuildFacts
                     20,
                     true
                 ),
+                // A later GPS fix, so the range covers the made-up segments.
+                new GpsFix(
+                    Vessels.Nasha,
+                    "sample",
+                    GpsFixSourceKind.Import,
+                    "g2",
+                    SyntheticTrack.Origin.AddHours(500),
+                    10,
+                    20,
+                    true
+                ),
             ],
             None
         );
@@ -594,11 +605,11 @@ public sealed class StayKindRebuildFacts
         );
     }
 
-    private static SegmentRunRequest Run(bool rebuild, bool confirm = true) =>
+    private static SegmentRunRequest Run(bool reprocess, bool confirm = true) =>
         new(Vessels.Nasha)
         {
             Apply = true,
-            Rebuild = rebuild,
+            Reprocess = reprocess,
             ConfirmHiddenLoss = confirm,
         };
 
@@ -614,8 +625,8 @@ public sealed class StayKindRebuildFacts
 
     [Theory]
     [MemberData(nameof(Modes))]
-    public async Task AnOwnersKindSurvivesARunAndARebuildByIdAndADefaultKindIsGuessedAgain(
-        bool rebuild,
+    public async Task AnOwnersKindSurvivesARunAndAReprocessByIdAndADefaultKindIsGuessedAgain(
+        bool reprocess,
         bool cosmos
     )
     {
@@ -646,7 +657,9 @@ public sealed class StayKindRebuildFacts
             None
         );
 
-        SegmentsRun run = (await processor.RunAsync(Run(rebuild), None)).Value;
+        SegmentsRun run = (
+            await processor.RunAsync(Run(reprocess), None)
+        ).Value;
 
         List<Segment> after = await StaysAsync(store);
         Assert.Equal(
@@ -663,7 +676,7 @@ public sealed class StayKindRebuildFacts
     [Theory]
     [MemberData(nameof(Modes))]
     public async Task AStaysOwnEyeSurvivesByIdAndAHiddenLegNeverHidesTheStaysAtItsEnds(
-        bool rebuild,
+        bool reprocess,
         bool cosmos
     )
     {
@@ -685,7 +698,9 @@ public sealed class StayKindRebuildFacts
         );
         await store.SetPublicVisibleAsync(Vessels.Nasha, leg.Id, false, None);
 
-        SegmentsRun run = (await processor.RunAsync(Run(rebuild), None)).Value;
+        SegmentsRun run = (
+            await processor.RunAsync(Run(reprocess), None)
+        ).Value;
 
         List<Segment> after = await StaysAsync(store);
         Assert.False(after[0].PublicVisible);
@@ -700,7 +715,7 @@ public sealed class StayKindRebuildFacts
     [Theory]
     [MemberData(nameof(Modes))]
     public async Task AStayOverlappingAHiddenOrOwnerKindStayTakesItsChoiceAndAHiddenLegNeverReachesAStay(
-        bool rebuild,
+        bool reprocess,
         bool cosmos
     )
     {
@@ -721,7 +736,9 @@ public sealed class StayKindRebuildFacts
 
         // The Stay starts later and ends later: a new id over the same time.
         _splitter.Stays = [(5, 30)];
-        SegmentsRun run = (await processor.RunAsync(Run(rebuild), None)).Value;
+        SegmentsRun run = (
+            await processor.RunAsync(Run(reprocess), None)
+        ).Value;
 
         Segment moved = Assert.Single(await StaysAsync(store), segment =>
             segment.Start == SyntheticTrack.Origin.AddHours(5)
@@ -803,7 +820,7 @@ public sealed class StayKindRebuildFacts
         _splitter.Stays = [(300, 10)];
         SegmentsRun dry = (
             await processor.RunAsync(
-                new SegmentRunRequest(Vessels.Nasha) { Rebuild = true },
+                new SegmentRunRequest(Vessels.Nasha) { Reprocess = true },
                 None
             )
         ).Value;
@@ -869,6 +886,11 @@ public sealed class StayKindApiFacts
             _cache,
             _requests,
             _audit,
+            new RunLock(
+                new InMemoryProcessRunStore(),
+                new InMemoryAuditLog(),
+                TimeProvider.System
+            ),
             new RoleGuard(),
             new FixedTimeProvider(_now)
         );
@@ -885,11 +907,6 @@ public sealed class StayKindApiFacts
         public int Count { get; private set; }
 
         public bool FailNext { get; set; }
-
-        public Task RequeueAsync(
-            string vesselId,
-            CancellationToken cancellationToken
-        ) => Task.CompletedTask;
 
         public Task RequestPressAsync(
             string vesselId,
@@ -1132,6 +1149,11 @@ public sealed class StayKindApiFacts
             _cache,
             _requests,
             new ThrowingAuditLog(),
+            new RunLock(
+                new InMemoryProcessRunStore(),
+                new InMemoryAuditLog(),
+                TimeProvider.System
+            ),
             new RoleGuard(),
             new FixedTimeProvider(_now)
         );
@@ -1200,6 +1222,11 @@ public sealed class StayKindRecountFacts
             new NoCache(),
             harness.Requests,
             harness.Audit,
+            new RunLock(
+                new InMemoryProcessRunStore(),
+                new InMemoryAuditLog(),
+                TimeProvider.System
+            ),
             new RoleGuard(),
             harness.Time
         );

@@ -5,7 +5,7 @@
  *
  *      Open item #123: the Laid up Stay kind. The detector acts on a real split
  *      (tracker on and tracker off), the detector's hide is the default, the
- *      Owner's show survives a Rebuild and a run, an Owner's kind beats the
+ *      Owner's show survives a Reprocess and a run, an Owner's kind beats the
  *      detector, the night counters leave a Laid up Stay out, the Owner alone
  *      sets the kind, and the public answer carries a Laid up Stay only when it
  *      is shown. Made-up data only.
@@ -225,7 +225,7 @@ public sealed class StoreKeepsOwnersShowFacts
     }
 }
 
-public sealed class LaidUpRebuildFacts
+public sealed class LaidUpReprocessFacts
 {
     private static CancellationToken None => CancellationToken.None;
 
@@ -319,11 +319,11 @@ public sealed class LaidUpRebuildFacts
         );
     }
 
-    private static SegmentRunRequest Run(bool rebuild) =>
+    private static SegmentRunRequest Run(bool reprocess) =>
         new(Vessels.Nasha)
         {
             Apply = true,
-            Rebuild = rebuild,
+            Reprocess = reprocess,
             ConfirmHiddenLoss = true,
         };
 
@@ -346,8 +346,8 @@ public sealed class LaidUpRebuildFacts
 
     [Theory]
     [MemberData(nameof(Modes))]
-    public async Task ADetectorHiddenStayStaysHiddenThroughARunAndARebuild(
-        bool rebuild,
+    public async Task ADetectorHiddenStayStaysHiddenThroughARunAndAReprocess(
+        bool reprocess,
         bool cosmos
     )
     {
@@ -359,7 +359,7 @@ public sealed class LaidUpRebuildFacts
         await processor.RunAsync(Run(false), None);
         Assert.False((await OnlyStayAsync(store)).PublicVisible);
 
-        await processor.RunAsync(Run(rebuild), None);
+        await processor.RunAsync(Run(reprocess), None);
 
         Segment after = await OnlyStayAsync(store);
         Assert.Equal(
@@ -374,8 +374,8 @@ public sealed class LaidUpRebuildFacts
 
     [Theory]
     [MemberData(nameof(Modes))]
-    public async Task AnOwnersShowSurvivesALaterRunAndARebuildAndAFurtherRun(
-        bool rebuild,
+    public async Task AnOwnersShowSurvivesALaterRunAndAReprocessAndAFurtherRun(
+        bool reprocess,
         bool cosmos
     )
     {
@@ -388,7 +388,7 @@ public sealed class LaidUpRebuildFacts
         Segment stay = await OnlyStayAsync(store);
         await store.SetPublicVisibleAsync(Vessels.Nasha, stay.Id, true, None);
 
-        await processor.RunAsync(Run(rebuild), None);
+        await processor.RunAsync(Run(reprocess), None);
         Assert.True((await OnlyStayAsync(store)).PublicVisible);
         await processor.RunAsync(Run(false), None);
 
@@ -405,8 +405,8 @@ public sealed class LaidUpRebuildFacts
 
     [Theory]
     [MemberData(nameof(Modes))]
-    public async Task AShowThenAHideIsHiddenAfterARebuildAndTheDetectorsHideNeverTurnsPublicByItself(
-        bool rebuild,
+    public async Task AShowThenAHideIsHiddenAfterAReprocessAndTheDetectorsHideNeverTurnsPublicByItself(
+        bool reprocess,
         bool cosmos
     )
     {
@@ -420,7 +420,7 @@ public sealed class LaidUpRebuildFacts
         await store.SetPublicVisibleAsync(Vessels.Nasha, stay.Id, true, None);
         await store.SetPublicVisibleAsync(Vessels.Nasha, stay.Id, false, None);
 
-        await processor.RunAsync(Run(rebuild), None);
+        await processor.RunAsync(Run(reprocess), None);
 
         Assert.False((await OnlyStayAsync(store)).PublicVisible);
     }
@@ -428,7 +428,7 @@ public sealed class LaidUpRebuildFacts
     [Theory]
     [MemberData(nameof(Modes))]
     public async Task AStayThatTurnsLaidUpInALaterRunIsHiddenAndAnOwnersKindStillWins(
-        bool rebuild,
+        bool reprocess,
         bool cosmos
     )
     {
@@ -469,7 +469,7 @@ public sealed class LaidUpRebuildFacts
             ],
             None
         );
-        await processor.RunAsync(Run(rebuild), None);
+        await processor.RunAsync(Run(reprocess), None);
 
         List<Segment> after =
         [
@@ -577,6 +577,11 @@ public sealed class LaidUpApiAndPublicFacts
             new NoCache(),
             new NoRequests(),
             new InMemoryAuditLog(),
+            new RunLock(
+                new InMemoryProcessRunStore(),
+                new InMemoryAuditLog(),
+                TimeProvider.System
+            ),
             new RoleGuard(),
             new FixedTimeProvider(SyntheticTrack.Origin)
         );
@@ -622,11 +627,6 @@ public sealed class LaidUpApiAndPublicFacts
 
     private sealed class NoRequests : IProcessRequests
     {
-        public Task RequeueAsync(
-            string vesselId,
-            CancellationToken cancellationToken
-        ) => Task.CompletedTask;
-
         public Task RequestPressAsync(
             string vesselId,
             ProcessPress press,

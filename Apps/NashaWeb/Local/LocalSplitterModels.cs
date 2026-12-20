@@ -92,7 +92,7 @@ public sealed record WindowDto(
     int RawGpsFixes
 );
 
-// The traced full run of a window (what a Rebuild of those GPS fixes would
+// The traced full run of a window (what a Reprocess of those GPS fixes would
 // give), with the stored segments it overlaps and the diff against them.
 public sealed record WindowAnswerDto(
     WindowDto Window,

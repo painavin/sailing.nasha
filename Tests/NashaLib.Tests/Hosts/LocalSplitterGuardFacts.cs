@@ -261,7 +261,6 @@ public sealed class LocalSplitterGuardFacts
             "WriteAsync",
             "UpsertAsync",
             "DeleteAsync",
-            "DeleteAllAsync",
             "DeleteVesselAsync",
             "SetPublicVisibleAsync",
             "SetStayKindAsync",

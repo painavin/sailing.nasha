@@ -1,7 +1,7 @@
 # Basemap: the map's tiles, fonts and sprites
 
 > Feature: [Basemap and place names](../../features.md#basemap-and-place-names).
-> Last updated: 2026-12-17 (a new choice can 404 for the listing cache time; 2026-12-16: the token flow, options and warm-up moved to the public files route; 2026-12-15 (the basemap-refresh runbook folded in as the Operations section; 2026-12-11; production section: private container, token, upload; dated tile files; warm-up). Decision: maps use MapLibre GL JS with OpenStreetMap data as one PMTiles file (Protomaps build).
+> Last updated: 2026-12-19 (a new choice can 404 for the listing cache time; 2026-12-16: the token flow, options and warm-up moved to the public files route; 2026-12-15 (the basemap-refresh runbook folded in as the Operations section; 2026-12-11; production section: private container, token, upload; dated tile files; warm-up). Decision: maps use MapLibre GL JS with OpenStreetMap data as one PMTiles file (Protomaps build).
 
 The site's map draws a public OpenStreetMap basemap.
 It is **public map data only**: it holds no Nasha positions, and nothing Nasha records is ever written into its folder.
@@ -147,8 +147,8 @@ Both halves exist so the first map does not pay for connection setup and first-c
 
 - **Server, at host start** (Azure only; Local does nothing): [`PublicFilesWarmUpService`](../../../Libs/NashaApi/PublicFiles/PublicFilesWarmUpService.cs) calls `PublicFilesApi.WarmUpAsync`, which for the basemap reads the Owner's chosen file, checks it is in the container listing and signs the first container SAS (fetching the user-delegation key), so the first `GET /api/public-files/token` is a cache hit.
   - It follows [`StorageWarmUpService`](../../../Libs/NashaApi/Common/StorageWarmUpService.cs): it yields first and never stops the host. No choice or a missing file is one warning in the log and the host carries on.
-- **Server, GeoNames** (Azure only): [`GeoNamesWarmUpService`](../../../Libs/NashaApi/Basemap/GeoNamesWarmUpService.cs) reads the header and root directory of the chosen GeoNames file through the lookup's own reader, so the first Process or Rebuild is not cold.
-  - It runs in the background in every host that registers the lookup (`AddNashaApi`: NashaFn, which runs Process and Rebuild, and NashaWeb), catches the expected failures (no choice, blob missing, unreadable) with one log line and respects the cancellation token.
+- **Server, GeoNames** (Azure only): [`GeoNamesWarmUpService`](../../../Libs/NashaApi/Basemap/GeoNamesWarmUpService.cs) reads the header and root directory of the chosen GeoNames file through the lookup's own reader, so the first Process or Reprocess is not cold.
+  - It runs in the background in every host that registers the lookup (`AddNashaApi`: NashaFn, which runs Process and Reprocess, and NashaWeb), catches the expected failures (no choice, blob missing, unreadable) with one log line and respects the cancellation token.
 - **Browser, crew only:** the early start is crew only. (A signed-out visitor now does load the basemap for the public passages map, but only once the page has fetched at least one public passage, and without a preconnect or an early header read.) There is no static `<link rel="preconnect">` in any page (a dist test checks).
   - [`startEarlyBasemap`](../../../Webs/NashaSite/src/components/map/basemap-warm.ts) runs from a small script on `/where-we-are` and waits until the crew cards are shown (the roles cache shows them before first paint; a real roles check shows them a moment later).
   - Then, without waiting for the map island to hydrate, it:
@@ -233,7 +233,7 @@ The index is a PMTiles v3 file of vector tiles (MVT), **zoom 11 only**, layer `p
 
 Each feature is a Point with `id`, `name`, `class`, `code`, `country` (ISO 3166-1 alpha-2, empty for places GeoNames gives no country, mostly undersea) and `population`. A tile carries a border of its neighbours' points, so the same place can be in two tiles (the lookup dedupes by `id`).
 
-The file is built outside the code and uploaded as `geonames-<yyyymmdd>.pmtiles` ([the GeoNames PMTiles steps](../../guides/basemap-refresh.md#4-geonames-place-names-mac)); locally it is `.nasha-data/geonames/allCountries.pmtiles` (`Nasha:Places:File`). In Azure the Owner chooses the file in Settings ("GeoNames file in use", `Nasha:Places:GeoNamesFile`, the `geonames-<yyyymmdd>.pmtiles` files in the container); with none chosen, or a chosen one that is gone, the lookup answers null with one warning and a Rebuild leaves the countries empty.
+The file is built outside the code and uploaded as `geonames-<yyyymmdd>.pmtiles` ([the GeoNames PMTiles steps](../../guides/basemap-refresh.md#4-geonames-place-names-mac)); locally it is `.nasha-data/geonames/allCountries.pmtiles` (`Nasha:Places:File`). In Azure the Owner chooses the file in Settings ("GeoNames file in use", `Nasha:Places:GeoNamesFile`, the `geonames-<yyyymmdd>.pmtiles` files in the container); with none chosen, or a chosen one that is gone, the lookup answers null with one warning and a Reprocess leaves the countries empty.
 
 At host start the header and root directory of the chosen file are read in the background ([basemap guide](basemap-and-places.md#warming-the-first-map-load)).
 
@@ -275,11 +275,11 @@ A town counts when its population is at least `TownMinPopulation`, or when it li
 
 The radii are fixed limits in code, like the country radii, and are listed in the [settings reference](../../guides/settings-reference.md) (they are tuned from the real file, not by the Owner).
 
-**A style check without real coordinates.** Run a Rebuild locally, then count: how many of the 13 Stays and the Leg ends get a country, how many stay empty, and whether any country differs from what you expect for a known marina; the counter should still read the number of distinct codes. Never copy a coordinate or a stored country into a doc, test or commit.
+**A style check without real coordinates.** Run a Reprocess locally, then count: how many of the 13 Stays and the Leg ends get a country, how many stay empty, and whether any country differs from what you expect for a known marina; the counter should still read the number of distinct codes. Never copy a coordinate or a stored country into a doc, test or commit.
 
 **What the segment stores.** A **Stay only** (a Leg stores nothing): `Country` (the code from its centre, internal, never public), `Place` (the name, trimmed, at most 120 characters, an empty one reads as none) and `PlaceSource` (`Detected` for a lookup, `Owner` for a name the Owner set by hand later, like the Stay kind).
 
-`PassageLogProcessor` sets them after the split; see [GPS fix processing §5.3 item 6](../tracking/gps-fix-processing.md#53-the-splitter-legstaysplitter). An ordinary run keeps a stored value and only a Rebuild derives it again; an `Owner` place is never overwritten and is carried by id and by overlap with the same warning and confirmation as the kind.
+`PassageLogProcessor` sets them after the split; see [GPS fix processing §5.3 item 6](../tracking/gps-fix-processing.md#53-the-splitter-legstaysplitter). An ordinary run keeps a stored value and only a Reprocess derives it again; an `Owner` place is never overwritten and is carried by id and by overlap with the same warning and confirmation as the kind.
 
 **Who sees it:** the place travels in the public Stay record exactly when the Stay is public (so the delay, zones, hold-back, the hidden flag and a zero delay act on it as on the position), and the Owner, Editor, Crew and Lookout get it with the kind on the segments answer; `PlaceSource` and `Country` are never public.
 
@@ -296,7 +296,7 @@ The commands, in order, with what to check after each step, are in the guide [re
   - A running app holds a file's header until it restarts, which is the other reason never to overwrite.
 - **A new choice can show 404 for a few minutes.** The route checks the chosen file against a cached listing of the container ([listing cache time](../site/public-files.md)), so after uploading a new dated file and choosing it in Settings the map can answer "not set up" until that cache expires; wait it out, do not re-choose.
 - **GeoNames is converted on a Mac.** tippecanoe is a C++ tool with no ready-made Linux download, Cloud Shell has no root and about 5 GB of home against several GB of temporary files, and only the finished 430 MB file goes up, so the "nothing through a dev box" rule written for the world build does not apply to it.
-  - The build is one zoom (11), nothing dropped, with the `region` property; a file built before `region` existed has none and must be replaced and chosen, then a Rebuild run, so the Stays get their country and place name ([Index format](#index-format-and-the-country-lookup)).
+  - The build is one zoom (11), nothing dropped, with the `region` property; a file built before `region` existed has none and must be replaced and chosen, then a Reprocess run, so the Stays get their country and place name ([Index format](#index-format-and-the-country-lookup)).
   - A build started by a queue message is the later phase that replaces the by-hand route.
 - **Licences.** GeoNames is CC BY 4.0 and Seamap is CC BY 4.0 on top of OpenStreetMap's ODbL, so a page that shows a name or a seamark credits "© Open Waters: Seamap" and "© OpenStreetMap contributors" and GeoNames.
 - **Seamap needs its own sprite sheet and a `User-Agent`.** The chart's sprite sheet comes from the npm package `@openwaters/seamap` (never from openwaters.io), and its version must match the layers; Open Waters requires requests to name the project, and when the copy service's own `User-Agent` is refused, the fallback is a regional file cut locally.

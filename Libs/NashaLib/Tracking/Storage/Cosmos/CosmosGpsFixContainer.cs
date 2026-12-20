@@ -302,6 +302,18 @@ internal sealed class CosmosGpsFixContainer : IGpsFixContainer
                 "SELECT c.source, c.day FROM c WHERE c.source = @source"
             ).WithParameter("@source", source);
 
+    public static QueryDefinition BuildCountUpToQuery(DateTimeOffset end) =>
+        new QueryDefinition(
+            "SELECT COUNT(1) AS n FROM c WHERE c.time <= @end"
+        ).WithParameter("@end", end.ToUnixTimeMilliseconds());
+
+    // One row each, from the time index.
+    public static QueryDefinition BuildOldestQuery() =>
+        new("SELECT TOP 1 c.time FROM c ORDER BY c.time ASC");
+
+    public static QueryDefinition BuildNewestQuery() =>
+        new("SELECT TOP 1 c.time FROM c ORDER BY c.time DESC");
+
     public static QueryDefinition BuildIdsQuery() =>
         new("SELECT c.id, c.day FROM c");
 

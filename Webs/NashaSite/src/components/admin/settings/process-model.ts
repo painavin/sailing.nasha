@@ -20,8 +20,8 @@ import type {
   ProcessRun,
 } from './process-api';
 
-export const REBUILD_QUESTION =
-  'Rebuild all stored segments with the current settings?';
+export const REPROCESS_QUESTION =
+  'Reprocess all stored segments with the current settings?';
 
 export interface Notice {
   tone: 'good' | 'neutral' | 'bad';
@@ -101,12 +101,12 @@ export function noticeOfFailure(
     case 'confirm':
       return {
         tone: 'bad',
-        text: 'A rebuild has to be confirmed first. Nothing was changed.',
+        text: 'A reprocess has to be confirmed first. Nothing was changed.',
       };
     case 'confirmHidden':
       return {
         tone: 'bad',
-        text: 'A rebuild has to be confirmed first. Nothing was changed.',
+        text: 'A reprocess has to be confirmed first. Nothing was changed.',
       };
     default:
       return {
@@ -128,12 +128,14 @@ export function statusLines(last: ProcessLast): string[] {
   const lines: string[] = [];
   if (last.running) {
     lines.push(
-      last.rebuildRequested ? 'A rebuild is going now.' : 'A run is going now.',
+      last.reprocessRequested
+        ? 'A reprocess is going now.'
+        : 'A run is going now.',
     );
   } else if (last.requested) {
     lines.push(
-      last.rebuildRequested
-        ? 'A rebuild is queued: it starts when the queue picks it up.'
+      last.reprocessRequested
+        ? 'A reprocess is queued: it starts when the queue picks it up.'
         : 'A run is queued: it starts when the queue picks it up.',
     );
   }
@@ -143,8 +145,8 @@ export function statusLines(last: ProcessLast): string[] {
   if (n > 0) {
     lines.push(
       n === 1
-        ? '1 GPS fix arrived that is older than the newest segment: run Rebuild.'
-        : `${String(n)} GPS fixes arrived that are older than the newest segment: run Rebuild.`,
+        ? '1 GPS fix arrived that is older than the newest segment: run Reprocess.'
+        : `${String(n)} GPS fixes arrived that are older than the newest segment: run Reprocess.`,
     );
   }
   lines.push(
@@ -152,6 +154,10 @@ export function statusLines(last: ProcessLast): string[] {
       ? 'No run has finished yet.'
       : `Last run finished ${when(last.last.finishedAt)}. ${last.last.message}`,
   );
+  // The newest GPS fix time the last run read up to (a time, no position).
+  if (last.last?.processedUpTo) {
+    lines.push(`Processed up to ${when(last.last.processedUpTo)}.`);
+  }
   lines.push(last.nextRun);
   return lines;
 }

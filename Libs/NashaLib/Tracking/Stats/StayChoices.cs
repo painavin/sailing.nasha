@@ -11,9 +11,9 @@
  * Abstract
  *
  *      What a processing run keeps of the Owner's choices on Stays (open item
- *      #75): the Stay's own public flag and the kind the Owner set. Both
- *      survive a run and a rebuild by Stay id; a new Stay overlapping a Stay
- *      the Owner hid, or one whose kind the Owner set, takes that choice
+ *      #75): the Stay's own public flag, the kind and the place the Owner set.
+ *      The store keeps them by Stay id; this carries them to a new Stay that
+ *      overlaps a Stay the Owner hid, or one whose kind or place the Owner set
  *      (hidden wins; the largest overlap wins for a kind). A hidden Leg never
  *      hides a Stay. Pure.
  *
@@ -38,22 +38,23 @@ internal sealed record StayChoiceOutcome(
     public int PlacesByOverlap { get; init; }
 }
 
+// What the store already holds under a new segment's id, as far as a run
+// needs it: the Owner's flag, and who set the kind and the place.
+internal readonly record struct StoredChoice(
+    bool PublicVisible,
+    ValueSource? StayKindSource,
+    ValueSource? PlaceSource
+)
+{
+    public static StoredChoice Of(Segment segment) =>
+        new(segment.PublicVisible, segment.StayKindSource, segment.PlaceSource);
+
+    public static StoredChoice Of(StoredLegVisibility item) =>
+        new(item.PublicVisible, item.StayKindSource, item.PlaceSource);
+}
+
 internal sealed class StayChoices
 {
-    private readonly HashSet<string> _hiddenIds = new(StringComparer.Ordinal);
-
-    // A visible stored Laid up (Detected) Stay: the detector always hides one,
-    // so only the Owner can have shown it (open item #123).
-    private readonly HashSet<string> _shownIds = new(StringComparer.Ordinal);
-
-    private readonly Dictionary<string, StayKind> _ownerKinds = new(
-        StringComparer.Ordinal
-    );
-
-    private readonly Dictionary<string, string> _ownerPlaces = new(
-        StringComparer.Ordinal
-    );
-
     private readonly List<(
         DateTimeOffset Start,
         DateTimeOffset End,
@@ -81,21 +82,23 @@ internal sealed class StayChoices
 
     public int KindsLost { get; private set; }
 
-    // The same for a place name the Owner set (none can be set yet, but a
-    // stored one is carried exactly like a kind).
+    // The same for a place name the Owner set (a stored one is carried exactly
+    // like a kind).
     public int PlacesKept { get; private set; }
 
     public int PlacesLost { get; private set; }
 
-    // A rebuild: the stored documents are read tolerantly (they are purged
-    // next), so a flag or kind is carried by id and by span.
-    public static StayChoices FromRebuild(
+    // A Reprocess: the spans of the Owner's choices from the start-of-run
+    // listing (read tolerantly, so an old-shape document is listed). Nothing
+    // is carried by id: the store keeps the stored fields. With newIds, also
+    // the counts of what a run that produces those ids leaves without a Stay
+    // of the same id.
+    public static StayChoices FromListing(
         IReadOnlyList<StoredLegVisibility> stored,
-        HashSet<string> newIds
+        HashSet<string>? newIds = null
     )
     {
         ArgumentNullException.ThrowIfNull(stored);
-        ArgumentNullException.ThrowIfNull(newIds);
 
         StayChoices choices = new();
         foreach (
@@ -104,60 +107,44 @@ internal sealed class StayChoices
             )
         )
         {
+            bool kept = newIds?.Contains(item.Id) ?? false;
             if (!item.PublicVisible)
             {
-                choices._hiddenIds.Add(item.Id);
-                choices.Count(newIds.Contains(item.Id), hidden: true);
+                choices.Count(kept, hidden: true, newIds is not null);
                 choices.AddHiddenSpan(item.Start, item.End);
             }
 
-            if (
-                item.PublicVisible
-                && StayKindDetector.HidesByDefault(
-                    item.StayKind,
-                    item.StayKindSource
-                )
-            )
-            {
-                choices._shownIds.Add(item.Id);
-            }
-
             // A kind that cannot be read is an Owner's choice we cannot carry:
-            // counted as lost so the rebuild asks first.
+            // counted as lost so the reprocess asks first.
             if (item.StayKindUnreadable)
             {
-                choices.KindsLost++;
+                choices.KindsLost += newIds is null ? 0 : 1;
             }
             else if (
                 item is
                 { StayKindSource: ValueSource.Owner, StayKind: { } kind }
             )
             {
-                choices._ownerKinds[item.Id] = kind;
-                choices.Count(newIds.Contains(item.Id), hidden: false);
+                choices.Count(kept, hidden: false, newIds is not null);
                 if (item.Start is { } start && item.End is { } end)
                 {
                     choices._ownerSpans.Add((start, end, kind));
                 }
             }
-        }
 
-        foreach (
-            StoredLegVisibility item in stored.Where(item =>
-                Segment.KindOfId(item.Id) == SegmentKind.Stay
-            )
-        )
-        {
             if (item.PlaceUnreadable)
             {
-                choices.PlacesLost++;
+                choices.PlacesLost += newIds is null ? 0 : 1;
             }
             else if (
                 item is { PlaceSource: ValueSource.Owner, Place: { } name }
             )
             {
-                choices._ownerPlaces[item.Id] = name;
-                choices.CountPlace(newIds.Contains(item.Id));
+                if (newIds is not null)
+                {
+                    choices.CountPlace(kept);
+                }
+
                 if (item.Start is { } start && item.End is { } end)
                 {
                     choices._ownerPlaceSpans.Add((start, end, name));
@@ -246,7 +233,7 @@ internal sealed class StayChoices
 
     public StayChoiceOutcome Apply(
         IReadOnlyList<Segment> segments,
-        IReadOnlyDictionary<string, Segment> existingById
+        IReadOnlyDictionary<string, StoredChoice> existingById
     )
     {
         ArgumentNullException.ThrowIfNull(segments);
@@ -266,34 +253,12 @@ internal sealed class StayChoices
             }
 
             Segment stay = segment;
-            existingById.TryGetValue(stay.Id, out Segment? existing);
-            if (_hiddenIds.Contains(stay.Id))
-            {
-                stay = stay with { PublicVisible = false };
-            }
-
-            if (_ownerKinds.TryGetValue(stay.Id, out StayKind carried))
-            {
-                stay = stay with
-                {
-                    StayKind = carried,
-                    StayKindSource = ValueSource.Owner,
-                };
-            }
-
-            // The Owner's show beats the detector's default only; the hidden
-            // flag and the overlap rule below still win.
-            if (
-                _shownIds.Contains(stay.Id)
-                && StayKindDetector.HidesByDefault(
-                    stay.StayKind,
-                    stay.StayKindSource
-                )
+            StoredChoice? existing = existingById.TryGetValue(
+                stay.Id,
+                out StoredChoice found
             )
-            {
-                stay = stay with { PublicVisible = true };
-            }
-
+                ? found
+                : null;
             if (_hiddenSpans.Any(span => Overlaps(stay, span.Start, span.End)))
             {
                 if (existing?.PublicVisible ?? stay.PublicVisible)
@@ -322,15 +287,7 @@ internal sealed class StayChoices
                 };
             }
 
-            if (_ownerPlaces.TryGetValue(stay.Id, out string? carriedPlace))
-            {
-                stay = stay with
-                {
-                    Place = carriedPlace,
-                    PlaceSource = ValueSource.Owner,
-                };
-            }
-            else if (
+            if (
                 stay.PlaceSource != ValueSource.Owner
                 && existing?.PlaceSource != ValueSource.Owner
                 && BestPlaceOverlap(stay) is { } inheritedPlace
@@ -444,8 +401,13 @@ internal sealed class StayChoices
         }
     }
 
-    private void Count(bool kept, bool hidden)
+    private void Count(bool kept, bool hidden, bool counting = true)
     {
+        if (!counting)
+        {
+            return;
+        }
+
         if (hidden && kept)
         {
             HiddenKept++;
