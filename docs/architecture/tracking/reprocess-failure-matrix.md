@@ -1,7 +1,7 @@
 # Reprocess failure matrix: what each reader sees when a Reprocess fails
 
 > Feature: [Passage log](../../features.md#passage-log), [Public passages and location privacy](../../features.md#public-passages-and-location-privacy).
-> Last updated: 2026-12-19 (the run lock is a renewed 60 second lease and the edits take it; a Reprocess deletes nothing outside the range it covered). The fault matrix that proves a failed or killed Reprocess never publishes a hidden Leg or Stay or overwrites what the Owner set. The design changed on 2026-12-19: a Reprocess is now the chunked Process from the oldest GPS fix (section 3); sections 2 and 4 are the history of the purge-first code (review R-002).
+> Last updated: 2026-12-20 (a Reprocess deletes a stored document with no readable start and end, and judges one with a single readable time by that time; the run lock is a renewed 60 second lease and the edits take it; a Reprocess deletes nothing outside the range it covered, except a document with no readable start and end). The fault matrix that proves a failed or killed Reprocess never publishes a hidden Leg or Stay or overwrites what the Owner set. The design changed on 2026-12-19: a Reprocess is now the chunked Process from the oldest GPS fix (section 3); sections 2 and 4 are the history of the purge-first code (review R-002).
 > Siblings: [GPS fix processing](gps-fix-processing.md) (the Reprocess order, section 5.4) and [GPS fix privacy](gps-fix-privacy.md) (hiding a passage, section 9).
 
 ## 1. What the matrix covers
@@ -62,7 +62,9 @@ Every case above, with and without chunks, and the host death with the request s
 | An unreadable old-shape document | `AnUnreadableDocumentIsRemovedByIdAndOneWithTheIdOfANewSegmentIsReplaced`, the `RefreshDerived` contract tests | listed, replaced or removed, the flag fails closed |
 | A loss | `ALossIsRefusedBeforeAnythingIsWrittenAndConfirmedItGoesAhead` | the confirmation is asked before any write |
 | Segments older than the oldest GPS fix, one straddling it, one after the newest | `ASegmentOutsideTheRangeTheRunCoveredSurvivesWithWhatTheOwnerSet`, `TheLossCountAndTheRemovedCountLeaveOutWhatLiesOutsideTheRange` | they survive with their hide, kind and place; the in-range stale ids still go, once; the loss and `Removed` counts ignore them |
-| A document with no readable span | `ADocumentWithNoReadableSpanIsKeptUnlessItsIdIsANewSegments` | kept, unless its id is a new segment's |
+| A document with no readable start and end | `AVisibleDocumentWithNoReadableSpanIsDeletedWithoutAWarning`, `AHiddenDocumentWithNoReadableSpanIsCountedRefusedUnconfirmedAndDeletedConfirmed`, `ASpanlessDocumentWithAnOwnerChoiceOfAnyIdShapeIsCountedRefusedUnconfirmedAndDeletedConfirmed`, `AHiddenSpanlessDocumentSurvivesAFaultAtTheDeleteAndGoesOnTheRetryAndTheTakeoverWithTheSameAnswers`, `AfterAConfirmedReprocessTheReplacementLegIsPublicBesideNothingHidden`, `ASpanlessDocumentWithTheIdOfANewSegmentIsReplacedNotDuplicated`, `ADocumentWithNoReadableSpanIsKeptWhenThereIsNoGpsFixAtAll` | deleted with a range (Navin, 2026-12-20), counted in the loss warning if it carries an Owner choice, whatever its id; kept with no GPS fix; while it is stored the reads fail and show nothing |
+| A document with one readable time | `ADocumentWithOneReadableBoundIsJudgedByThatBound`, `AReadableSpanOutsideTheRangeSurvivesWhileOneWithNoSpanGoes` | judged by that time: inside the range deleted, before the oldest GPS fix or after the pinned end kept |
+| A hide or Stay kind during the final delete | `AHideIsRefusedBusyAtTheFinalDeleteOfAReprocess` | refused Busy while the run holds the lock, up to and including the delete |
 
 One case stays open and is by design: a hide made while a Reprocess runs on a stored segment whose id the Reprocess then stops producing is removed with that segment at the end (the new segments over it were hidden only by the start-of-run listing). The run lock refuses the hide, so this needs the lock to fail.
 

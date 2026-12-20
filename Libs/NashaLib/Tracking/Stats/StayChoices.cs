@@ -101,14 +101,19 @@ internal sealed class StayChoices
         ArgumentNullException.ThrowIfNull(stored);
 
         StayChoices choices = new();
-        foreach (
-            StoredLegVisibility item in stored.Where(item =>
-                Segment.KindOfId(item.Id) == SegmentKind.Stay
-            )
-        )
+        foreach (StoredLegVisibility item in stored)
         {
+            // Only a Stay's id carries spans and a hide here (a hidden
+            // Leg is counted by the caller); a kind or place on any other
+            // id shape is still an Owner choice, counted for the warning.
+            bool isStay = Segment.KindOfId(item.Id) == SegmentKind.Stay;
+            if (!isStay && newIds is null)
+            {
+                continue;
+            }
+
             bool kept = newIds?.Contains(item.Id) ?? false;
-            if (!item.PublicVisible)
+            if (isStay && !item.PublicVisible)
             {
                 choices.Count(kept, hidden: true, newIds is not null);
                 choices.AddHiddenSpan(item.Start, item.End);
@@ -126,7 +131,7 @@ internal sealed class StayChoices
             )
             {
                 choices.Count(kept, hidden: false, newIds is not null);
-                if (item.Start is { } start && item.End is { } end)
+                if (isStay && item.Start is { } start && item.End is { } end)
                 {
                     choices._ownerSpans.Add((start, end, kind));
                 }
@@ -145,7 +150,7 @@ internal sealed class StayChoices
                     choices.CountPlace(kept);
                 }
 
-                if (item.Start is { } start && item.End is { } end)
+                if (isStay && item.Start is { } start && item.End is { } end)
                 {
                     choices._ownerPlaceSpans.Add((start, end, name));
                 }

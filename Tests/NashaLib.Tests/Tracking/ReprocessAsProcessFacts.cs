@@ -44,6 +44,8 @@ internal sealed class InjectingSegmentStore(ISegmentStore inner) : ISegmentStore
 
     public Func<Task>? Inject { get; set; }
 
+    public Func<Task>? BeforeDelete { get; set; }
+
     private async Task TickAsync()
     {
         int call = Calls++;
@@ -126,6 +128,11 @@ internal sealed class InjectingSegmentStore(ISegmentStore inner) : ISegmentStore
     )
     {
         await TickAsync();
+        if (BeforeDelete is { } beforeDelete)
+        {
+            await beforeDelete();
+        }
+
         return await inner.DeleteAsync(vesselId, ids, cancellationToken);
     }
 }

@@ -481,6 +481,58 @@ public sealed class RunLeaseFacts
         );
     }
 
+    [Fact]
+    public async Task AHideIsRefusedBusyAtTheFinalDeleteOfAReprocess()
+    {
+        InjectingSegmentStore? injecting = null;
+        ProcessHarness harness = new(wrapSegments: store =>
+            injecting = new InjectingSegmentStore(store)
+        );
+        await harness.SeedAsync();
+        await harness.Requests.RequestPressAsync(
+            Vessels.Nasha,
+            new ProcessPress("owner-1")
+            {
+                Reprocess = true,
+                ConfirmHiddenLoss = true,
+            },
+            None
+        );
+        Result<PassageVisibilityResponse>? refused = null;
+        injecting!.BeforeDelete = async () =>
+        {
+            Segment leg = (
+                await harness.Segments.ListAsync(
+                    Vessels.Nasha,
+                    new SegmentRange(),
+                    None
+                )
+            ).Value.First(segment => segment.Kind == SegmentKind.Leg);
+            refused = await new PassageVisibilityApi(
+                harness.Segments,
+                new NoCache(),
+                new InMemoryAuditLog(),
+                new RunLock(
+                    harness.RunStore,
+                    new InMemoryAuditLog(),
+                    harness.Time
+                ),
+                new RoleGuard(),
+                harness.Time
+            ).SetAsync(
+                LogbookApiFixture.Owner,
+                leg.Id,
+                new PassageVisibilityRequest(false),
+                None
+            );
+        };
+
+        await harness.Handler.HandleAsync(Vessels.Nasha, 1, None);
+
+        Assert.NotNull(refused);
+        Assert.Equal(ErrorKind.Busy, refused.Error!.Kind);
+    }
+
     // The edit routes.
     private sealed class CapturingAudit(
         InMemoryProcessRunStore runs,

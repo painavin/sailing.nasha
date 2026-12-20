@@ -1,7 +1,7 @@
 # Photos and PDF attachments
 
 > Feature: [Photos and PDF attachments](../../features.md#photos-and-pdf-attachments).
-> Last updated: 2026-12-16. Privacy-relevant: have a reviewer read section 5 before any Public or Crew photo path is built. The attachment rules of the logbook API (moved from `architecture.md` section 8) and the browser pipeline. Cleaning up: [section 6](#6-operations).
+> Last updated: 2026-12-20 (section 5: the strip is best effort). Privacy-relevant: have a reviewer read section 5 before any Public or Crew photo path is built. The attachment rules of the logbook API (moved from `architecture.md` section 8) and the browser pipeline. Cleaning up: [section 6](#6-operations).
 
 Code: `Libs/NashaLib/Common/Media/` (stores, SAS and local stand-ins, shared with posts: [post-media, section 6](../content/post-media.md#6-the-move-shared-media-code-leaves-logbook)), `Libs/NashaApi/Logbook/LogbookApi.Media.cs` (the routes), `Webs/NashaSite/src/components/logbook/attach/` (the Attach control and `photo.ts`, `photo-exif.ts`).
 
@@ -61,6 +61,7 @@ A gallery view, automatic thumbnails, a documents library with expiry dates, and
 
 - **The rule (changed 2026-12-16, Navin):** a **Public** photo must have its EXIF and GPS stripped before it is shown. Photos for any other audience are not stripped.
   - The browser re-encodes every photo before upload, so a stored file has no original bytes; where and when it was taken is kept only as the separate `capture` data, sent to Owner and Editors only, never logged and never in an audit entry.
+- **Best effort (Navin, 2026-12-20):** the strip is the browser's re-encode and, for the `site` container, the Owner's manual step. The server does not check an uploaded photo for GPS or EXIF, and a photo that still carries it is accepted; there is no server-side refusal.
 - **The one exception (Navin's explicit choice, 2026-12-10):** photos attached to logbook project notes keep their EXIF, GPS included, so every Logbook role (Owner, Editor, Crew, Lookout) can read the location from the file. Guests and the public still see nothing. The note-photo switch stays as it is.
 - **Post photos:** the browser re-encodes every post photo at upload with the default `preparePhoto` (location and metadata dropped), whatever the audience, because the audience can change to public later; a test proves the post upload never uses the keep switch ([posts, section 8](../content/posts.md#8-privacy)).
 - The Boat page and landing photos are site assets in the repository (see [site-design](../site/site-design.md#6-photos)), not uploads.

@@ -628,40 +628,453 @@ public sealed class ReprocessFaultMatrixFacts
     }
 
     [Fact]
-    public async Task ADocumentWithNoReadableSpanIsKeptUnlessItsIdIsANewSegments()
+    public async Task AVisibleDocumentWithNoReadableSpanIsDeletedWithoutAWarning()
     {
         FakeLogbookDocuments documents = new();
         (PassageLogProcessor processor, _, _) = await CosmosRigAsync(documents);
         List<string> expected = await IdsAsync(documents);
-        await AddUnreadableAsync(documents, "no-span-old-shape", null);
-        StoredDocument copy = (
-            await documents.ReadAsync(Vessels.Nasha, "no-span-old-shape", None)
-        )!;
-        JsonObject spanless = (JsonObject)copy.Body.DeepClone();
-        spanless.Remove("start");
-        spanless.Remove("end");
-        await documents.ReplaceAsync(Vessels.Nasha, spanless, copy.ETag, None);
-        await AddUnreadableAsync(documents, null, expected[0]);
-        StoredDocument same = (
-            await documents.ReadAsync(Vessels.Nasha, expected[0], None)
-        )!;
-        JsonObject sameSpanless = (JsonObject)same.Body.DeepClone();
-        sameSpanless.Remove("start");
-        sameSpanless.Remove("end");
-        await documents.ReplaceAsync(
-            Vessels.Nasha,
-            sameSpanless,
-            same.ETag,
+        await AddSpanlessAsync(documents, "no-span-old-shape", true);
+
+        Result<SegmentsRun> ran = await processor.RunAsync(
+            new SegmentRunRequest(Vessels.Nasha)
+            {
+                Apply = true,
+                Reprocess = true,
+            },
             None
         );
+
+        Assert.True(ran.IsSuccess, ran.Error?.Message);
+        Assert.Equal(expected, await IdsAsync(documents));
+    }
+
+    [Fact]
+    public async Task AHiddenDocumentWithNoReadableSpanIsCountedRefusedUnconfirmedAndDeletedConfirmed()
+    {
+        FakeLogbookDocuments documents = new();
+        (PassageLogProcessor processor, _, _) = await CosmosRigAsync(documents);
+        List<string> expected = await IdsAsync(documents);
+        await AddSpanlessAsync(documents, "no-span-hidden", false);
+        List<string> before = await IdsAsync(documents);
+
+        Result<SegmentsRun> dry = await processor.RunAsync(
+            new SegmentRunRequest(Vessels.Nasha) { Reprocess = true },
+            None
+        );
+        Result<SegmentsRun> refused = await processor.RunAsync(
+            new SegmentRunRequest(Vessels.Nasha)
+            {
+                Apply = true,
+                Reprocess = true,
+            },
+            None
+        );
+        Assert.True(dry.IsSuccess, dry.Error?.Message);
+        Assert.Equal(1, dry.Value.HiddenLost);
+        Assert.Equal(1, dry.Value.Removed);
+        Assert.True(refused.IsFailure);
+        Assert.Equal(ErrorKind.Validation, refused.Error!.Kind);
+        Assert.Contains("confirm", refused.Error.FieldErrors!.Keys);
+        Assert.Equal(before, await IdsAsync(documents));
+
+        Result<SegmentsRun> ran = await ReprocessAsync(processor);
+
+        Assert.True(ran.IsSuccess, ran.Error?.Message);
+        Assert.Equal(1, ran.Value.HiddenLost);
+        Assert.Equal(expected, await IdsAsync(documents));
+    }
+
+    [Fact]
+    public async Task ADocumentWithNoReadableSpanIsKeptWhenThereIsNoGpsFixAtAll()
+    {
+        FakeLogbookDocuments documents = new();
+        (PassageLogProcessor processor, CosmosSegmentStore store, _) =
+            await CosmosRigAsync(documents);
+        await AddSpanlessAsync(documents, "no-span-hidden", false);
+        List<string> before = await IdsAsync(documents);
+        FakeTimeProvider time = new(
+            new DateTimeOffset(2031, 6, 1, 0, 0, 0, TimeSpan.Zero)
+        );
+        PassageLogProcessor empty = new(
+            new InMemoryGpsFixStore(),
+            store,
+            new LegStaySplitter(FakeZones.Always("UTC")),
+            NoPositionCountries.Instance,
+            new InMemoryAuditLog(),
+            TestRules.Source(null, "UTC"),
+            new SettingsReader(new InMemorySettingsStore(), time),
+            time
+        );
+
+        Result<SegmentsRun> ran = await ReprocessAsync(empty);
+
+        Assert.True(ran.IsSuccess, ran.Error?.Message);
+        Assert.Equal(before, await IdsAsync(documents));
+    }
+
+    [Fact]
+    public async Task AReadableSpanOutsideTheRangeSurvivesWhileOneWithNoSpanGoes()
+    {
+        FakeLogbookDocuments documents = new();
+        (PassageLogProcessor processor, _, _) = await CosmosRigAsync(documents);
+        List<string> expected = await IdsAsync(documents);
+        await AddSpanlessAsync(documents, "no-span-old-shape", true);
+        await AddSpanlessAsync(documents, "outside-readable", true);
+        StoredDocument outside = (
+            await documents.ReadAsync(Vessels.Nasha, "outside-readable", None)
+        )!;
+        JsonObject moved = (JsonObject)outside.Body.DeepClone();
+        moved["start"] = 978_307_200_000L;
+        moved["end"] = 978_310_800_000L;
+        await documents.ReplaceAsync(Vessels.Nasha, moved, outside.ETag, None);
 
         Result<SegmentsRun> ran = await ReprocessAsync(processor);
 
         Assert.True(ran.IsSuccess, ran.Error?.Message);
         List<string> after = await IdsAsync(documents);
-        Assert.Contains("no-span-old-shape", after);
+        Assert.DoesNotContain("no-span-old-shape", after);
+        Assert.Contains("outside-readable", after);
         Assert.Equal(expected.Count + 1, after.Count);
-        Assert.Contains(expected[0], after);
+    }
+
+    private static PassageLogProcessor ProcessorFor(
+        CosmosSegmentStore store,
+        IGpsFixStore gpsFixes
+    )
+    {
+        FakeTimeProvider time = new(
+            new DateTimeOffset(2031, 6, 1, 0, 0, 0, TimeSpan.Zero)
+        );
+        return new PassageLogProcessor(
+            gpsFixes,
+            store,
+            new LegStaySplitter(FakeZones.Always("UTC")),
+            NoPositionCountries.Instance,
+            new InMemoryAuditLog(),
+            TestRules.Source(null, "UTC"),
+            new SettingsReader(new InMemorySettingsStore(), time),
+            time
+        );
+    }
+
+    // The anonymous answer as the times of its passages and stays.
+    private static async Task<List<DateTimeOffset>> PublicTimesAsync(
+        CosmosSegmentStore store,
+        InMemoryGpsFixStore gpsFixes
+    )
+    {
+        FakeTimeProvider time = new(
+            new DateTimeOffset(2031, 6, 1, 0, 0, 0, TimeSpan.Zero)
+        );
+        Result<PublicPassageSet> answer = await PublicSource(
+                gpsFixes,
+                store,
+                time
+            )
+            .GetAsync(Vessels.Nasha, None);
+        Assert.True(answer.IsSuccess, answer.Error?.Message);
+        return
+        [
+            .. answer
+                .Value.Passages.SelectMany(passage =>
+                    new[] { passage.StartedAt, passage.EndedAt }
+                )
+                .Concat(
+                    answer.Value.Stays.SelectMany(stay =>
+                        new[] { stay.StartedAt, stay.EndedAt }
+                    )
+                ),
+        ];
+    }
+
+    private static async Task<SegmentListResponse> OwnerAnswerAsync(
+        CosmosSegmentStore store,
+        InMemoryGpsFixStore gpsFixes
+    )
+    {
+        FakeTimeProvider time = new(
+            new DateTimeOffset(2031, 6, 1, 0, 0, 0, TimeSpan.Zero)
+        );
+        SegmentsApi api = new(
+            store,
+            gpsFixes,
+            new TestOptionsMonitor<SegmentOptions>(new SegmentOptions()),
+            new RoleGuard(),
+            time,
+            new Microsoft.Extensions.Logging.Testing.FakeLogger<SegmentsApi>()
+        );
+        Result<SegmentListResponse> owner = await api.GetSegmentsAsync(
+            LogbookApiFixture.Owner,
+            new SegmentsQuery(),
+            None
+        );
+        Assert.True(owner.IsSuccess, owner.Error?.Message);
+        return owner.Value;
+    }
+
+    private static Task<Result<SegmentsRun>> UnconfirmedAsync(
+        PassageLogProcessor processor,
+        bool apply
+    ) =>
+        processor.RunAsync(
+            new SegmentRunRequest(Vessels.Nasha)
+            {
+                Apply = apply,
+                Reprocess = true,
+            },
+            None
+        );
+
+    // A copy of the first stored document under a new id, changed by edit.
+    private static async Task AddDocAsync(
+        FakeLogbookDocuments documents,
+        string id,
+        Action<JsonObject> edit
+    )
+    {
+        StoredDocument source = (
+            await documents.ReadAsync(
+                Vessels.Nasha,
+                (await IdsAsync(documents))[0],
+                None
+            )
+        )!;
+        JsonObject copy = (JsonObject)source.Body.DeepClone();
+        copy["id"] = id;
+        copy.Remove("stayKind");
+        copy.Remove("stayKindSource");
+        copy.Remove("place");
+        copy.Remove("placeSource");
+        edit(copy);
+        await documents.CreateAsync(Vessels.Nasha, copy, None);
+    }
+
+    private static void RemoveSpan(JsonObject body)
+    {
+        body.Remove("start");
+        body.Remove("end");
+    }
+
+    [Fact]
+    public async Task AHiddenSpanlessDocumentSurvivesAFaultAtTheDeleteAndGoesOnTheRetryAndTheTakeoverWithTheSameAnswers()
+    {
+        FakeLogbookDocuments documents = new();
+        (_, CosmosSegmentStore store, InMemoryGpsFixStore gpsFixes) =
+            await CosmosRigAsync(documents);
+        List<DateTimeOffset> publicBefore = await PublicTimesAsync(
+            store,
+            gpsFixes
+        );
+        Assert.NotEmpty(publicBefore);
+        await AddDocAsync(documents, "no-span-hidden", body =>
+        {
+            RemoveSpan(body);
+            body["publicVisible"] = false;
+        });
+
+        documents.DeleteStatus = DocumentStatus.PreconditionFailed;
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            ReprocessAsync(ProcessorFor(store, gpsFixes))
+        );
+
+        // A stored document with no span makes the reads fail (the real
+        // store: InvalidDataException): no answer, nothing hidden is shown.
+        Assert.Contains("no-span-hidden", await IdsAsync(documents));
+        await Assert.ThrowsAnyAsync<Exception>(() =>
+            PublicTimesAsync(store, gpsFixes)
+        );
+        await Assert.ThrowsAnyAsync<Exception>(() =>
+            OwnerAnswerAsync(store, gpsFixes)
+        );
+
+        // The retry, then a takeover by a fresh processor that finds nothing.
+        documents.DeleteStatus = null;
+        Result<SegmentsRun> retry = await ReprocessAsync(
+            ProcessorFor(store, gpsFixes)
+        );
+        Assert.True(retry.IsSuccess, retry.Error?.Message);
+        Assert.DoesNotContain("no-span-hidden", await IdsAsync(documents));
+        Assert.Equal(publicBefore, await PublicTimesAsync(store, gpsFixes));
+        Result<SegmentsRun> takeover = await ReprocessAsync(
+            ProcessorFor(store, gpsFixes)
+        );
+        Assert.True(takeover.IsSuccess, takeover.Error?.Message);
+        Assert.Equal(publicBefore, await PublicTimesAsync(store, gpsFixes));
+        Assert.DoesNotContain(
+            (await OwnerAnswerAsync(store, gpsFixes)).Segments,
+            shown => shown.PublicVisible == false
+        );
+    }
+
+    [Fact]
+    public async Task AfterAConfirmedReprocessTheReplacementLegIsPublicBesideNothingHidden()
+    {
+        FakeLogbookDocuments documents = new();
+        (_, CosmosSegmentStore store, InMemoryGpsFixStore gpsFixes) =
+            await CosmosRigAsync(documents);
+        List<DateTimeOffset> publicBefore = await PublicTimesAsync(
+            store,
+            gpsFixes
+        );
+        await AddDocAsync(documents, "no-span-hidden-leg", body =>
+        {
+            RemoveSpan(body);
+            body["publicVisible"] = false;
+        });
+
+        Result<SegmentsRun> ran = await ReprocessAsync(
+            ProcessorFor(store, gpsFixes)
+        );
+
+        Assert.True(ran.IsSuccess, ran.Error?.Message);
+        Assert.Equal(1, ran.Value.HiddenLost);
+        Assert.Equal(publicBefore, await PublicTimesAsync(store, gpsFixes));
+        Assert.All((await OwnerAnswerAsync(store, gpsFixes)).Segments, shown =>
+            Assert.NotEqual(false, shown.PublicVisible)
+        );
+    }
+
+    [Theory]
+    [InlineData("stay", "kind")]
+    [InlineData("stay", "place")]
+    [InlineData("stay", "badKind")]
+    [InlineData("stay", "badPlace")]
+    [InlineData("other", "kind")]
+    [InlineData("other", "place")]
+    [InlineData("other", "badKind")]
+    [InlineData("other", "badPlace")]
+    public async Task ASpanlessDocumentWithAnOwnerChoiceOfAnyIdShapeIsCountedRefusedUnconfirmedAndDeletedConfirmed(
+        string idShape,
+        string choice
+    )
+    {
+        FakeLogbookDocuments documents = new();
+        (_, CosmosSegmentStore store, InMemoryGpsFixStore gpsFixes) =
+            await CosmosRigAsync(documents);
+        List<string> expected = await IdsAsync(documents);
+        string id =
+            idShape == "stay" ? "segment:nasha:stay:42" : "no-span-old-shape";
+        await AddDocAsync(documents, id, body =>
+        {
+            RemoveSpan(body);
+            switch (choice)
+            {
+                case "kind":
+                    body["stayKind"] = "Mooring";
+                    body["stayKindSource"] = "Owner";
+                    break;
+                case "place":
+                    body["place"] = "Old Bay";
+                    body["placeSource"] = "Owner";
+                    break;
+                case "badKind":
+                    body["stayKind"] = "Nonsense";
+                    body["stayKindSource"] = "Owner";
+                    break;
+                default:
+                    body["place"] = "No source";
+                    break;
+            }
+        });
+        List<string> before = await IdsAsync(documents);
+        PassageLogProcessor processor = ProcessorFor(store, gpsFixes);
+
+        Result<SegmentsRun> dry = await UnconfirmedAsync(processor, false);
+        Result<SegmentsRun> refused = await UnconfirmedAsync(processor, true);
+
+        Assert.True(dry.IsSuccess, dry.Error?.Message);
+        Assert.True(dry.Value.Loss.Total > 0, "counted in the dry run");
+        Assert.Equal(1, dry.Value.Removed);
+        Assert.True(refused.IsFailure);
+        Assert.Equal(ErrorKind.Validation, refused.Error!.Kind);
+        Assert.Equal(before, await IdsAsync(documents));
+
+        Result<SegmentsRun> ran = await ReprocessAsync(processor);
+
+        Assert.True(ran.IsSuccess, ran.Error?.Message);
+        Assert.Equal(expected, await IdsAsync(documents));
+    }
+
+    [Theory]
+    [InlineData("start", "inside", false, true)]
+    [InlineData("start", "inside", true, true)]
+    [InlineData("start", "before", false, false)]
+    [InlineData("start", "before", true, false)]
+    [InlineData("end", "after", false, false)]
+    [InlineData("end", "after", true, false)]
+    [InlineData("end", "inside", false, true)]
+    [InlineData("end", "inside", true, true)]
+    public async Task ADocumentWithOneReadableBoundIsJudgedByThatBound(
+        string bound,
+        string where,
+        bool hidden,
+        bool deleted
+    )
+    {
+        FakeLogbookDocuments documents = new();
+        (_, CosmosSegmentStore store, InMemoryGpsFixStore gpsFixes) =
+            await CosmosRigAsync(documents);
+        List<string> expected = await IdsAsync(documents);
+        GpsFixTimeBounds range = (
+            await gpsFixes.TimeBoundsAsync(Vessels.Nasha, None)
+        ).Value!;
+        DateTimeOffset at = where switch
+        {
+            "inside" => range.Oldest + ((range.Newest - range.Oldest) / 2),
+            "before" => range.Oldest.AddDays(-30),
+            _ => range.Newest.AddDays(30),
+        };
+        await AddDocAsync(documents, "one-bound", body =>
+        {
+            RemoveSpan(body);
+            body[bound] = at.ToUnixTimeMilliseconds();
+            body["publicVisible"] = !hidden;
+        });
+        PassageLogProcessor processor = ProcessorFor(store, gpsFixes);
+
+        if (hidden && deleted)
+        {
+            Result<SegmentsRun> refused = await UnconfirmedAsync(
+                processor,
+                true
+            );
+            Assert.True(refused.IsFailure);
+            Assert.Contains("one-bound", await IdsAsync(documents));
+        }
+
+        Result<SegmentsRun> ran = await ReprocessAsync(processor);
+
+        Assert.True(ran.IsSuccess, ran.Error?.Message);
+        List<string> after = await IdsAsync(documents);
+        Assert.Equal(deleted, !after.Contains("one-bound"));
+        Assert.Equal(
+            deleted ? expected.Count : expected.Count + 1,
+            after.Count
+        );
+    }
+
+    [Fact]
+    public async Task ASpanlessDocumentWithTheIdOfANewSegmentIsReplacedNotDuplicated()
+    {
+        FakeLogbookDocuments documents = new();
+        (PassageLogProcessor processor, _, _) = await CosmosRigAsync(documents);
+        List<string> expected = await IdsAsync(documents);
+        StoredDocument same = (
+            await documents.ReadAsync(Vessels.Nasha, expected[0], None)
+        )!;
+        JsonObject spanless = (JsonObject)same.Body.DeepClone();
+        RemoveSpan(spanless);
+        await documents.ReplaceAsync(Vessels.Nasha, spanless, same.ETag, None);
+
+        Result<SegmentsRun> ran = await ReprocessAsync(processor);
+
+        Assert.True(ran.IsSuccess, ran.Error?.Message);
+        Assert.Equal(expected, await IdsAsync(documents));
+        Assert.NotNull(
+            (await documents.ReadAsync(Vessels.Nasha, expected[0], None))!.Body[
+                "start"
+            ]
+        );
     }
 
     private static Task<Result<SegmentsRun>> ReprocessAsync(
@@ -718,6 +1131,29 @@ public sealed class ReprocessFaultMatrixFacts
                 .Select(document => document.Body["id"]!.ToString())
                 .Order(StringComparer.Ordinal),
         ];
+
+    // A copy of the first stored segment with its start and end removed, as an
+    // old shape would hold it, with the given public flag.
+    private static async Task AddSpanlessAsync(
+        FakeLogbookDocuments documents,
+        string id,
+        bool publicVisible
+    )
+    {
+        StoredDocument source = (
+            await documents.ReadAsync(
+                Vessels.Nasha,
+                (await IdsAsync(documents))[0],
+                None
+            )
+        )!;
+        JsonObject copy = (JsonObject)source.Body.DeepClone();
+        copy["id"] = id;
+        copy.Remove("start");
+        copy.Remove("end");
+        copy["publicVisible"] = publicVisible;
+        await documents.CreateAsync(Vessels.Nasha, copy, None);
+    }
 
     // Breaks one stored document so it cannot be read: a new id (copied from
     // the first one), or the id of an existing one (replaced in place).

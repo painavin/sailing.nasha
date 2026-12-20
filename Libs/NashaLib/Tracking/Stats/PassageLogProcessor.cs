@@ -1128,6 +1128,7 @@ public sealed class PassageLogProcessor(
             Lease.LongestGapMs
         );
 
+        HashSet<string>? dryIds = null;
         // The dry pass tells what the Owner would lose. It is skipped when
         // nothing is at stake or the loss is confirmed; the counts then come
         // from the write pass.
@@ -1177,6 +1178,8 @@ public sealed class PassageLogProcessor(
             {
                 return Error.Validation("confirm", LossMessage(planned.Loss));
             }
+
+            dryIds = plannedIds;
         }
 
         ReprocessRun state = new(listing);
@@ -1196,6 +1199,7 @@ public sealed class PassageLogProcessor(
         // (a segment outside it is never deleted); a failed delete fails the
         // run.
         HashSet<string> writtenIds = [.. state.WrittenIds];
+        WarnWhenAKeptChoiceIsNotWritten(listing, dryIds, writtenIds);
         List<StoredLegVisibility> covered = InRange(
             listing,
             bounds,
@@ -1276,10 +1280,44 @@ public sealed class PassageLogProcessor(
             };
     }
 
+    // The loss count assumed the dry pass's ids; one it treated as kept that
+    // the write pass did not write is about to be deleted, so say so loudly.
+    private void WarnWhenAKeptChoiceIsNotWritten(
+        IReadOnlyList<StoredLegVisibility> listing,
+        HashSet<string>? dryIds,
+        HashSet<string> writtenIds
+    )
+    {
+        if (dryIds is null)
+        {
+            return;
+        }
+
+        string[] missing =
+        [
+            .. listing
+                .Where(item =>
+                    HasOwnerChoice(item)
+                    && dryIds.Contains(item.Id)
+                    && !writtenIds.Contains(item.Id)
+                )
+                .Select(item => item.Id),
+        ];
+        if (missing.Length > 0)
+        {
+            logger?.LogError(
+                "Run {RunId}: {Count} Owner choices the loss count treated as kept were not written and will be deleted: {Ids}",
+                Lease.RunId,
+                missing.Length,
+                string.Join(", ", missing)
+            );
+        }
+    }
+
     // The listed segments this run covers: the span lies inside the oldest
-    // GPS fix to the pinned end. One that straddles the oldest GPS fix or lies
-    // outside is kept, and so is one with no readable span, unless its id is a
-    // new segment's (then it is replaced anyway).
+    // GPS fix to the pinned end; one that straddles or lies outside is kept. A
+    // document with no readable start and end is covered whenever a range
+    // exists; with one bound readable, that bound must lie inside the range.
     private static List<StoredLegVisibility> InRange(
         IReadOnlyList<StoredLegVisibility> listing,
         GpsFixTimeBounds? bounds,
@@ -1288,15 +1326,24 @@ public sealed class PassageLogProcessor(
         [
             .. listing.Where(item =>
                 newIds.Contains(item.Id)
-                || (
-                    bounds is not null
-                    && item.Start is { } start
-                    && item.End is { } end
-                    && start >= bounds.Oldest
-                    && end < ReadEndOf(bounds)
-                )
+                || (bounds is not null && IsInside(item, bounds))
             ),
         ];
+
+    private static bool IsInside(
+        StoredLegVisibility item,
+        GpsFixTimeBounds bounds
+    )
+    {
+        DateTimeOffset readEnd = ReadEndOf(bounds);
+        return (item.Start, item.End) switch
+        {
+            (null, null) => true,
+            ({ } start, null) => start >= bounds.Oldest && start < readEnd,
+            (null, { } end) => end >= bounds.Oldest && end < readEnd,
+            ({ } start, { } end) => start >= bounds.Oldest && end < readEnd,
+        };
+    }
 
     // Something the Owner set (or an old-shape document that may hold it).
     private static bool HasOwnerChoice(StoredLegVisibility item) =>
@@ -1339,7 +1386,7 @@ public sealed class PassageLogProcessor(
     public static string HiddenLossMessage(int lost) =>
         string.Create(
             CultureInfo.InvariantCulture,
-            $"{lost} hidden {(lost == 1 ? "passage has" : "passages have")} no matching leg after this reprocess (no leg starts at the same time). A leg over the same time is hidden in its place; check the passages afterwards and hide again any that you want hidden. Confirm to reprocess anyway."
+            $"{lost} hidden {(lost == 1 ? "passage has" : "passages have")} no matching leg after this reprocess (no leg starts at the same time). A leg over the same time is hidden in its place; a hidden passage whose time cannot be read is removed, and its replacement is NOT hidden unless it overlaps a hidden leg whose time can be read. Check the passages afterwards and hide again any that you want hidden. Confirm to reprocess anyway."
         );
 
     // The Leg-only text is kept as it was; Stays and kinds add their own

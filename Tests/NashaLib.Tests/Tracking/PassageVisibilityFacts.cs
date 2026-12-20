@@ -798,7 +798,7 @@ public sealed class PassageVisibilityProcessingFacts
         );
         Assert.True(second.IsSuccess, second.Error?.Message);
         Assert.Contains(
-            "1 hidden passage had no matching leg (a leg over the same time is hidden in its place): check the passages and hide again any you want hidden",
+            "1 hidden passage had no matching leg (a leg over the same time is hidden in its place, but one whose time could not be read is not replaced hidden): check the passages and hide again any you want hidden",
             finished.Message,
             StringComparison.Ordinal
         );

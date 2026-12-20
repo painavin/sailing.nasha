@@ -396,7 +396,7 @@ public sealed class ProcessApi(
         {
             text += string.Create(
                 CultureInfo.InvariantCulture,
-                $"; {lost} hidden {Plural(lost, "passage")} had no matching leg (a leg over the same time is hidden in its place): check the passages and hide again any you want hidden"
+                $"; {lost} hidden {Plural(lost, "passage")} had no matching leg (a leg over the same time is hidden in its place, but one whose time could not be read is not replaced hidden): check the passages and hide again any you want hidden"
             );
         }
 
