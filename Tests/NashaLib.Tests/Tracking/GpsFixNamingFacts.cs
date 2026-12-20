@@ -1,3 +1,17 @@
+/*
+ * Module Name
+ *
+ *      GpsFixNamingFacts.cs
+ *
+ * Abstract
+ *
+ *      Tests: GPS fix naming.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 // Facts about the word "fix": a position report is always a "GPS fix" (GpsFix,
 // gps-fix), never a bare "fix", so it is not confused with a bug fix. The
 // allow-list below is every line that keeps the bare word on purpose (the

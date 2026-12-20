@@ -22,6 +22,8 @@ using System.Threading;
 using System.Threading.Tasks;
 using NashaLib.Common;
 using NashaLib.Logbook;
+using NashaLib.Notify;
+using NashaLib.Settings;
 using Xunit;
 
 namespace NashaLib.Tests;
@@ -194,6 +196,36 @@ public class VerifyRulesFacts
             Assert.Single(check.Notes),
             StringComparison.Ordinal
         );
+    }
+
+    [Fact]
+    public void Check2NamesTheStoresOwnTypeConstants()
+    {
+        Assert.Equal("setting", SettingDocuments.DocumentType);
+        Assert.Equal("test-alarm", TestAlarmRecord.DocumentType);
+    }
+
+    [Theory]
+    [InlineData("setting", "alerts:pushover-token")]
+    [InlineData("setting", "settings:alerts")]
+    [InlineData("test-alarm", "test-alarm:nasha")]
+    [InlineData("public-passages", "public-passages:nasha")]
+    [InlineData("segment", "segment:nasha:1")]
+    [InlineData("lifetime-stats", "lifetime-stats:nasha")]
+    [InlineData("tracking-run", "tracking-run:nasha")]
+    public void Check2KnowsTheDocumentTypesTheStoreWrites(
+        string type,
+        string id
+    )
+    {
+        JsonObject document = new()
+        {
+            ["id"] = id,
+            ["type"] = type,
+            ["vesselId"] = Vessels.Nasha,
+        };
+
+        Assert.Equal(0, Run(2, document).Problems);
     }
 
     [Fact]

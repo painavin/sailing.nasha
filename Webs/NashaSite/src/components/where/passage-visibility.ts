@@ -33,6 +33,10 @@ export const VISIBILITY_SIGNED_OUT =
 
 // Plain words only: no id, no status number.
 export function failureText(failure: ApiFailure): string {
+  // A 409 is "Processing is running": the server's own words say what to do.
+  if (failure.status === 409 && failure.problem?.detail) {
+    return failure.problem.detail;
+  }
   return failure.kind === 'unauthorized' || failure.kind === 'forbidden'
     ? VISIBILITY_SIGNED_OUT
     : VISIBILITY_FAILED;

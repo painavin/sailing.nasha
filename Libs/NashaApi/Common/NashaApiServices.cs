@@ -75,6 +75,7 @@ public static class NashaApiServices
         services.AddSingleton<IRateLimiter, RateLimiter>();
         services.AddSingleton<HealthApi>();
         services.AddSingleton<PrincipalReader>();
+        services.AddSingleton<CrossSiteCheck>();
         services.AddSingleton<RoleGuard>();
         services.AddSingleton<RolesApi>();
         services.AddSingleton<MeApi>();

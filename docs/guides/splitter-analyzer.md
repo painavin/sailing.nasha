@@ -1,6 +1,6 @@
 # Splitter analyzer (local only)
 
-> Last updated: 2026-12-19. The server side and the page are built; the page is a local development tool.
+> Last updated: 2026-12-20 (the build output is named as code, not linked; `.prettierignore` skips the lockfile). The server side and the page are built; the page is a local development tool.
 
 A developer tool for looking inside the Leg and Stay splitter ([GPS fix processing §5.3](../architecture/tracking/gps-fix-processing.md#53-the-splitter-legstaysplitter)). It reads the GPS fixes in **your local database**, runs the real `LegStaySplitter` on a window of them with a trace switched on, and answers with the GPS fixes, the splitter's decisions and the segments, as JSON for a page to play back. **It is never deployed, never public and never in the site build.**
 
@@ -25,7 +25,7 @@ cd Apps/NashaWeb/Local/ui
 pnpm install
 pnpm build        # type check, then Vite builds into Apps/NashaWeb/Local/page (git-ignored)
 pnpm test         # vitest: playback clock, breakpoints, backdate repaint, filters, formatting, answer guards
-pnpm lint && pnpm format:check
+pnpm lint && pnpm format:check   # .prettierignore skips pnpm-lock.yaml
 ```
 
 Rebuild NashaWeb (`dotnet build`) after `pnpm build`: a `Content` item copies the built page next to the app. Until the page is built `/local/splitter/` answers 404 and says how to build it. `pnpm dev` serves the page from Vite on port 5183 and proxies `/local/splitter/api` and the basemap routes to a NashaWeb already running on 7183.
@@ -270,7 +270,7 @@ A summary per K for a scrubber: `{ "accepted": 541, "prefixes": [ { "k": 50, "se
 
 ### `GET /local/splitter/` and `/local/splitter/<file>`
 
-Files of the page from [`Apps/NashaWeb/Local/page/`](../../Apps/NashaWeb/Local/page/) (copied next to the app on build); nothing outside that folder is served.
+Files of the page from `Apps/NashaWeb/Local/page/` (a git-ignored build output; copied next to the app on build); nothing outside that folder is served.
 
 ## 4. The trace events
 

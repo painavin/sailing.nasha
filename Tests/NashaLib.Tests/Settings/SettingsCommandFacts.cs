@@ -1,3 +1,17 @@
+/*
+ * Module Name
+ *
+ *      SettingsCommandFacts.cs
+ *
+ * Abstract
+ *
+ *      Tests: settings command.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 // Facts about the NashaApp settings verbs: the audit actor, the ETag check,
 // --file for lists and no echo of a bad value.
 using System;

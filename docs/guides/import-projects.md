@@ -1,6 +1,6 @@
 # Importing the old projects sheet
 
-> Last updated: 2026-12-11 (one-off `import projects` plus the `logbook` verbs `carry-over-costs`, `migrate-statuses`, `verify`, `clean-pending`, `reassign-person`, `retire-person` and `people`, each with its own section). A one-off: delete this guide and the verb once the import has been run in production and checked.
+> Last updated: 2026-12-20 (check 2 knows the setting and test-alarm documents; one-off `import projects` plus the `logbook` verbs `carry-over-costs`, `migrate-statuses`, `verify`, `clean-pending`, `reassign-person`, `retire-person` and `people`, each with its own section). A one-off: delete this guide and the verb once the import has been run in production and checked.
 > Part of project tracking ([architecture §8](../architecture/logbook/logbook.md)).
 > Code: `Libs/NashaLib/Logbook/Commands/ImportProjectsCommand.cs` (the verb) and `Libs/NashaLib/Logbook/Domain/ProjectSheetImport.cs` (the pure mapping).
 
@@ -250,7 +250,7 @@ Person ids are object ids, so keep a pasted report out of the repo.
 | # | Check (problem when...) |
 |---|---|
 | 1 | a project's status isn't one of Planned, Active, Blocked, Complete, Cancelled (the retired InProgress and Testing are counted separately) |
-| 2 | a document's `vesselId` is missing or isn't the vessel's, or its type isn't project, task, note or person (the document counts by type are printed) |
+| 2 | a document's `vesselId` is missing or isn't the vessel's, or its type isn't one the store writes: project, task, note, person, segment, tracking run, lifetime stats, setting, test alarm (or the retired public passages), the list in `VerifyRules` (the document counts by type are printed) |
 | 3 | a project's or task's `assignedTo` has no `person:{oid}` document (informational counts of unowned projects and unassigned tasks) |
 | 4 | a task or note's project doesn't exist |
 | 5 | a project still has the legacy `actualCost`, has a budget but no currency, or a negative budget; a note's cost is negative or its project has no currency |

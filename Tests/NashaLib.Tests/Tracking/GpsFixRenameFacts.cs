@@ -1,3 +1,17 @@
+/*
+ * Module Name
+ *
+ *      GpsFixRenameFacts.cs
+ *
+ * Abstract
+ *
+ *      Tests: GPS fix rename.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 // Facts for the GPS fix rename (clean break): the new stored names, an import
 // into an empty store, and an old local database.
 using System;

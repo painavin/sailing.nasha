@@ -1,3 +1,17 @@
+/*
+ * Module Name
+ *
+ *      SegmentsApiFacts.cs
+ *
+ * Abstract
+ *
+ *      Tests: segments api.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 // The segments route (D0): private to Crew and up through the API, NashaWeb and
 // the Functions trigger; never anonymous.
 using System;

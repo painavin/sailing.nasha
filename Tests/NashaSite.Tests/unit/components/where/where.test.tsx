@@ -457,6 +457,24 @@ describe('requestVisibility', () => {
     );
   });
 
+  it("shows the server's words for a 409 Busy and keeps nothing changed", async () => {
+    const detail = 'Processing is running, try again in a few minutes.';
+    const put = vi.fn(() =>
+      Promise.resolve({
+        response: new Response(null, { status: 409 }),
+        error: { title: 'Conflict', detail },
+      }),
+    );
+
+    const outcome = await requestVisibility(
+      { PUT: put } as unknown as Client<paths>,
+      'a',
+      false,
+    );
+
+    expect(outcome).toEqual({ ok: false, message: detail });
+  });
+
   it('answers a plain message for a refusal, a server error and no answer at all', async () => {
     const forbidden = await requestVisibility(
       clientAnswering(new Response(null, { status: 403 })).client,

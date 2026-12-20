@@ -117,7 +117,11 @@ const { active } = Astro.props;
     opacity: 0;
     pointer-events: none;
     color: var(--color-accent);
-    transition: opacity 150ms;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .edge {
+      transition: opacity 150ms;
+    }
   }
   .edge-l {
     left: -20px;
@@ -192,12 +196,22 @@ const { active } = Astro.props;
       showPeek();
       updateEdges();
     };
+    // A smooth scroll ignores prefers-reduced-motion, so choose per click.
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
     const step = (dir: number) =>
-      tabs.scrollBy({ left: dir * tabs.clientWidth * 0.6, behavior: 'smooth' });
+      tabs.scrollBy({
+        left: dir * tabs.clientWidth * 0.6,
+        behavior: reduced.matches ? 'auto' : 'smooth',
+      });
     wrap.querySelector('.edge-l')?.addEventListener('click', () => step(-1));
     wrap.querySelector('.edge-r')?.addEventListener('click', () => step(1));
     tabs.addEventListener('scroll', updateEdges, { passive: true });
-    window.addEventListener('resize', refresh);
+    // One refresh per frame: a resize fires many times while dragging.
+    let resizeFrame = 0;
+    window.addEventListener('resize', () => {
+      cancelAnimationFrame(resizeFrame);
+      resizeFrame = requestAnimationFrame(refresh);
+    });
     document.addEventListener(TABS_CHANGED_EVENT, refresh);
     tabs
       .querySelector('[aria-current="page"]')

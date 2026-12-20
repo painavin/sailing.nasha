@@ -31,6 +31,10 @@ export const STAY_KIND_SIGNED_OUT =
 
 // Plain words only: no id, no status number.
 export function stayKindFailureText(failure: ApiFailure): string {
+  // A 409 is "Processing is running": the server's own words say what to do.
+  if (failure.status === 409 && failure.problem?.detail) {
+    return failure.problem.detail;
+  }
   return failure.kind === 'unauthorized' || failure.kind === 'forbidden'
     ? STAY_KIND_SIGNED_OUT
     : STAY_KIND_FAILED;

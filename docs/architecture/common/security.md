@@ -1,7 +1,7 @@
 # Security model
 
 > Feature: [Roles and area access](../../features.md#roles-and-area-access), [Sign-in and account](../../features.md#sign-in-and-account), [Audit log](../../features.md#audit-log), [Hosting and cost](../../features.md#hosting-and-cost).
-> Last updated: 2026-12-15 (moved here from the architecture overview: roles and area visibility, Azure access, deploys, local development and environments).
+> Last updated: 2026-12-20 (the cross-site check, section 6; earlier 2026-12-15: moved here from the architecture overview: roles and area visibility, Azure access, deploys, local development and environments).
 > The cross-cutting security rules. Sign-in and how roles reach the API are in [people](../people/people.md#5-sign-in-and-how-roles-reach-the-api); the boat token is in [boat check-in](../boat/boat-checkin.md); the stores are in [storage](storage.md).
 
 ## 1. Roles and visibility by area and role
@@ -85,3 +85,34 @@ A test environment can be added later without template changes.
 | The audit log container and its retention | [storage §2](storage.md#2-blob-storage-svnashastorage-keys-disabled-entra-only) |
 | Location privacy rules | [GPS fix privacy](../tracking/gps-fix-privacy.md) |
 | Security headers, the content security policy | [site plumbing](../site/site-plumbing.md) |
+
+## 6. The cross-site check
+
+A page on another site can make a signed-in person's browser send a request to our API with their cookie. A JSON body or a `PUT` or `DELETE` needs a CORS preflight that we never answer, so those are safe. A **`POST` with no body** is a "simple" request and needs none, so it needs its own guard (review item R-025, 2026-12-20, Navin: "implement this"). The Static Web Apps cookie's `SameSite` attribute was never verified, so the guard does not depend on it.
+
+**The standard followed:** [Fetch Metadata](https://web.dev/articles/fetch-metadata) (`Sec-Fetch-Site`), with the `Origin` header as the fallback, the same order as Go's `http.CrossOriginProtection`. ASP.NET Core antiforgery needs a token and a form flow, and CORS does not stop a simple request from being sent, so neither fits a token-less Functions API. One class, `Libs/NashaApi/Common/Http/CrossSiteCheck.cs`, holds the rule; both hosts call it.
+
+| `Sec-Fetch-Site` | `Origin` | Answer |
+|---|---|---|
+| `same-origin`, `none` (any letter case) | anything | allowed |
+| `cross-site` (any letter case) | anything | **403** |
+| any other value (`same-site` too: a sibling subdomain is same-site and carries the cookie, and our own pages are same-origin), an empty value, or the header more than once | anything | **403** |
+| absent | absent | allowed (not a browser, or an old one: current browsers always send Origin on a cross-origin POST) |
+| absent | the site's own origin (`Nasha:Site:PublicUrl`) or the request's own scheme, host and port | allowed |
+| absent | `null`, another origin, a path, or more than one value | **403** |
+
+The refusal is one fixed Problem Details body (`403`, detail "cross-site request refused"), the same for every caller, so it says nothing about whether the caller is signed in. It runs **first**: before the role check, any read of the body, the rate limiter, a store, the audit log or Pushover, so a refused request has no effect and a cross-site page cannot use up a visitor's rate-limit budget.
+
+**Where it is applied** (NashaFn: `LogbookHttp.RefuseCrossSite` at the top of the trigger; NashaWeb: the `RejectCrossSite()` endpoint filter):
+
+| Route | Why |
+|---|---|
+| `POST alerts/pushover/subscribe`, `POST alerts/pushover/unsubscribe`, `POST alerts/check-subscribers`, `DELETE alerts/people/{id}/email`, `DELETE alerts/people/{id}/pushover` | no body: change who is alerted or call Pushover |
+| `POST .../attachments/{id}/upload`, `POST .../attachments/{id}/complete`, `POST vessels/{id}/posts/{id}/media/{id}/complete` | no body: change an upload's state |
+| `POST visits` (the anonymous beacon) | a cross-site page could otherwise add false visits from a visitor's address; Navin, 2026-12-20 |
+
+Every other mutating route reads a body that must be JSON (`BoundedJson` and `LogbookHttp.ReadBodyAsync` refuse any other content type), so a cross-site request needs a preflight first. The boat check-in is **not** a browser route (it uses a bearer token, [boat check-in](../boat/boat-checkin.md)) and never gets this check; `GetRoles` is called only by Static Web Apps.
+
+**Behind Static Web Apps:** the linked backend passes the browser's request headers on, so `Sec-Fetch-Site` and `Origin` are expected to reach the function. This is **not yet verified in production**: if either is dropped, the rule falls to the next row and ends at "allowed", which is no worse than before. Check once after the deploy by posting from a page on another origin. On NashaWeb the logbook's access middleware (`UseLogbookAccess`) still answers a non-member first on the two attachment routes; it changes nothing.
+
+Tests: `Tests/NashaLib.Tests/Hosts/CrossSiteCheckFacts.cs` (every header combination and each NashaFn trigger) and `CrossSiteHostFacts.cs` (NashaWeb routes).

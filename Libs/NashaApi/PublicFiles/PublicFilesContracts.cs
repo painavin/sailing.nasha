@@ -78,6 +78,13 @@ public interface IPublicContainerListing
         string prefix,
         CancellationToken cancellationToken
     );
+
+    // The same, but lists again when the cached listing is older than a few
+    // seconds: for a file the cache does not show (just uploaded).
+    Task<IReadOnlyList<string>> ListAgainAsync(
+        string prefix,
+        CancellationToken cancellationToken
+    );
 }
 
 // One per container that has choices; a container with none needs no profile. A

@@ -1,3 +1,17 @@
+/*
+ * Module Name
+ *
+ *      SettingsWiringFacts.cs
+ *
+ * Abstract
+ *
+ *      Tests: settings wiring.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 // Each setting wired in the "wire the settings that have a feature behind them"
 // change: its default reproduces what the code did before (literal numbers, not
 // the constants), and a value saved through the settings service changes the

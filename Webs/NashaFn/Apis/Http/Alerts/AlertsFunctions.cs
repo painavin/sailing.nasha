@@ -85,6 +85,7 @@ public sealed class GetPushoverStatus(
 
 public sealed class SubscribePushover(
     PrincipalReader reader,
+    CrossSiteCheck crossSite,
     AlertsApi alertsApi
 )
 {
@@ -100,6 +101,11 @@ public sealed class SubscribePushover(
     )
     {
         PerUserResponse.MarkNoStore(request.HttpContext.Response);
+        if (LogbookHttp.RefuseCrossSite(crossSite, request) is { } refused)
+        {
+            return refused;
+        }
+
         NashaPrincipal principal = reader.Read(request);
         Result<IReadOnlySet<Role>> access = alertsApi.CheckSelfAccess(
             principal
@@ -119,6 +125,7 @@ public sealed class SubscribePushover(
 
 public sealed class UnsubscribePushover(
     PrincipalReader reader,
+    CrossSiteCheck crossSite,
     AlertsApi alertsApi
 )
 {
@@ -134,6 +141,11 @@ public sealed class UnsubscribePushover(
     )
     {
         PerUserResponse.MarkNoStore(request.HttpContext.Response);
+        if (LogbookHttp.RefuseCrossSite(crossSite, request) is { } refused)
+        {
+            return refused;
+        }
+
         NashaPrincipal principal = reader.Read(request);
         Result<IReadOnlySet<Role>> access = alertsApi.CheckSelfAccess(
             principal
@@ -266,7 +278,11 @@ public sealed class SetAlertEmail(PrincipalReader reader, AlertsApi alertsApi)
     }
 }
 
-public sealed class ClearAlertEmail(PrincipalReader reader, AlertsApi alertsApi)
+public sealed class ClearAlertEmail(
+    PrincipalReader reader,
+    CrossSiteCheck crossSite,
+    AlertsApi alertsApi
+)
 {
     [Function(nameof(ClearAlertEmail))]
     public async Task<IActionResult> Run(
@@ -281,6 +297,11 @@ public sealed class ClearAlertEmail(PrincipalReader reader, AlertsApi alertsApi)
     )
     {
         PerUserResponse.MarkNoStore(request.HttpContext.Response);
+        if (LogbookHttp.RefuseCrossSite(crossSite, request) is { } refused)
+        {
+            return refused;
+        }
+
         NashaPrincipal principal = reader.Read(request);
         Result<IReadOnlySet<Role>> access = alertsApi.CheckOwnerAccess(
             principal
@@ -304,6 +325,7 @@ public sealed class ClearAlertEmail(PrincipalReader reader, AlertsApi alertsApi)
 
 public sealed class RemovePushoverSubscriber(
     PrincipalReader reader,
+    CrossSiteCheck crossSite,
     AlertsApi alertsApi
 )
 {
@@ -320,6 +342,11 @@ public sealed class RemovePushoverSubscriber(
     )
     {
         PerUserResponse.MarkNoStore(request.HttpContext.Response);
+        if (LogbookHttp.RefuseCrossSite(crossSite, request) is { } refused)
+        {
+            return refused;
+        }
+
         NashaPrincipal principal = reader.Read(request);
         Result<IReadOnlySet<Role>> access = alertsApi.CheckOwnerAccess(
             principal
@@ -343,6 +370,7 @@ public sealed class RemovePushoverSubscriber(
 
 public sealed class CheckPushoverSubscribers(
     PrincipalReader reader,
+    CrossSiteCheck crossSite,
     AlertsApi alertsApi
 )
 {
@@ -358,6 +386,11 @@ public sealed class CheckPushoverSubscribers(
     )
     {
         PerUserResponse.MarkNoStore(request.HttpContext.Response);
+        if (LogbookHttp.RefuseCrossSite(crossSite, request) is { } refused)
+        {
+            return refused;
+        }
+
         NashaPrincipal principal = reader.Read(request);
         Result<IReadOnlySet<Role>> access = alertsApi.CheckOwnerAccess(
             principal

@@ -1,3 +1,17 @@
+/*
+ * Module Name
+ *
+ *      SettingsHostFacts.cs
+ *
+ * Abstract
+ *
+ *      Tests: settings host.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 // Host-level facts for the settings API on both hosts (NashaWeb through its
 // test server, NashaFn's triggers called with a DefaultHttpContext): who gets
 // what, the role check before the body, the size limit, If-Match, and a 412

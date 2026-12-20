@@ -145,6 +145,7 @@ public sealed class PublicPassagesSettingsFacts
         services.AddSingleton<ISegmentStore>(_segments);
         services.AddSingleton<ILifetimeStatsStore>(_stats);
         services.AddSingleton<IAuditLog>(_audit);
+        services.AddSingleton<IProcessRunStore>(new InMemoryProcessRunStore());
         services.AddSingleton(settings ?? _settings);
         services.AddNashaLib(configuration);
         services.AddNashaCommands();

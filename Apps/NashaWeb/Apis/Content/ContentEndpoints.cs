@@ -374,6 +374,7 @@ public static class ContentEndpoints
                 }
             )
             .WithName("CompletePostPhotoUpload")
+            .RejectCrossSite()
             .ProducesProblem(StatusCodes.Status409Conflict)
             .ProducesProblem(StatusCodes.Status429TooManyRequests);
 

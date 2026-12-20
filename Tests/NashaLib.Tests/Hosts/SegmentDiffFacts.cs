@@ -1,3 +1,17 @@
+/*
+ * Module Name
+ *
+ *      SegmentDiffFacts.cs
+ *
+ * Abstract
+ *
+ *      Tests: segment diff.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 // Facts about the segment diff the splitter analyzer shows: matched by kind and
 // start, then by overlap; a growing open segment is no change when asked.
 using System;

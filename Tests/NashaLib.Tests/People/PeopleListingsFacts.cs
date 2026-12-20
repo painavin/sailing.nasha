@@ -1,3 +1,17 @@
+/*
+ * Module Name
+ *
+ *      PeopleListingsFacts.cs
+ *
+ * Abstract
+ *
+ *      Tests: people listings.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 // Facts about the people list query (PeopleListings): groups and counts, the
 // search, paging on a cursor, the limits and names only.
 using System;

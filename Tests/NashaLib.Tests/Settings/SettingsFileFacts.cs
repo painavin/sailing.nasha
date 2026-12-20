@@ -104,7 +104,8 @@ public sealed class SettingsFileFacts
                 [],
                 time,
                 Catalog,
-                checkable ? SubscribedPeople.CheckOver(reader, time) : null
+                checkable ? SubscribedPeople.CheckOver(reader, time) : null,
+                new RunLock(new InMemoryProcessRunStore(), Flaky, time)
             );
             Transfer = new SettingsTransfer(Service, Catalog);
             NashaOptions = Options.Create(

@@ -296,7 +296,7 @@ public class VisitStatsFacts
             row == Row("US", "Florida", "/", 4, 12000)
         );
         Assert.Contains(totals.Rows, row =>
-            row == Row(null, null, "/x/", 1, 0)
+            row == Row(null, null, VisitPaths.Other, 1, 0)
         );
     }
 

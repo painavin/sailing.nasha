@@ -1,7 +1,7 @@
 # GPS fix privacy: what may leave and what never does
 
 > Feature: [Public passages and location privacy](../../features.md#public-passages-and-location-privacy).
-> Last updated: 2026-12-20 (a Reprocess deletes a stored document with no readable start and end, and judges one with a single readable time by that time; the hide and the Stay kind take the run lock instead of checking it; a Reprocess deletes nothing outside the range it covers (except a document with no readable start and end), so a hide on an older segment stays; a Reprocess is a Process from the oldest GPS fix and never overwrites the Owner's hide, Stay kind or place; a hide during a run is refused; a Reprocess removes the stale segments once, at the end). Earlier: 2026-12-15. The privacy rules for recorded GPS fixes in one place, in the order they apply, so that an independent reviewer can read this page alone. Moved out of [GPS fix processing](gps-fix-processing.md) (its old sections 6, 8 and 11); built from the code on `main` (the code is the truth).
+> Last updated: 2026-12-20 (the leak tests: the Timelapse answers are pinned and the name ban ignores letter case; a Reprocess deletes a stored document with no readable start and end, and judges one with a single readable time by that time; the hide and the Stay kind take the run lock instead of checking it; a Reprocess deletes nothing outside the range it covers (except a document with no readable start and end), so a hide on an older segment stays; a Reprocess is a Process from the oldest GPS fix and never overwrites the Owner's hide, Stay kind or place; a hide during a run is refused; a Reprocess removes the stale segments once, at the end). Earlier: 2026-12-15. The privacy rules for recorded GPS fixes in one place, in the order they apply, so that an independent reviewer can read this page alone. Moved out of [GPS fix processing](gps-fix-processing.md) (its old sections 6, 8 and 11); built from the code on `main` (the code is the truth).
 > Siblings: [GPS fix processing](gps-fix-processing.md) (how GPS fixes become Segments), [GPS fix serving](gps-fix-serving.md) (the routes, caches and rate limits that carry the answers).
 
 **Where the numbers live.**
@@ -357,6 +357,8 @@ What can lag is only the cache windows of [GPS fix serving §5](gps-fix-serving.
 | `PassageVisibilityBuilderFacts`, `PassageVisibilityFacts`, `PassageVisibilityOverlapFacts` | The Owner's flag and the overlap rule, in the builder, processor, reprocess, runner and both hosts. |
 | `GpsFixReadsFacts` | The reference reads (newest day strictly before today). |
 | `LifetimeStatsProcessorFacts` | The processor and calculator take nothing from the public passages (a public-passages type in them fails the test). |
+| `TimelapseApiFacts` | The anonymous Timelapse answers (year, Leg, geometry) have exactly their fields, and the year says `UTC`, never the boat zone. |
+| `PublicPassageSourceFacts`, `BoatTimeZoneFacts` | No public answer type has a property whose name contains `TimeZone`, `Tz`, `Zone`, `Region`, `Iana`, `Country` or `PlaceSource`, in any letter case (`PublicAnswerNames`); only the site answer's cruising region is allowed. |
 | `PublicSiteApiFacts` | The public site record is a fixed record; the region is computed from the public passages. |
 
 ## 13. Known limits

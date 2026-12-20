@@ -56,10 +56,18 @@ public static class VerifyRules
         CosmosDocumentMapping.NoteType,
         CosmosDocumentMapping.PersonType,
         NashaLib.Tracking.LifetimeStats.DocumentType,
-        "public-passages", // no longer written (computed at request time); an old stored one is still a known type
+        RetiredPublicPassagesType,
         NashaLib.Tracking.Segment.DocumentType,
         NashaLib.Tracking.TrackingRun.DocumentType,
+        // Written by the settings store (SettingDocuments) and the test alarm
+        // (TestAlarmRecord); a Domain file cannot name those types.
+        "setting",
+        "test-alarm",
     ];
+
+    // No longer written (computed at request time); an old stored one is
+    // still a known type.
+    private const string RetiredPublicPassagesType = "public-passages";
 
     private static readonly HashSet<string> _statuses = new(
         Enum.GetNames<ProjectStatus>(),

@@ -557,7 +557,8 @@ public static class LogbookEndpoints
                     );
                 }
             )
-            .WithName("RenewAttachmentUpload");
+            .WithName("RenewAttachmentUpload")
+            .RejectCrossSite();
 
         logbook
             .MapPost(
@@ -589,7 +590,8 @@ public static class LogbookEndpoints
                     );
                 }
             )
-            .WithName("CompleteAttachmentUpload");
+            .WithName("CompleteAttachmentUpload")
+            .RejectCrossSite();
 
         logbook
             .MapGet(

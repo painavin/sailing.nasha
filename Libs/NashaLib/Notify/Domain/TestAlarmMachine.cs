@@ -108,7 +108,13 @@ public sealed record TestAlarmState(
 
 public abstract record AlarmEvent;
 
-public sealed record AlarmSent(string PersonId, string? Receipt) : AlarmEvent;
+// Attempt: 1 for the first send to a person, 2 for the one retry (escalation
+// only; the test alarm never retries).
+public sealed record AlarmSent(
+    string PersonId,
+    string? Receipt,
+    int Attempt = 1
+) : AlarmEvent;
 
 public sealed record AlarmPolled(
     string PersonId,
@@ -121,7 +127,8 @@ public sealed record AlarmSendFailed(
     string PersonId,
     string Error,
     bool KeyInvalid = false,
-    AlarmSendDoubt Doubt = AlarmSendDoubt.None
+    AlarmSendDoubt Doubt = AlarmSendDoubt.None,
+    int Attempt = 1
 ) : AlarmEvent;
 
 public sealed record AlarmTimeout : AlarmEvent;
@@ -130,7 +137,7 @@ public sealed record AlarmCancel : AlarmEvent;
 
 public abstract record AlarmAction;
 
-public sealed record SendAction(string PersonId) : AlarmAction;
+public sealed record SendAction(string PersonId, int Attempt = 1) : AlarmAction;
 
 public sealed record PollReceiptAction(string PersonId, string Receipt)
     : AlarmAction;

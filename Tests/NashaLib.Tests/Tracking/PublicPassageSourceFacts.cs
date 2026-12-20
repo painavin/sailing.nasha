@@ -909,21 +909,8 @@ public sealed class PublicPassageSourceFacts
             ],
             PropertiesOf<PublicSiteResponse>()
         );
-        Assert.DoesNotContain(
-            typeof(PublicPassageSet)
-                .Assembly.GetTypes()
-                .Concat(typeof(PublicPassagesApi).Assembly.GetTypes())
-                .Where(type =>
-                    type.Name.StartsWith("Public", StringComparison.Ordinal)
-                )
-                .SelectMany(type => type.GetProperties()),
-            property =>
-                property.Name.Contains("TimeZone", StringComparison.Ordinal)
-                || property.Name.Contains("Country", StringComparison.Ordinal)
-                || property.Name.Contains(
-                    "PlaceSource",
-                    StringComparison.Ordinal
-                )
+        Assert.Empty(
+            PublicAnswerNames.Offenders(PublicAnswerNames.PublicTypes())
         );
     }
 

@@ -1,7 +1,7 @@
 # Post editor: one page, like TipTap's Simple Editor
 
 > Feature: [Blog and journal](../../features.md#blog-and-journal).
-> Last updated: 2026-12-16. The design of the editor page: one page-like writing surface that is TipTap's own Simple Editor template, copied by its CLI and adapted. The editor parts of [journal pages](journal-design.md) (sections 2.3, 5.3, 6 and 7) point here.
+> Last updated: 2026-12-20 (the unused demo handleImageUpload is deleted; earlier: 2026-12-16. The design of the editor page: one page-like writing surface that is TipTap's own Simple Editor template, copied by its CLI and adapted. The editor parts of [journal pages](journal-design.md) (sections 2.3, 5.3, 6 and 7) point here.)
 
 ## 1. The design in short
 
@@ -138,7 +138,7 @@ How the `@/` alias resolved: the CLI read our `tsconfig.json` and wrote its impo
 | `components/tiptap-extension/` | `node-background-extension.ts` | Kept (the colour-highlight hook uses it). |
 | `components/tiptap-icons/` | 43 icon components | **Keep** except the sun and moon icons that only the theme toggle uses. |
 | `hooks/` (new folder `src/hooks/`) | `use-tiptap-editor`, `use-composed-ref`, `use-cursor-visibility`, `use-element-rect`, `use-is-breakpoint`, `use-menu-navigation`, `use-throttled-callback`, `use-unmount`, `use-window-size` | **Keep all.** The site had no `src/hooks/` folder, so they are the template's own; they are moved to `src/components/tiptap/hooks/` (section 5.4) so the copied code stays together. |
-| `lib/tiptap-utils.ts` | helpers, `handleImageUpload` (a demo that fakes an upload), `MAX_FILE_SIZE`, `isAllowedUri`, `sanitizeUrl`, `cn` | **Keep**; `handleImageUpload` is rewritten to call our pipeline and `MAX_FILE_SIZE` is replaced by our limits (section 6.2); `isAllowedUri` is changed (5.3). |
+| `lib/tiptap-utils.ts` | helpers, `MAX_FILE_SIZE`, `isAllowedUri`, `sanitizeUrl`, `cn` | **Keep**; the template's `handleImageUpload` (a demo that faked an upload and named a third-party image) is deleted, the editor calls `uploadPostPhoto` from `use-editor.ts`, and `MAX_FILE_SIZE` is replaced by our limits (section 6.2); `isAllowedUri` is changed (5.3). |
 | `styles/_variables.scss`, `styles/_keyframe-animations.scss`, `scss.d.ts` | the template's colour, radius and shadow variables (302 lines), keyframes, and a type declaration for `.scss` imports | **Keep** (adapted). `scss.d.ts` stays so TypeScript accepts the `import "x.scss"` lines. |
 
 **Everything else is kept as the CLI wrote it,** including task lists, horizontal rule, typography, `Selection`, search and replace and the multicolour highlight popover: the recipes will use them.
@@ -236,7 +236,7 @@ flowchart TD
     CAN["Cancel on the bar"] --> AB["Abort the PUT, the Pending item stays in the post list"]
 ```
 
-- **`handleImageUpload` is rewritten** (the template's version fakes the upload and returns a demo URL): it calls our existing `uploadPostPhoto` (`src/lib/post-media.ts`: strip, route 4, PUT, route 5) with the template's `onProgress` and `abortSignal`, and returns the **media id** (the template calls it a URL; the value is only handed back to the node).
+- **The upload is `uploadPostPhoto`** (the template's `handleImageUpload` faked the upload and returned a demo URL, and is deleted): `use-editor.ts` calls our existing `uploadPostPhoto` (`src/lib/post-media.ts`: strip, route 4, PUT, route 5) with the template's `onProgress` and `abortSignal`, and returns the **media id** (the template calls it a URL; the value is only handed back to the node).
 - **One line of the node view changes** (`image-upload-node.tsx`, `handleUpload`): the inserted image node gets `{ mediaId }` instead of `{ src, alt: filename, title: filename }` (the template writes the file name as alt text, which is not a description). The node never gets a `src`.
 - **The template's limits are replaced by ours:** `maxSize` is the note-photo size limit and `limit` the count in [posts, section 9](../content/posts.md#9-limits-this-document-owns-them) (100 photos a post, the same photo size as note photos), read from our constants, not typed again. The template's 5 MB `MAX_FILE_SIZE` is deleted.
 - **No description is asked for.** The image node keeps TipTap's own `alt` and `title` attributes (and `width`, `height`, `textAlign`) as TipTap gives them; nothing of ours writes `alt` or `title`, so a photo is drawn with an empty `alt`, as a decorative image (the reader's `PostPhoto`). There is no dialog and the publish check does not look at photos; the server does not look inside the body either.
@@ -302,7 +302,7 @@ Written last, with the code; every `/api/*` call is stubbed in the specs.
 | new `unit/components/journal/PostCard.test.tsx` | The list thumbnail: the cover, else the first Ready photo of the text; one small decorative image per card, none of the text's photos, for titled cards and untitled notes. |
 | `unit/components/journal/editor/editor-model.test.ts` | `toRequest` (no title or summary), `checkForm` (the publish messages by kind), `hasContent`, `sameForm`. |
 | `unit/components/journal/` PostBody facts | A photo's saved width, height and alignment, a size held to the safe range, an unknown alignment ignored; each mark, the alignments, task lists, the horizontal rule, highlight colours (a bad one refused), an `http` link as a link, the skipped leading heading. |
-| `unit/lib/tiptap-utils` (new fact) | `handleImageUpload` calls `uploadPostPhoto` with progress and abort and returns the media id; over the size or count limit it refuses with the reason; the inserted node has `mediaId`, blank alt and no `src`. |
+| `unit/lib/tiptap-utils` (new fact) | the upload calls `uploadPostPhoto` with progress and abort and returns the media id; over the size or count limit it refuses with the reason; the inserted node has `mediaId`, blank alt and no `src`. |
 | `unit/components/journal/editor/` (publish check) | A body with an image node that has no alt publishes. |
 | `unit/components/journal/editor/` | The Add menu items, the first-block rule, the title notice. The template's own buttons are not re-tested; one fact checks the toolbar has the buttons of this document. |
 | `unit/file-headers.test.ts` | Covers the copied files through the same rule. |

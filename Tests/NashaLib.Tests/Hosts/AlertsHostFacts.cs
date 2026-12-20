@@ -397,6 +397,7 @@ public sealed class AlertsHostFacts
     )
     {
         PrincipalReader reader = harness.Get<PrincipalReader>();
+        CrossSiteCheck crossSite = harness.Get<CrossSiteCheck>();
         CancellationToken none = CancellationToken.None;
         return routeIdx switch
         {
@@ -404,14 +405,16 @@ public sealed class AlertsHostFacts
                 request,
                 none
             ),
-            1 => await new SubscribePushover(reader, fixture.Api).Run(
-                request,
-                none
-            ),
-            2 => await new UnsubscribePushover(reader, fixture.Api).Run(
-                request,
-                none
-            ),
+            1 => await new SubscribePushover(
+                reader,
+                crossSite,
+                fixture.Api
+            ).Run(request, none),
+            2 => await new UnsubscribePushover(
+                reader,
+                crossSite,
+                fixture.Api
+            ).Run(request, none),
             3 => await new ReturnFromPushover(reader, fixture.Api).Run(
                 request,
                 none
@@ -425,20 +428,21 @@ public sealed class AlertsHostFacts
                 _person,
                 none
             ),
-            6 => await new ClearAlertEmail(reader, fixture.Api).Run(
+            6 => await new ClearAlertEmail(reader, crossSite, fixture.Api).Run(
                 request,
                 _person,
                 none
             ),
-            7 => await new RemovePushoverSubscriber(reader, fixture.Api).Run(
-                request,
-                _person,
-                none
-            ),
-            8 => await new CheckPushoverSubscribers(reader, fixture.Api).Run(
-                request,
-                none
-            ),
+            7 => await new RemovePushoverSubscriber(
+                reader,
+                crossSite,
+                fixture.Api
+            ).Run(request, _person, none),
+            8 => await new CheckPushoverSubscribers(
+                reader,
+                crossSite,
+                fixture.Api
+            ).Run(request, none),
             9 => await new GetPushoverToken(reader, fixture.Api).Run(
                 request,
                 none

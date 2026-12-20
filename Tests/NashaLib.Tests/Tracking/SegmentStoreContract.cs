@@ -1,3 +1,17 @@
+/*
+ * Module Name
+ *
+ *      SegmentStoreContract.cs
+ *
+ * Abstract
+ *
+ *      Tests: the segment store contract.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 // The contract every ISegmentStore keeps (D0), run against memory, the Cosmos
 // store over the document fake, and Sqlite; plus the stored shape.
 using System;

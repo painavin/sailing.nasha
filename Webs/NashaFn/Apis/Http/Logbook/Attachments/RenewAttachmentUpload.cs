@@ -30,6 +30,7 @@ namespace NashaFn.Apis.Http;
 
 public sealed class RenewAttachmentUpload(
     PrincipalReader reader,
+    CrossSiteCheck crossSite,
     LogbookApi logbookApi
 )
 {
@@ -49,6 +50,11 @@ public sealed class RenewAttachmentUpload(
     )
     {
         PerUserResponse.MarkNoStore(request.HttpContext.Response);
+        if (LogbookHttp.RefuseCrossSite(crossSite, request) is { } refused)
+        {
+            return refused;
+        }
+
         NashaPrincipal principal = reader.Read(request);
         AttachmentRef target = new(vesselId, projectId, noteId, attachmentId);
         return LogbookHttp.ToHttp(

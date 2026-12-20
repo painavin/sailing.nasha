@@ -365,23 +365,11 @@ public sealed class BoatTimeZoneFacts
     [Fact]
     public void NoPublicAnswerTypeCarriesTheBoatTimeZone()
     {
-        IEnumerable<Type> publicTypes = typeof(PublicPassageSet)
-            .Assembly.GetTypes()
-            .Concat(typeof(PublicPassagesApi).Assembly.GetTypes())
-            .Where(type =>
-                type.Name.StartsWith("Public", StringComparison.Ordinal)
-            )
-            .Append(typeof(LifetimeStatsResponse));
-
-        Assert.NotEmpty(publicTypes);
-        Assert.DoesNotContain(
-            publicTypes.SelectMany(type => type.GetProperties()),
-            property =>
-                property.Name.Contains(
-                    "TimeZone",
-                    StringComparison.OrdinalIgnoreCase
-                )
+        Assert.NotEmpty(PublicAnswerNames.PublicTypes());
+        Assert.Empty(
+            PublicAnswerNames.Offenders(PublicAnswerNames.PublicTypes())
         );
+        // Region is only the site answer's deliberate cruising region.
         Assert.DoesNotContain(
             typeof(PublicSiteResponse).GetProperties(),
             property =>

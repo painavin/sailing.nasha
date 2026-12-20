@@ -514,6 +514,35 @@ public sealed class PublicFilesFacts
         );
     }
 
+    [Fact]
+    public async Task AFileChosenJustAfterItsUploadIsFoundByOneMoreListingAndAMissIsStillRefused()
+    {
+        const string Uploaded = "maptiles-20270101.pmtiles";
+        (PublicFilesApi? api, FakeService? service, FixedTimeProvider? clock) =
+            Make(new MakeOptions { Chosen = Uploaded });
+
+        // Not uploaded yet: refused, and the fresh listing is not repeated.
+        Result<PublicFilesTokenResponse> first = await Ask(api);
+        Assert.Equal(ErrorKind.NotFound, first.Error!.Kind);
+        Assert.Equal(1, service.Listings);
+        Assert.Equal(ErrorKind.NotFound, (await Ask(api)).Error!.Kind);
+        Assert.Equal(1, service.Listings);
+
+        // Uploaded inside the cache time: one more listing finds it.
+        service.Files = [DefaultChosen, Uploaded];
+        clock.Now = _start.AddSeconds(30);
+        Assert.True((await Ask(api)).IsSuccess);
+        Assert.Equal(2, service.Listings);
+
+        // Still absent after the second listing: refused (fails closed).
+        service.Files = [DefaultChosen];
+        (PublicFilesApi? other, FakeService? otherService, _) = Make(
+            new MakeOptions { Chosen = Uploaded }
+        );
+        otherService.Files = [DefaultChosen];
+        Assert.Equal(ErrorKind.NotFound, (await Ask(other)).Error!.Kind);
+    }
+
     [Theory]
     [InlineData("current.json")]
     [InlineData("maptiles-2026.pmtiles")]

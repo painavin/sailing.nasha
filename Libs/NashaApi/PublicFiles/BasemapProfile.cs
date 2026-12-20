@@ -41,6 +41,23 @@ public sealed class BasemapProfile(
 
     public string ContainerName => PublicFilesRoutes.BasemapContainer;
 
+    // The cached listing first; a miss lists once more before refusing, so a
+    // file chosen just after its upload is not refused until the cache ends.
+    private static async Task<bool> InContainerAsync(
+        IPublicContainerListing listing,
+        string prefix,
+        string name,
+        CancellationToken cancellationToken
+    ) =>
+        (await listing.ListAsync(prefix, cancellationToken)).Contains(
+            name,
+            StringComparer.Ordinal
+        )
+        || (await listing.ListAgainAsync(prefix, cancellationToken)).Contains(
+            name,
+            StringComparer.Ordinal
+        );
+
     public async Task<Result<IReadOnlyDictionary<string, string>>> SelectAsync(
         IPublicContainerListing listing,
         DateTimeOffset now,
@@ -67,12 +84,12 @@ public sealed class BasemapProfile(
                 "The chosen basemap file name is not maptiles-yyyymmdd.pmtiles.";
         }
         else if (
-            !(
-                await listing.ListAsync(
-                    DatedFiles.MapTilesPrefix,
-                    cancellationToken
-                )
-            ).Contains(tiles, StringComparer.Ordinal)
+            !await InContainerAsync(
+                listing,
+                DatedFiles.MapTilesPrefix,
+                tiles,
+                cancellationToken
+            )
         )
         {
             problem = "The chosen basemap file is not in the container.";
@@ -108,9 +125,12 @@ public sealed class BasemapProfile(
             if (
                 !string.IsNullOrEmpty(chosen)
                 && DatedFiles.IsMatch(chosen, prefix)
-                && (
-                    await listing.ListAsync(prefix, cancellationToken)
-                ).Contains(chosen, StringComparer.Ordinal)
+                && await InContainerAsync(
+                    listing,
+                    prefix,
+                    chosen,
+                    cancellationToken
+                )
             )
             {
                 selected[key] = chosen;

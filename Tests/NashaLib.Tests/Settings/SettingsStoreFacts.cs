@@ -1,3 +1,17 @@
+/*
+ * Module Name
+ *
+ *      SettingsStoreFacts.cs
+ *
+ * Abstract
+ *
+ *      Tests: settings store.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 // Facts about the settings stores: both keep one document per area with the
 // logbook container's system properties, run the mutation again on a racing
 // write, and write nothing when the mutation refuses.

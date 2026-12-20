@@ -1,3 +1,17 @@
+/*
+ * Module Name
+ *
+ *      SegmentPagingFacts.cs
+ *
+ * Abstract
+ *
+ *      Tests: segment paging.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 // The whole-log segments answer is newest first, SegmentsApi.PageSize at a
 // time, by a cursor (open item #124).
 using System;

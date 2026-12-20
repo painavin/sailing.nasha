@@ -218,6 +218,7 @@ public sealed class RequestPostPhotoUpload(
 
 public sealed class CompletePostPhotoUpload(
     PrincipalReader reader,
+    CrossSiteCheck crossSite,
     ContentApi contentApi
 )
 {
@@ -236,6 +237,11 @@ public sealed class CompletePostPhotoUpload(
     )
     {
         PerUserResponse.MarkNoStore(request.HttpContext.Response);
+        if (LogbookHttp.RefuseCrossSite(crossSite, request) is { } refused)
+        {
+            return refused;
+        }
+
         NashaPrincipal principal = reader.Read(request);
         return LogbookHttp.ToHttp(
             await contentApi.CompletePhotoUploadAsync(

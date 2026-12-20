@@ -338,6 +338,24 @@ describe('requestStayKind', () => {
     });
   });
 
+  it("shows the server's words for a 409 Busy", async () => {
+    const detail = 'Processing is running, try again in a few minutes.';
+    const put = vi.fn(() =>
+      Promise.resolve({
+        response: new Response(null, { status: 409 }),
+        error: { title: 'Conflict', detail },
+      }),
+    );
+
+    const outcome = await requestStayKind(
+      { PUT: put } as unknown as Client<paths>,
+      'a',
+      'Anchor',
+    );
+
+    expect(outcome).toEqual({ ok: false, message: detail });
+  });
+
   it('answers a plain message for a refusal and for a server error', async () => {
     const forbidden = await requestStayKind(
       answering(403).client,

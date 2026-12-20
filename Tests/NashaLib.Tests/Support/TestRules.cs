@@ -1,3 +1,17 @@
+/*
+ * Module Name
+ *
+ *      TestRules.cs
+ *
+ * Abstract
+ *
+ *      Tests: the test rules helper.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 using NashaLib.Logbook;
 using NashaLib.Tracking;
 

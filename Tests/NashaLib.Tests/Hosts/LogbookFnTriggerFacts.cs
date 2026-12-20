@@ -197,7 +197,15 @@ public class LogbookFnTriggerFacts
                 new NashaOptions { Environment = NashaEnvironment.Prod }
             )
         );
-        object trigger = Activator.CreateInstance(type, reader, fixture.Api)!;
+        CrossSiteCheck crossSite = new(
+            new TestOptionsMonitor<SiteOptions>(new SiteOptions())
+        );
+        // The body-less routes also take the cross-site check.
+        object[] constructorArguments =
+            type.GetConstructors()[0].GetParameters().Length == 3
+                ? [reader, crossSite, fixture.Api]
+                : [reader, fixture.Api];
+        object trigger = Activator.CreateInstance(type, constructorArguments)!;
         MethodInfo run = type.GetMethod("Run")!;
         DefaultHttpContext context = Request(seed, call);
 

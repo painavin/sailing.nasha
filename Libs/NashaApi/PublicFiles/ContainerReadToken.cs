@@ -232,6 +232,46 @@ public sealed class ContainerReadToken(
         }
     }
 
+    // Longest a miss may lean on the cache: a file uploaded since is found,
+    // while a bad choice cannot make every request list the container.
+    public static readonly TimeSpan MinRelistInterval = TimeSpan.FromSeconds(
+        15
+    );
+
+    public async Task<IReadOnlyList<string>> ListAgainAsync(
+        string prefix,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(prefix);
+
+        await _listGate.WaitAsync(cancellationToken);
+        try
+        {
+            DateTimeOffset now = timeProvider.GetUtcNow();
+            if (
+                _listings.TryGetValue(prefix, out Listing? known)
+                && now >= known.At
+                && now - known.At < MinRelistInterval
+            )
+            {
+                return known.Names;
+            }
+
+            Listing listed = new(
+                await source.ListAsync(prefix, cancellationToken),
+                now
+            );
+            Evict(now);
+            _listings[prefix] = listed;
+            return listed.Names;
+        }
+        finally
+        {
+            _listGate.Release();
+        }
+    }
+
     private PublicContainerOptions Settings() =>
         options.CurrentValue.Containers[containerName];
 

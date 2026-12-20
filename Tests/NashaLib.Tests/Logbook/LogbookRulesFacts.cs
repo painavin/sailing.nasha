@@ -1093,7 +1093,10 @@ public class LogbookRulesFacts
 
     [Fact]
     public void TheBoatsDayTurnsOverAtItsOwnMidnight() =>
-        Assert.Equal(new DateOnly(2026, 12, 7), _lateEvening.Today);
+        Assert.Equal(
+            new DateTimeOffset(2026, 12, 7, 5, 0, 0, TimeSpan.Zero),
+            _lateEvening.Today
+        );
 
     [Fact]
     public void DueTodayOnTheBoatIsNotOverdueEvenAfterUtcMidnight()

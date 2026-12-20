@@ -1,3 +1,17 @@
+/*
+ * Module Name
+ *
+ *      SettingsReferenceFacts.cs
+ *
+ * Abstract
+ *
+ *      Tests: settings reference.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 // Facts about docs/guides/settings-reference.md: it is exactly what the catalog
 // renders, every setting is in it once, and the verb checks it.
 using System;

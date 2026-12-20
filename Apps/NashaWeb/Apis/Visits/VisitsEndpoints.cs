@@ -66,6 +66,7 @@ public static class VisitsEndpoints
                 }
             )
             .WithName("PostVisit")
+            .RejectCrossSite()
             .WithTags("Visits")
             .Accepts<VisitBeacon>("application/json")
             .ProducesValidationProblem()

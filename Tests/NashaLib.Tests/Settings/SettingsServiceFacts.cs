@@ -1,3 +1,17 @@
+/*
+ * Module Name
+ *
+ *      SettingsServiceFacts.cs
+ *
+ * Abstract
+ *
+ *      Tests: settings service.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 // Facts about the settings service: saves, the ETag conflict, resets,
 // confirmations, audit entries, role filtering, the 30-second cache and the
 // IOptionsMonitor source.
@@ -65,7 +79,8 @@ public sealed class SettingsServiceFacts
                 ),
             ],
             _time,
-            WiredAlarmCatalog
+            WiredAlarmCatalog,
+            runLock: new RunLock(new InMemoryProcessRunStore(), _audit, _time)
         );
     }
 

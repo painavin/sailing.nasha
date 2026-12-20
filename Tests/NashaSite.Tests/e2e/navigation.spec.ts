@@ -213,6 +213,79 @@ test.describe('the phone tab bar', () => {
     await expect(nav).toHaveClass(/\bmore-l\b/);
   });
 
+  test('with reduced motion the arrow still scrolls, instantly, with no fade', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.goto('/');
+    await waitForAccount(page, 'signedOut');
+    const nav = siteTabs(page);
+    const row = nav.locator('ul');
+    test.skip(
+      !(await row.evaluate((el) => el.scrollWidth > el.clientWidth)),
+      'the six public tabs fit at this width',
+    );
+
+    await expect(nav.locator('.edge-r')).toHaveCSS('transition-duration', '0s');
+    await nav.locator('.edge-r').click();
+    // An instant scroll has landed by the next frame; a smooth one has not.
+    const moved = await row.evaluate(
+      (element) =>
+        new Promise<number>((resolve) =>
+          requestAnimationFrame(() => {
+            resolve(element.scrollLeft);
+          }),
+        ),
+    );
+    expect(moved).toBeGreaterThan(0);
+    await expect(nav).toHaveClass(/\bmore-l\b/);
+  });
+
+  test('keeps a fade on the arrows when motion is allowed', async ({
+    page,
+  }) => {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.goto('/');
+    await expect(siteTabs(page).locator('.edge-r')).toHaveCSS(
+      'transition-duration',
+      '0.15s',
+    );
+  });
+
+  test('keeps the arrows out of the keyboard order and the tabs reachable', async ({
+    page,
+  }) => {
+    await page.goto('/');
+    await waitForAccount(page, 'signedOut');
+    const nav = siteTabs(page);
+
+    for (const edge of ['.edge-l', '.edge-r']) {
+      await expect(nav.locator(edge)).toHaveAttribute('aria-hidden', 'true');
+      await expect(nav.locator(edge)).toHaveAttribute('tabindex', '-1');
+    }
+    const links = nav.getByRole('link');
+    await links.last().focus();
+    await expect(links.last()).toBeFocused();
+    await expect(links.last()).toBeInViewport();
+  });
+
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`the tab bar scrolled to the right passes axe, ${colorScheme} theme`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+      await page.goto('/');
+      await waitForAccount(page, 'signedOut');
+      const row = siteTabs(page).locator('ul');
+      await row.evaluate((element) => {
+        element.scrollLeft = element.scrollWidth;
+      });
+      await expect(siteTabs(page).locator('.edge-l')).toHaveCSS('opacity', '1');
+
+      await expectNoBlockingAxeViolations(page);
+    });
+  }
+
   test('never scrolls the page itself sideways', async ({ page }) => {
     for (const target of PUBLIC_PAGES) {
       await page.goto(target.path);

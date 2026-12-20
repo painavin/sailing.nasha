@@ -148,6 +148,15 @@ internal static class LogbookHttp
         return values.Count == 1 ? values[0] ?? string.Empty : string.Empty;
     }
 
+    // Null when the request may go on. Call it first, before the role check.
+    public static IActionResult? RefuseCrossSite(
+        CrossSiteCheck check,
+        HttpRequest request
+    ) =>
+        check.Check(request).IsFailure
+            ? ProblemResult(CrossSiteCheck.Problem())
+            : null;
+
     private static ObjectResult ProblemResult(ProblemDetails problem) =>
         new(problem)
         {

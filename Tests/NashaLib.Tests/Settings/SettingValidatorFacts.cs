@@ -1,3 +1,17 @@
+/*
+ * Module Name
+ *
+ *      SettingValidatorFacts.cs
+ *
+ * Abstract
+ *
+ *      Tests: setting validator.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 // Facts about SettingValidator and the privacy-zone rules: types, ranges right
 // on the limits, choices and list shapes.
 using System;

@@ -832,8 +832,13 @@ public sealed class LocalSplitterHostFacts : IDisposable
 
         // The built page is not in the repository: served when `pnpm build` has
         // run in ui/, else a 404 that says how to build it.
-        HttpStatusCode page = Directory.Exists(
-            Path.Combine(AppContext.BaseDirectory, "Local", "page")
+        HttpStatusCode page = File.Exists(
+            Path.Combine(
+                AppContext.BaseDirectory,
+                "Local",
+                "page",
+                "index.html"
+            )
         )
             ? HttpStatusCode.OK
             : HttpStatusCode.NotFound;

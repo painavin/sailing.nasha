@@ -5,11 +5,11 @@
  *
  * Abstract
  *
- *      The caller's address for rate limiting and for the location of a
- *      visit: the last public X-Forwarded-For entry (the one Static Web
- *      Apps appended; the hops after it are internal addresses the Functions
- *      host adds), else the last valid entry; a non-address entry or no
- *      header gives the socket address.
+ *      The caller's address, used only as the rate limiter's key (a visit
+ *      event never carries it): the last public X-Forwarded-For entry (the
+ *      one Static Web Apps appended; the hops after it are internal
+ *      addresses the Functions host adds), else the last valid entry; a
+ *      non-address entry or no header gives the socket address.
  *      Never logged or stored.
  *
  * Author

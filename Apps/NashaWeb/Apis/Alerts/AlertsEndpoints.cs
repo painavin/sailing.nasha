@@ -194,6 +194,7 @@ public static class AlertsEndpoints
                 }
             )
             .WithName("SubscribePushover")
+            .RejectCrossSite()
             .ProducesProblem(StatusCodes.Status413PayloadTooLarge);
 
         alerts
@@ -217,6 +218,7 @@ public static class AlertsEndpoints
                 }
             )
             .WithName("UnsubscribePushover")
+            .RejectCrossSite()
             .ProducesProblem(StatusCodes.Status413PayloadTooLarge);
 
         // The role is checked before the body is read, and the read is bounded
@@ -338,6 +340,7 @@ public static class AlertsEndpoints
                 }
             )
             .WithName("ClearAlertEmail")
+            .RejectCrossSite()
             .ProducesProblem(StatusCodes.Status413PayloadTooLarge);
 
         alerts
@@ -367,6 +370,7 @@ public static class AlertsEndpoints
                 }
             )
             .WithName("RemovePushoverSubscriber")
+            .RejectCrossSite()
             .ProducesProblem(StatusCodes.Status413PayloadTooLarge);
 
         alerts
@@ -391,6 +395,7 @@ public static class AlertsEndpoints
                 }
             )
             .WithName("CheckPushoverSubscribers")
+            .RejectCrossSite()
             .ProducesProblem(StatusCodes.Status413PayloadTooLarge);
 
         alerts

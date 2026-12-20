@@ -50,6 +50,13 @@ public static class VisitRollupRule
     // read and is not tried.
     public const int MaxCatchUpDays = 90;
 
+    // Rows in the permanent record. A row is at most about 260 bytes, so
+    // this stays near half of Cosmos's 2 MB item limit (a test measures it).
+    public const int MaxRows = 4000;
+
+    // A place name is cut here, so no row can grow past the budget.
+    public const int MaxPlaceLength = 64;
+
     public static DateTimeOffset DayStart(DateTimeOffset instant)
     {
         DateTimeOffset utc = instant.ToUniversalTime();
@@ -110,9 +117,8 @@ public static class VisitRollupRule
             return null;
         }
 
-        Dictionary<(string?, string?, string), VisitTotalRow> merged =
-            totals.Rows.ToDictionary(KeyOf);
-        foreach (VisitTotalRow row in rows)
+        Dictionary<(string?, string?, string), VisitTotalRow> merged = [];
+        foreach (VisitTotalRow row in Folded(totals.Rows.Concat(rows)))
         {
             if (row.Visits <= 0 && row.TotalMs <= 0)
             {
@@ -131,12 +137,67 @@ public static class VisitRollupRule
 
         VisitTotalRow[] ordered =
         [
-            .. merged
-                .Values.OrderBy(row => row.Country, StringComparer.Ordinal)
+            .. CapRows(merged.Values)
+                .OrderBy(row => row.Country, StringComparer.Ordinal)
                 .ThenBy(row => row.Region, StringComparer.Ordinal)
                 .ThenBy(row => row.Path, StringComparer.Ordinal),
         ];
         return new VisitTotals(start, ordered);
+    }
+
+    // Any path outside the allow-list becomes "(other)", the stored rows
+    // too; the place is cut.
+    private static IEnumerable<VisitTotalRow> Folded(
+        IEnumerable<VisitTotalRow> rows
+    ) =>
+        rows.Select(row =>
+            row with
+            {
+                Country = Cut(row.Country),
+                Region = Cut(row.Region),
+                Path = VisitPaths.Classify(row.Path),
+            }
+        );
+
+    private static string? Cut(string? place) =>
+        place is { Length: > MaxPlaceLength } ? place[..MaxPlaceLength] : place;
+
+    // Past MaxRows the lowest-count rows are added to one row with no place
+    // and the path "(other)", which is never dropped. Sums stay exact.
+    private static IEnumerable<VisitTotalRow> CapRows(
+        IEnumerable<VisitTotalRow> rows
+    )
+    {
+        VisitTotalRow[] all = [.. rows];
+        if (all.Length <= MaxRows)
+        {
+            return all;
+        }
+
+        (string?, string?, string) overflowKey = (null, null, VisitPaths.Other);
+        VisitTotalRow[] ranked =
+        [
+            .. all.Where(row => KeyOf(row) != overflowKey)
+                .OrderByDescending(row => row.Visits)
+                .ThenByDescending(row => row.TotalMs)
+                .ThenBy(row => row.Country, StringComparer.Ordinal)
+                .ThenBy(row => row.Region, StringComparer.Ordinal)
+                .ThenBy(row => row.Path, StringComparer.Ordinal),
+        ];
+        VisitTotalRow overflow = all.FirstOrDefault(row =>
+            KeyOf(row) == overflowKey
+        ) ?? new VisitTotalRow(null, null, VisitPaths.Other, 0, 0);
+        VisitTotalRow[] kept = ranked[..(MaxRows - 1)];
+        foreach (VisitTotalRow tail in ranked[(MaxRows - 1)..])
+        {
+            overflow = overflow with
+            {
+                Visits = overflow.Visits + tail.Visits,
+                TotalMs = overflow.TotalMs + tail.TotalMs,
+            };
+        }
+
+        return [.. kept, overflow];
     }
 
     private static (string?, string?, string) KeyOf(VisitTotalRow row) =>

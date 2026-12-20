@@ -1,3 +1,17 @@
+/*
+ * Module Name
+ *
+ *      SyntheticTrack.cs
+ *
+ * Abstract
+ *
+ *      Tests: the synthetic track helper.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 // Builds synthetic position logs for the leg and stay splitter tests: made-up
 // positions near 1N 30W, never a real place.
 using System;

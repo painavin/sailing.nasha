@@ -26,6 +26,8 @@ using System.Linq;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Time.Testing;
 using NashaApi.Apis;
 using NashaApi.Helpers;
@@ -332,6 +334,58 @@ public sealed class RunLockFacts
             JsonValue.Create(2160)
         );
         Assert.True(allowed.IsSuccess, allowed.Error?.Message);
+    }
+
+    [Fact]
+    public async Task WithNoRunLockASettingARunReadsIsRefusedAndNothingIsStored()
+    {
+        SettingsService service = Settings(null);
+        string key = SettingsCatalog.RunReadKeys.First(candidate =>
+            SettingsCatalog.TryGet(candidate, out SettingDefinition? row)
+            && row.IsEditable
+        );
+        SettingState before = (await service.GetAsync(_owner, key, None)).Value;
+
+        Result<SettingState> refused = await service.ResetAsync(
+            new SettingsEdit("actor-1", _owner, key, before.ETag)
+            {
+                Confirm = true,
+            },
+            None
+        );
+
+        Assert.True(refused.IsFailure);
+        Assert.Contains("run lock", refused.Error!.Message);
+        Assert.Equal(
+            before.ETag,
+            (await service.GetAsync(_owner, key, None)).Value.ETag
+        );
+        Result<SettingState> allowed = await SaveAsync(
+            service,
+            SettingKeys.PublicDelayMinutes,
+            JsonValue.Create(2160)
+        );
+        Assert.True(allowed.IsSuccess, allowed.Error?.Message);
+    }
+
+    [Fact]
+    public void EveryHostRegistersTheRunStoreAndTheRunLockTheSettingsServiceTakes()
+    {
+        IConfigurationRoot configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(
+                new Dictionary<string, string?>
+                {
+                    [NashaOptions.EnvironmentKey] = "Local",
+                }
+            )
+            .Build();
+        using ServiceProvider provider = new ServiceCollection()
+            .AddNashaLib(configuration)
+            .AddNashaStorage(configuration)
+            .BuildServiceProvider();
+
+        Assert.NotNull(provider.GetService<IProcessRunStore>());
+        Assert.NotNull(provider.GetService<RunLock>());
     }
 
     [Fact]

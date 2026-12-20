@@ -563,8 +563,18 @@ public sealed class SettingsService(
 
         // A run reads this setting, so changing it now would change how the
         // segments are made: the save takes the run lock for its own writes.
-        if (runLock is not null && SettingsCatalog.IsReadByRun(edit.Key))
+        if (SettingsCatalog.IsReadByRun(edit.Key))
         {
+            // Fail closed, as the recipients check does: no lock, no change.
+            if (runLock is null)
+            {
+                return Error.Validation(
+                    "value",
+                    "The run lock is not available here, so this setting "
+                        + "is not changed."
+                );
+            }
+
             return await runLock.EditAllAsync(
                 lockedToken =>
                     ChangeLockedAsync(

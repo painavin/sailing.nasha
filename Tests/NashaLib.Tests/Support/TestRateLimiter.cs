@@ -1,3 +1,17 @@
+/*
+ * Module Name
+ *
+ *      TestRateLimiter.cs
+ *
+ * Abstract
+ *
+ *      Tests: the test rate limiter helper.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 // A real RateLimiter with default options, for tests that build an API by hand.
 using Microsoft.Extensions.Options;
 using NashaApi.Helpers;

@@ -209,7 +209,11 @@ export function useSettings(): SettingsModel {
         default:
           put(key, {
             state: 'error',
-            message: NO_ANSWER,
+            // A 409 is "Processing is running": show the server's words.
+            message:
+              outcome.status === 409 && outcome.problem?.detail
+                ? outcome.problem.detail
+                : NO_ANSWER,
             ...(pending ? { pending } : {}),
           });
       }

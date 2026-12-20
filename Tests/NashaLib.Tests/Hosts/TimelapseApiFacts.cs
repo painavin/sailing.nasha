@@ -427,6 +427,66 @@ public sealed class TimelapseApiFacts
         Assert.Equal(TimelapseApi.PublicSource, year.Value.Source);
     }
 
+    // The leak test for the anonymous Timelapse: the property sets are exact, so
+    // a new field fails here until it is added on purpose, with its rule.
+    [Fact]
+    public async Task TheAnonymousTimelapseAnswersHaveExactlyTheirFieldsAndNoBoatZone()
+    {
+        await SeedCrewAsync();
+        await SeedPublicAsync();
+        int year = (
+            await Api.GetYearsAsync(
+                NashaPrincipal.Anonymous,
+                PublicAddress,
+                None
+            )
+        )
+            .Value
+            .Years[0];
+
+        TimelapseYearResponse answer = (
+            await Api.GetYearAsync(
+                NashaPrincipal.Anonymous,
+                year,
+                PublicAddress,
+                None
+            )
+        ).Value;
+
+        Assert.Equal("UTC", answer.TimeZone);
+        Assert.Equal(TimelapseApi.PublicSource, answer.Source);
+        Assert.NotEmpty(answer.Legs);
+        Assert.Equal(
+            [
+                "DistanceNm",
+                "Geometry",
+                "Legs",
+                "PrivacyRulesOff",
+                "SailingSeconds",
+                "Source",
+                "TimeZone",
+                "Year",
+            ],
+            PropertiesOf<TimelapseYearResponse>()
+        );
+        Assert.Equal(
+            ["DistanceNm", "EndedAt", "Id", "StartedAt", "Times"],
+            PropertiesOf<TimelapseLegResponse>()
+        );
+        Assert.Equal(
+            ["Coordinates", "Type"],
+            PropertiesOf<TimelapseGeometryResponse>()
+        );
+    }
+
+    private static string[] PropertiesOf<T>() =>
+        [
+            .. typeof(T)
+                .GetProperties()
+                .Select(property => property.Name)
+                .Order(StringComparer.Ordinal),
+        ];
+
     [Fact]
     public async Task EveryPointAnAnonymousCallerGetsIsInThePublicPassagesAnswerAndNothingIsAdded()
     {

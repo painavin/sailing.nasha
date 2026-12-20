@@ -1,5 +1,7 @@
 # SV Nasha documentation
 
+> Last updated: 2026-12-20
+
 This is the table of contents for every project document. **Add new documents here** when you create them.
 
 The flow: a **feature** in [features](features.md) says what we build and why; an **architecture document** under [`architecture/`](architecture/) says how it is built; the **code and tests** cite the architecture document and section in the `Reference` block of their file header (`docs/architecture/tracking/gps-fix-privacy.md section 9`, one path per line).

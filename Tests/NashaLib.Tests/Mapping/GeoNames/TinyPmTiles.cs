@@ -1,3 +1,17 @@
+/*
+ * Module Name
+ *
+ *      TinyPmTiles.cs
+ *
+ * Abstract
+ *
+ *      Tests: the tiny pm tiles helper.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 // A test-only PMTiles v3 writer and Mapbox vector tile encoder: a few zoom 11
 // tiles of made-up places, so the reader and the lookup are tested without the
 // real file.

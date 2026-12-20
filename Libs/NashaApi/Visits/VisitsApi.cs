@@ -169,7 +169,7 @@ public sealed partial class VisitsApi(
                     && CleanPath(beacon.Path) is { } path => new VisitEvent(
                 VisitEventNames.Open,
                 visitId,
-                path,
+                VisitPaths.Classify(path),
                 false,
                 null
             ),
@@ -188,7 +188,7 @@ public sealed partial class VisitsApi(
     }
 
     // No query, no fragment, no control characters, cut to its limit; it must
-    // be a path.
+    // be a path. The route then keeps only a known page (VisitPaths).
     public static string? CleanPath(string? path)
     {
         if (path is null)

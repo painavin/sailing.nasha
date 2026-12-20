@@ -60,32 +60,28 @@ public enum DashboardPanel
 // boat's midnight, not UTC's.
 public sealed record BoatCalendar(TimeZoneInfo Zone, DateTimeOffset Now)
 {
-    public DateOnly Today => DayOf(Now);
+    // A day is its first instant (UTC), so days compare as instants.
+    public DateTimeOffset Today => DayOf(Now);
 
-    public DateOnly DayOf(DateTimeOffset instant) =>
-        DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(instant, Zone).DateTime);
-
-    // The first instant of the boat's today, so "DayOf(due) < Today" is "due <
-    // StartOfToday" (a store can filter on it).
-    public DateTimeOffset StartOfToday
+    public DateTimeOffset DayOf(DateTimeOffset instant)
     {
-        get
+        DateTime midnight = TimeZoneInfo.ConvertTime(instant, Zone).Date;
+
+        // A zone that skips midnight starts its day at the first valid
+        // time; one that repeats it starts at the earlier.
+        while (Zone.IsInvalidTime(midnight))
         {
-            DateTime midnight = Today.ToDateTime(TimeOnly.MinValue);
-
-            // A zone that skips midnight starts its day at the first valid
-            // time; one that repeats it starts at the earlier.
-            while (Zone.IsInvalidTime(midnight))
-            {
-                midnight = midnight.AddMinutes(1);
-            }
-
-            TimeSpan offset = Zone.IsAmbiguousTime(midnight)
-                ? Zone.GetAmbiguousTimeOffsets(midnight).Max()
-                : Zone.GetUtcOffset(midnight);
-            return new DateTimeOffset(midnight, offset).ToUniversalTime();
+            midnight = midnight.AddMinutes(1);
         }
+
+        TimeSpan offset = Zone.IsAmbiguousTime(midnight)
+            ? Zone.GetAmbiguousTimeOffsets(midnight).Max()
+            : Zone.GetUtcOffset(midnight);
+        return new DateTimeOffset(midnight, offset).ToUniversalTime();
     }
+
+    // "DayOf(due) < Today" is "due < StartOfToday" (a store can filter on it).
+    public DateTimeOffset StartOfToday => Today;
 }
 
 public static class LogbookRules

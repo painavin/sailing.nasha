@@ -1,3 +1,17 @@
+/*
+ * Module Name
+ *
+ *      SegmentZoneFacts.cs
+ *
+ * Abstract
+ *
+ *      Tests: segment zone.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 // The zone of a Leg or Stay (open item #87): from where it is, stored once,
 // never re-judged, and nights counted in the Stay's own zone. Positions are
 // made up.

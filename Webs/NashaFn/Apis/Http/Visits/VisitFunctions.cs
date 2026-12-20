@@ -29,7 +29,11 @@ using NashaLib.Common;
 
 namespace NashaFn.Apis.Http;
 
-public sealed class PostVisit(PrincipalReader reader, VisitsApi visitsApi)
+public sealed class PostVisit(
+    PrincipalReader reader,
+    CrossSiteCheck crossSite,
+    VisitsApi visitsApi
+)
 {
     [Function(nameof(PostVisit))]
     public async Task<IActionResult> Run(
@@ -43,6 +47,11 @@ public sealed class PostVisit(PrincipalReader reader, VisitsApi visitsApi)
     )
     {
         PerUserResponse.MarkNoStore(request.HttpContext.Response);
+        if (LogbookHttp.RefuseCrossSite(crossSite, request) is { } refused)
+        {
+            return refused;
+        }
+
         Result recorded = await visitsApi.RecordAsync(
             request,
             cancellationToken

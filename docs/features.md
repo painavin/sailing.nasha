@@ -1,6 +1,6 @@
 # SV Nasha: features
 
-> Last updated: 2026-12-20 (a Reprocess deletes a stored document with no readable start and end, and judges one with a single readable time by that time; the Reprocess is a Process from the oldest GPS fix that never overwrites what the Owner set). The one list of what we build and why.
+> Last updated: 2026-12-20 (the escalation rules for a real alarm; a Reprocess deletes a stored document with no readable start and end, and judges one with a single readable time by that time; the Reprocess is a Process from the oldest GPS fix that never overwrites what the Owner set). The one list of what we build and why.
 > Replaces the requirements list and the decision log, which are history in git.
 > Flow: **feature** (this document: what we build and why) -> **architecture document** (how it is built, under [`docs/architecture/`](architecture/)) -> **code and tests**, which cite the architecture document and section in the `Reference` block of their file header.
 > Reopen nothing recorded in a Why line without Navin. A change goes in as a dated note on the feature, never as a silent edit; a reversed choice keeps the old reasoning under a "Was:" line.
@@ -435,6 +435,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 - **Who sees it:** the Owner reads the numbers on a card on the Stats page; nobody else.
 - **What:** every page view is recorded as the page, the visitor's city, region and country (worked out from the address, which is then discarded), how long the page was visible and a bot flag. Nothing is stored in the browser and no IP address, visitor id or browser string is kept. A tiny first-party script sends two beacons to our API, which forwards them to Application Insights. The card shows visits, time on a page, top pages and places and the latest visits (20 at a time, older ones as the Owner scrolls) for today, 7 and 30 days; detail is kept 90 days, and lifetime totals per region and per page from each region are kept in the settings store.
 - **Why:** Navin wants to know which pages are visited, for how long, from where, and lifetime totals per region and per page and region (2026-12-17). Application Insights is the standard store that already exists and masks the address after the location lookup. A first-party beacon is not blocked by ad blockers. No address, id or storage on the device, so no personal data is kept and no consent banner is expected to be needed (not legal advice; the design explains it). Rejected: the browser SDK straight to Application Insights (blocked by ad blockers, no bot flag), our own store with a GeoIP file (more to build and keep), and unique visitors (they need a stored id). Was (same day): the full IP address, a visitor id, a session id and unique visitors, with no privacy and the legal risk accepted; replaced by Navin after the risk was explained, because his numbers need none of it.
+- **Why (bounds, Navin 2026-12-20):** the permanent totals take only pages on an allow-list, with every other path folded into one "(other)" row, and are held to a row cap, because an unauthenticated caller could otherwise fill the permanent record with random paths. Both, not one: the list keeps the top pages useful, the cap is the backstop.
 - **Design:** [visit telemetry](architecture/common/visit-telemetry.md).
 - **Code:**
 
@@ -746,6 +747,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 - **Why:** Two paths (2026-12-06): each covers the other's blind spots; rejected relying only on the boat or only on the server.
   - Anchor watch (2026-12-10, Navin, while designing live tracking): the boat's alarm must work without the internet, an independent server check covers a boat-side failure; rejected a server-only anchor watch, arming from the website.
   - Until the check is built and reviewed no alarm behaviour or alert recipient changes. Until Phase 5 the boat's own alarms on board are the only alarm path.
+  - Escalation rules (2026-12-20, Navin; the rules are stated once in [alarms, section 3](architecture/notify/alarms.md#3-escalation-built-as-a-machine-not-wired)): an acknowledgement from anyone on the list stops the alarm; a lost "sent" event cannot stall the escalation; a send of unknown outcome goes on to the next person at once and is retried once. *Was:* only the person being rung could acknowledge, a lost "sent" event stalled the escalation for good, and a send of unknown outcome was not covered. Not wired to any source yet.
 - **Design:** [alarms](architecture/notify/alarms.md), [alarm-delivery, escalation](architecture/notify/alarm-delivery.md#11-emergency-timing-and-escalation).
 - **Code:**
 

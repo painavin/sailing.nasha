@@ -1,3 +1,17 @@
+/*
+ * Module Name
+ *
+ *      AboutFactsMatchBicepFacts.cs
+ *
+ * Abstract
+ *
+ *      Tests: about facts match bicep.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 // Facts about the "About" settings that show a value which really lives in
 // Bicep: each must equal the Bicep number, read as text (nothing is deployed).
 using System;

@@ -1,7 +1,7 @@
 # Basemap: the map's tiles, fonts and sprites
 
 > Feature: [Basemap and place names](../../features.md#basemap-and-place-names).
-> Last updated: 2026-12-19 (a new choice can 404 for the listing cache time; 2026-12-16: the token flow, options and warm-up moved to the public files route; 2026-12-15 (the basemap-refresh runbook folded in as the Operations section; 2026-12-11; production section: private container, token, upload; dated tile files; warm-up). Decision: maps use MapLibre GL JS with OpenStreetMap data as one PMTiles file (Protomaps build).
+> Last updated: 2026-12-20 (a chosen file missing from the cached listing is looked for with one more listing; earlier: 2026-12-19 (a new choice can 404 for the listing cache time; 2026-12-16: the token flow, options and warm-up moved to the public files route; 2026-12-15 (the basemap-refresh runbook folded in as the Operations section; 2026-12-11; production section: private container, token, upload; dated tile files; warm-up). Decision: maps use MapLibre GL JS with OpenStreetMap data as one PMTiles file (Protomaps build).)
 
 The site's map draws a public OpenStreetMap basemap.
 It is **public map data only**: it holds no Nasha positions, and nothing Nasha records is ever written into its folder.
@@ -132,7 +132,7 @@ The Owner's setting `Nasha:Basemap:TilesFile` ("Basemap file in use") says which
   - The Owner's row shows a warning in the same words. An empty container shows a disabled menu with "No map files in the basemap container yet. Copy one in first (see the Operations section)." and nothing is saved.
 - **How the file is known to exist:** the server checks the chosen name against the container listing, cached for `Nasha:PublicFiles:ListingCacheMinutes` (5 minutes by default, on the injected clock; a clock jump backwards counts as stale). No blob is ever read, only listed.
   The token itself is cached separately and not re-signed when only the file name changes.
-- **How long a switch takes:** the listing cache, plus the browser's side. A new page load asks for the token at once and so sees it within 5 minutes.
+- **How long a switch takes:** the listing cache, plus the browser's side. A new page load asks for the token at once and so sees it at once.
   - An open map asks again 10 minutes before its token expires, so it picks up a switch or rollback at its next renewal, at most about an hour plus the 5 minutes; when the answer names another file the map restyles onto it (a brief redraw) and the old file's cache is simply no longer used.
 - Each dated name is a different URL, so the day of `Cache-Control` on the blobs never serves a stale archive after a switch.
 - **Local** is a different environment, not a fallback: it has no container, the list is empty, the row says "Local reads the file in the Nasha:Basemap folder", and the host serves `tiles.pmtiles` from that folder (`LocalPublicFiles.TilesFile`).
@@ -294,7 +294,7 @@ The commands, in order, with what to check after each step, are in the guide [re
 - **Every file goes in under a dated name** (`maptiles-<yyyymmdd>.pmtiles`, `geonames-<yyyymmdd>.pmtiles`, `seamap-<yyyymmdd>.pmtiles`) and is never overwritten, so the file the map reads is never touched while a new one copies and a rollback is choosing the old name again; choosing is the Owner's act in Settings ([Dated map files](#dated-map-files)).
   - There is deliberately no fallback file, so a wrong or missing choice shows "The map is not set up yet." instead of silently drawing something else.
   - A running app holds a file's header until it restarts, which is the other reason never to overwrite.
-- **A new choice can show 404 for a few minutes.** The route checks the chosen file against a cached listing of the container ([listing cache time](../site/public-files.md)), so after uploading a new dated file and choosing it in Settings the map can answer "not set up" until that cache expires; wait it out, do not re-choose.
+- **A new choice is found at once.** The route checks the chosen file against a cached listing of the container ([listing cache time](../site/public-files.md)); when the file is not in it, the route lists the container once more (at most once per 15 seconds, `ContainerReadToken.MinRelistInterval`) before it answers "not set up", so a file chosen just after its upload works. A file absent from that second listing is still refused (fail closed).
 - **GeoNames is converted on a Mac.** tippecanoe is a C++ tool with no ready-made Linux download, Cloud Shell has no root and about 5 GB of home against several GB of temporary files, and only the finished 430 MB file goes up, so the "nothing through a dev box" rule written for the world build does not apply to it.
   - The build is one zoom (11), nothing dropped, with the `region` property; a file built before `region` existed has none and must be replaced and chosen, then a Reprocess run, so the Stays get their country and place name ([Index format](#index-format-and-the-country-lookup)).
   - A build started by a queue message is the later phase that replaces the by-hand route.

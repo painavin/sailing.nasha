@@ -1,7 +1,7 @@
 # SV Nasha — Site design
 
 > Feature: [Brand and themes](../../features.md#brand-and-themes), [Tabs and header](../../features.md#tabs-and-header), [Landing page and Our Story](../../features.md#landing-page-and-our-story).
-> Last updated: 2026-12-13 (the logbook search box; Where we are is one view for crew and public; header placeholder chip with the remembered name; §7.3 header shows the account from /.auth/me; §8 note photos keep EXIF; §7.3a where a Guest lands after sign-in)
+> Last updated: 2026-12-20 (§8 the tab bar arrows and reduced motion; earlier: the logbook search box, Where we are one view, header account from /.auth/me)
 
 The look of the public site: brand tokens, type, the light and dark themes, the interim brand assets, the header with its tabs and account menu, and the tab pages.
 It follows page 4 of Shannon's PDF (never pages 6 and 7) and light and dark on every page ([brand and themes](../../features.md#brand-and-themes)).
@@ -169,7 +169,7 @@ Sticky, with the same two rows at every width.
   - **Hiding a tab is cosmetic**: the route rules gate the pages and NashaApi checks the area on every request.
   - Any element can use `data-show-for` the same way, as the "live position" box on Where we are does.
 - Signed-in tabs sit after a thin divider, with a lock icon and "(signed in only)" for screen readers.
-- **On a phone** the row scrolls sideways (the scrollbar is hidden) a tab is left cut off at the edge, and an arrow on a page-colour fade appears on whichever side has more tabs, only while the row overflows. Tapping the arrow scrolls the row by about 60% of its width. The tab padding is adjusted so the cut-off tab is about half in view.
+- **On a phone** the row scrolls sideways (the scrollbar is hidden) a tab is left cut off at the edge, and an arrow on a page-colour fade appears on whichever side has more tabs, only while the row overflows. Tapping the arrow scrolls the row by about 60% of its width, smoothly, or instantly under `prefers-reduced-motion` (which also removes the 150 ms fade of the arrows). A resize refreshes the arrows once per frame. The tab padding is adjusted so the cut-off tab is about half in view.
   - The current tab is scrolled into view on load.
   - Every tab is at least 48 px tall.
   - Not a bottom bar: there are six to eight tabs, more than a bottom bar holds.

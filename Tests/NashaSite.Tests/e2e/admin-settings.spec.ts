@@ -51,12 +51,16 @@ interface Stub {
 // key a 412 carrying someone else's value.
 interface StubOptions {
   conflictOnce?: string;
+  // The first save of that key is a 409 Busy, as while processing runs.
+  busyOnce?: string;
   // The delay row starts at 00:00 (the public privacy rules off).
   rulesOff?: boolean;
   // A save of 0 without confirm is answered like the server does: 400 with the
   // words of the confirmation.
   confirmZero?: boolean;
 }
+
+const BUSY_TEXT = 'Processing is running, try again in a few minutes.';
 
 const DELAY_KEY = 'Nasha:Public:DelayMinutes';
 
@@ -69,6 +73,7 @@ async function stubSettings(
 ): Promise<Stub> {
   const stub: Stub = { puts: [] };
   let conflicted = false;
+  let busied = false;
   const response = sampleResponse();
   const delayRow = response.settings.find(
     (setting) => setting.key === DELAY_KEY,
@@ -114,6 +119,14 @@ async function stubSettings(
           status: 400,
           errors: { confirm: [RULES_OFF_CONFIRM] },
         },
+      });
+    }
+    if (options.busyOnce === key && !busied) {
+      busied = true;
+      return route.fulfill({
+        status: 409,
+        contentType: 'application/problem+json',
+        json: { title: 'Conflict', status: 409, detail: BUSY_TEXT },
       });
     }
     if (options.conflictOnce === key && !conflicted) {
@@ -393,6 +406,22 @@ test.describe('settings page, desktop', () => {
     ).toBeVisible();
     await page.getByRole('button', { name: 'Reload their version' }).click();
     await expect(region).toHaveValue('Gulf Coast (Shannon)');
+  });
+
+  test("a save while processing runs shows the server's words and keeps the typed value", async ({
+    page,
+  }) => {
+    const stub = await open(page, { busyOnce: 'Nasha:General:CruisingRegion' });
+    await nav(page)
+      .getByRole('button', { name: 'General', exact: true })
+      .click();
+    const region = page.getByLabel('Cruising region');
+    await region.fill('Gulf Coast');
+    await region.blur();
+
+    await expect(page.getByText(BUSY_TEXT)).toBeVisible();
+    await expect(region).toHaveValue('Gulf Coast');
+    expect(stub.puts).toHaveLength(1);
   });
 
   test('overwrite with mine sends their ETag', async ({ page }) => {

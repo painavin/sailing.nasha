@@ -35,6 +35,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.Extensions.Logging.Testing;
 using NashaApi.Apis;
 using NashaLib.Common;
+using NashaLib.Common.Visits;
 using Xunit;
 
 namespace NashaLib.Tests;
@@ -271,6 +272,20 @@ public class VisitsApiFacts
         );
 
         Assert.Equal("/our-story/", rig.Sink.Seen.Single().Visit.Path);
+    }
+
+    [Fact]
+    public async Task APathOfNoKnownPageIsRecordedAsOtherAndAnswered204()
+    {
+        Rig rig = CreateRig();
+
+        Result result = await rig.Api.RecordAsync(
+            Post(Open.Replace("/our-story/", "/secret-token-abc/")),
+            default
+        );
+
+        Assert.Equal(VisitPaths.Other, rig.Sink.Seen.Single().Visit.Path);
+        Assert.True(result.IsSuccess);
     }
 
     [Theory]

@@ -1,7 +1,7 @@
 # Alarm delivery and alert people: the one reference
 
 > Feature: [Alarm delivery](../../features.md#alarm-delivery).
-> Last updated: 2026-12-20. Open item #40. The single reference for who is alerted, how a person subscribes to our Pushover application, and how an alarm is sent: the fields on a person, the subscribe flow, the Pushover client, the secret stores, the test alarm and escalation state machines, every alert route, the settings and the cards. Built from the code on `main` (the code is the truth). **Nothing here is wired to a real alarm source yet**: only the test alarm is built ([section 18](#18-not-built)).
+> Last updated: 2026-12-20 (the no-body alert routes refuse a cross-site request, section 12). Open item #40. The single reference for who is alerted, how a person subscribes to our Pushover application, and how an alarm is sent: the fields on a person, the subscribe flow, the Pushover client, the secret stores, the test alarm and escalation state machines, every alert route, the settings and the cards. Built from the code on `main` (the code is the truth). **Nothing here is wired to a real alarm source yet**: only the test alarm is built ([section 18](#18-not-built)).
 
 An alarm that cannot be delivered is itself an alarm: nothing in this path swallows a failure.
 A Pushover key, an email address, a receipt and Pushover's `acknowledged_by` are personal or secret and never appear in an answer, a log line or an audit entry.
@@ -511,13 +511,15 @@ One document `test-alarm:{vessel}` in the `logbook` container (Cosmos; local SQL
 
 `EmergencyTiming.For(escalateAfter)`: `expire` = the escalation time (`Nasha:Alerts:EscalateMinutes`, see the [settings reference](../../guides/settings-reference.md#nasha-alerts-escalateminutes)) and never above 3 hours; `retry` = 60 s, raised just enough that `expire / retry` stays within the 50 repeats Pushover allows (60 minutes gives 72 s), so an alarm is never cut short unseen. The test alarm uses the same timing.
 
-`EscalationMachine` (the real-alarm path): send to person 1; when `SentAt + EscalateMinutes` passes with no acknowledgement (or Pushover says the receipt expired, or the send failed), cancel that receipt and send to the next; when the list is exhausted the result is **DeliveryFailed**, which is itself an alarm.
+`EscalationMachine` (the real-alarm path): send to person 1; when the receipt time plus `EscalateMinutes` passes with no acknowledgement (or Pushover says the receipt expired, or the send failed), cancel that receipt and send to the next; when the list is exhausted the result is **DeliveryFailed**, which is itself an alarm: the machine emits `RaiseDeliveryFailureAction` (vessel, people tried) once. The three rules (an acknowledgement from anyone on the list stops the run, the deadline runs from the send's start when the "sent" event is lost, a send of unknown outcome escalates at once and is retried once) are stated once in [alarms, section 3](alarms.md#3-escalation-built-as-a-machine-not-wired). The unknown outcome is the `AlarmSendUnknown` event, answered with `CancelByTagAction`, the next person's `SendAction` and one retry `SendAction` (attempt 2). For the **last** person an unknown outcome is an in-place retry (`CancelByTagAction`, then `SendAction` attempt 2), not a next person's send. **The driver runs a step's actions in order, never in parallel**, so the cancel by tag cannot silence the retry; the other driver rules are in [alarms, section 3](alarms.md#3-escalation-built-as-a-machine-not-wired).
 
-A late or duplicate send is cancelled; a timeout a second early does nothing and one exactly on it escalates. **It is not wired to any alarm source**: the alarm sources, and the raising of "delivery failed" as an alarm, are not built. Tests: `EscalationMachineFacts.cs`.
+A repeat of the same receipt is ignored, and only a different receipt (a late send, the wrong person or attempt) is cancelled; a timeout a millisecond early does nothing and one exactly on it escalates. **It is not wired to any alarm source**, and the mail fallback for DeliveryFailed is not built: the alarm sources and a driver that acts on `RaiseDeliveryFailureAction` do not exist. The test alarm is unchanged. Tests: `EscalationMachineFacts.cs`.
 
 ## 12. Routes
 
 All answers are `no-store`. The role check runs before any body is read, on both hosts, and a body over the route's limit is a 413 (the limits are in the [constants table](../../guides/settings-reference.md#constants-not-settings)).
+
+The five calls with no body (subscribe, unsubscribe, check-subscribers and the two `DELETE`s) refuse a request the browser labels cross-site before anything else ([security section 6](../common/security.md#6-the-cross-site-check)).
 
 Static Web Apps gates `/api/alerts/pushover/*` to the four roles and the rest of `/api/alerts*` to the Owner (`public/staticwebapp.config.json`, `swa-config.test.ts`); the server checks again. "Self" means the signed-in person's own record only. Error kinds go on the wire through `ApiProblems.StatusCodeFor`: Validation 400, Conflict 412, Busy 409, RateLimited 429.
 

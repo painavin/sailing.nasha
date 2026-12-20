@@ -1,7 +1,7 @@
 # Visit telemetry: pages, time spent and where visitors are from, with no personal data stored
 
 > Feature: [Visit telemetry](../../features.md#visit-telemetry).
-> Last updated: 2026-12-19 (the latest visits and the lifetime regions scroll inside a box of limited height so the Stats page stops growing; earlier 2026-12-18: the place of each visit comes from the beacon request telemetry, joined on OperationId; earlier: the latest visits load 20 at a time; server built, section 12). DRAFT FOR REVIEW: nothing here is built. Rewritten the same day after Navin's decision to store no IP address and nothing on the visitor's device (section 6).
+>>>>>>> theirs
 
 ## 1. The design in short
 
@@ -20,9 +20,9 @@
 | Field | Source | Notes |
 |---|---|---|
 | `visitId` | the page: a random id made when the page loads, held in memory only | joins the open beacon to the leave beacon; never stored on the device and never kept in the lifetime totals |
-| `path` | the page: the path only, no query or fragment, at most 200 characters | |
+| `path` | the page: the path only, no query or fragment, at most 200 characters; **the API keeps it only if it is a known page, else `(other)`** (section 5) | |
 | `country`, `region`, `city` | Azure: the location of the request's address, added by Application Insights to the host's request telemetry for the beacon and joined to the event by the operation id | not the browser's own location; approximate (a phone on a mobile network can show the carrier's city) |
-| `isBot` | the API: a match of the browser string against a short list (`bot`, `crawler`, `spider`, `slurp`, `headless`, `lighthouse`, `curl`, `python-requests`, `monitor` and similar) | flagged, never dropped; **the browser string itself is not kept** |
+| `isBot` | the API: a match of the browser string against a short list (`bot`, `crawler`, `spider`, `slurp`, `headless`, `lighthouse`, `curl`, `wget`, `python-requests`, `scrapy`, `monitor` and similar) | flagged, never dropped; **the browser string itself is not kept** |
 | `visibleMs` | the page, on leave: the time the page was visible (Page Visibility), capped at 4 hours | **time spent on a page** |
 | time | Application Insights, the event's own timestamp | |
 
@@ -38,6 +38,7 @@ One anonymous route, `POST /api/visits`, `no-store`, answer `204`:
 ```
 
 - **The size of a body is at most 2 KB**; anything else is a 400 with no recording. The route accepts only these two shapes, validates every field (the id is 8 to 40 characters of letters, digits and hyphen; the path is cut to its limit and loses control characters, a query and a fragment), and never echoes a field back.
+- **Cross-site:** a beacon the browser labels cross-site is refused with a 403 before the rate limit is read ([security section 6](security.md#6-the-cross-site-check)).
 - **Rate limit:** 120 beacons per address per minute (best effort per instance, like the other anonymous routes; the address is held in memory only for this), so one address cannot flood the workspace.
 - **The script** (`Webs/NashaSite/src/lib/visit-beacon.ts`, loaded from `BaseLayout`) sends `open` when the page is shown and `leave` with `navigator.sendBeacon` when the page is hidden or left (`visibilitychange` to hidden, `pagehide`). **It reads and writes nothing in the browser's storage**: no cookie, no `localStorage`, no `sessionStorage`. It fails silently: a page never breaks or waits for a beacon.
 - **Single page navigation** does not exist on this site (every page is a full page load), so one page load is one visit.
@@ -55,8 +56,8 @@ sequenceDiagram
     participant Card as Stats card (Owner)
     Page->>Api: POST /api/visits open (visitId, path)
     Api->>Api: validate, rate limit, bot flag from the browser string
-    Api->>Insights: event Visit (path, isBot), the address as the event location only
-    Insights->>Insights: look up country, region, city, then mask the address
+    Api->>Insights: event Visit (path, isBot), no address and no place
+    Insights->>Insights: the beacon request's own telemetry: look up country, region, city, then mask the address
     Api-->>Page: 204
     Page->>Api: POST /api/visits leave (visitId, visibleMs) when the page is left
     Api->>Insights: event VisitLeave (visitId, visibleMs)
@@ -74,7 +75,11 @@ sequenceDiagram
 - **Route:** `GET /api/stats/visits`, **Owner only** (a 404 for anyone else, like an unreadable record; the Stats page itself is public, so the card draws only for the Owner and fetches after sign-in), `private, no-store`. The answer is built by a few queries (Kusto) over Application Insights through the Log Analytics query client (`Azure.Monitor.Query`) with the Function's managed identity, cached for 60 seconds per instance.
 - **The answer:** for today, 7 days and 30 days: visits, average and total time on a page, bot visits on their own line; the top 10 pages and the top 10 places (city, region, country); the latest visits, 20 at a time (the card loads 20 older ones as the Owner scrolls or presses a button, back to the 90 days kept; time, city, region, country, path, time spent, bot flag); and the lifetime totals.
 - **Lifetime totals** (the settings store, one record `stats:visits`): a table of rows, one per **country, region and path**, each holding the number of visits and the total visible time. A daily timer in NashaFn (`VisitRollup`, 00:10 UTC) queries yesterday's visits grouped by country, region and path and **adds** them, once: the record holds `lastRolledDate`, so a re-run or a late run changes nothing. Everything adds exactly, because there is no unique count to merge. From the rows the card shows **lifetime visits per region** (rows added across paths) and **lifetime visits per page from each region**. The city is **not** kept in the lifetime table: it stays coarse (Navin: region and page).
-- **Size:** about 80 bytes a row. At 5,000 rows (say 50 pages from 100 regions) the record is about 400 KB, under Cosmos's 2 MB item limit; if it ever nears that the rows move to a blob (noted in the Limits).
+- **Bounds (Navin, 2026-12-20: both the allow-list and the cap, because an unauthenticated caller could fill the permanent record):**
+  - **Allow-list:** `VisitPaths.Pages` (`Libs/NashaLib/Common/Visits/VisitPaths.cs`) names every built page, with its end slash (a path without one gets it). Every other path, including a 404 address, a wrong case, a dot segment, an encoded slash, a non-ASCII or very long path, is `(other)`. Views that carry an id (journal post, logbook project, edit) use a query string, which is stripped, so no pattern is needed and no private id can reach a row. **A new page is added to `VisitPaths.Pages`**; the dist-test `Tests/NashaSite.Tests/dist-tests/visit-paths.test.ts` fails, naming the page, until it is (and when a listed page is no longer built).
+  - **Where it is applied:** in the beacon (`VisitsApi`), so the 90-day detail and the latest-visits list never hold free text from a caller (the beacon still answers as before; the Owner no longer sees which missing addresses were asked for), and again in the roll-up (`VisitRollupRule.Add`), which also folds rows stored earlier and cuts a place name to `MaxPlaceLength`.
+  - **Row cap:** `VisitRollupRule.MaxRows`. When the record would pass it, the lowest-count rows (ties by country, region and path, in that order) are added to one row with no country or region and the path `(other)`, which is never dropped. Visits and time stay exact; only the place of the folded tail is lost.
+  - **Row budget:** the cap is chosen from the measured size of a row, not the 80 bytes of the first estimate: a row is at most about 260 bytes with the longest place names, so a full record is about 1 MB, half of Cosmos's 2 MB item limit (`VisitBoundsFacts` serialises a full record and measures it). Typical rows are about 100 bytes.
 - **The Stats card** (`Webs/NashaSite/src/components/stats/VisitsCard.tsx`): the numbers, the tables (pages, places, lifetime regions and, under a region, its pages) and the latest-visits list, light and dark, loading, error and empty states, and "no visit data in Local".
 
 ## 6. Privacy and the law
@@ -92,13 +97,13 @@ sequenceDiagram
 |---|---|
 | Body of a beacon | 2 KB |
 | Beacons per address | 120 a minute |
-| Path | 200 characters |
+| Path | 200 characters, then only a known page (`VisitPaths.Pages`) |
 | `visibleMs` | at most 4 hours |
 | Detail kept | 90 days (the workspace retention; changing it is a Bicep setting) |
 | Latest visits per page | 20 (`VisitsRoutes.LatestPageSize`), older pages on request, back 90 days |
 | Height of the latest-visits and lifetime lists on the card | 24 rem (`max-h-96`, `SCROLL_BOX` in `VisitsCard.tsx`); each list scrolls inside the card, and scrolling the latest visits to their end loads the next 20 |
 | Query cache | 60 seconds |
-| Lifetime totals | one row per country, region and path, about 80 bytes each; to a blob past about 20,000 rows |
+| Lifetime totals | one row per country, region and known page; at most `VisitRollupRule.MaxRows` rows, the tail folded into `(other)` (section 5) |
 
 **Cost:** Application Insights ingestion on the workspace is free up to 5 GB a month and about $2.30 a GB after that (to be checked against the price list before the build). A visit is two events of about 1 KB, so 100,000 visits a month is roughly 0.2 GB. The queries from the Stats card and the timer are free at this volume.
 
