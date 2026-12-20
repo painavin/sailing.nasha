@@ -1,7 +1,7 @@
 # Visit telemetry: pages, time spent and where visitors are from, with no personal data stored
 
 > Feature: [Visit telemetry](../../features.md#visit-telemetry).
-> Last updated: 2026-12-18 (the place of each visit comes from the beacon request telemetry, joined on OperationId; earlier: the latest visits load 20 at a time; server built, section 12). DRAFT FOR REVIEW: nothing here is built. Rewritten the same day after Navin's decision to store no IP address and nothing on the visitor's device (section 6).
+> Last updated: 2026-12-19 (the latest visits and the lifetime regions scroll inside a box of limited height so the Stats page stops growing; earlier 2026-12-18: the place of each visit comes from the beacon request telemetry, joined on OperationId; earlier: the latest visits load 20 at a time; server built, section 12). DRAFT FOR REVIEW: nothing here is built. Rewritten the same day after Navin's decision to store no IP address and nothing on the visitor's device (section 6).
 
 ## 1. The design in short
 
@@ -96,6 +96,7 @@ sequenceDiagram
 | `visibleMs` | at most 4 hours |
 | Detail kept | 90 days (the workspace retention; changing it is a Bicep setting) |
 | Latest visits per page | 20 (`VisitsRoutes.LatestPageSize`), older pages on request, back 90 days |
+| Height of the latest-visits and lifetime lists on the card | 24 rem (`max-h-96`, `SCROLL_BOX` in `VisitsCard.tsx`); each list scrolls inside the card, and scrolling the latest visits to their end loads the next 20 |
 | Query cache | 60 seconds |
 | Lifetime totals | one row per country, region and path, about 80 bytes each; to a blob past about 20,000 rows |
 

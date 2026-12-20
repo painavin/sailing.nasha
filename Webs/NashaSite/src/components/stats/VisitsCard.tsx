@@ -102,6 +102,10 @@ const CARD = 'rounded-2xl border border-line bg-surface p-6 text-ink sm:p-8';
 const TABLE = 'w-full border-collapse text-left text-sm';
 const HEAD_CELL = 'border-b border-line py-2 pr-4 font-semibold';
 const CELL = 'border-b border-line py-2 pr-4 align-top';
+// A list that scrolls inside the card, so the page does not keep growing.
+const SCROLL_BOX =
+  'max-h-96 overflow-auto overscroll-contain rounded-md border border-line px-3';
+const STICKY_HEAD = `${HEAD_CELL} sticky top-0 bg-surface`;
 const NUMBER_CELL = `${CELL} text-right tabular-nums`;
 const MUTED = 'text-ink-muted';
 
@@ -217,6 +221,7 @@ export function LatestVisits({
   const [state, setState] = useState<LatestState | null>(null);
   const loader = useRef<LatestLoader | null>(null);
   const marker = useRef<HTMLDivElement>(null);
+  const scroller = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const made = new LatestLoader(
@@ -240,11 +245,13 @@ export function LatestVisits({
 
   useEffect(() => {
     const node = marker.current;
+    const box = scroller.current;
     if (
       next === null ||
       loading ||
       failed ||
       node === null ||
+      box === null ||
       typeof IntersectionObserver === 'undefined'
     ) {
       return;
@@ -255,7 +262,7 @@ export function LatestVisits({
           loadOlder();
         }
       },
-      { rootMargin: '0px 0px 240px 0px' },
+      { root: box, rootMargin: '0px 0px 240px 0px' },
     );
     observer.observe(node);
     return () => {
@@ -265,26 +272,32 @@ export function LatestVisits({
 
   return (
     <div>
-      <div className="overflow-x-auto">
+      <div
+        ref={scroller}
+        role="region"
+        aria-label="Latest visits, scrolls"
+        tabIndex={0}
+        className={SCROLL_BOX}
+      >
         <table className={TABLE}>
           <caption className="mb-2 text-left text-base font-semibold">
             Latest visits (times in the boat&rsquo;s zone)
           </caption>
           <thead>
             <tr>
-              <th scope="col" className={HEAD_CELL}>
+              <th scope="col" className={STICKY_HEAD}>
                 Time
               </th>
-              <th scope="col" className={HEAD_CELL}>
+              <th scope="col" className={STICKY_HEAD}>
                 Place
               </th>
-              <th scope="col" className={HEAD_CELL}>
+              <th scope="col" className={STICKY_HEAD}>
                 Page
               </th>
-              <th scope="col" className={`${HEAD_CELL} text-right`}>
+              <th scope="col" className={`${STICKY_HEAD} text-right`}>
                 Time on page
               </th>
-              <th scope="col" className={HEAD_CELL}>
+              <th scope="col" className={STICKY_HEAD}>
                 Bot
               </th>
             </tr>
@@ -307,12 +320,12 @@ export function LatestVisits({
             ))}
           </tbody>
         </table>
+        {next === null ? null : <div ref={marker} aria-hidden="true" />}
       </div>
       {next === null ? (
         <p className={`mt-3 text-sm ${MUTED}`}>{VISITS_END}</p>
       ) : (
         <div className="mt-4 flex flex-col items-start gap-2">
-          <div ref={marker} aria-hidden="true" />
           {failed ? (
             <p className="text-sm font-semibold" role="alert">
               {VISITS_OLDER_FAILED}
@@ -346,59 +359,66 @@ function Lifetime({ stats }: { stats: VisitStatsResponse }) {
       {lifetime.regions.length === 0 ? (
         <p className="mt-3 text-sm">No lifetime totals yet.</p>
       ) : (
-        <ul className="mt-3 flex flex-col gap-2">
-          {lifetime.regions.map((region) => {
-            const label: string = placeLabel(
-              null,
-              region.region,
-              region.country,
-            );
-            return (
-              <li key={label}>
-                <details className="rounded-lg border border-line p-3">
-                  <summary className="cursor-pointer rounded-md font-semibold">
-                    {label}
-                    <span className="ml-2 font-normal">
-                      {visitsWord(region.visits)} ·{' '}
-                      {formatSeconds(region.totalSeconds)}
-                    </span>
-                  </summary>
-                  <table className={`${TABLE} mt-2`}>
-                    <caption className="sr-only">
-                      Pages visited from {label}
-                    </caption>
-                    <thead>
-                      <tr>
-                        <th scope="col" className={HEAD_CELL}>
-                          Page
-                        </th>
-                        <th scope="col" className={`${HEAD_CELL} text-right`}>
-                          Visits
-                        </th>
-                        <th scope="col" className={`${HEAD_CELL} text-right`}>
-                          Time on page
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {region.pages.map((page) => (
-                        <tr key={page.path}>
-                          <td className={`${CELL} break-all`}>{page.path}</td>
-                          <td className={NUMBER_CELL}>
-                            {formatCount(page.visits)}
-                          </td>
-                          <td className={NUMBER_CELL}>
-                            {formatSeconds(page.totalSeconds)}
-                          </td>
+        <div
+          role="region"
+          aria-label="Lifetime, by region, scrolls"
+          tabIndex={0}
+          className={`${SCROLL_BOX} mt-3 py-3`}
+        >
+          <ul className="flex flex-col gap-2">
+            {lifetime.regions.map((region) => {
+              const label: string = placeLabel(
+                null,
+                region.region,
+                region.country,
+              );
+              return (
+                <li key={label}>
+                  <details className="rounded-lg border border-line p-3">
+                    <summary className="cursor-pointer rounded-md font-semibold">
+                      {label}
+                      <span className="ml-2 font-normal">
+                        {visitsWord(region.visits)} ·{' '}
+                        {formatSeconds(region.totalSeconds)}
+                      </span>
+                    </summary>
+                    <table className={`${TABLE} mt-2`}>
+                      <caption className="sr-only">
+                        Pages visited from {label}
+                      </caption>
+                      <thead>
+                        <tr>
+                          <th scope="col" className={HEAD_CELL}>
+                            Page
+                          </th>
+                          <th scope="col" className={`${HEAD_CELL} text-right`}>
+                            Visits
+                          </th>
+                          <th scope="col" className={`${HEAD_CELL} text-right`}>
+                            Time on page
+                          </th>
                         </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </details>
-              </li>
-            );
-          })}
-        </ul>
+                      </thead>
+                      <tbody>
+                        {region.pages.map((page) => (
+                          <tr key={page.path}>
+                            <td className={`${CELL} break-all`}>{page.path}</td>
+                            <td className={NUMBER_CELL}>
+                              {formatCount(page.visits)}
+                            </td>
+                            <td className={NUMBER_CELL}>
+                              {formatSeconds(page.totalSeconds)}
+                            </td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </details>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
       )}
     </section>
   );

@@ -217,6 +217,54 @@ test('older visits load 20 at a time, by button, and then the list ends', async 
   ).toHaveCount(0);
 });
 
+test('the latest visits and the lifetime regions scroll inside the card, and scrolling loads older visits', async ({
+  page,
+}) => {
+  const regions = Array.from({ length: 30 }, (_, regionIdx) => ({
+    country: 'US',
+    region: `Region ${regionIdx.toString()}`,
+    visits: 10,
+    totalSeconds: 100,
+    pages: [{ path: '/', visits: 10, totalSeconds: 100 }],
+  }));
+  await stubStats(page, {
+    ...STATS,
+    latest: lines(20, 0),
+    latestNext: lines(1, 19)[0]?.at,
+    lifetime: { ...STATS.lifetime, regions },
+  });
+  await page.route('**/api/stats/visits/latest*', (route) =>
+    route.fulfill({ json: { lines: lines(20, 20), next: null } }),
+  );
+  await stubSignIn(page, 'owner');
+  await page.goto('/stats/');
+  const card = page.locator('[data-visits-card]');
+  const latest = card.getByRole('region', { name: 'Latest visits, scrolls' });
+  const lifetime = card.getByRole('region', {
+    name: 'Lifetime, by region, scrolls',
+  });
+  const rows = latest.locator('tbody tr');
+  await expect(rows).toHaveCount(20);
+
+  for (const box of [latest, lifetime]) {
+    const sizes = await box.evaluate((element) => ({
+      shown: element.clientHeight,
+      whole: element.scrollHeight,
+    }));
+    expect(sizes.shown).toBeLessThanOrEqual(400);
+    expect(sizes.whole).toBeGreaterThan(sizes.shown);
+  }
+
+  // Scrolling the box to its end loads older visits; the box stays as tall.
+  const before = await latest.evaluate((element) => element.clientHeight);
+  await latest.evaluate((element) => {
+    element.scrollTop = element.scrollHeight;
+  });
+  await expect(rows).toHaveCount(40);
+  expect(await latest.evaluate((element) => element.clientHeight)).toBe(before);
+  await expect(card).toContainText('That is every visit in the last 90 days');
+});
+
 test('a failed load of older visits says so and Try again loads them', async ({
   page,
 }) => {
