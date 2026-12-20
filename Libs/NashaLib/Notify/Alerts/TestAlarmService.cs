@@ -440,6 +440,24 @@ public sealed class TestAlarmService(
             record,
             etag
         );
+        // Every tag is built first: a bad id stops the run before anyone rings.
+        Dictionary<string, string> tags = new(StringComparer.Ordinal);
+        foreach (AlertRecipient recipient in ringing)
+        {
+            try
+            {
+                tags[recipient.PersonId] = TagOf(id, recipient.PersonId);
+            }
+            catch (ArgumentException)
+            {
+                return await AbortAsync(
+                    ring.Run,
+                    $"the id of {recipient.DisplayName} cannot be used as a tag",
+                    null
+                );
+            }
+        }
+
         foreach (AlertRecipient recipient in ringing)
         {
             string? abortReason;
@@ -448,6 +466,7 @@ public sealed class TestAlarmService(
                 abortReason = await RingOneAsync(
                     recipient,
                     id,
+                    tags[recipient.PersonId],
                     timing,
                     ring,
                     cleared,
@@ -461,7 +480,7 @@ public sealed class TestAlarmService(
                 await AbortAsync(
                     ring.Run,
                     "the request was cancelled",
-                    ring.SendInFlight
+                    ring.InFlightTag
                 );
                 throw;
             }
@@ -474,7 +493,7 @@ public sealed class TestAlarmService(
                 return await AbortAsync(
                     ring.Run,
                     $"a step failed unexpectedly ({exception.GetType().Name})",
-                    ring.SendInFlight
+                    ring.InFlightTag
                 );
             }
 
@@ -483,7 +502,7 @@ public sealed class TestAlarmService(
                 return await AbortAsync(
                     ring.Run,
                     abortReason,
-                    ring.SendInFlight
+                    ring.InFlightTag
                 );
             }
         }
@@ -541,9 +560,9 @@ public sealed class TestAlarmService(
 
         public string ETag { get; set; } = etag;
 
-        // True from the start of a send until it answers; still true when it
-        // is cut off or throws, so the abort cancels by tag.
-        public bool SendInFlight { get; set; }
+        // Set from the start of a send until it answers; still set when it is
+        // cut off or throws, so the abort cancels that one person's tag.
+        public string? InFlightTag { get; set; }
     }
 
     // One person: send, apply, clear a dead key, save. The context is updated
@@ -552,6 +571,7 @@ public sealed class TestAlarmService(
     private async Task<string?> RingOneAsync(
         AlertRecipient recipient,
         string id,
+        string tag,
         EmergencyTiming timing,
         RingContext ring,
         List<string> cleared,
@@ -563,14 +583,14 @@ public sealed class TestAlarmService(
         string? doubtProblem = null;
         try
         {
-            ring.SendInFlight = true;
+            ring.InFlightTag = tag;
             (outcome, fatal, doubtProblem) = await SendOneAsync(
                 recipient,
-                id,
+                tag,
                 timing,
                 cancellationToken
             );
-            ring.SendInFlight = false;
+            ring.InFlightTag = null;
         }
         catch (Exception exception)
             when (exception is not OperationCanceledException)
@@ -748,7 +768,7 @@ public sealed class TestAlarmService(
     private async Task<Error> AbortAsync(
         TestAlarmRun local,
         string reason,
-        bool sendInFlight
+        string? inFlightTag
     )
     {
         CancellationToken none = CancellationToken.None;
@@ -786,17 +806,15 @@ public sealed class TestAlarmService(
             }
         }
 
-        // A send cut off or thrown has no receipt; the tag reaches it anyway.
+        // A send cut off or thrown has no receipt; its own tag reaches it,
+        // and no other person's receipt.
         string tagResult = string.Empty;
-        if (sendInFlight)
+        if (inFlightTag is not null)
         {
             string? tagProblem;
             try
             {
-                tagProblem = await CancelByTagProblemAsync(
-                    local.State.Id,
-                    none
-                );
+                tagProblem = await CancelByTagProblemAsync(inFlightTag, none);
             }
             catch (Exception exception)
             {
@@ -918,7 +936,7 @@ public sealed class TestAlarmService(
         string? Problem
     )> SendOneAsync(
         AlertRecipient recipient,
-        string id,
+        string tag,
         EmergencyTiming timing,
         CancellationToken cancellationToken
     )
@@ -929,7 +947,7 @@ public sealed class TestAlarmService(
             Priority = PushoverPriority.Emergency,
             Retry = timing.Retry,
             Expire = timing.Expire,
-            Tag = TagOf(id),
+            Tag = tag,
         };
         Result<PushoverSent> sent = await pushover.SendAsync(
             message,
@@ -944,10 +962,10 @@ public sealed class TestAlarmService(
             string? problem = null;
             if (kind == PushoverFailureKind.Unavailable)
             {
-                // Unknown outcome: Pushover may have accepted it. Cancel by
-                // tag, and never let that hide the failure above.
+                // Unknown outcome: Pushover may have accepted it. Cancel this
+                // person's tag only, and never hide the failure above.
                 string? tagProblem = await CancelByTagProblemAsync(
-                    id,
+                    tag,
                     CancellationToken.None
                 );
                 doubt = tagProblem is null
@@ -981,18 +999,44 @@ public sealed class TestAlarmService(
         );
     }
 
-    public static string TagOf(string runId) => $"test-{runId}";
+    // One tag per person per run: a cancel by tag must reach only the send
+    // in doubt. Pushover documents no tag limits, so be conservative.
+    public const int MaxTagLength = 80;
+
+    public static string TagOf(string runId, string personId)
+    {
+        string tag = $"test-{runId}-{personId}";
+        if (
+            tag.Length > MaxTagLength
+            || !IsTagPart(runId)
+            || !IsTagPart(personId)
+        )
+        {
+            throw new ArgumentException(
+                "A message tag takes only letters, digits, hyphens and "
+                    + $"underscores, at most {MaxTagLength} characters in all."
+            );
+        }
+
+        return tag;
+    }
+
+    private static bool IsTagPart(string part) =>
+        part.Length > 0
+        && part.All(letter =>
+            char.IsAsciiLetterOrDigit(letter) || letter is '-' or '_'
+        );
 
     private static string TagCancelFailed(string why) =>
         $"A phone may be ringing with no receipt; cancel by tag failed: {why}";
 
     private async Task<string?> CancelByTagProblemAsync(
-        string runId,
+        string tag,
         CancellationToken cancellationToken
     )
     {
         Result cancelled = await pushover.CancelByTagAsync(
-            TagOf(runId),
+            tag,
             cancellationToken
         );
         return cancelled.IsFailure

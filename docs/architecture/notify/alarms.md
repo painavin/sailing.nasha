@@ -1,7 +1,7 @@
 # Alarms
 
 > Feature: [Alarm rules and escalation](../../features.md#alarm-rules-and-escalation), [Alarm delivery](../../features.md#alarm-delivery), [Float plans and emergency page](../../features.md#float-plans-and-emergency-page).
-> Last updated: 2026-12-18. Safety-critical. The sending side is built ([alarm-delivery](alarm-delivery.md)); the alarm sources, the watchdog and float plans are **planned**: this document is the design they are built to, taken from the feature, not from code. Anything here marked "planned" does not exist yet. Every change to safety logic needs xUnit tests for a missed acknowledgement, a late or duplicate event, a clock jump, the boat going offline and a value on the threshold.
+> Last updated: 2026-12-20. Safety-critical. The sending side is built ([alarm-delivery](alarm-delivery.md)); the alarm sources, the watchdog and float plans are **planned**: this document is the design they are built to, taken from the feature, not from code. Anything here marked "planned" does not exist yet. Every change to safety logic needs xUnit tests for a missed acknowledgement, a late or duplicate event, a clock jump, the boat going offline and a value on the threshold.
 
 Code today: `Libs/NashaLib/Notify/Domain/EscalationMachine.cs` (not wired to any source), `Libs/NashaLib/Notify/Domain/TestAlarmMachine.cs` (the test alarm), `Libs/NashaLib/Notify/` (Pushover, recipients).
 
@@ -63,5 +63,6 @@ The sending side ([alarm-delivery](alarm-delivery.md)) passed the independent sa
 - **`EscalationMachine.OnTimeout` ignores a timeout while `SentAt` is null**, so a lost send event stalls the escalation (`Libs/NashaLib/Notify/Domain/EscalationMachine.cs`, lines 149 to 152). Both need xUnit tests for the missed, late and duplicate cases.
 - **Test alarm with no recipients:** when `Nasha:Alerts:Recipients` is unset, `TestAlarmService.cs:154` throws `InvalidOperationException` (a 500). The alarm path must still fail loudly; only the Owner's test should get a plain validation message. Needs a test with the list unset.
 - **To check with a real send:** `PushoverClient.cs` (lines 277 to 280) treats `user: "invalid"` as a dead key and clears it for good; Pushover may say that for a valid key with no active devices.
+- **A real alarm must tag each send per person per run**, as the test alarm does (rule in [alarm-delivery](alarm-delivery.md#102-the-service)), so a cancel by tag never reaches another person's open receipt.
 - **Accepted, low:** sends run one at a time (about 250 seconds for five people against the roughly 230 second limit); a pending cancel blocks a new test for about 10 minutes; display names stay in audit entries and the last five stored test alarms after `--erase`; the signed-out return URL carries `pushover_user_key` until the page strips it; wording nits in the audit and the mailer.
 

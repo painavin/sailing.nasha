@@ -175,6 +175,18 @@ internal sealed class FakePushover : IPushoverClient
 
     public bool CancelByTagThrows { get; set; }
 
+    // Keys whose send Pushover accepts (a receipt is open, with its tag) but
+    // whose answer is lost: the caller sees an unknown outcome.
+    public HashSet<string> SendLostFor { get; } = new(StringComparer.Ordinal);
+
+    // The tag each open receipt carries, and the receipts cancelled by id or
+    // by tag. A cancelled receipt reads as expired when polled.
+    public Dictionary<string, string> ReceiptTags { get; } =
+        new(StringComparer.Ordinal);
+
+    public HashSet<string> CancelledReceipts { get; } =
+        new(StringComparer.Ordinal);
+
     // A send cut off mid-call by the client going away.
     public HashSet<string> SendCancelledFor { get; } =
         new(StringComparer.Ordinal);
@@ -200,6 +212,24 @@ internal sealed class FakePushover : IPushoverClient
         if (SendCancelledFor.Contains(message.UserKey))
         {
             throw new OperationCanceledException("fake: the client left");
+        }
+
+        if (SendLostFor.Contains(message.UserKey))
+        {
+            Sent.Add(message);
+            string lost =
+                "rLOST"
+                + (++_receipts).ToString(
+                    System.Globalization.CultureInfo.InvariantCulture
+                );
+            ReceiptOwners[lost] = message.UserKey;
+            ReceiptTags[lost] = message.Tag ?? string.Empty;
+            return Task.FromResult<Result<PushoverSent>>(
+                PushoverErrors.Create(
+                    PushoverFailureKind.Unavailable,
+                    "Pushover could not be reached (TimeoutRejectedException)."
+                )
+            );
         }
 
         if (SendThrowsFor.Contains(message.UserKey))
@@ -236,6 +266,7 @@ internal sealed class FakePushover : IPushoverClient
                 System.Globalization.CultureInfo.InvariantCulture
             );
         ReceiptOwners[receipt] = message.UserKey;
+        ReceiptTags[receipt] = message.Tag ?? string.Empty;
         return Task.FromResult(
             Result.Success(
                 new PushoverSent(
@@ -272,7 +303,8 @@ internal sealed class FakePushover : IPushoverClient
                 new PushoverReceipt(
                     acknowledged,
                     acknowledged ? at : null,
-                    ExpiredReceipts.Contains(receipt),
+                    ExpiredReceipts.Contains(receipt)
+                        || CancelledReceipts.Contains(receipt),
                     null,
                     null
                 )
@@ -302,6 +334,7 @@ internal sealed class FakePushover : IPushoverClient
         }
 
         Cancelled.Add(receipt);
+        CancelledReceipts.Add(receipt);
         return Task.FromResult(Result.Success());
     }
 
@@ -315,6 +348,18 @@ internal sealed class FakePushover : IPushoverClient
         if (CancelByTagThrows)
         {
             throw new InvalidOperationException("fake: cancel by tag blew up");
+        }
+
+        if (!CancelByTagFails)
+        {
+            foreach (
+                string receipt in ReceiptTags.Keys.Where(open =>
+                    ReceiptTags[open] == tag
+                )
+            )
+            {
+                CancelledReceipts.Add(receipt);
+            }
         }
 
         return Task.FromResult<Result>(

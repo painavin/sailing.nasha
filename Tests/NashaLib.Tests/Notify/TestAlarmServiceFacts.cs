@@ -880,9 +880,14 @@ public sealed class TestAlarmServiceFacts
 
         TestAlarmRun run = await StartedAsync();
 
-        string tag = TestAlarmService.TagOf(run.State.Id);
-        Assert.Equal([tag], _pushover.TagsCancelled);
-        Assert.Equal(tag, Assert.Single(_pushover.Sent).Tag);
+        Assert.Equal(
+            [TestAlarmService.TagOf(run.State.Id, "shannon")],
+            _pushover.TagsCancelled
+        );
+        Assert.Equal(
+            TestAlarmService.TagOf(run.State.Id, "navin"),
+            Assert.Single(_pushover.Sent).Tag
+        );
         AlarmPerson shannon = run.State.People.Single(person =>
             person.Label == "Shannon"
         );
@@ -988,7 +993,7 @@ public sealed class TestAlarmServiceFacts
 
         TestAlarmRun stored = await StoredRunAsync();
         Assert.Equal(
-            [TestAlarmService.TagOf(stored.State.Id)],
+            [TestAlarmService.TagOf(stored.State.Id, "shannon")],
             _pushover.TagsCancelled
         );
         Assert.Equal(
@@ -1054,6 +1059,246 @@ public sealed class TestAlarmServiceFacts
 
         Assert.True(started.IsFailure);
         Assert.Empty(_pushover.TagsCancelled);
+    }
+
+    private void AddThird() =>
+        _recipients.People.Add(
+            new AlertRecipient("lars", "Lars", FakeKeys.Third, null)
+        );
+
+    private static string KeyOf(string person) =>
+        person switch
+        {
+            "navin" => FakeKeys.Navin,
+            "shannon" => FakeKeys.Shannon,
+            _ => FakeKeys.Third,
+        };
+
+    [Theory]
+    [InlineData("navin")]
+    [InlineData("shannon")]
+    [InlineData("lars")]
+    public async Task AnUnknownSendCancelsOnlyThatPersonsTagWhoeverIsFirstMiddleOrLast(
+        string unknown
+    )
+    {
+        AddThird();
+        _pushover.SendLostFor.Add(KeyOf(unknown));
+
+        TestAlarmRun run = await StartedAsync();
+
+        Assert.Equal(
+            [TestAlarmService.TagOf(run.State.Id, unknown)],
+            _pushover.TagsCancelled
+        );
+        foreach (string other in new[] { "navin", "shannon", "lars" })
+        {
+            string receipt = _pushover
+                .ReceiptOwners.First(pair => pair.Value == KeyOf(other))
+                .Key;
+            Assert.Equal(
+                other == unknown,
+                _pushover.CancelledReceipts.Contains(receipt)
+            );
+        }
+
+        AlarmPerson doubted = run.State.People.Single(person =>
+            person.PersonId == unknown
+        );
+        Assert.Equal(AlarmSendDoubt.MayHaveRung, doubted.Doubt);
+        Assert.Contains(
+            "May have rung: " + doubted.Label + ".",
+            TestAlarmApi.Words(run.State),
+            StringComparison.Ordinal
+        );
+        Assert.All(
+            run.State.People.Where(person => person.PersonId != unknown),
+            person => Assert.Null(person.Failure)
+        );
+    }
+
+    [Fact]
+    public async Task ALaterUnknownSendLeavesTheEarlierReceiptsOpenAndStillPolled()
+    {
+        AddThird();
+        _pushover.SendLostFor.Add(FakeKeys.Third);
+        TestAlarmService service = Service();
+        await StartedAsync(service);
+        string navin = _pushover.ReceiptOf(FakeKeys.Navin);
+        string shannon = _pushover.ReceiptOf(FakeKeys.Shannon);
+        _pushover.Acknowledged[navin] = _time.GetUtcNow().AddSeconds(3);
+
+        _time.Advance(TimeSpan.FromSeconds(6));
+        TestAlarmRecord polled = (
+            await service.GetAsync(CancellationToken.None)
+        ).Value;
+
+        Assert.DoesNotContain(navin, _pushover.CancelledReceipts);
+        Assert.DoesNotContain(shannon, _pushover.CancelledReceipts);
+        Assert.Contains("receipt:" + navin, _pushover.Calls);
+        Assert.Contains("receipt:" + shannon, _pushover.Calls);
+        Assert.Equal(TestAlarmOutcome.Running, polled.Current!.State.Outcome);
+
+        // A missed acknowledgement still ends the run and cancels the rest.
+        _time.Advance(TimeSpan.FromMinutes(10));
+        TestAlarmRecord ended = (
+            await service.GetAsync(CancellationToken.None)
+        ).Value;
+        Assert.Equal(
+            TestAlarmOutcome.SomeAcknowledged,
+            ended.Current!.State.Outcome
+        );
+        Assert.Contains(shannon, _pushover.Cancelled);
+    }
+
+    [Fact]
+    public async Task APolledReceiptCancelledByItsTagReadsAsExpiredAndRepeatedPollsAreHarmless()
+    {
+        AddThird();
+        _pushover.SendLostFor.Add(FakeKeys.Third);
+        TestAlarmService service = Service();
+        await StartedAsync(service);
+        string lost = _pushover
+            .ReceiptOwners.First(pair => pair.Value == FakeKeys.Third)
+            .Key;
+
+        Result<PushoverReceipt> read = await _pushover.GetReceiptAsync(
+            lost,
+            CancellationToken.None
+        );
+        _time.Advance(TimeSpan.FromSeconds(6));
+        await service.GetAsync(CancellationToken.None);
+        _time.Advance(TimeSpan.FromSeconds(6));
+        await service.GetAsync(CancellationToken.None);
+
+        Assert.True(read.Value.Expired);
+        Assert.Single(_pushover.TagsCancelled);
+    }
+
+    [Fact]
+    public async Task AnAbortStillCancelsEveryonesReceiptsAndTheInFlightPersonsTag()
+    {
+        AddThird();
+        _pushover.SendCancelledFor.Add(FakeKeys.Third);
+
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
+            Service().StartAsync(Owner, CancellationToken.None)
+        );
+
+        TestAlarmRun stored = await StoredRunAsync();
+        Assert.Equal(
+            [TestAlarmService.TagOf(stored.State.Id, "lars")],
+            _pushover.TagsCancelled
+        );
+        Assert.Equal(
+            [
+                _pushover.ReceiptOf(FakeKeys.Navin),
+                _pushover.ReceiptOf(FakeKeys.Shannon),
+            ],
+            _pushover.Cancelled
+        );
+    }
+
+    [Fact]
+    public async Task AFailedCancelByTagLeavesTheEarlierPeoplesReceiptsOpen()
+    {
+        AddThird();
+        _pushover.SendLostFor.Add(FakeKeys.Third);
+        _pushover.CancelByTagFails = true;
+
+        TestAlarmRun run = await StartedAsync();
+
+        Assert.Empty(_pushover.CancelledReceipts);
+        AlarmPerson lars = run.State.People.Single(person =>
+            person.PersonId == "lars"
+        );
+        Assert.Equal(AlarmSendDoubt.MayBeRinging, lars.Doubt);
+    }
+
+    [Theory]
+    [InlineData("navin")]
+    [InlineData("0f8fad5b-d9cb-469f-a165-70867728950e")]
+    [InlineData("a_b-1")]
+    public void ATagIsPerPersonPerRunAndMadeOfSafeCharactersAndShort(
+        string person
+    )
+    {
+        string runId = Guid.NewGuid().ToString("N");
+
+        string tag = TestAlarmService.TagOf(runId, person);
+
+        Assert.Equal($"test-{runId}-{person}", tag);
+        Assert.True(tag.Length <= TestAlarmService.MaxTagLength);
+        Assert.All(tag, letter =>
+            Assert.True(
+                char.IsAsciiLetterOrDigit(letter) || letter is '-' or '_'
+            )
+        );
+        Assert.NotEqual(tag, TestAlarmService.TagOf(runId, person + "x"));
+        Assert.NotEqual(
+            tag,
+            TestAlarmService.TagOf(Guid.NewGuid().ToString("N"), person)
+        );
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("Navin Pai")]
+    [InlineData("navin@example.invalid")]
+    [InlineData("a,b")]
+    [InlineData("naïve")]
+    public void ATagRefusesAnIdWithUnsafeCharacters(string person)
+    {
+        Assert.Throws<ArgumentException>(() =>
+            TestAlarmService.TagOf("run1", person)
+        );
+    }
+
+    [Fact]
+    public void ATagRefusesAnIdThatMakesItTooLong()
+    {
+        Assert.Throws<ArgumentException>(() =>
+            TestAlarmService.TagOf("run1", new string('a', 100))
+        );
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(1)]
+    [InlineData(2)]
+    public async Task AnUnsafePersonIdAnywhereInTheListRingsNobodyAndNamesThePerson(
+        int badIdx
+    )
+    {
+        AddThird();
+        string badName = _recipients.People[badIdx].DisplayName;
+        _recipients.People[badIdx] = _recipients.People[badIdx] with
+        {
+            PersonId = "Unsafe Id",
+        };
+
+        Result<TestAlarmRecord> started = await Service()
+            .StartAsync(Owner, CancellationToken.None);
+
+        Assert.True(started.IsFailure);
+        Assert.Contains(
+            $"the id of {badName} cannot be used as a tag",
+            started.Error.Message,
+            StringComparison.Ordinal
+        );
+        Assert.DoesNotContain(
+            "Unsafe Id",
+            started.Error.Message,
+            StringComparison.Ordinal
+        );
+        Assert.Empty(_pushover.Sent);
+        Assert.Empty(_pushover.Cancelled);
+        Assert.Empty(_pushover.TagsCancelled);
+        Assert.DoesNotContain(_pushover.Calls, call =>
+            call.StartsWith("send:", StringComparison.Ordinal)
+        );
+        AbortAudit();
+        Assert.True((await StoredRunAsync()).State.IsFinished);
     }
 
     private async Task<TestAlarmRun> StoredRunAsync() =>
