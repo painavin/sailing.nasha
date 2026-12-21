@@ -1,6 +1,6 @@
 # SV Nasha documentation
 
-> Last updated: 2026-12-20
+> Last updated: 2026-12-21
 
 This is the table of contents for every project document. **Add new documents here** when you create them.
 
@@ -16,9 +16,11 @@ The site, the logbook, the passage log, the people and settings administration a
 
 Posts: the body is TipTap's JSON kept as one text the server never parses; the posts API, the stores, the photo routes and the pages (reader by TipTap's static renderer, TipTap editor, no preview pane) are built and merged into `main` (not yet pushed). The editor has no photo description dialog (the image node keeps TipTap's own `alt` and `title`); photos resize with TipTap's Image `resize` option and align with the toolbar's align buttons ([post editor](architecture/site/post-editor.md)).
 
+The Captain's Locker (2026-12-21, branch `agent/locker-guides`, not merged): the post kind `guide`, PDFs on posts with a seventh block `file`, the Locker list (`/locker/`) and the sheet page with the site's first print styles, a Boat page card, and `excludeKind` on the Journal route so the Journal never lists guides ([locker](architecture/site/locker.md)).
+
 Processing (2026-12-19, review R-002, R-009, C-001 and C-002): the run lock is a 60 second lease that the run renews after every successful operation (no timer, no setting), a lost lease stops the run, and the hide, the Stay kind and a run-read setting save take the same lock ([processing](architecture/tracking/gps-fix-processing.md));  a Reprocess is the ordinary chunked Process started at the oldest GPS fix, writing with `RefreshDerived`: it refreshes what a run derives and never overwrites the Owner's hide, Stay kind or place, and removes the stale ids once, at the end, so a failure, a host death or a late hide never empties the store, publishes a hidden Leg or loses an Owner choice ([matrix](architecture/tracking/reprocess-failure-matrix.md)); a run pins its end to the newest GPS fix time and goes to the end (no time budget); hide, Stay kind and the settings a run reads are refused while a run holds the lock ([processing](architecture/tracking/gps-fix-processing.md)). On 2026-12-20 a Reprocess also deletes a stored document with no readable span (review R-010 fixed; a hidden one is counted in the loss warning).
 
-Planned and not built: the boat link (check-in, Signal K data, remote commands), real alarm sources and escalation, cameras, the blog, share links, documents, equipment and maintenance. What is open, and who each item waits on, is the numbered list in [instructions/open-items.md](instructions/open-items.md): start every session there. The dated history of changes is in git.
+Planned and not built: the boat link (check-in, Signal K data, remote commands), real alarm sources and escalation, cameras, the blog, share links, equipment and maintenance. What is open, and who each item waits on, is the numbered list in [instructions/open-items.md](instructions/open-items.md): start every session there. The dated history of changes is in git.
 
 Update this section at the end of each working session: one short paragraph, not a log.
 
@@ -77,7 +79,7 @@ Update this section at the end of each working session: one short paragraph, not
 | [Journal pages](architecture/site/journal-design.md) | The Journal index, the post view and the editor: URLs, wireframes, lazy loading, the editor save queue (last write wins), the TipTap editor and its static-renderer reader, accessibility and contrast; draft for review |
 | [Post editor](architecture/site/post-editor.md) | The editor as one page like TipTap's Simple Editor: Title and Summary worked out from the document, the toolbar and its commands, the photo flow, the extensions and packages, the reader, the tests; draft for review |
 | [Public files](architecture/site/public-files.md) | One anonymous token route for every container the public pages read straight from blob storage (the basemap moves onto it; a new `site` container holds page photos and the site's documentation), the Our story carousel, changed in Storage Explorer; draft for review. |
-| [Captain's Locker](architecture/site/locker.md) | A public page of cards (`/locker/`) opened from the Boat page: each card is a post of the kind `guide` (the Radio emergency protocol and the Safety briefing first), drawn on a sheet page with a print layout; a PDF, a link and a video are guides too |
+| [Captain's Locker](architecture/site/locker.md) | (built, not merged) A public page of cards (`/locker/`) opened from the Boat page: each card is a post of the kind `guide` (the Radio emergency protocol and the Safety briefing first), drawn on a sheet page with a print layout; a PDF, a link and a video are guides too |
 | [Post blocks](architecture/content/post-blocks.md) | Six TipTap blocks (callout, columns and card, section heading, blank, label, page break) that let a post look like a printed reference sheet; a trial built on branches |
 | [Visit telemetry](architecture/common/visit-telemetry.md) | Page views recorded as page, time spent, city, region and country and a bot flag, with no IP address, id or browser storage kept, through a first-party beacon into Application Insights, read by the Owner on a Stats card, detail kept 90 days and lifetime totals per region and page in the settings store; draft for review. |
 | [Public files, server side](architecture/site/public-files-api.md) | How the server stream builds the public files route: the shared token service, the profiles, the removal of `BasemapApi`, the per-container settings, the Local answers and Bicep; draft for review. |

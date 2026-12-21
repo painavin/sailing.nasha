@@ -342,3 +342,67 @@ describe('PostBody: everything the editor can write', () => {
     expect(html).not.toContain('<img');
   });
 });
+
+describe('PostBody file block', () => {
+  const PDF: PostMediaResponse = {
+    mediaId: 'PDF1',
+    status: 'Ready',
+    fileName: 'radio-card.pdf',
+    contentType: 'application/pdf',
+    sizeBytes: 5000,
+    url: 'https://files.example/radio-card.pdf?sig=fresh',
+  };
+  const fileNode = {
+    type: 'file',
+    attrs: { mediaId: 'PDF1', name: 'Radio card' },
+  };
+
+  it('draws a download link from the media list, opening in a new tab', () => {
+    const html = draw([fileNode], [PDF]);
+    expect(html).toContain(
+      'href="https://files.example/radio-card.pdf?sig=fresh"',
+    );
+    expect(html).toContain('class="post-file"');
+    expect(html).toContain('target="_blank"');
+    expect(html).toContain('rel="noopener noreferrer"');
+    expect(html).toContain('Radio card');
+    expect(html).toContain('PDF, opens in a new tab');
+  });
+
+  it('draws a plain disabled button, with no link, when the reader has no read link', () => {
+    for (const media of [
+      [],
+      [{ ...PDF, url: null }],
+      [{ ...PDF, status: 'Pending' as const }],
+    ]) {
+      const html = draw([fileNode], media);
+      expect(html).not.toContain('href=');
+      expect(html).toContain('aria-disabled="true"');
+      expect(html).toContain('Radio card');
+    }
+  });
+
+  it('never takes an address from the saved text', () => {
+    const html = draw(
+      [
+        {
+          type: 'file',
+          attrs: { mediaId: 'PDF1', name: 'x', href: 'https://evil.example/' },
+        },
+      ],
+      [{ ...PDF, url: null }],
+    );
+    expect(html).not.toContain('evil.example');
+  });
+
+  it('leaves the file out of a list card, as it does the photos', () => {
+    const html = renderToStaticMarkup(
+      <PostBody
+        body={JSON.stringify({ type: 'doc', content: [fileNode] })}
+        media={[PDF]}
+        hidePhotos
+      />,
+    );
+    expect(html).not.toContain('post-file');
+  });
+});

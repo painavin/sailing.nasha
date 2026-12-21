@@ -1,7 +1,7 @@
 # Post photos: routes 4 and 5, the browser helper and the move of the shared media code
 
 > Feature: [Blog and journal](../../features.md#blog-and-journal).
-> Last updated: 2026-12-16 (the editor is TipTap; the helper returns the media id for an image node). DRAFT FOR REVIEW (second round: last write wins, no ETag; the first round's choices 1 and 2 are void): nothing here is built. Privacy-relevant: have a reviewer read sections 2, 5 and 6 (who may upload, what the browser strips, what the server checks). The parent design is [posts](posts.md) sections 3.3, 5.1, 5.5 and 5.6; the logbook flow this reuses is [photos and attachments](../logbook/photos-and-attachments.md).
+> Last updated: 2026-12-21 (a post also takes a PDF, section 7) (the editor is TipTap; the helper returns the media id for an image node). DRAFT FOR REVIEW (second round: last write wins, no ETag; the first round's choices 1 and 2 are void): nothing here is built. Privacy-relevant: have a reviewer read sections 2, 5 and 6 (who may upload, what the browser strips, what the server checks). The parent design is [posts](posts.md) sections 3.3, 5.1, 5.5 and 5.6; the logbook flow this reuses is [photos and attachments](../logbook/photos-and-attachments.md).
 
 Three pieces of work, in this order:
 
@@ -14,7 +14,7 @@ Three pieces of work, in this order:
 | # | Rule | Source |
 |---|---|---|
 | 1 | The server chooses the blob name (`<vesselId>/posts/<postId>/<mediaId>`, made by `PostBlobNames.For`) and the `mediaId` (a version 7 GUID without hyphens, like every logbook id). The caller never names a blob. | posts 3.1 |
-| 2 | Photos are `image/jpeg` or `image/webp`, judged by the **first bytes** (JPEG `FF D8 FF`, WebP `RIFF....WEBP`), at most the photo limit of `MediaOptions` (value owned by [storage, section 2](../common/storage.md)). | posts 3.3 |
+| 2 | Photos are `image/jpeg` or `image/webp` (a post also takes a PDF: section 7), judged by the **first bytes** (JPEG `FF D8 FF`, WebP `RIFF....WEBP`), at most the photo limit of `MediaOptions` (value owned by [storage, section 2](../common/storage.md)). | posts 3.3 |
 | 3 | **No EXIF check on the server.** The browser re-encodes and drops location and metadata before upload (posts D6 is settled; nothing is added here). | posts 5.6, 8 |
 | 4 | Editor and Owner only, checked on the server on both routes, through `RoleGuard` like the logbook media routes. | posts 4.1 |
 | 5 | **No ETag, no `If-Match`, no 412** (last write wins). Each route is **one `IPostStore.UpdateAsync` change** on the post, so a text save and an upload never undo each other. | posts 5.5 |
@@ -216,3 +216,14 @@ Leftovers for the main session's list: **leftover 1** abandoned Pending photos (
 | `Webs/NashaSite/src/components/journal/editor/use-editor.ts` | Where the Markdown image text `![alt](media:ID)` is built, replace it with a TipTap image-node insert holding `mediaId` only. |
 | `Libs/NashaApi/Content/ContentApi.Media.cs` | None (the routes and the 100-photo limit are unchanged). |
 | `Tests/NashaSite.Tests/unit/lib/post-media.test.ts` | None expected. |
+
+## 7. PDFs on posts (2026-12-21)
+
+Routes 4 and 5 also take a PDF, for the `file` block of a guide ([locker](../site/locker.md), [post blocks](post-blocks.md)). Nothing else changes: the same two routes, the same Pending then Ready flow, the same blob name and the same audience rules for the read link.
+
+- **Type and size:** `application/pdf`, from 1 byte to `MediaOptions.MaxPdfMiB` (value owned by [storage, section 2](../common/storage.md)); a photo keeps the photo limit. `MediaFiles.PostMediaTypeProblem` and `PostMediaSizeProblem` do both checks.
+- **First bytes:** `%PDF-` (`MediaFiles.SignatureMatches`); a photo announced as a PDF, or a PDF as a photo, is refused at route 5 and its blob and item removed.
+- **Not cleaned:** the server and the browser send a PDF as it is (it can carry embedded photos with location, author names or hidden text), so the editor says so beside "A PDF" in the Add menu. A PDF is never the cover of a post.
+- **Count:** a PDF counts toward the limit of 100 files in a post's media list.
+- **Scans:** `logbook clean-orphans` and `logbook verify` skip the post prefix, so a PDF is never touched by them.
+- **Browser:** `uploadPostPdf` in `lib/post-media.ts` checks the size and the first bytes, then sends the file through the same request, write and complete steps; the editor's Add menu entry "A PDF" calls it and inserts the `file` block.

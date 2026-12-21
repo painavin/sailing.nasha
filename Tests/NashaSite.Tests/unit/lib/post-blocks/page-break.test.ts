@@ -23,6 +23,7 @@ import { getSchema } from '@tiptap/core';
 import { renderToHTMLString } from '@tiptap/static-renderer/pm/html-string';
 import { describe, expect, it, vi } from 'vitest';
 import { POST_EXTENSIONS } from '@site/lib/post-extensions';
+import { nodeType, present } from './support';
 import { PageBreak } from '@site/lib/post-blocks/page-break';
 
 const extensions = POST_EXTENSIONS;
@@ -43,7 +44,7 @@ function render(...blocks: object[]): string {
 describe('pageBreak', () => {
   it('is an atom block in the schema, after the title', () => {
     const schema = getSchema(extensions);
-    const type = schema.nodes.pageBreak;
+    const type = nodeType(schema, 'pageBreak');
     expect(type.isAtom).toBe(true);
     expect(type.isBlock).toBe(true);
     expect(type.isLeaf).toBe(true);
@@ -58,7 +59,9 @@ describe('pageBreak', () => {
   });
 
   it('has no attributes', () => {
-    expect(getSchema(extensions).nodes.pageBreak.spec.attrs).toBeUndefined();
+    expect(
+      nodeType(getSchema(extensions), 'pageBreak').spec.attrs,
+    ).toBeUndefined();
   });
 
   it('writes the contract HTML', () => {
@@ -75,17 +78,13 @@ describe('pageBreak', () => {
 
   it('reads only the page-break hr, ahead of the horizontal rule', () => {
     const schema = getSchema(extensions);
-    const rules = (schema.nodes.pageBreak.spec.parseDOM ?? []) as {
-      tag: string;
-      priority?: number;
-    }[];
+    const rules = nodeType(schema, 'pageBreak').spec.parseDOM ?? [];
     expect(rules).toHaveLength(1);
-    expect(rules[0].tag).toBe('hr.post-page-break');
-    const ruleSpec = (schema.nodes.horizontalRule.spec.parseDOM ?? []) as {
-      priority?: number;
-    }[];
+    const pageBreakRule = present(rules[0], 'page break parse rule');
+    expect(pageBreakRule.tag).toBe('hr.post-page-break');
+    const ruleSpec = nodeType(schema, 'horizontalRule').spec.parseDOM ?? [];
     for (const rule of ruleSpec) {
-      expect(rules[0].priority ?? 50).toBeGreaterThan(rule.priority ?? 50);
+      expect(pageBreakRule.priority ?? 50).toBeGreaterThan(rule.priority ?? 50);
     }
   });
 

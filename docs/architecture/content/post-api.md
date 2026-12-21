@@ -1,7 +1,7 @@
 # Posts API: reading, saving, publishing and deleting
 
 > Feature: [Blog and journal](../../features.md#blog-and-journal).
-> Last updated: 2026-12-16 (no title, summary or slug on the server; one post by id for any role that may read it; the body is TipTap's JSON, never parsed by the server). Routes 1 to 3 are built (answers to the questions below are in the table at the end). Privacy-relevant: have a reviewer read sections 3, 4 and 8 before any post is served. The contract is `Libs/NashaApi/Content/ContentContracts.cs`; the design is [posts](posts.md) (sections 4, 5 and 5.5), which this document does not reopen. **The last save wins: there is no ETag, no `If-Match` and no 412** ([posts, 5.5](posts.md#55-concurrency-the-last-save-wins)). Routes 4 and 5 (photo upload) are [post media](post-media.md).
+> Last updated: 2026-12-21 (excludeKind; guide; a PDF has a read link like a photo) (no title, summary or slug on the server; one post by id for any role that may read it; the body is TipTap's JSON, never parsed by the server). Routes 1 to 3 are built (answers to the questions below are in the table at the end). Privacy-relevant: have a reviewer read sections 3, 4 and 8 before any post is served. The contract is `Libs/NashaApi/Content/ContentContracts.cs`; the design is [posts](posts.md) (sections 4, 5 and 5.5), which this document does not reopen. **The last save wins: there is no ETag, no `If-Match` and no 412** ([posts, 5.5](posts.md#55-concurrency-the-last-save-wins)). Routes 4 and 5 (photo upload) are [post media](post-media.md).
 
 This document is how routes 1 to 3 behave, to the last status code: `GET vessels/{vesselId}/journal`, `PUT vessels/{vesselId}/posts/{postId}` and `DELETE vessels/{vesselId}/posts/{postId}`.
 
@@ -150,11 +150,12 @@ flowchart TD
 
 ### 4.3 Route 1, `GET`: the read
 
-`GET vessels/{vesselId}/journal?kind=&postId=&state=&cursor=&limit=` answers a `PostPageResponse`: one page of complete posts, newest first (by `publishedAt` for Published, by `updatedAt` for the rest), with `nextCursor` absent on the last page.
+`GET vessels/{vesselId}/journal?kind=&excludeKind=&postId=&state=&cursor=&limit=` answers a `PostPageResponse`: one page of complete posts, newest first (by `publishedAt` for Published, by `updatedAt` for the rest), with `nextCursor` absent on the last page.
 
 | Parameter | Rule |
 |---|---|
-| `kind` | One of the kinds in `PostKinds`; else 400 `kind`. |
+| `kind` | One of the kinds in `PostKinds` (`blog`, `journal`, `recipe`, `guide`); else 400 `kind`. |
+| `excludeKind` | One of the kinds in `PostKinds`, left out of the answer (the Journal asks for everything but `guide`); else 400 `excludeKind`. Combines with `kind` and the other values; a post of that kind is still read by its `postId`. |
 | `postId` | One post by its id (the post page's link is `?id=`): the page holds that post alone. **Editor and Owner get it in any state; everyone else only a Published post their audience ceiling allows; anything else is a 404, never a 403.** A malformed id is 400 `postId`. Combines with `kind`. |
 | `state` | **Editor and Owner only**: any caller with a `state` parameter who is not Editor or Owner is refused (401 not signed in, 403 otherwise), whatever its value. Values `Draft`, `Unpublished`, `Published`, `All` (all three), case-insensitive; else 400 `state`. Without it only Published posts are returned (but `postId=` alone returns the post, for Editor and Owner in any state). |
 | `limit` | Whole number from 1 to 20; default 10; else 400 `limit`. |
@@ -191,6 +192,7 @@ flowchart TD
 - **`PostQuery.PostId` makes the store ignore `States` and `Ceiling`.** The API sets it only after the Editor or Owner role check, and then applies the ceiling itself to a Published result (an Editor asking for a Published `owner` post gets 404).
 - Each post carries **everything needed to draw it**: the stored body text exactly as saved (the editor's JSON, never parsed or changed by the server), its media list with a `Url` for each `Ready` photo (null for `Pending`), `AuthorName`, times and `CoverMediaId`. There is no ETag.
 - **Read links** (`IMediaStore.GrantReadAsync`), one per `Ready` photo, for the blob `PostBlobNames.For(vesselId, postId, mediaId)`. The link's expiry is rounded up to a half-hour boundary so the same photo has the same address within the window and the browser can cache it. **This needs one change to the shared media store that is not mine** (section 9, item A).
+- **A PDF in the media list has its read link made the same way as a photo's**, by the same rule (a post the caller may read; Draft and Unpublished only for Editor and Owner), with the PDF's own content type.
 - **Anonymous callers get links only for photos of Public posts.** Their answer can only hold Public posts anyway; the check is repeated per post so a store that returned too much would still not leak a link.
 - **AuthorName** comes from `IPeopleDirectory.ListAsync` (read once per answer, after the role check, skipped for an empty page), matched on `createdBy`. A person not in the list gives `null`, never the object id or an email. A directory failure is an infrastructure failure: it throws and the host answers its fixed 5xx, never a list without names.
 

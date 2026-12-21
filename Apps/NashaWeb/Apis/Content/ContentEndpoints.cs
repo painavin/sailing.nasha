@@ -56,6 +56,7 @@ public static class ContentEndpoints
                 async (
                     string vesselId,
                     [FromQuery] string? kind,
+                    [FromQuery] string? excludeKind,
                     [FromQuery] string? postId,
                     [FromQuery] string? state,
                     [FromQuery] string? cursor,
@@ -70,6 +71,7 @@ public static class ContentEndpoints
                     JournalQuery query = new(vesselId)
                     {
                         Kind = kind,
+                        ExcludeKind = excludeKind,
                         PostId = postId,
                         State = state,
                         Cursor = cursor,

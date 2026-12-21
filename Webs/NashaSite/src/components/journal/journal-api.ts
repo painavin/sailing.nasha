@@ -44,6 +44,8 @@ export const PAGE_SIZE = 10;
 
 export interface ListQuery {
   kind?: string;
+  // Leaves one kind out: the Journal page leaves out guides.
+  excludeKind?: string;
   cursor?: string | null;
   limit?: number;
   // Editor and Owner only.
@@ -66,6 +68,7 @@ function journalUrl(query: ListQuery): string {
   const params = new URLSearchParams();
   const pairs: [string, string | undefined][] = [
     ['kind', query.kind],
+    ['excludeKind', query.excludeKind],
     ['cursor', query.cursor ?? undefined],
     ['limit', query.limit === undefined ? undefined : String(query.limit)],
     ['state', query.state],

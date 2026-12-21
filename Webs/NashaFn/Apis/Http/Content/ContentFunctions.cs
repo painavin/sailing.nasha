@@ -51,6 +51,7 @@ public sealed class GetJournal(PrincipalReader reader, ContentApi contentApi)
         JournalQuery journal = new(vesselId)
         {
             Kind = Single(query[ContentRoutes.KindParameter]),
+            ExcludeKind = Single(query[ContentRoutes.ExcludeKindParameter]),
             PostId = Single(query[ContentRoutes.PostIdParameter]),
             State = Single(query[ContentRoutes.StateParameter]),
             Cursor = Single(query[ContentRoutes.CursorParameter]),

@@ -10,6 +10,7 @@
 @import './blocks/blank.css';
 @import './blocks/label.css';
 @import './blocks/page-break.css';
+@import './blocks/file.css';
 
 .post-prose {
   color: var(--nasha-ink);

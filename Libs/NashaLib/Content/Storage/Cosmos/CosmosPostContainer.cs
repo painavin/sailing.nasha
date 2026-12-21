@@ -215,6 +215,12 @@ internal sealed class CosmosPostContainer : IPostDocuments
             parameters.Add(("@kind", query.Kind));
         }
 
+        if (query.ExcludeKind is not null)
+        {
+            text.Append(" AND c.kind != @excludeKind");
+            parameters.Add(("@excludeKind", query.ExcludeKind));
+        }
+
         if (query.PostId is not null)
         {
             // One post by id: any state and audience (the API decides who may

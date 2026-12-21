@@ -1,0 +1,32 @@
+---
+/*
+ * Module Name
+ *
+ *      index.astro
+ *
+ * Reference
+ *
+ *      docs/architecture/site/locker.md section 3
+ *
+ * Abstract
+ *
+ *      One guide as a sheet: a static shell. The island reads ?id= and
+ *      fetches the guide from the API; no guide text is built into the page.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+import BaseLayout from '../../../layouts/BaseLayout.astro';
+import SheetPage from '../../../components/locker/SheetPage';
+---
+
+<BaseLayout
+  title="Guide · Captain’s Locker · SV Nasha"
+  description="A guide from the Captain's Locker of SV Nasha."
+>
+  <div class="mx-auto max-w-6xl px-5 pt-10 pb-22">
+    <SheetPage client:load />
+  </div>
+</BaseLayout>

@@ -95,6 +95,7 @@ This covers alarms, the watchdog, escalation, float plans, anchor watch, command
 - Track multi-step work with a todo list, and mark each item done as soon as it's finished.
 - **Committing and pushing is Navin's call.** Build and verify, then hand over; stage and show files, and commit only when he says; one approval covers only the work named. **For now, commit directly to `main`** (Navin's choice).
 - Updating the docs is the last step of every feature.
+- **Commit messages say only what the commit changes** (Navin, 2026-12-21): a short subject, and a few lines only when needed. Never refer to open items, closed items, review items or item numbers (`#173`); describe the work instead. No essays.
 
 ## Definition of done
 A feature is done only when all of these hold (the commands are in [dev-setup §4](../docs/guides/dev-setup.md#4-tests-and-checks)):

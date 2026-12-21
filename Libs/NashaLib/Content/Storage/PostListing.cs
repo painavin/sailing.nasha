@@ -79,6 +79,7 @@ internal static class PostListing
         if (
             post.VesselId != query.VesselId
             || (query.Kind is not null && post.Kind != query.Kind)
+            || (query.ExcludeKind is not null && post.Kind == query.ExcludeKind)
         )
         {
             return false;

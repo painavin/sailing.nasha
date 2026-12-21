@@ -1,7 +1,7 @@
 # Post editor: one page, like TipTap's Simple Editor
 
 > Feature: [Blog and journal](../../features.md#blog-and-journal).
-> Last updated: 2026-12-21 (recipe wording; earlier: 2026-12-20, the unused demo handleImageUpload is deleted; earlier: 2026-12-16. The design of the editor page: one page-like writing surface that is TipTap's own Simple Editor template, copied by its CLI and adapted. The editor parts of [journal pages](journal-design.md) (sections 2.3, 5.3, 6 and 7) point here.)
+> Last updated: 2026-12-21 (Add menu: A PDF; Kind: Guide; recipe wording) (the unused demo handleImageUpload is deleted; earlier: 2026-12-16. The design of the editor page: one page-like writing surface that is TipTap's own Simple Editor template, copied by its CLI and adapted. The editor parts of [journal pages](journal-design.md) (sections 2.3, 5.3, 6 and 7) point here.)
 
 ## 1. The design in short
 
@@ -217,7 +217,7 @@ The template's in-place upload is kept: the **Add** button (the template's `imag
 - **A photo already uploaded to this post** (one left out of the text, or deleted from it): lists the post's `Ready` photos with a thumbnail; choosing one inserts the image node.
 - **YouTube video**: an address form (`youTubeId` checks it), then the standard node.
 
-The Add menu is the template's button with a small menu in front of it (our `AddMenu.tsx`, built on the template's `dropdown-menu` primitive); a click on "Photo" is exactly the template's button action.
+The Add menu's Insert section also has "A PDF" (uploaded as it is and inserted as the `file` block, with a note under the text that a PDF is published as it is) and the Kind dropdown has "Guide" ([locker](locker.md)). The Add menu is the template's button with a small menu in front of it (our `AddMenu.tsx`, built on the template's `dropdown-menu` primitive); a click on "Photo" is exactly the template's button action.
 
 ### 6.2 The upload through our pipeline
 

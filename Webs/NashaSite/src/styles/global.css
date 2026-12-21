@@ -49,6 +49,8 @@
   --color-nasha-night: #0a1530;
   --color-nasha-night-raised: #10214a;
   --color-nasha-mist: #e8f2f5;
+  /* The paper of a Captain's Locker sheet (light theme and print). */
+  --color-nasha-cream: #fbf6e9;
   --color-nasha-fog: #a8c0cc;
   --color-nasha-dusk: #3d5478;
   /* Gold text on dark panels (the callout and label blocks). */
@@ -125,6 +127,43 @@
     --nasha-red-fill: #b3261e;
     --nasha-green: #7fd69b;
     color-scheme: dark;
+  }
+}
+
+/*
+ * A printed page is always light: the sheet page of the Captain's Locker
+ * (docs/architecture/site/locker.md section 3) wears this class so a dark
+ * theme never reaches the paper. Both the source and the derived tokens are
+ * set, because the derived ones are resolved on :root.
+ */
+@media print {
+  .print-light {
+    --nasha-page: var(--color-nasha-sailcloth);
+    --nasha-surface: #ffffff;
+    --nasha-ink: var(--color-nasha-navy);
+    --nasha-ink-muted: var(--color-nasha-dusk);
+    --nasha-accent: var(--color-nasha-teal-ink);
+    --nasha-line: var(--color-nasha-pale-blue);
+    --nasha-ribbon: var(--color-nasha-navy);
+    --nasha-gold: #8a5a00;
+    --nasha-gold-tint: #fbf3de;
+    --nasha-red: #b3261e;
+    --nasha-red-fill: #9b1c1c;
+    --nasha-green: #1b6b3a;
+    --color-page: var(--nasha-page);
+    --color-surface: var(--nasha-surface);
+    --color-ink: var(--nasha-ink);
+    --color-ink-muted: var(--nasha-ink-muted);
+    --color-accent: var(--nasha-accent);
+    --color-line: var(--nasha-line);
+    --color-ribbon: var(--nasha-ribbon);
+    --color-gold: var(--nasha-gold);
+    --color-gold-tint: var(--nasha-gold-tint);
+    --color-red: var(--nasha-red);
+    --color-red-fill: var(--nasha-red-fill);
+    --color-green: var(--nasha-green);
+    color: var(--nasha-ink);
+    color-scheme: light;
   }
 }
 

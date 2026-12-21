@@ -218,6 +218,8 @@ test.describe('Journal index', () => {
     ).toHaveCount(10);
     expect(asked[0]?.get('limit')).toBe('10');
     expect(asked[0]?.has('kind')).toBe(false);
+    // The Journal never lists guides: those are the Locker's.
+    expect(asked[0]?.get('excludeKind')).toBe('guide');
     // One call drew the page: no call per post.
     expect(asked).toHaveLength(1);
   });

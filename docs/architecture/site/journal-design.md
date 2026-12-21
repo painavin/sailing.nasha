@@ -1,7 +1,7 @@
 # Journal pages: the index, the post view and the editor
 
 > Feature: [Blog and journal](../../features.md#blog-and-journal).
-> Last updated: 2026-12-20 (the editor list has one New post button at the right of the state filters; the .nasha-data paths follow its folder layout; earlier 2026-12-16: the editor page is described in [post editor](post-editor.md); the editor and the reader are TipTap, built; the server never parses the body). Built on branch `agent/posts-tiptap`. The data, the five API routes and the privacy rules are in [posts](../content/posts.md) (read it first); this document is the site side only. Brand and tokens: [site design](site-design.md#2-colour-tokens).
+> Last updated: 2026-12-21 (the Journal leaves out guides) (the editor list has one New post button at the right of the state filters; the .nasha-data paths follow its folder layout; earlier 2026-12-16: the editor page is described in [post editor](post-editor.md); the editor and the reader are TipTap, built; the server never parses the body). Built on branch `agent/posts-tiptap`. The data, the five API routes and the privacy rules are in [posts](../content/posts.md) (read it first); this document is the site side only. Brand and tokens: [site design](site-design.md#2-colour-tokens).
 
 Three static shell pages, each with one React island that fetches everything from `/api`. **No post content is ever built into a page** (posts.md section 1). The editor is TipTap; the post view and the index draw the stored body with TipTap's own `generateHTML` built from the same extension list as the editor, so the editor and the readers cannot drift.
 
@@ -14,6 +14,7 @@ Three static shell pages, each with one React island that fetches everything fro
 | Editor | `/journal/edit/` and `/journal/edit/?post=<postId>` | Editor, Owner | `src/pages/journal/edit/index.astro` | `EditorApp` |
 
 - **A shared link** looks like `https://sailingnasha.com/journal/post/?id=01JF3K8Z4QXR7T2M9V5WB6NHPD`. A static site cannot have a path per post, so the id is in the query string, as the logbook does; there is no slug. A missing or hidden post shows "We can't find that post" (the API answers 404 for both, nothing is revealed).
+- **The Journal never lists a guide** (a post of kind `guide`, [locker](locker.md)): the All filter asks the route with `excludeKind=guide` and the kind filters ask for their own kind, so a guide is only in the Captain's Locker (and in the editor's list).
 - **The Journal tab** stays as it is; the post page belongs to it through `activeTabFor()` (`/journal/post/` starts with `/journal/`). No tab label changes.
 - **Route rule:** `public/staticwebapp.config.json` gets `/journal/edit*` with `allowedRoles` `editor` and `owner` and `Cache-Control: no-store`, next to `/logbook*`. `swa-config.test.ts` gets the same row. Hiding the "Write a post" link is cosmetic; the route rule and the API check the role.
 - **Search engines:** posts.md section 10 says posts are not indexed. `lib/seo.ts` gets `/journal/edit` in the signed-in prefixes and a new "not indexed" prefix `/journal/post`, so both pages get `noindex`, no canonical, and stay out of the sitemap. `/journal/` keeps its canonical.
@@ -125,6 +126,7 @@ flowchart TD
 |---|---|
 | `blog` | Thumbnail on the left (cover, else the first photo), kind chip, date, the derived title as an `h2` link, the derived summary. |
 | `recipe` | As blog, with the Recipe chip and a different icon. |
+| `guide` | Not listed in the Journal. The Locker draws it with this same card, linking to its sheet page. |
 | `journal` with a title | As blog, no summary needed. |
 | `journal` with no title | No heading. The date is the link; the text is drawn in full without its photos (they are the thumbnail). Past `JOURNAL_INLINE_MAX_CHARS` (600, owned here) it shows the start and a "Read more" link to the post. |
 

@@ -10,9 +10,8 @@
  *
  * Abstract
  *
- *      The Boat tab: the specs are real; equipment (names and makes only) stays
- *      a placeholder until the equipment register exists. Refit history is
- *      coming soon.
+ *      The Boat tab: the specs and the equipment (names and makes only, until
+ *      the equipment register exists), and a card to the Captain's Locker.
  *
  * Author
  *
@@ -22,16 +21,11 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import BoatIntro from '../../components/landing/BoatIntro.astro';
 import { boatSpecs, equipment, site } from '../../content/site';
-
-// The specs and the equipment (names and makes only) are real. Refit history is
-// coming soon.
-const soon =
-  'mt-4 inline-block rounded-full border border-current px-3 py-1 text-xs font-semibold tracking-wider text-accent uppercase';
 ---
 
 <BaseLayout
   title="The boat · SV Nasha"
-  description={`Nasha is a ${String(site.year)} ${site.boat} sailing catamaran, hailing from Seattle, WA: her specs, equipment and upgrades.`}
+  description={`Nasha is a ${String(site.year)} ${site.boat} sailing catamaran, hailing from Seattle, WA: her specs and equipment.`}
 >
   <div class="mx-auto max-w-6xl px-5 pt-12 pb-22">
     <BoatIntro />
@@ -71,6 +65,23 @@ const soon =
       </div>
       <div class="space-y-5">
         <section
+          aria-labelledby="locker-title"
+          class="rounded-[20px] border border-line bg-surface p-6"
+        >
+          <h2 id="locker-title" class="display text-[1.6rem]">
+            Captain’s Locker
+          </h2>
+          <p class="mt-1.5 text-ink-muted">
+            Printable guides and safety sheets for the boat.
+          </p>
+          <a
+            class="mt-4 inline-flex min-h-11 items-center font-semibold text-accent underline underline-offset-4"
+            href="/locker/"
+          >
+            Open the Captain’s Locker
+          </a>
+        </section>
+        <section
           aria-labelledby="equipment-title"
           class="rounded-[20px] border border-line bg-surface p-6"
         >
@@ -86,19 +97,6 @@ const soon =
               </div>
             ))}
           </dl>
-        </section>
-        <section
-          aria-labelledby="refits-title"
-          class="rounded-[20px] border border-line bg-surface p-6"
-        >
-          <h2 id="refits-title" class="display text-[1.6rem]">
-            Refits and upgrades
-          </h2>
-          <p class="mt-1.5 text-ink-muted">
-            From projects we’ve chosen to make public, with before and after
-            photos.
-          </p>
-          <span class={soon}>Coming soon</span>
         </section>
       </div>
     </div>

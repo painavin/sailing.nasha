@@ -24,6 +24,7 @@
 import { renderToReactElement } from '@tiptap/static-renderer/pm/react';
 import type { JSONContent } from '@tiptap/core';
 import type { ReactNode } from 'react';
+import { cleanFileName } from '../../lib/post-blocks/file';
 import { POST_EXTENSIONS } from '../../lib/post-extensions';
 import { youTubeId } from '../logbook/notes/links';
 import { parseBody } from './post-fields';
@@ -48,6 +49,11 @@ interface ImageAttrs {
   width?: number | null;
   height?: number | null;
   textAlign?: string | null;
+}
+
+interface FileAttrs {
+  mediaId?: string | null;
+  name?: string | null;
 }
 
 // A stored size is only a hint: it is held to a sane range, and the page's
@@ -139,6 +145,34 @@ export function PostBody({
                   ? {}
                   : { onReload: onReloadPhoto })}
               />
+            );
+          },
+          file: ({ node }) => {
+            if (hidePhotos) {
+              return null;
+            }
+            const attrs = node.attrs as FileAttrs;
+            const item = media.find(
+              (entry) =>
+                entry.mediaId === attrs.mediaId && entry.status === 'Ready',
+            );
+            const name: string = cleanFileName(attrs.name) || 'PDF';
+            // No link (a Pending file, or none for this reader): a button that
+            // does nothing is not drawn as a link.
+            return item === undefined || item.url === null ? (
+              <div className="post-file" aria-disabled="true">
+                {name}
+              </div>
+            ) : (
+              <a
+                className="post-file"
+                href={item.url}
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                {name}
+                <span className="sr-only"> (PDF, opens in a new tab)</span>
+              </a>
             );
           },
           youtube: ({ node }) => {

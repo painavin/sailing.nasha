@@ -267,6 +267,45 @@ export function PostEditor({ api, start }: PostEditorProps) {
     setPicking(false);
   };
 
+  // One PDF: uploaded as it is, then inserted as a file block.
+  const addPdf = async (file: File) => {
+    setDropMessage(null);
+    try {
+      const { mediaId, name } = await latest.current.uploadPdf(file);
+      tiptap?.chain().focus().insertFile({ mediaId, name }).run();
+    } catch (error) {
+      setDropMessage(
+        error instanceof Error ? error.message : 'The PDF was not added.',
+      );
+    }
+  };
+
+  // The file chooser is made when asked for, so no second file input sits in
+  // the page beside the photo upload's.
+  const choosePdf = () => {
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.accept = 'application/pdf';
+    input.style.display = 'none';
+    document.body.append(input);
+    const done = () => {
+      input.remove();
+    };
+    input.addEventListener('cancel', done, { once: true });
+    input.addEventListener(
+      'change',
+      () => {
+        const file = input.files?.[0];
+        done();
+        if (file !== undefined) {
+          void addPdf(file);
+        }
+      },
+      { once: true },
+    );
+    input.click();
+  };
+
   const addVideo = () => {
     if (video === null || tiptap === null) {
       return;
@@ -447,10 +486,16 @@ export function PostEditor({ api, start }: PostEditorProps) {
               onVideo={() => {
                 setVideo({ address: '', problem: null });
               }}
+              onPdf={choosePdf}
             />
           }
         />
       </div>
+
+      <p className="mt-1 text-sm text-ink-muted">
+        A PDF is published as it is: it can carry embedded photos with their
+        location or names.
+      </p>
 
       <p
         className={`mt-1 text-sm ${characters >= LIMITS.body * 0.9 ? 'font-semibold text-red-800 dark:text-red-300' : 'text-ink-muted'}`}

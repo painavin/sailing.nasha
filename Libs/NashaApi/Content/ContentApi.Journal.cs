@@ -104,6 +104,7 @@ public sealed partial class ContentApi
         {
             States = filter.Value.States ?? [PostState.Published],
             Kind = query.Kind,
+            ExcludeKind = query.ExcludeKind,
             PostId = query.PostId,
             After = query.Cursor,
             Limit = filter.Value.Limit,
@@ -180,6 +181,7 @@ public sealed partial class ContentApi
         return readable
             && (query.PostId is null || post.PostId == query.PostId)
             && (query.Kind is null || post.Kind == query.Kind)
+            && (query.ExcludeKind is null || post.Kind != query.ExcludeKind)
             && (filter.States is null || filter.States.Contains(post.State));
     }
 
@@ -191,7 +193,18 @@ public sealed partial class ContentApi
         {
             return Error.Validation(
                 ContentRoutes.KindParameter,
-                "Choose blog, journal or recipe."
+                "Choose blog, journal, recipe or guide."
+            );
+        }
+
+        if (
+            query.ExcludeKind is not null
+            && !PostKinds.IsKnown(query.ExcludeKind)
+        )
+        {
+            return Error.Validation(
+                ContentRoutes.ExcludeKindParameter,
+                "Choose blog, journal, recipe or guide."
             );
         }
 

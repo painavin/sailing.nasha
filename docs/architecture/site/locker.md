@@ -1,14 +1,14 @@
 # The Captain's Locker: guides as posts
 
 > Feature: [Captain's Locker](../../features.md#captains-locker).
-> Last updated: 2026-12-21 (PDF and link cards are guides too; the Documents library is dropped). Reviewed by Navin 2026-12-21; nothing here is built yet. It rests on [post blocks](../content/post-blocks.md) (built and committed) and on [posts](../content/posts.md).
+> Last updated: 2026-12-21 (built on branch `agent/locker-guides`: the Journal asks the route with `excludeKind=guide`; the sheet page is `noindex`). Reviewed by Navin 2026-12-21. It rests on [post blocks](../content/post-blocks.md) (built and committed) and on [posts](../content/posts.md).
 
 ## 1. The design in short
 
 - **A Locker card is a post of a new kind, `guide`.** The radio emergency protocol, the safety briefing, the letters and the longer guides are written in the post editor with the layout blocks (callouts, columns of cards, blanks, labels, page breaks) and read through the post reader. There are no JSON files and no build step for content: **Navin writes and changes a guide on the site, as Owner, whenever he likes.**
 - **Who reads it follows the post's audience** (Public, Crew, Editor, Owner) and its state (Draft, Published, Unpublished), exactly as for any post. A signed-in Crew member sees the Crew guides on the same page; an anonymous visitor sees the Public ones.
 - **`/locker/`** is a page of cards in the site's theme (light and dark): one card per published guide the caller may read, each with the title, the opening words of the guide (the excerpt the Journal list already draws) and an Open link. It asks the same posts route the Journal uses, for the kind `guide`.
-- **A card on [the Boat page](../../../Webs/NashaSite/src/pages/the-boat/index.astro)** named "Captain's Locker" opens `/locker/`.
+- **A card on [the Boat page](../../../Webs/NashaSite/src/pages/the-boat/index.astro)** named "Captain's Locker" opens `/locker/`; it sits above the Equipment card.
 - **A guide opens on its own page**, `/locker/guide/?id=<postId>`, drawn by the post reader inside a **sheet page template**: a navy title banner with the post's title, cream paper (night blue in the dark theme), the sheet's footer line, and a **print layout** (Letter, the site's header, footer and menus hidden, the colours kept, the page breaks honoured, a Print button). The Journal's own post page does not change.
 - **The editor is the existing one.** The Kind dropdown gets "Guide"; the blocks and the Add menu are there already. A guide is saved as a Draft, published, unpublished and deleted like any post.
 - **Journal and Locker are separate lists.** The Journal page lists the kinds `blog`, `journal` and `recipe`; the Locker page lists `guide` only. A guide never appears in the Journal.
@@ -31,17 +31,23 @@
 | `Libs/NashaLib/Content/PostKinds.cs` | Add `Guide = "guide"` to the list of kinds. Nothing else in the store, the routes, the audience rules or the publish flow changes ([posts, section 3.4](../content/posts.md)). |
 | Generated API types and `openapi.json` | Regenerated once (the kind is a string, so only the allowed list changes). |
 | `Webs/NashaSite/src/components/journal/post-model.ts`, `editor-model.ts`, `post-format.ts` | `PostKind` gains `guide`; the Kind dropdown shows "Guide"; the kind's label in lists and on a post is "Guide". |
-| Journal list (`journal-list-model.ts`, `use-post-list.ts`) | The Journal page asks for `blog`, `journal` and `recipe` only, so a guide is never listed there. (One route call per kind, or the route's existing `kind` filter; the agent picks the smaller change and says which.) |
+| Journal list (`journal-list-model.ts`, `JournalIndex.tsx`, `journal-api.ts`) and the posts route | **Built as:** the route `GET …/journal` has a new query value `excludeKind` (one known kind left out; `PostQuery.ExcludeKind`, applied by the store, in Cosmos as `c.kind != @excludeKind`). The Journal's All filter sends `excludeKind=guide`; the other filters send `kind`; the Locker sends `kind=guide`. Chosen over one call per kind because paging with three cursors is not possible, and over a client-side filter because a page of guides would show as empty. The editor's list sends neither, so it shows guides too. |
 | `Webs/NashaSite/src/pages/locker/index.astro` and `components/locker/` | The Locker page: a heading, a short line, and a grid of cards (reuse the Journal's post card with the kind `guide`), a loading, empty and error state, and a link to the editor for Editor and Owner ("Write a guide"). |
 | `Webs/NashaSite/src/pages/locker/guide/index.astro` and `components/locker/` | The sheet page: reads `?id=`, asks the posts route for that post (the same call as the Journal post page), draws it with `PostBody` inside the sheet template, with the Print button. A guide that cannot be read is a 404 page, never "forbidden" (as for posts). |
 | `Webs/NashaSite/src/components/locker/sheet.css` | The sheet template: banner, paper, footer line, and the print layout (`@page` Letter with margins; hide the site header, footer, menus and buttons; `print-color-adjust: exact`; the light colours always; `break-inside: avoid` on callouts and cards; headings keep with their text). This is the first print style on the site. |
 | PDF on posts (`Libs/NashaApi/Content/ContentApi.Media.cs`, `Libs/NashaLib/Common/Media/`) | A post's upload route also accepts `application/pdf` (the first bytes must be `%PDF-`, the size within `MediaOptions.MaxPdfMiB`); the media list item records a PDF; the read link is made as for photos, and only for a post the caller may read. The scans that list blobs already skip the post prefix. |
 | `Webs/NashaSite/src/lib/post-blocks/file.ts` and `components/journal/blocks/file.css` | A seventh block, `file`: an atom node with the PDF's `mediaId` and its name, drawn as a download button (the reader swaps the read link into the address, as it does for a photo); a Add menu entry "A PDF" uploads and inserts it. |
 | `Webs/NashaSite/src/pages/the-boat/index.astro` | One more card, "Captain's Locker", linking to `/locker/`. |
-| `Webs/NashaSite/staticwebapp.config.json` | Route rules: `/locker/*` is open to anyone (the pages are shells; what is shown is decided by the API per caller); nothing else. |
-| `Libs/NashaApi/Visits/…` (visit paths list) | `/locker/` and `/locker/guide/` get their own row in the page allow-list. |
+| `Webs/NashaSite/public/staticwebapp.config.json` | **No change was needed:** a route with no rule is open to anyone, and the pages are shells (what is shown is decided by the API per caller). |
+| `Libs/NashaLib/Common/Visits/VisitPaths.cs` (visit paths list) | `/locker/` and `/locker/guide/` get their own row in the page allow-list. |
 | Docs | This document, [posts](../content/posts.md) section 3.4 (the new kind), [site design](site-design.md) (the Boat page card), the feature entry, the README status. |
 
+- **Built as (2026-12-21):**
+  - The sheet page is kept out of search engines and the sitemap like a post page (`NOT_INDEXED_PREFIXES` in `lib/seo.ts` has `/locker/guide`); `/locker/` is indexable.
+  - The sheet page shows a post of another kind, or one the caller may not read, as the same "We can't find that guide" message (a static host answers 200 for the shell; the server answers 404 for the post).
+  - The print styles live in `components/locker/sheet.css`, in the page's own inline style (the CSS reaches only the sheet page); the light tokens for paper come from the `.print-light` class in `styles/global.css` and the cream paper from `--color-nasha-cream`. The `file` block's download button is not drawn in print.
+  - The Locker page loads the guides 20 at a time (the route's largest page) and follows the cursor itself until all are in, so the A to Z order is of the whole list.
+  - A cover must be a photo: a PDF cannot be the cover of a post.
 - **The cards need no new field.** The title is the post's first heading; the excerpt is what the Journal list card already draws from the body.
 - **Order of cards:** by title, A to Z, so the Locker reads as a stable list (the Journal is newest first).
 - **Where the sheet page is cached:** like the Journal post page; public answers are cacheable, signed-in answers private.

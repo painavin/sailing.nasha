@@ -27,9 +27,7 @@ using NashaLib.Settings;
 
 namespace NashaLib.Logbook;
 
-// Where a word was found. The ship's log (docs/features.md#ships-log) has no
-// stored type yet; its source is one more value here and one more chunk in
-// TextOf.
+// Where a word was found.
 [JsonConverter(typeof(JsonStringEnumConverter<LogbookSearchSource>))]
 public enum LogbookSearchSource
 {

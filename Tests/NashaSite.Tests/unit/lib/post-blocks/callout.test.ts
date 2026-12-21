@@ -25,6 +25,7 @@ import type { JSONContent } from '@tiptap/core';
 import { renderToHTMLString } from '@tiptap/static-renderer/pm/html-string';
 import { describe, expect, it, vi } from 'vitest';
 import { POST_EXTENSIONS } from '@site/lib/post-extensions';
+import { nodeType, present } from './support';
 import {
   CALLOUT_VARIANTS,
   Callout,
@@ -33,6 +34,7 @@ import {
 
 const EXTENSIONS = POST_EXTENSIONS;
 const schema = getSchema(EXTENSIONS);
+const calloutType = nodeType(schema, 'callout');
 
 function paragraph(value: string): JSONContent {
   return { type: 'paragraph', content: [{ type: 'text', text: value }] };
@@ -63,10 +65,10 @@ function render(variant: string): string {
 
 describe('callout node', () => {
   it('is in the schema as a block, boxed by default', () => {
-    const node = schema.nodes.callout;
+    const node = calloutType;
     expect(node).toBeDefined();
     expect(node.spec.group).toBe('block');
-    expect(node.spec.attrs?.variant.default).toBe('boxed');
+    expect(present(node.spec.attrs?.variant, 'variant').default).toBe('boxed');
   });
 
   it.each(CALLOUT_VARIANTS)('writes variant %s', (variant) => {
@@ -81,12 +83,12 @@ describe('callout node', () => {
   });
 
   it('has a parse rule for div.post-callout', () => {
-    const rules = schema.nodes.callout.spec.parseDOM ?? [];
+    const rules = calloutType.spec.parseDOM ?? [];
     expect(rules.map((rule) => rule.tag)).toEqual(['div.post-callout']);
   });
 
   it('reads the variant from data-variant, boxed when unknown', () => {
-    const rule = schema.nodes.callout.spec.parseDOM?.[0];
+    const rule = calloutType.spec.parseDOM?.[0];
     const read = (value: string | null): unknown => {
       const element = {
         getAttribute: (name: string) =>
@@ -113,7 +115,7 @@ describe('callout node', () => {
 
 describe('callout nesting', () => {
   it('holds paragraphs, headings, lists, tables, task lists, quotes', () => {
-    const content = schema.nodes.callout.contentMatch;
+    const content = calloutType.contentMatch;
     for (const name of [
       'paragraph',
       'heading',
@@ -123,18 +125,16 @@ describe('callout nesting', () => {
       'blockquote',
       'table',
     ]) {
-      expect(content.matchType(schema.nodes[name]), name).not.toBeNull();
+      expect(content.matchType(nodeType(schema, name)), name).not.toBeNull();
     }
   });
 
   it('does not hold another callout', () => {
-    expect(
-      schema.nodes.callout.contentMatch.matchType(schema.nodes.callout),
-    ).toBeNull();
+    expect(calloutType.contentMatch.matchType(calloutType)).toBeNull();
   });
 
   it('needs at least one block', () => {
-    expect(schema.nodes.callout.contentMatch.validEnd).toBe(false);
+    expect(calloutType.contentMatch.validEnd).toBe(false);
     expect(() => {
       schema
         .nodeFromJSON({ type: 'callout', attrs: { variant: 'dark' } })
@@ -144,7 +144,7 @@ describe('callout nesting', () => {
 
   it('cannot be the first node of a post', () => {
     expect(
-      schema.nodes.doc.contentMatch.matchType(schema.nodes.callout),
+      nodeType(schema, 'doc').contentMatch.matchType(calloutType),
     ).toBeNull();
     const doc = schema.nodeFromJSON({
       type: 'doc',
@@ -156,13 +156,20 @@ describe('callout nesting', () => {
   });
 });
 
+type CalloutCommand = (options?: {
+  variant?: string;
+}) => (props: unknown) => boolean;
+
+interface CalloutCommands {
+  setCallout: CalloutCommand;
+  unsetCallout: CalloutCommand;
+  toggleCallout: CalloutCommand;
+}
+
 describe('callout commands', () => {
   const commands = Callout.config.addCommands?.call({
     name: 'callout',
-  } as never) as unknown as Record<
-    string,
-    (options?: { variant?: string }) => (props: unknown) => boolean
-  >;
+  } as never) as unknown as CalloutCommands;
 
   function props(active: boolean, activeVariant = 'boxed') {
     const stub = {

@@ -2306,6 +2306,13 @@
             }
           },
           {
+            "name": "excludeKind",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "postId",
             "in": "query",
             "schema": {

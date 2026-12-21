@@ -83,12 +83,13 @@ public sealed partial class ContentApi
         AddPhotoProblem(
             problems,
             "contentType",
-            MediaFiles.PhotoTypeProblem(request.ContentType)
+            MediaFiles.PostMediaTypeProblem(request.ContentType)
         );
         AddPhotoProblem(
             problems,
             "sizeBytes",
-            MediaFiles.PhotoSizeProblem(
+            MediaFiles.PostMediaSizeProblem(
+                request.ContentType,
                 request.SizeBytes,
                 mediaOptions.CurrentValue.Limits
             )
@@ -332,7 +333,7 @@ public sealed partial class ContentApi
         );
         return MediaFiles.SignatureMatches(item.ContentType, head)
             ? null
-            : "The file isn't a genuine JPEG or WebP photo.";
+            : "The file isn't a genuine JPEG, WebP or PDF.";
     }
 
     private async Task<PostMediaCompleteResponse> ReadyResponseAsync(

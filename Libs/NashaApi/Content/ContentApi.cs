@@ -44,6 +44,8 @@ public sealed record JournalQuery(string VesselId)
 {
     public string? Kind { get; init; }
 
+    public string? ExcludeKind { get; init; }
+
     public string? PostId { get; init; }
 
     public string? State { get; init; }

@@ -24,7 +24,7 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   emptyText,
   filterLabel,
-  kindOf,
+  listQueryFor,
   KIND_FILTERS,
   type KindFilterId,
 } from './journal-list-model';
@@ -36,8 +36,7 @@ import './journal.css';
 // The children are the role-gated Write a post link, built by the page.
 export default function JournalIndex({ children }: { children?: ReactNode }) {
   const [filter, setFilter] = useState<KindFilterId>('all');
-  const kind = kindOf(filter);
-  const list = usePostList(kind === undefined ? {} : { kind });
+  const list = usePostList(listQueryFor(filter));
 
   return (
     <div>

@@ -1,6 +1,6 @@
 # SV Nasha: features
 
-> Last updated: 2026-12-21 (the Recipes feature is dropped: a recipe is a plain post; the Documents library is dropped; the Locker; earlier: 2026-12-20; the escalation rules for a real alarm; a Reprocess deletes a stored document with no readable start and end, and judges one with a single readable time by that time; the Reprocess is a Process from the oldest GPS fix that never overwrites what the Owner set). The one list of what we build and why.
+> Last updated: 2026-12-21 (the Ship's log and the Recipes feature are dropped: a recipe is a plain post; the Documents library is dropped; the Locker; earlier: 2026-12-20; the escalation rules for a real alarm; a Reprocess deletes a stored document with no readable start and end, and judges one with a single readable time by that time; the Reprocess is a Process from the oldest GPS fix that never overwrites what the Owner set). The one list of what we build and why.
 > Replaces the requirements list and the decision log, which are history in git.
 > Flow: **feature** (this document: what we build and why) -> **architecture document** (how it is built, under [`docs/architecture/`](architecture/)) -> **code and tests**, which cite the architecture document and section in the `Reference` block of their file header.
 > Reopen nothing recorded in a Why line without Navin. A change goes in as a dated note on the feature, never as a silent edit; a reversed choice keeps the old reasoning under a "Was:" line.
@@ -31,7 +31,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 
 - [Public site](#public-site): landing page and Our Story, the Boat page, brand and themes, tabs and header, stats page, season timelapse, public site values, blog and journal, share links, search engines and privacy policy
 - [Sign-in and roles](#sign-in-and-roles): sign-in and account, roles and area access, people administration
-- [Logbook](#logbook): projects tasks and notes, dashboard and search, photos and PDF attachments, equipment register, maintenance and safety expiry, ship's log, Sailing with us guide, crew onboarding
+- [Logbook](#logbook): projects tasks and notes, dashboard and search, photos and PDF attachments, equipment register, maintenance and safety expiry, Sailing with us guide, crew onboarding
 - [Location and passages](#location-and-passages): public passages and location privacy, GPS fix intake, passage log, Where we are, basemap and place names
 - [Boat link and alarms](#boat-link-and-alarms): alarm delivery, alarm rules and escalation, float plans and emergency page, boat check-in, Signal K data and charts, remote commands and boat state, cameras
 - [Platform and ways of working](#platform-and-ways-of-working): audit log, export and backups, vessels and sale, owner settings, monitoring and diagnostics, time and dates, domain and email, accessibility and speed, hosting and cost, ways of working
@@ -75,9 +75,9 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 
 ### The Boat page
 
-- **Status:** Partial (2026-12-16). Built: the page and its equipment list (names and makes written by hand in `site.ts`); the refit section is coming soon.
+- **Status:** Partial (2026-12-16). Built: the page, its equipment list (names and makes written by hand in `site.ts`) and a Captain's Locker card above it.
 - **Who sees it:** Public.
-- **What:** A specs table (length, beam, draft, mast clearance, displacement, sail areas, engines, tank capacities); **equipment and upgrades built automatically** from the [equipment register](#equipment-register); a **refit and upgrade history** built from projects, with before and after photos.
+- **What:** A specs table (length, beam, draft, mast clearance, displacement, sail areas, engines, tank capacities); **equipment built automatically** from the [equipment register](#equipment-register).
   - The page shows a public summary of equipment (names and makes; no serial numbers, costs or locations aboard). To show a project publicly, write a blog or journal post about it: projects have no visibility setting of their own.
 - **Why:** Items carry no visibility setting (2026-12-07, see [roles and area access](#roles-and-area-access)); a public summary is simpler and harder to get wrong.
 - **Design:** [site-design, the pages](architecture/site/site-design.md#74-the-pages).
@@ -192,7 +192,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 
 ### Blog and journal
 
-- **Status:** Planned (2026-12-15). The Journal tab is an empty state and the footer email sign-up says "coming soon".
+- **Status:** Partial (2026-12-21). Built, live and in use: one post type with a kind and an audience per post, the editor, photos, drafts, publish and unpublish, the Journal list and post pages. Not built: scheduled and held posts, categories, tags, series, search, an RSS feed, the email sign-up (the footer says "coming soon") and revision history.
 - **Who sees it:** Public (published); drafts Editor and Owner.
 - **What:**
   - A **blog** for the public. Editors write posts, which can include photos. A published post is public; drafts are seen by Editors and the Owner only. Shared links show proper previews (title, image, summary).
@@ -292,7 +292,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
   - **Guest:** anyone signed in who holds no role. Rights exactly as the public. Implicit, never assigned by hand, never an Entra role, replaced by any real role; a token claiming `guest` grants nothing.
   - **Visibility is by area and role, not per item.** Each area has a fixed list of roles that see it and that edit it:
     - *Public* (landing page, published blog and journal, the Boat page) seen by everyone, edited by Editor and Owner.
-    - *Logbook* (projects, tasks, maintenance, equipment, ship's log) seen by Crew, Editor and Owner, edited by Editor and Owner.
+    - *Logbook* (projects, tasks, maintenance, equipment) seen by Crew, Editor and Owner, edited by Editor and Owner.
     - *Money* (budget, cost and invoice fields, purchase records) Editor and Owner only.
     - *Admin* Owner only.
     - The server checks the role on every request and Static Web Apps route rules gate each area's pages; hiding something in the UI is not access control. Location privacy and photo location stripping are separate rules.
@@ -375,7 +375,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 
 ### Logbook dashboard and search
 
-- **Status:** Partial (2026-12-15). Built: the project panels, the single list pane with count tiles, search over projects, tasks and notes. Not built: maintenance, alarm and boat-status panels; search of logs and documents.
+- **Status:** Partial (2026-12-15). Built: the project panels, the single list pane with count tiles, search over projects, tasks and notes. Not built: maintenance, alarm and boat-status panels; search of logs.
 - **Who sees it:** Crew and up (search returns only what the person's role can see).
 - **What:** **Dashboard:** active, planned, blocked, completed, high-priority and recently updated projects (later also upcoming and overdue maintenance, active alarms and boat status).
   - The landing page is one list pane with seven count tiles, paged by the server with exact totals and an opaque cursor; the tiles filter the pane; Cancelled is a count-only panel.
@@ -419,7 +419,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 
 ### Captain's Locker
 
-- **Status:** Planned (2026-12-21). Open item 173.
+- **Status:** Built and committed to `main` (2026-12-21), not deployed. Open item 173. The two first guides are written by Navin in the editor; the sections are future work (#175).
 - **Who sees it:** Public, with crew-only guides shown to a signed-in crew member. A card on the Boat page opens `/locker/`.
 - **What:** A page of cards in the site's theme, like the Captain's Locker at `bethecaptain.com/pages/locker`. A card is a **guide**: a post of the kind `guide`, written in the post editor with the layout blocks ([post blocks](architecture/content/post-blocks.md)) and drawn on its own sheet page with a title banner and a print layout. First two guides: the **Radio emergency protocol** (VHF channel 16: Mayday and Pan-Pan with fill-in lines) and the **Safety briefing** (ten boxes). A PDF, a link and a video are guides too: PDFs become an allowed file type on posts, with a `file` block.
 - **Why:** Navin writes and changes a guide on the site whenever he likes; no JSON files, build step or commit (Navin, 2026-12-21). It reuses the post editor, audiences, drafts and photo rules. Where equipment is stowed stays blank on a public guide (the public rule for the [Boat page](#the-boat-page)). Rejected: JSON files built into pages at site build (changing a card would need a commit and a deploy); a separate Documents library for PDFs and links (a second record type, editor and set of audiences: Navin dropped it 2026-12-21); an email sign-up for new guides (a list of people needs storage, consent and an unsubscribe).
@@ -427,12 +427,17 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 - **Code:**
 
   ```text
-  Webs/NashaSite/src/lib/post-blocks/   (the six layout blocks, built)
+  Libs/NashaLib/Content/PostKinds.cs              (the kind guide)
+  Libs/NashaLib/Common/Media/MediaFiles.cs        (a PDF on a post)
+  Libs/NashaApi/Content/ContentApi.Media.cs       (routes 4 and 5 take a PDF)
+  Webs/NashaSite/src/lib/post-blocks/             (the six layout blocks and file.ts)
+  Webs/NashaSite/src/components/locker/           (the Locker list, the sheet page, sheet.css)
+  Webs/NashaSite/src/pages/locker/                (the two shells)
   ```
 
 ### Visit telemetry
 
-- **Status:** Building (2026-12-17). Open item 161.
+- **Status:** Built (2026-12-18): deployed and checked on the Stats card. Not yet seen: the first nightly rollup.
 - **Who sees it:** the Owner reads the numbers on a card on the Stats page; nobody else.
 - **What:** every page view is recorded as the page, the visitor's city, region and country (worked out from the address, which is then discarded), how long the page was visible and a bot flag. Nothing is stored in the browser and no IP address, visitor id or browser string is kept. A tiny first-party script sends two beacons to our API, which forwards them to Application Insights. The card shows visits, time on a page, top pages and places and the latest visits (20 at a time, older ones as the Owner scrolls) for today, 7 and 30 days; detail is kept 90 days, and lifetime totals per region and per page from each region are kept in the settings store.
 - **Why:** Navin wants to know which pages are visited, for how long, from where, and lifetime totals per region and per page and region (2026-12-17). Application Insights is the standard store that already exists and masks the address after the location lookup. A first-party beacon is not blocked by ad blockers. No address, id or storage on the device, so no personal data is kept and no consent banner is expected to be needed (not legal advice; the design explains it). Rejected: the browser SDK straight to Application Insights (blocked by ad blockers, no bot flag), our own store with a GeoIP file (more to build and keep), and unique visitors (they need a stored id). Was (same day): the full IP address, a visitor id, a session id and unique visitors, with no privacy and the legal risk accepted; replaced by Navin after the risk was explained, because his numbers need none of it.
@@ -449,7 +454,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 
 ### Public files
 
-- **Status:** Planned (2026-12-16). Open item 160.
+- **Status:** Built (2026-12-17). The token route and the Our story carousel are live.
 - **Who sees it:** the public (read); the Owner adds and replaces files in Storage Explorer.
 - **What:** photos for pages and the site's own documentation that change **without rebuilding the site**. One anonymous route serves a short-lived read-only token and a folder's file names for every public container (the map's `basemap` and a new `site` container); pages load the files straight from blob storage. The first use is a **Swiper coverflow** carousel of every photo in the `our-story/` folder on the Our story page (centre photo large, neighbours tilted behind it, dots below, turning by itself, Pause control), with the built-in photo as its fallback.
 - **Why:** the site is static, and changing a photo should not need a build. One route for every public container keeps one place that signs tokens and lets a later page use another container without a new route (2026-12-16). Rejected: a public-read container (the account allows no public blob access), a manifest file kept by hand (the server lists the folder), and a separate route per container. The carousel is Swiper's coverflow because of Standard First (a maintained library for the motion, the dots and the keyboard behaviour) and because Navin's picture shows a coverflow (2026-12-17); the library loads on the Our story page only.
@@ -457,8 +462,8 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 - **Code:**
 
   ```text
-  Libs/NashaApi/PublicFiles/  (planned)
-  Webs/NashaSite/src/lib/public-files.ts  (planned)
+  Libs/NashaApi/PublicFiles/
+  Webs/NashaSite/src/lib/public-files.ts
   ```
 
 ### Equipment register
@@ -499,15 +504,6 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
   ```text
   Libs/NashaLib/Settings/Domain/SettingsCatalog.cs  (entries only)
   ```
-
-### Ship's log
-
-- **Status:** Planned (2026-12-15).
-- **Who sees it:** Crew read; Editor and Owner write.
-- **What:** **Ship's log:** manual entries such as weather, events and people aboard, shown alongside the automatic passage entries ([passage log](#passage-log)).
-- **Why:** The automatic log records motion; people record what happened.
-- **Design:** none yet.
-- **Code:** none.
 
 ### Sailing with us guide
 
@@ -612,7 +608,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 
 ### Passage log
 
-- **Status:** Partial (2026-12-15). Built: the automatic Legs and Stays, runs, reprocesses. Not built: the trip summary on arrival. Open: an Anchor and Mooring detector, conditions per Leg, people and photos on a Leg ([planned in the processing document](architecture/tracking/gps-fix-processing.md#14-changes-in-flight-not-built)).
+- **Status:** Partial (2026-12-15). Built: the automatic Legs and Stays, runs, reprocesses, Stay kinds set by hand (Laid up is detected), place names, Leg titles and countries. Not built: the trip summary on arrival. Open: an Anchor and Mooring detector, conditions per Leg, people and photos on a Leg ([planned in the processing document](architecture/tracking/gps-fix-processing.md#14-changes-in-flight-not-built)).
 - **Who sees it:** Crew and up read; only the Owner presses Process positions or Reprocess.
 - **What:** **Passage log:** built automatically from the GPS fixes the boat sends every few seconds, with no input needed.
   - Each passage records departure and arrival (**named automatically** from the nearest place), track, distance and duration, and later **boat speed and wind speed (average and maximum)** and engine hours per engine. Editors can add notes and photos.
@@ -702,7 +698,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 
 ### Alarm delivery
 
-- **Status:** Partial (2026-12-15). Built and tested, not deployed: the Pushover client, the application token in Key Vault, the subscription, the alert list, the test alarm button. Not built: the weekly test timer, the alert when nobody acknowledges a test, and every real alarm source.
+- **Status:** Partial (2026-12-21). Built and deployed: the Pushover client, the application token in Key Vault, the subscription, the alert list, the test alarm button. Not built: the weekly test timer, the alert when nobody acknowledges a test, and every real alarm source.
 - **Who sees it:** Owner (alert list, test alarm); every person on their Account page (their own subscription).
 - **What:**
   - Alarms reach **both phones**: Navin's iPhone and Shannon's Android. Each person subscribes to the Pushover alarm app from their Account page; the Owner chooses who is on the alert list and in what order; a person's key stays off every response, log and audit entry.

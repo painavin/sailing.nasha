@@ -66,6 +66,14 @@ describe('journal api', () => {
     expect(url.searchParams.has('state')).toBe(false);
   });
 
+  it('leaves one kind out with excludeKind', async () => {
+    const seen = stub(() => json(200, { posts: [] }));
+    await createJournalApi().list({ excludeKind: 'guide', limit: 10 });
+    const url = new URL(at(seen, 0).url);
+    expect(url.searchParams.get('excludeKind')).toBe('guide');
+    expect(url.searchParams.has('kind')).toBe(false);
+  });
+
   it('asks for one post by id, with or without a state', async () => {
     const seen = stub(() => json(200, { posts: [] }));
     const api = createJournalApi();

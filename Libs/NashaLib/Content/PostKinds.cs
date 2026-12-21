@@ -30,7 +30,9 @@ public static class PostKinds
 
     public const string Recipe = "recipe";
 
-    private static readonly string[] _all = [Blog, Journal, Recipe];
+    public const string Guide = "guide";
+
+    private static readonly string[] _all = [Blog, Journal, Recipe, Guide];
 
     public static IReadOnlyCollection<string> All => _all;
 

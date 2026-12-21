@@ -33,6 +33,8 @@ import {
 } from '@site/components/logbook/attach/media-upload';
 import {
   postFailureText,
+  PDF_MAX_BYTES,
+  uploadPostPdf,
   uploadPostPhoto,
   uploadPostPhotos,
   type PostMediaApi,
@@ -323,5 +325,50 @@ describe('uploadPostPhoto progress and cancel', () => {
     expect(outcome.ok).toBe(true);
     expect(fractions).toEqual([0.5, 1]);
     expect(seenSignal).toBe(cancel.signal);
+  });
+});
+
+describe('uploadPostPdf', () => {
+  const pdf = (bytes: string, name = 'card.pdf'): File =>
+    new File([bytes, new Uint8Array(100)], name, { type: 'application/pdf' });
+
+  it('sends the file as it is: asks as application/pdf, writes, completes', async () => {
+    const { calls, deps } = fakes();
+    const outcome = await uploadPostPdf(pdf('%PDF-1.7'), 'post1', deps);
+    expect(calls).toEqual([
+      'request post1 application/pdf 108',
+      'put 1',
+      'complete post1 m1',
+    ]);
+    expect(outcome.ok && outcome.mediaId).toBe('m1');
+  });
+
+  it('refuses a renamed file whose first bytes are not %PDF- and sends nothing', async () => {
+    const { calls, deps } = fakes();
+    const outcome = await uploadPostPdf(
+      pdf('\u00ff\u00d8\u00ff'),
+      'post1',
+      deps,
+    );
+    expect(outcome).toEqual({ ok: false, message: 'That file is not a PDF.' });
+    expect(calls).toEqual([]);
+  });
+
+  it('refuses an empty file and one above the size limit, sending nothing', async () => {
+    const { calls, deps } = fakes();
+    const empty = new File([], 'a.pdf', { type: 'application/pdf' });
+    expect((await uploadPostPdf(empty, 'post1', deps)).ok).toBe(false);
+    const big = new File(['%PDF-'], 'big.pdf', { type: 'application/pdf' });
+    Object.defineProperty(big, 'size', { value: PDF_MAX_BYTES + 1 });
+    expect((await uploadPostPdf(big, 'post1', deps)).ok).toBe(false);
+    expect(calls).toEqual([]);
+  });
+
+  it('says what the server said when it refuses the file', async () => {
+    const { deps } = fakes({
+      request: () => failure('validation', 400, 'A PDF must be smaller.'),
+    });
+    const outcome = await uploadPostPdf(pdf('%PDF-'), 'post1', deps);
+    expect(!outcome.ok && outcome.message).toContain('A PDF must be smaller.');
   });
 });

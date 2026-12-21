@@ -63,6 +63,11 @@ describe('journal addresses', () => {
       kind: 'recipe',
       postId: 'ID1',
     });
+    expect(targetFromSearch('?new=guide', () => 'ID2')).toEqual({
+      name: 'new',
+      kind: 'guide',
+      postId: 'ID2',
+    });
     expect(targetFromSearch('?post=P7&new=blog')).toEqual({
       name: 'open',
       postId: 'P7',

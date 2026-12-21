@@ -40,9 +40,12 @@ export interface PostCardProps {
   post: PostResponse;
   // Asks for a fresh read link for the photos (an expired one).
   onReloadPhoto?: () => void;
+  // Where the card opens; the Journal's post page unless a page says otherwise
+  // (the Locker opens a guide on its sheet page).
+  href?: string;
 }
 
-export function PostCard({ post, onReloadPhoto }: PostCardProps) {
+export function PostCard({ post, onReloadPhoto, href }: PostCardProps) {
   return isUntitled(post) && post.kind === 'journal' ? (
     <JournalNote
       post={post}
@@ -52,6 +55,7 @@ export function PostCard({ post, onReloadPhoto }: PostCardProps) {
     <TitledCard
       post={post}
       {...(onReloadPhoto === undefined ? {} : { onReloadPhoto })}
+      {...(href === undefined ? {} : { href })}
     />
   );
 }
@@ -85,7 +89,7 @@ function Thumbnail({ post, onReloadPhoto }: PostCardProps) {
   );
 }
 
-function TitledCard({ post, onReloadPhoto }: PostCardProps) {
+function TitledCard({ post, onReloadPhoto, href }: PostCardProps) {
   return (
     <article className="post-card flex gap-4 rounded-2xl border border-line bg-surface p-4">
       <Thumbnail
@@ -99,7 +103,7 @@ function TitledCard({ post, onReloadPhoto }: PostCardProps) {
           <time dateTime={shownDate(post)}>{postDate(shownDate(post))}</time>
         </p>
         <h2 className="display text-2xl">
-          <a className="post-card-link" href={postHref(post)}>
+          <a className="post-card-link" href={href ?? postHref(post)}>
             {postHeading(post)}
           </a>
         </h2>

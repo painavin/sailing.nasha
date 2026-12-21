@@ -73,7 +73,7 @@ describe('journal shells', () => {
 
   it('shows the editor link to nobody until the roles are known', () => {
     expect(page('journal/index.html')).toMatch(
-      /<p[^>]*data-show-for="editor owner"[^>]*hidden/,
+      /<a[^>]*data-show-for="editor owner"[^>]*hidden/,
     );
   });
 });

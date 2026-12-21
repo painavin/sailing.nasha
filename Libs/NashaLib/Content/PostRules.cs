@@ -95,7 +95,7 @@ public static partial class PostRules
         errors.AddIf(
             !PostKinds.IsKnown(fields.Kind),
             "kind",
-            "Choose blog, journal or recipe."
+            "Choose blog, journal, recipe or guide."
         );
         errors.AddIf(
             (fields.Body ?? string.Empty).Length > MaxBodyLength,

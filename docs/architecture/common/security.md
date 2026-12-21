@@ -30,7 +30,7 @@ Roles are the same on every vessel, so the simulated vessel's data follows them 
   | Area | Contents | Read | Edit | Route |
   |---|---|---|---|---|
   | Public | landing page, published blog and journal, the Boat page (equipment names and makes only, no serials, costs or locations aboard) | everyone | Editor, Owner | (none) |
-  | Logbook | projects, tasks, maintenance, equipment, ship's log | Crew, Editor, Owner | Editor, Owner | `/logbook*` (API: [logbook](../logbook/logbook.md)) |
+  | Logbook | projects, tasks, maintenance, equipment | Crew, Editor, Owner | Editor, Owner | `/logbook*` (API: [logbook](../logbook/logbook.md)) |
   | Money | budget, notes' costs, the computed total spent, invoice fields, purchase records | Editor, Owner | Editor, Owner | API fields only, left out of responses for other roles |
   | Admin | settings, alarm recipients | Owner | Owner | `/admin*` |
   | Content | blog, journal and recipe posts (`Area.Content`) | everyone, then each post's audience (see below) | Editor, Owner | API: [posts API](../content/post-api.md) |

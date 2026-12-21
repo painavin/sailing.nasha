@@ -1,9 +1,9 @@
 # Post blocks: the layout blocks of an information post
 
 > Feature: [Captain's Locker](../../features.md#captains-locker).
-> Last updated: 2026-12-20. A trial: six TipTap extensions that let a post look like a printed reference sheet.
+> Last updated: 2026-12-21 (the seventh block, file). A trial: six TipTap extensions that let a post look like a printed reference sheet.
 >
-> **Status:** the six blocks are merged on branch `agent/post-blocks-integration` (not on `main`), registered in `post-extensions.ts` and in the editor's Add menu (`editor/block-menu-items.ts`). A temporary sample page (`/trial/blocks/`, with `/trial/blocks-editor/`) draws three sample posts through the real reader; it and its samples (`pages/trial/`, `components/trial/`) are deleted before merge.
+> **Status:** the six blocks and the `file` block are built; the six are merged on branch `agent/post-blocks-integration` (not on `main`), registered in `post-extensions.ts` and in the editor's Add menu (`editor/block-menu-items.ts`). A temporary sample page (`/trial/blocks/`, with `/trial/blocks-editor/`) draws three sample posts through the real reader; it and its samples (`pages/trial/`, `components/trial/`) are deleted before merge.
 
 ## 1. The design in short
 
@@ -12,9 +12,9 @@
 - Every attribute is **one of a fixed list** (a variant, a tone, a width). A value outside the list is read as the default, so a hand-edited or old post can never break the page and no attribute is ever used as markup or as an address.
 - **No server change.** The post body is opaque to the server ([posts, section 3](posts.md)); a new block is only a new `type` in the saved JSON.
 - **A block is never removed once posts use it** (a saved node whose extension is gone is dropped when the post is loaded).
-- **The page around the body** (the dark title banner, the cream paper, the footer line and the print page) is the page template's job and is not part of these blocks.
+- **The page around the body** (the dark title banner, the cream paper, the footer line and the print page) is the page template's job and is not part of these blocks: it is the [sheet template](../site/locker.md) of the Captain's Locker.
 
-## 2. The six blocks
+## 2. The six blocks (the file block of section 7 is the seventh)
 
 | # | Name (JSON `type`) | Kind | Attributes (default first) | Content |
 |---|---|---|---|---|
@@ -84,4 +84,4 @@ Tests/NashaSite.Tests/unit/lib/post-blocks/<name>.test.ts  one file per block
 
 ## 7. Not in this trial
 
-The page template (title banner, cream paper, footer, print page), the `guide` post kind, the Locker page and the boat page card, the `file` block for PDFs, the radio card's lettered prefill, and any change to the server.
+The radio card's lettered prefill. (The page template, the `guide` kind, the Locker page, the Boat page card and the `file` block are built: see [locker](../site/locker.md).)

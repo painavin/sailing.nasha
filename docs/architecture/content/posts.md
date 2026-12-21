@@ -1,13 +1,13 @@
 # Posts: the blog and the journal
 
 > Feature: [Blog and journal](../../features.md#blog-and-journal).
-> Last updated: 2026-12-21 (recipes have no extra fields or features; a print view is wanted). Earlier: 2026-12-16. DRAFT FOR REVIEW: the schema (section 3) and the flow charts (section 6) come first, before any code; nothing here is built. Privacy-relevant: have a reviewer read sections 5, 7 and 8 before any post is served. There is no site rebuild for posts.
+> Last updated: 2026-12-21 (kind guide; PDFs in the media list; recipes have no extra fields or features; a print view is wanted). DRAFT FOR REVIEW: the schema (section 3) and the flow charts (section 6) come first, before any code; nothing here is built. Privacy-relevant: have a reviewer read sections 5, 7 and 8 before any post is served. There is no site rebuild for posts.
 
-One record type, the **post**, with a `kind`: `blog`, `journal` and `recipe`, and more kinds later. An Editor writes it in a signed-in page, saves it as a draft as often as they like, and **publishes** it for an **audience** they choose. There is **one copy** of a post: a published post is changed only by pressing **Publish** again, which saves and publishes in one step.
+One record type, the **post**, with a `kind`: `blog`, `journal`, `recipe` and `guide`, and more kinds later. An Editor writes it in a signed-in page, saves it as a draft as often as they like, and **publishes** it for an **audience** they choose. There is **one copy** of a post: a published post is changed only by pressing **Publish** again, which saves and publishes in one step.
 
 ## 1. The design in short
 
-- One record type, the **post**, with a `kind` (`blog`, `journal`, `recipe`; more later) and no fields that belong to one kind.
+- One record type, the **post**, with a `kind` (`blog`, `journal`, `recipe`, `guide`; more later) and no fields that belong to one kind.
 - The example shows dates as ISO text for reading; the stored document holds them as epoch milliseconds, and enums as names (`Published`, `Public`), as everywhere in the repository ([post-storage](post-storage.md)). The API's JSON is ISO text.
 - **One copy** of each post. It is a `Draft`, `Published` or `Unpublished`; a published post changes only when the Editor publishes again.
 - The Editor chooses an **audience** (`public`, `crew`, `editor`, `owner`) for each post. Only Owner and Editor write.
@@ -79,7 +79,7 @@ One record type, the **post**, with a `kind`: `blog`, `journal` and `recipe`, an
 | Field | Rule |
 |---|---|
 | `status` | `Pending` from the upload request until `complete` has checked the file; then `Ready`. |
-| `contentType` | `image/jpeg` or `image/webp` only, checked by the file's first bytes, as in [photos and attachments, section 3](../logbook/photos-and-attachments.md#3-the-rules-for-attachments). |
+| `contentType` | `image/jpeg` or `image/webp`, or `application/pdf` (a PDF for the `file` block, [post media, section 7](post-media.md#7-pdfs-on-posts-2026-12-21)), checked by the file's first bytes, as in [photos and attachments, section 3](../logbook/photos-and-attachments.md#3-the-rules-for-attachments). |
 | `fileName`, `sizeBytes`, `width`, `height` | Set by the server from the upload and the file. |
 
 - **The image node holds `mediaId`** and TipTap's own `alt`, `title`, `width`, `height` and `textAlign`; the server does not look inside the body.
@@ -88,13 +88,16 @@ One record type, the **post**, with a `kind`: `blog`, `journal` and `recipe`, an
 
 ### 3.4 Kinds, and adding one
 
-The kinds are a list in `Libs/NashaLib/Content/`: `blog`, `journal`, `recipe`. The kinds differ only in the page that draws them:
+The kinds are a list in `Libs/NashaLib/Content/`: `blog`, `journal`, `recipe`, `guide`. The kinds differ only in the page that draws them:
 
 | Kind | Page on the site |
 |---|---|
 | `blog` | the post page |
 | `journal` | the post page |
 | `recipe` | the post page |
+| `guide` | the sheet page of the [Captain's Locker](../site/locker.md) (`/locker/guide/?id=`); the Journal never lists it (`excludeKind`, [post API](post-api.md)) |
+
+- **A post's media list holds photos and PDFs.** A PDF is uploaded through the same two routes as a photo ([post media](post-media.md)) and shown by the `file` block ([post blocks](post-blocks.md)); it is never the cover.
 
 - **No field belongs to a kind**. A recipe's servings, times and ingredients are text in the body, written by the Editor, for example a `## Ingredients` heading and a list.
 - **Adding a kind** is one name in the list and a page template only if it needs a look of its own. The stored document, the routes, the audience rules, the publish flow and the rebuild do not change.

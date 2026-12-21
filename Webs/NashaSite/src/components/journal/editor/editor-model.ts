@@ -44,6 +44,7 @@ export const KINDS: readonly { id: PostKind; label: string }[] = [
   { id: 'blog', label: 'Blog post' },
   { id: 'journal', label: 'Journal note' },
   { id: 'recipe', label: 'Recipe' },
+  { id: 'guide', label: 'Guide' },
 ];
 
 export interface PostForm {
@@ -139,12 +140,16 @@ export function checkForm(
   return errors;
 }
 
+export const PDF_TYPE = 'application/pdf';
+
 // The photos of the post that are ready, in upload order, for the cover choice
 // and the Add menu.
 export function readyMedia(
   media: readonly PostMediaResponse[],
 ): PostMediaResponse[] {
-  return media.filter((item) => item.status === 'Ready');
+  return media.filter(
+    (item) => item.status === 'Ready' && item.contentType !== PDF_TYPE,
+  );
 }
 
 // What the editor's list calls a post with no title.

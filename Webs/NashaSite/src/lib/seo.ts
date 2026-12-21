@@ -66,8 +66,9 @@ const SIGNED_IN_PREFIXES = [
   '/journal/edit',
 ];
 
-// Posts are not indexed, though anyone may read the public ones.
-const NOT_INDEXED_PREFIXES = ['/journal/post'];
+// Posts and a guide's sheet are not indexed, though anyone may read the public
+// ones. The Captain's Locker list itself is.
+const NOT_INDEXED_PREFIXES = ['/journal/post', '/locker/guide'];
 
 function underPrefix(pathname: string, prefixes: readonly string[]): boolean {
   return prefixes.some(

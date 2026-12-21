@@ -49,6 +49,8 @@ export function kindLabel(kind: string): string {
       return 'Journal';
     case 'recipe':
       return 'Recipe';
+    case 'guide':
+      return 'Guide';
     default:
       return kind;
   }

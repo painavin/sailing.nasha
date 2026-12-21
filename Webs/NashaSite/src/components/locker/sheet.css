@@ -1,0 +1,134 @@
+/*
+ * Module Name
+ *
+ *      sheet.css
+ *
+ * Reference
+ *
+ *      docs/architecture/site/locker.md section 3
+ *
+ * Abstract
+ *
+ *      The sheet template of a Captain's Locker guide: a navy banner, paper
+ *      (cream in the light theme, night blue in the dark one) and a footer
+ *      line, with the site's first print styles: Letter, the site's header
+ *      and footer hidden, colours kept and always light, page breaks honoured.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+.locker-sheet {
+  --sheet-paper: var(--color-nasha-cream);
+  --sheet-banner: var(--color-nasha-navy);
+  --sheet-banner-ink: var(--color-nasha-mist);
+  max-width: 52rem;
+  margin: 0 auto;
+  overflow: hidden;
+  border: 1px solid var(--color-line);
+  border-radius: 0.75rem;
+  background: var(--sheet-paper);
+  color: var(--color-ink);
+}
+
+/* The dark theme's paper is the night blue; a printed sheet never is. */
+:root.dark .locker-sheet {
+  --sheet-paper: var(--color-nasha-night-raised);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not(.light) .locker-sheet {
+    --sheet-paper: var(--color-nasha-night-raised);
+  }
+}
+
+.sheet-banner {
+  padding: 1.5rem 2rem;
+  background: var(--sheet-banner);
+  color: var(--sheet-banner-ink);
+}
+
+.sheet-banner h1 {
+  margin: 0;
+  font-size: clamp(1.75rem, 4vw, 2.5rem);
+  line-height: 1.15;
+  color: var(--sheet-banner-ink);
+}
+
+.sheet-paper {
+  padding: 1.5rem 2rem 1.25rem;
+}
+
+.sheet-footer {
+  margin: 2rem 0 0;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--color-line);
+  color: var(--color-ink-muted);
+  font-size: 0.8rem;
+  letter-spacing: 0.04em;
+  text-align: center;
+}
+
+@media (max-width: 40rem) {
+  .sheet-banner,
+  .sheet-paper {
+    padding-inline: 1rem;
+  }
+}
+
+@page {
+  size: Letter;
+  margin: 0.6in 0.6in 0.7in;
+}
+
+@media print {
+  /* The site's own header and footer and the page's buttons are not paper. */
+  body:has(.locker-sheet) > header,
+  body:has(.locker-sheet) > footer,
+  body:has(.locker-sheet) > a[href='#main'],
+  .sheet-actions {
+    display: none !important;
+  }
+
+  body:has(.locker-sheet) {
+    background: none;
+  }
+
+  body:has(.locker-sheet) main > div {
+    padding: 0;
+  }
+
+  .locker-sheet {
+    --sheet-paper: var(--color-nasha-cream);
+    max-width: none;
+    margin: 0;
+    border: 0;
+    border-radius: 0;
+    background: var(--sheet-paper);
+    color: var(--color-ink);
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .sheet-banner,
+  .sheet-paper,
+  .sheet-footer {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .locker-sheet .post-callout,
+  .locker-sheet .post-card,
+  .locker-sheet .post-columns > * {
+    break-inside: avoid;
+  }
+
+  .locker-sheet :where(h1, h2, h3, h4) {
+    break-after: avoid;
+  }
+
+  .locker-sheet .post-page-break {
+    break-after: page;
+  }
+}

@@ -21,7 +21,9 @@ import { describe, expect, it } from 'vitest';
 import type { PostResponse } from '@site/components/journal/post-model';
 import {
   emptyText,
+  KIND_FILTERS,
   kindOf,
+  listQueryFor,
   loadedText,
   mergePosts,
 } from '@site/components/journal/journal-list-model';
@@ -43,6 +45,12 @@ describe('journal list model', () => {
   it('asks for no kind under All and the kind under the others', () => {
     expect(kindOf('all')).toBeUndefined();
     expect(kindOf('recipe')).toBe('recipe');
+  });
+
+  it('never lists guides in the Journal: All leaves the kind out, the others ask for their own', () => {
+    expect(listQueryFor('all')).toEqual({ excludeKind: 'guide' });
+    expect(listQueryFor('blog')).toEqual({ kind: 'blog' });
+    expect(KIND_FILTERS.map((entry) => entry.id)).not.toContain('guide');
   });
 
   it('appends a page and leaves out a post already shown', () => {

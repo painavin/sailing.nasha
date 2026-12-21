@@ -51,6 +51,9 @@ public static class ContentRoutes
 
     public const string StateParameter = "state";
 
+    // Leaves one kind out: the Journal page asks for everything but guides.
+    public const string ExcludeKindParameter = "excludeKind";
+
     // One post by its id: Editor and Owner get it in any state, everyone else
     // only when they may read it.
     public const string PostIdParameter = "postId";

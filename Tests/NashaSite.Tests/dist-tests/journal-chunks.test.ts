@@ -72,10 +72,12 @@ const TEMPLATE_MARKERS = [
 ];
 
 describe('the editor template stays on the editor page', () => {
-  it('is not loaded by the Journal, the post page or the home page', () => {
+  it('is not loaded by the Journal, the post page, the Locker pages or the home page', () => {
     for (const name of [
       'journal/index.html',
       'journal/post/index.html',
+      'locker/index.html',
+      'locker/guide/index.html',
       'index.html',
     ]) {
       for (const file of assetsOf(name)) {

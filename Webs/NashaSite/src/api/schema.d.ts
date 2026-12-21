@@ -3465,6 +3465,7 @@ export interface operations {
         parameters: {
             query?: {
                 kind?: string;
+                excludeKind?: string;
                 postId?: string;
                 state?: string;
                 cursor?: string;

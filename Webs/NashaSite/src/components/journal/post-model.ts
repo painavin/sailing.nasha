@@ -27,7 +27,7 @@ export type PostState = 'Draft' | 'Published' | 'Unpublished';
 export type PostAudience = 'Public' | 'Crew' | 'Editor' | 'Owner';
 export type PostMediaStatus = 'Pending' | 'Ready';
 
-export type PostKind = 'blog' | 'journal' | 'recipe';
+export type PostKind = 'blog' | 'journal' | 'recipe' | 'guide';
 
 const STATES: readonly PostState[] = ['Draft', 'Published', 'Unpublished'];
 const AUDIENCES: readonly PostAudience[] = [

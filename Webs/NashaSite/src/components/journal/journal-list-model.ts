@@ -29,6 +29,16 @@ export const KIND_FILTERS = [
 
 export type KindFilterId = (typeof KIND_FILTERS)[number]['id'];
 
+// What the Journal asks the route for: one kind, or everything but guides
+// (the Locker lists those).
+export function listQueryFor(filter: KindFilterId): {
+  kind?: string;
+  excludeKind?: string;
+} {
+  const kind: string | undefined = kindOf(filter);
+  return kind === undefined ? { excludeKind: 'guide' } : { kind };
+}
+
 export function kindOf(filter: KindFilterId): string | undefined {
   return KIND_FILTERS.find((entry) => entry.id === filter)?.kind;
 }

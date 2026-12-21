@@ -1,7 +1,7 @@
 # Logbook API
 
 > Feature: [Projects, tasks and notes](../../features.md#projects-tasks-and-notes), [Logbook dashboard and search](../../features.md#logbook-dashboard-and-search).
-> Last updated: 2026-12-19. Split out of `architecture.md` section 8 on 2026-12-15; the people part is in [people](../people/people.md) and the note attachments are in [photos-and-attachments](photos-and-attachments.md).
+> Last updated: 2026-12-21 (the ship's log is dropped). Earlier: 2026-12-19. Split out of `architecture.md` section 8 on 2026-12-15; the people part is in [people](../people/people.md) and the note attachments are in [photos-and-attachments](photos-and-attachments.md).
 
 ## 1. Overview and code
 
@@ -264,7 +264,6 @@ Tests: `Tests/NashaLib.Tests/Logbook/` and `Hosts/`, including:
   - The text of one task or note is searched on its own and never joined to another's, but a word may sit in different ones.
 - **What is searched:** a project's title, description, blocked reason and category; a task's name and notes; a note's text and the title of its links and YouTube links.
   - **Not searched, never returned:** photos, PDFs and their file names or captions, link addresses, people's names and keys, and every Money field (budget, currency, a note's `cost`).
-  - The ship's log has no stored type yet; when it has one it is one more value of `LogbookSearchSource` and one more chunk in `LogbookSearch.TextOf`.
 - **Answer:** `{ results: [{ item, matchedIn }], total, truncated }`. `item` is the projects list's `ProjectListItemResponse` (task summaries, counts, `money` null below Editor), built by the same code.
   - `matchedIn` lists, in the order `Project`, `Task`, `Note`, the parts where at least one word was found: names only, never text. Note text is not in the answer. Completed and Cancelled projects are searched.
   - Order: latest update first, the id breaking ties (as the list). No paging.

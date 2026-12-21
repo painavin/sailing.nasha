@@ -14,8 +14,8 @@
  *      everything that decides what a post's document can hold (the page starts
  *      with a heading, marks, lists, task lists, rule, alignment, the photo
  *      node with its mediaId and resize handles, YouTube, and the layout
- *      blocks: callout, columns and card, section heading, blank, label and
- *      page break). Editor-only helpers
+ *      blocks: callout, columns and card, section heading, blank, label,
+ *      page break and the PDF file block). Editor-only helpers
  *      (placeholder, search, typography, file drop) are added by the editor.
  *
  * Author
@@ -42,6 +42,7 @@ import {
   PostCard,
   PostColumns,
 } from './post-blocks/columns';
+import { FileBlock } from './post-blocks/file';
 import { Label } from './post-blocks/label';
 import { PageBreak } from './post-blocks/page-break';
 import { SectionHeading } from './post-blocks/section-heading';
@@ -90,7 +91,7 @@ export const POST_EXTENSIONS: Extensions = [
   Superscript,
   Subscript,
   Youtube.configure({ nocookie: true, controls: true }),
-  // The layout blocks (docs/architecture/content/post-blocks.md).
+  // The layout blocks, then the PDF file block.
   Callout,
   PostColumns,
   // A card may hold a callout; a callout may not hold columns.
@@ -98,6 +99,7 @@ export const POST_EXTENSIONS: Extensions = [
   Blank,
   Label,
   PageBreak,
+  FileBlock,
   // Dragging a corner changes the width and height attributes (display only;
   // the file is not changed).
   PostImage.configure({

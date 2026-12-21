@@ -699,6 +699,70 @@ test.describe('Editor', () => {
     expect(sent.body).not.toContain('data:image');
   });
 
+  test('adds a PDF from the Add menu as a file block, uploaded as it is, with a note about what a PDF can carry', async ({
+    page,
+  }) => {
+    await stubSignIn(page, 'editor');
+    await withRandomUuid(page);
+    const pdfWire = {
+      mediaId: 'F9',
+      status: 1,
+      fileName: 'card.pdf',
+      contentType: 'application/pdf',
+      sizeBytes: 108,
+      url: 'https://svnashastorage.blob.core.windows.net/read/F9',
+    };
+    let asked: { contentType?: string } = {};
+    await page.route(/\/api\/vessels\/nasha\/posts\/[^/]+\/media$/, (route) => {
+      asked = route.request().postDataJSON() as { contentType?: string };
+      return json(route, 200, {
+        media: { ...pdfWire, status: 0, url: null },
+        upload: {
+          url: 'https://svnashastorage.blob.core.windows.net/media/nasha/posts/P1/F9',
+          method: 'PUT',
+          headers: {},
+          expiresAt: '2026-12-16T12:30:00Z',
+          blockUpload: false,
+          blockSizeBytes: 4_194_304,
+        },
+      });
+    });
+    await page.route(
+      'https://svnashastorage.blob.core.windows.net/media/nasha/posts/P1/F9',
+      (route) => route.fulfill({ status: 201 }),
+    );
+    await page.route(
+      /\/api\/vessels\/nasha\/posts\/[^/]+\/media\/F9\/complete$/,
+      (route) => json(route, 200, { media: pdfWire }),
+    );
+    const server = await stubServer(page, [stored({ postId: 'P1' })]);
+    await page.goto('/journal/edit/?post=P1');
+    await expect(
+      page.getByText(
+        /A PDF is published as it is: it can carry embedded photos/,
+      ),
+    ).toBeVisible();
+    await page
+      .getByRole('button', { name: 'Add a photo, a video or a table' })
+      .click();
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByRole('menuitem', { name: 'A PDF' }).click();
+    await (
+      await chooser
+    ).setFiles({
+      name: 'card.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.from('%PDF-1.7 a small card'),
+    });
+    await expect(page.locator('.simple-editor .post-file')).toBeVisible();
+    expect(asked.contentType).toBe('application/pdf');
+    await expect(page.getByText(/^Saved at /)).toBeVisible();
+    const sent = at(server.puts, -1).postDataJSON() as { body: string };
+    expect(sent.body).toContain('"type":"file"');
+    expect(sent.body).toContain('"mediaId":"F9"');
+    expect(sent.body).not.toContain('blob.core.windows.net');
+  });
+
   for (const colorScheme of ['light', 'dark'] as const) {
     test(`has no blocking accessibility violations, list and editor, ${colorScheme} theme`, async ({
       page,

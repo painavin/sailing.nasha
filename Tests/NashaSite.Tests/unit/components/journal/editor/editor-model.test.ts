@@ -29,11 +29,14 @@ import {
   doneText,
   formOf,
   hasContent,
+  KINDS,
   LIMITS,
   listTitle,
   newForm,
+  readyMedia,
   toRequest,
 } from '@site/components/journal/editor/editor-model';
+import { kindLabel } from '@site/components/journal/post-format';
 import type { PostResponse } from '@site/components/journal/post-model';
 
 function doc(...blocks: object[]): string {
@@ -245,5 +248,39 @@ describe('editor model', () => {
     expect(doneText('unpublished', 'Public')).toBe(
       'Unpublished. Only the people allowed to edit can see it.',
     );
+  });
+});
+
+describe('guides in the editor', () => {
+  it('offers Guide in the Kind dropdown and labels it', () => {
+    expect(KINDS.find((kind) => kind.id === 'guide')?.label).toBe('Guide');
+    expect(kindLabel('guide')).toBe('Guide');
+  });
+
+  it('needs a heading to publish a guide, as a blog does', () => {
+    const noHeading = {
+      ...newForm('guide'),
+      body: doc(heading(''), paragraph('text')),
+    };
+    expect(checkForm(noHeading, false)).toEqual({});
+    expect(checkForm(noHeading, true).title).toBeDefined();
+  });
+
+  it('keeps a PDF out of the photos shown for the cover and the Add menu', () => {
+    const item = (mediaId: string, contentType: string) => ({
+      mediaId,
+      status: 'Ready' as const,
+      fileName: mediaId,
+      contentType,
+      sizeBytes: 1,
+      url: null,
+    });
+    expect(
+      readyMedia([
+        item('P1', 'image/jpeg'),
+        item('F1', 'application/pdf'),
+        { ...item('P2', 'image/jpeg'), status: 'Pending' as const },
+      ]).map((entry) => entry.mediaId),
+    ).toEqual(['P1']);
   });
 });

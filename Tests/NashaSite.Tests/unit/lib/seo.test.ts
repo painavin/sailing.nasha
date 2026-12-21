@@ -98,6 +98,15 @@ describe('isSitemapPage', () => {
     },
   );
 
+  it.each(['/locker/guide/', '/locker/guide'])(
+    'drops the guide sheet %s from the index, and keeps the Locker list',
+    (path) => {
+      expect(isKeptOutOfIndexPath(path)).toBe(true);
+      expect(isSitemapPage(`${SITE_URL}${path}`)).toBe(false);
+      expect(isSitemapPage(`${SITE_URL}/locker/`)).toBe(true);
+    },
+  );
+
   it('keeps the Journal list in the index', () => {
     expect(isKeptOutOfIndexPath('/journal/')).toBe(false);
     expect(isSitemapPage(`${SITE_URL}/journal/`)).toBe(true);

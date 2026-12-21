@@ -53,6 +53,9 @@ public sealed class PostQuery
 
     public string? Kind { get; init; }
 
+    // Posts of this kind are left out (the Journal list leaves out guides).
+    public string? ExcludeKind { get; init; }
+
     // One post by its id. The store ignores States and Ceiling here; the API
     // lets Editor and Owner read any state and gives everyone else the post
     // only when PostAccess.CanRead says so (a post they may not read is a 404).

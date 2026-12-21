@@ -53,7 +53,9 @@ public static partial class PostRules
         if (
             fields.CoverMediaId is { } cover
             && !media.Any(item =>
-                item.MediaId == cover && item.Status == PostMediaStatus.Ready
+                item.MediaId == cover
+                && item.Status == PostMediaStatus.Ready
+                && !MediaFiles.IsType(item.ContentType, MediaFiles.PdfType)
             )
         )
         {

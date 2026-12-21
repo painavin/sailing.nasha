@@ -28,6 +28,7 @@ import type { Extensions, JSONContent } from '@tiptap/core';
 import { renderToHTMLString } from '@tiptap/static-renderer/pm/html-string';
 import { describe, expect, it } from 'vitest';
 import { POST_EXTENSIONS } from '@site/lib/post-extensions';
+import { block, blockChildren, nodeType } from './support';
 import { cleanNumber, cleanTone } from '@site/lib/post-blocks/columns';
 
 const EXTENSIONS: Extensions = POST_EXTENSIONS;
@@ -118,7 +119,7 @@ describe('columns and card schema', () => {
         content: [card('a', { number: '2', tone: 'green' }), card('b')],
       }),
     );
-    const cards = editor.getJSON().content[1]?.content ?? [];
+    const cards: JSONContent[] = blockChildren(editor, 1);
     expect(cards[0]?.attrs).toEqual({ tone: 'green', number: '2' });
     expect(cards[1]?.attrs).toEqual({ tone: 'plain', number: null });
     editor.destroy();
@@ -157,7 +158,7 @@ describe('nesting', () => {
       const cards = Array.from({ length: count }, () =>
         schema.nodeFromJSON(card('x')),
       );
-      schema.nodes.columns.create(null, cards).check();
+      nodeType(schema, 'columns').create(null, cards).check();
     };
     expect(() => {
       make(2);
@@ -180,7 +181,7 @@ describe('nesting', () => {
       content: [card('a'), card('b')],
     });
     expect(() => {
-      schema.nodes.card.create(null, inner).check();
+      nodeType(schema, 'card').create(null, inner).check();
     }).toThrow();
   });
 
@@ -196,10 +197,10 @@ describe('nesting', () => {
       content: [{ type: 'text', text: 'h' }],
     });
     expect(() => {
-      schema.nodes.card.create(null, list).check();
+      nodeType(schema, 'card').create(null, list).check();
     }).not.toThrow();
     expect(() => {
-      schema.nodes.card.create(null, heading).check();
+      nodeType(schema, 'card').create(null, heading).check();
     }).not.toThrow();
   });
 });
@@ -210,7 +211,7 @@ describe('commands', () => {
     editor.commands.setTextSelection(editor.state.doc.content.size - 2);
     expect(editor.commands.insertColumns(3)).toBe(true);
     expect(cardCount(editor)).toBe(3);
-    const columns = editor.getJSON().content[2];
+    const columns: JSONContent = block(editor, 2);
     expect(columns).toMatchObject({
       type: 'columns',
       content: Array.from({ length: 3 }, () => ({
@@ -246,11 +247,11 @@ describe('commands', () => {
     cursorInCard(editor, 1);
     editor.commands.setCardTone('green');
     editor.commands.setCardNumber('12345');
-    const cards = editor.getJSON().content[1]?.content ?? [];
+    const cards: JSONContent[] = blockChildren(editor, 1);
     expect(cards[0]?.attrs).toEqual({ tone: 'plain', number: null });
     expect(cards[1]?.attrs).toEqual({ tone: 'green', number: '123' });
     editor.commands.setCardNumber(null);
-    const again = editor.getJSON().content[1]?.content ?? [];
+    const again: JSONContent[] = blockChildren(editor, 1);
     expect(again[1]?.attrs).toMatchObject({ number: null });
     editor.destroy();
   });

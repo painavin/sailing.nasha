@@ -22,6 +22,7 @@ import type { Extensions, JSONContent } from '@tiptap/core';
 import { renderToHTMLString } from '@tiptap/static-renderer/pm/html-string';
 import { describe, expect, it } from 'vitest';
 import { POST_EXTENSIONS } from '@site/lib/post-extensions';
+import { block, nodeType, present } from './support';
 import {
   EYEBROW_MAX_LENGTH,
   normaliseEyebrow,
@@ -69,12 +70,12 @@ function insideBlock(editor: Editor, blockIdx: number): number {
 describe('schema', () => {
   it('keeps one heading node with the eyebrow attribute and its levels', () => {
     const schema = getSchema(EXTENSIONS);
-    const spec = schema.nodes.heading;
+    const spec = nodeType(schema, 'heading');
     expect(spec).toBeDefined();
     expect(Object.keys(spec.spec.attrs ?? {})).toEqual(
       expect.arrayContaining(['level', 'eyebrow', 'textAlign']),
     );
-    expect(spec.spec.attrs?.eyebrow.default).toBeNull();
+    expect(present(spec.spec.attrs?.eyebrow, 'eyebrow').default).toBeNull();
     for (const level of [1, 2, 3, 4, 5, 6]) {
       expect(() => {
         schema.nodeFromJSON(heading(level, 'x')).check();
@@ -113,7 +114,7 @@ describe('html', () => {
 describe('reading the html', () => {
   // No DOM in the unit environment: call the parse rule with a stub element.
   function parse(value: string | null): unknown {
-    const rule = getSchema(EXTENSIONS).nodes.heading.spec.parseDOM?.find(
+    const rule = nodeType(getSchema(EXTENSIONS), 'heading').spec.parseDOM?.find(
       (candidate) => candidate.tag === 'h2',
     );
     const stub = {
@@ -163,28 +164,28 @@ describe('setHeadingEyebrow', () => {
     const editor = makeEditor(docOf(heading(2, 'Logistics')));
     editor.commands.setTextSelection(insideBlock(editor, 1));
     expect(editor.commands.setHeadingEyebrow('  Getting there ')).toBe(true);
-    expect(editor.getJSON().content[1].attrs?.eyebrow).toBe('Getting there');
+    expect(block(editor, 1).attrs?.eyebrow).toBe('Getting there');
   });
 
   it('works on a level 3 heading', () => {
     const editor = makeEditor(docOf(heading(3, 'Sub')));
     editor.commands.setTextSelection(insideBlock(editor, 1));
     expect(editor.commands.setHeadingEyebrow('Part')).toBe(true);
-    expect(editor.getJSON().content[1].attrs?.eyebrow).toBe('Part');
+    expect(block(editor, 1).attrs?.eyebrow).toBe('Part');
   });
 
   it('caps the text at 60 characters', () => {
     const editor = makeEditor(docOf(heading(2, 'A')));
     editor.commands.setTextSelection(insideBlock(editor, 1));
     editor.commands.setHeadingEyebrow('q'.repeat(100));
-    expect(editor.getJSON().content[1].attrs?.eyebrow).toBe('q'.repeat(60));
+    expect(block(editor, 1).attrs?.eyebrow).toBe('q'.repeat(60));
   });
 
   it('clears the eyebrow with empty text', () => {
     const editor = makeEditor(docOf(heading(2, 'A', 'Old')));
     editor.commands.setTextSelection(insideBlock(editor, 1));
     expect(editor.commands.setHeadingEyebrow('')).toBe(true);
-    expect(editor.getJSON().content[1].attrs?.eyebrow).toBeNull();
+    expect(block(editor, 1).attrs?.eyebrow).toBeNull();
   });
 
   it('refuses the title, a level 4 heading and a paragraph', () => {
@@ -213,7 +214,7 @@ describe('setHeadingEyebrow', () => {
     );
     editor.commands.setTextSelection(insideBlock(editor, 1));
     editor.commands.setHeadingEyebrow('Tag');
-    expect(editor.getJSON().content[1].attrs).toMatchObject({
+    expect(block(editor, 1).attrs).toMatchObject({
       level: 3,
       textAlign: 'center',
       eyebrow: 'Tag',

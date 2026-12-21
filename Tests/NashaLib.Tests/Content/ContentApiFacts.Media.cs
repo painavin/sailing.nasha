@@ -515,6 +515,93 @@ public class ContentApiMediaFacts
     }
 
     [Fact]
+    public async Task APdfIsAcceptedWithinTheLimitAndStoredAsAPendingPdf()
+    {
+        Result<PostMediaUploadResponse> result = await RequestAsync(
+            body: new PostMediaUploadRequest(
+                "manual.pdf",
+                "application/pdf",
+                50L * 1024 * 1024
+            )
+        );
+
+        PostMedia stored = Assert.Single(_posts.Current(PostId).Media);
+        Assert.Equal("application/pdf", stored.ContentType);
+        Assert.Equal(PostMediaStatus.Pending, stored.Status);
+        Assert.Equal(
+            "application/pdf",
+            result.Value.Upload.Headers["x-ms-blob-content-type"]
+        );
+    }
+
+    [Theory]
+    [InlineData(0)]
+    [InlineData(50L * 1024 * 1024 + 1)]
+    public async Task APdfOutsideTheSizeLimitIsRefused(long size)
+    {
+        Result<PostMediaUploadResponse> result = await RequestAsync(
+            body: new PostMediaUploadRequest(
+                "manual.pdf",
+                "application/pdf",
+                size
+            )
+        );
+
+        Assert.Contains("sizeBytes", result.Error!.FieldErrors!.Keys);
+        Assert.Empty(_posts.Current(PostId).Media);
+    }
+
+    [Fact]
+    public async Task ACompletedPdfWithTheRightFirstBytesIsReadyWithAReadLink()
+    {
+        Result<PostMediaUploadResponse> requested = await RequestAsync(
+            body: new PostMediaUploadRequest(
+                "manual.pdf",
+                "application/pdf",
+                1000
+            )
+        );
+        string mediaId = requested.Value.Media.MediaId;
+        _media.Put(
+            PostBlobNames.For(Vessels.Nasha, PostId, mediaId),
+            [.. "%PDF-1.7"u8, .. new byte[992]]
+        );
+
+        Result<PostMediaCompleteResponse> result = await CompleteAsync(mediaId);
+
+        Assert.Equal(PostMediaStatus.Ready, result.Value.Media.Status);
+        Assert.NotNull(result.Value.Media.Url);
+    }
+
+    [Fact]
+    public async Task APhotoRenamedToPdfIsDeletedAndRemovedFromThePost()
+    {
+        Result<PostMediaUploadResponse> requested = await RequestAsync(
+            body: new PostMediaUploadRequest(
+                "manual.pdf",
+                "application/pdf",
+                1000
+            )
+        );
+        string mediaId = requested.Value.Media.MediaId;
+        _media.Put(
+            PostBlobNames.For(Vessels.Nasha, PostId, mediaId),
+            Jpeg(1000)
+        );
+
+        Result<PostMediaCompleteResponse> result = await CompleteAsync(mediaId);
+
+        Assert.Equal(ErrorKind.Validation, result.Error!.Kind);
+        Assert.Empty(_posts.Current(PostId).Media);
+        Assert.Null(
+            await _media.GetInfoAsync(
+                PostBlobNames.For(Vessels.Nasha, PostId, mediaId),
+                CancellationToken.None
+            )
+        );
+    }
+
+    [Fact]
     public async Task ANewRequestAfterAnExpiredLinkMakesANewPendingPhoto()
     {
         Result<PostMediaUploadResponse> first = await RequestAsync();

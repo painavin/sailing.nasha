@@ -103,6 +103,29 @@ public static class MediaFiles
         return IsType(contentType, PdfType) && head.StartsWith(_pdf);
     }
 
+    // A post holds photos and PDFs.
+    public static string? PostMediaTypeProblem(string? contentType) =>
+        IsType(contentType, JpegType)
+        || IsType(contentType, WebpType)
+        || IsType(contentType, PdfType)
+            ? null
+            : "A file must be image/jpeg, image/webp or application/pdf.";
+
+    public static string? PostMediaSizeProblem(
+        string? contentType,
+        long sizeBytes,
+        MediaLimits limits
+    )
+    {
+        ArgumentNullException.ThrowIfNull(limits);
+
+        return IsType(contentType, PdfType)
+            ? sizeBytes >= 1 && sizeBytes <= limits.MaxDocumentBytes
+                ? null
+                : $"A PDF must be between 1 byte and {limits.MaxDocumentBytes:N0} bytes."
+            : PhotoSizeProblem(sizeBytes, limits);
+    }
+
     public static bool IsType(string? contentType, string expected) =>
         string.Equals(
             contentType,

@@ -132,7 +132,6 @@ export async function uploadPostPhoto(
   postId: string,
   deps: PostPhotoDeps,
 ): Promise<PostPhotoOutcome> {
-  const transfer = deps.transfer ?? browserTransfer;
   let prepared;
   try {
     // The default mode strips location and metadata: a post photo may become
@@ -148,12 +147,60 @@ export async function uploadPostPhoto(
     };
   }
 
-  const request: PostMediaUploadRequest = {
-    fileName: prepared.fileName,
-    contentType: 'image/jpeg',
-    sizeBytes: prepared.blob.size,
-  };
+  return sendBlob(
+    prepared.blob,
+    {
+      fileName: prepared.fileName,
+      contentType: 'image/jpeg',
+      sizeBytes: prepared.blob.size,
+    },
+    postId,
+    deps,
+  );
+}
 
+// The default largest PDF; the server holds the real limit and answers 400
+// above it.
+export const PDF_MAX_BYTES = 50 * 1024 * 1024;
+
+const PDF_MAGIC = '%PDF-';
+
+// A PDF goes up as it is (never rewritten, so never cleaned): its first bytes
+// and size are checked here for a quick answer, and again by the server.
+export async function uploadPostPdf(
+  file: File,
+  postId: string,
+  deps: PostPhotoDeps,
+): Promise<PostPhotoOutcome> {
+  if (file.size < 1 || file.size > PDF_MAX_BYTES) {
+    return {
+      ok: false,
+      message: `A PDF can be up to ${String(PDF_MAX_BYTES / (1024 * 1024))} MiB.`,
+    };
+  }
+  const head: string = await file.slice(0, PDF_MAGIC.length).text();
+  if (head !== PDF_MAGIC) {
+    return { ok: false, message: 'That file is not a PDF.' };
+  }
+  return sendBlob(
+    file,
+    {
+      fileName: file.name,
+      contentType: 'application/pdf',
+      sizeBytes: file.size,
+    },
+    postId,
+    deps,
+  );
+}
+
+async function sendBlob(
+  blob: Blob,
+  request: PostMediaUploadRequest,
+  postId: string,
+  deps: PostPhotoDeps,
+): Promise<PostPhotoOutcome> {
+  const transfer = deps.transfer ?? browserTransfer;
   // An expired link is not renewed: the same call asks again once, for a new
   // photo id and a new link.
   for (let attempt = 1; ; attempt += 1) {
@@ -170,11 +217,9 @@ export async function uploadPostPhoto(
     try {
       await transfer.put(
         upload,
-        prepared.blob,
+        blob,
         (sentBytes) => {
-          deps.onProgress?.(
-            Math.min(1, sentBytes / Math.max(1, prepared.blob.size)),
-          );
+          deps.onProgress?.(Math.min(1, sentBytes / Math.max(1, blob.size)));
         },
         deps.signal,
       );
@@ -210,7 +255,7 @@ export async function uploadPostPhoto(
       mediaId: done.data.media.mediaId,
       url: done.data.media.url,
       fileName: done.data.media.fileName,
-      sizeBytes: prepared.blob.size,
+      sizeBytes: blob.size,
     };
   }
 }

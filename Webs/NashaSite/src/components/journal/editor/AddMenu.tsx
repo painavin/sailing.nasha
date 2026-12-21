@@ -220,6 +220,7 @@ export interface AddMenuProps {
   uploadedCount: number;
   onUploaded: () => void;
   onVideo: () => void;
+  onPdf: () => void;
 }
 
 export function AddMenu({
@@ -227,6 +228,7 @@ export function AddMenu({
   uploadedCount,
   onUploaded,
   onVideo,
+  onPdf,
 }: AddMenuProps) {
   const narrow: boolean = useNarrow();
   const [request, setRequest] = useState<AskRequest | null>(null);
@@ -286,6 +288,7 @@ export function AddMenu({
                 <DropdownMenuItem onSelect={onVideo}>
                   A YouTube video
                 </DropdownMenuItem>
+                <DropdownMenuItem onSelect={onPdf}>A PDF</DropdownMenuItem>
                 <BlockGroups
                   editor={editor}
                   groups={[{ title: null, items: [PAGE_BREAK_ITEM] }]}

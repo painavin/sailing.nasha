@@ -23,6 +23,7 @@ import type { JSONContent } from '@tiptap/core';
 import { renderToHTMLString } from '@tiptap/static-renderer/pm/html-string';
 import { describe, expect, it, vi } from 'vitest';
 import { POST_EXTENSIONS } from '@site/lib/post-extensions';
+import { nodeType } from './support';
 import { Blank } from '@site/lib/post-blocks/blank';
 
 const extensions = POST_EXTENSIONS;
@@ -32,8 +33,14 @@ interface AttrSpec {
   renderHTML: (attrs: Record<string, unknown>) => Record<string, unknown>;
 }
 
-function attrSpecs(): Record<string, AttrSpec> {
-  const add = Blank.config.addAttributes as () => Record<string, AttrSpec>;
+interface AttrSpecs {
+  width: AttrSpec;
+  hint: AttrSpec;
+  hintPosition: AttrSpec;
+}
+
+function attrSpecs(): AttrSpecs {
+  const add = Blank.config.addAttributes as () => AttrSpecs;
   return add.call({} as never);
 }
 
@@ -64,7 +71,7 @@ function html(attrs?: Record<string, unknown>): string {
 
 describe('blank', () => {
   it('is an inline atom in the schema', () => {
-    const spec = getSchema(extensions).nodes.blank;
+    const spec = nodeType(getSchema(extensions), 'blank');
     expect(spec.isInline).toBe(true);
     expect(spec.isAtom).toBe(true);
     expect(spec.isLeaf).toBe(true);

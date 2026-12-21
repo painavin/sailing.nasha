@@ -21,11 +21,18 @@ import { Editor, getSchema } from '@tiptap/core';
 import type { JSONContent } from '@tiptap/core';
 import { renderToHTMLString } from '@tiptap/static-renderer/pm/html-string';
 import { describe, expect, it } from 'vitest';
+import type { MarkType } from '@tiptap/pm/model';
 import { POST_EXTENSIONS } from '@site/lib/post-extensions';
+import { block, child, present } from './support';
 
 const extensions = POST_EXTENSIONS;
 
-function doc(marks: JSONContent[]): JSONContent {
+interface MarkJson {
+  type: string;
+  attrs?: Record<string, unknown>;
+}
+
+function doc(marks: MarkJson[]): JSONContent {
   return {
     type: 'doc',
     content: [
@@ -42,13 +49,17 @@ function doc(marks: JSONContent[]): JSONContent {
   };
 }
 
+function labelMark(): MarkType {
+  return present(getSchema(extensions).marks.label, 'label mark');
+}
+
 function html(json: JSONContent): string {
   return renderToHTMLString({ extensions, content: json });
 }
 
 // Runs the mark's own parse rule on a stand-in element (the tests have no DOM).
 function parseTone(value: string | null): unknown {
-  const rule = getSchema(extensions).marks.label.spec.parseDOM?.[0];
+  const rule = labelMark().spec.parseDOM?.[0];
   const element = { getAttribute: () => value } as unknown as HTMLElement;
   const attrs = (rule?.getAttrs as (node: HTMLElement) => { tone: unknown })(
     element,
@@ -94,7 +105,7 @@ describe('label mark', () => {
   });
 
   it('reads only span.post-label', () => {
-    const rules = getSchema(extensions).marks.label.spec.parseDOM;
+    const rules = labelMark().spec.parseDOM;
     expect(rules?.map((rule) => rule.tag)).toEqual(['span.post-label']);
   });
 
@@ -115,7 +126,7 @@ describe('label mark', () => {
     selectWord(editor);
     editor.commands.setLabel({ tone: 'owner' });
     editor.commands.setLabel({ tone: 'crew' });
-    const marks = editor.getJSON().content[1]?.content?.[0]?.marks ?? [];
+    const marks = child(block(editor, 1), 0).marks ?? [];
     expect(marks).toEqual([{ type: 'label', attrs: { tone: 'crew' } }]);
     editor.destroy();
   });

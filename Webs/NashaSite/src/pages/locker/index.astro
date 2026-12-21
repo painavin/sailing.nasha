@@ -1,0 +1,47 @@
+---
+/*
+ * Module Name
+ *
+ *      index.astro
+ *
+ * Reference
+ *
+ *      docs/architecture/site/locker.md section 3
+ *
+ * Abstract
+ *
+ *      The Captain's Locker: a static shell. The guides are fetched from the
+ *      API by the island, never built into the page.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import LockerIndex from '../../components/locker/LockerIndex';
+---
+
+<BaseLayout
+  title="Captain’s Locker · SV Nasha"
+  description="Guides and printable safety sheets for SV Nasha: radio procedures, briefings and checklists to keep aboard."
+>
+  <div class="mx-auto max-w-6xl px-5 pt-12 pb-22">
+    <h1 class="display text-4xl sm:text-5xl">Captain’s Locker</h1>
+    <p class="mt-3 max-w-2xl text-ink-muted">
+      Guides and printable sheets for life aboard SV Nasha: read them here or
+      print one to keep aboard.
+    </p>
+    <p class="mt-6" data-show-for="editor owner" hidden>
+      <a
+        class="inline-flex min-h-11 items-center rounded-md border border-ink-muted/60 bg-surface px-4 py-2 font-semibold text-ink"
+        href="/journal/edit/?new=guide"
+      >
+        Write a guide
+      </a>
+    </p>
+    <div class="mt-9">
+      <LockerIndex client:load />
+    </div>
+  </div>
+</BaseLayout>

@@ -41,6 +41,8 @@ public static class VisitPaths
         "/journal/",
         "/journal/edit/",
         "/journal/post/",
+        "/locker/",
+        "/locker/guide/",
         "/logbook/",
         "/logbook/project/",
         "/our-story/",

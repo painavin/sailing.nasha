@@ -32,6 +32,7 @@ import {
   hasContent,
   LIMITS,
   newForm,
+  PDF_TYPE,
   sameForm,
   toRequest,
   type PostForm,
@@ -91,6 +92,9 @@ export interface EditorActions {
     onProgress?: (event: { progress: number }) => void,
     signal?: AbortSignal,
   ) => Promise<string>;
+  // The Add menu's "A PDF": answers the media id and the file's name, or
+  // throws the reason.
+  uploadPdf: (file: File) => Promise<{ mediaId: string; name: string }>;
   // What the screen-reader line says (events only: first save, failures,
   // published, unpublished, deleted).
   announcement: string;
@@ -429,8 +433,57 @@ export function useEditor(
     [api, commit, doSave, queue, speak],
   );
 
+  const uploadPdf = useCallback(
+    async (file: File): Promise<{ mediaId: string; name: string }> => {
+      if (ref.current.media.length >= LIMITS.photos) {
+        throw new Error(
+          `A post can hold ${String(LIMITS.photos)} files at most.`,
+        );
+      }
+      if (!ref.current.exists) {
+        await queue.enqueue('other', async () => {
+          await doSave(wantedForSave(), true);
+        });
+        if (!postExists()) {
+          throw new Error(
+            'The post could not be saved, so the PDF was not added.',
+          );
+        }
+      }
+      const { uploadPostPdf } = await import('../../../lib/post-media');
+      const outcome = await uploadPostPdf(file, ref.current.postId, {
+        api: api.media,
+      });
+      if (!outcome.ok) {
+        speak(`PDF not added. ${outcome.message}`);
+        throw new Error(outcome.message);
+      }
+      const item: PostMediaResponse = {
+        mediaId: outcome.mediaId,
+        status: 'Ready',
+        fileName: outcome.fileName,
+        contentType: PDF_TYPE,
+        sizeBytes: outcome.sizeBytes,
+        url: outcome.url,
+      };
+      commit({ media: [...ref.current.media, item] });
+      speak('PDF added.');
+      return { mediaId: outcome.mediaId, name: outcome.fileName };
+    },
+    [api, commit, doSave, queue, speak],
+  );
+
   return [
     view,
-    { edit, publish, unpublish, remove, retry, uploadPhoto, announcement },
+    {
+      edit,
+      publish,
+      unpublish,
+      remove,
+      retry,
+      uploadPhoto,
+      uploadPdf,
+      announcement,
+    },
   ];
 }
