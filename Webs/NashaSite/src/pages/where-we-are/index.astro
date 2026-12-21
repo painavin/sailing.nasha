@@ -6,7 +6,6 @@
  *
  * Reference
  *
- *      docs/architecture/boat/boat-data.md section 1
  *      docs/architecture/tracking/gps-fix-serving.md section 2
  *      docs/architecture/site/site-design.md section 7.3
  *      docs/architecture/mapping/basemap-and-places.md
@@ -41,7 +40,7 @@ import {
   ROLES_ATTRIBUTE,
 } from '../../lib/site-tabs';
 
-// boat-data section 1 to gps-fix-serving section 2: the public sees a region
+// gps-fix-serving section 2: the public sees a region
 // only. Crew's exact track is never built into this page: the crew cards are an
 // island that fetches it from the API after sign-in, and only wakes when it is
 // shown. Both audiences fill the same grid slots (components/where/layout.ts),

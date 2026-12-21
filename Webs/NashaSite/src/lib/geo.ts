@@ -12,7 +12,11 @@
  *      Navin Pai
  *
  */
-import type { GeoPoint } from './boat-data';
+/** A WGS 84 position in decimal degrees. */
+export interface GeoPoint {
+  readonly lat: number;
+  readonly lon: number;
+}
 
 const EARTH_RADIUS_KM = 6371.0088;
 

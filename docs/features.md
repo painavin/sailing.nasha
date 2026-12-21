@@ -34,7 +34,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 - [Logbook](#logbook): projects tasks and notes, dashboard and search, photos and PDF attachments, equipment register, maintenance and safety expiry, crew onboarding
 - [Location and passages](#location-and-passages): public passages and location privacy, GPS fix intake, passage log, Where we are, basemap and place names
 - [Alarms](#alarms): alarm delivery, alarm rules and escalation
-- [Boat devices](#boat-devices): NMEA 2000 connection, device gateway, boat check-in, Signal K data and charts, remote commands and boat state, cameras
+- [Boat devices](#boat-devices): NMEA 2000 connection, device gateway, boat check-in, Signal K data and charts, readings, remote commands and boat state, cameras
 - [Platform and ways of working](#platform-and-ways-of-working): audit log, export and backups, vessels and sale, owner settings, monitoring and diagnostics, time and dates, domain and email, accessibility and speed, hosting and cost, ways of working
 - [Planned later](#planned-later): AI assistant connector, other later phases
 - [Open questions](#open-questions)
@@ -130,20 +130,19 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 
 ### Stats page
 
-- **Status:** Built (2026-12-15). The power and solar block is placeholder ("Sample data"). Open: the one map of every track.
+- **Status:** Built (2026-12-15). Open: the one map of every track.
 - **Who sees it:** Public (the counters follow the public privacy rules).
 - **What:**
-  - A **public stats page** showing the general location, general travel plans, and boat stats such as power use, solar output and distance sailed. Anything that does not harm privacy can be public. The general plans text is an Owner setting (see [public site values](#public-site-values)).
+  - A **public stats page** showing the general location, general travel plans, and boat stats such as distance sailed and the readings from on board (see [Readings](#readings)). Anything that does not harm privacy can be public. The general plans text is an Owner setting (see [public site values](#public-site-values)).
   - **Lifetime stats and map:** total miles; **passages** (each Leg is one: a Leg is a journey with no night in between).
     - **nights at anchor, on a mooring, in a marina and on passage** (Stays are detected automatically from the track; a night is a local midnight in the zone where the boat is, found from its position and stored on the Stay).
     - **days sailed** (the distinct local calendar dates on which any Leg was underway; API only); **countries visited**; and **one map of every track**.
     - The public version follows [the public privacy rules](#public-passages-and-location-privacy). The night counters count the stored Stays by kind, live, like the miles; a Laid up Stay counts in no night counter.
   - The stats are **live, with no delay**: the boat's AIS is public anyway, so hiding the totals adds nothing and the home page ticks up while the boat sails.
-  - Until live boat data arrives, the power and solar screens use placeholder values labelled "Sample data", from a single source that never feeds alarms, maintenance due dates or exports.
 - **Why:** Computed on the server and stored as one derived record because the page is static: figures baked in at build time would change only on a deploy (2026-12-10); rejected counting at request time, building the numbers into the page, showing made-up numbers beside real ones, a delay cutoff on the stats.
   - Live and delay-free (2026-12-11): rejected a delay cutoff, a separate setting for the stats delay, a 24-hour floor. A passage is a Leg (2026-12-11); rejected a passage as a whole journey of several Legs and Stays.
-  - Days sailed (2026-12-12): rejected counting only days with a Leg's GPS fixes (needs the position log, which the stats step never reads). Placeholder values (2026-12-07): Navin wants the screens built before the boat link exists; rejected hiding the screens until real data exists.
-- **Design:** [gps-fix-processing, the lifetime stats](architecture/tracking/gps-fix-processing.md#7-step-2-the-lifetime-stats), [gps-fix-serving, the stats endpoint](architecture/tracking/gps-fix-serving.md#6-the-lifetime-stats-endpoint), [boat-data](architecture/boat/boat-data.md).
+  - Days sailed (2026-12-12): rejected counting only days with a Leg's GPS fixes (needs the position log, which the stats step never reads).
+- **Design:** [gps-fix-processing, the lifetime stats](architecture/tracking/gps-fix-processing.md#7-step-2-the-lifetime-stats), [gps-fix-serving, the stats endpoint](architecture/tracking/gps-fix-serving.md#6-the-lifetime-stats-endpoint), [readings](architecture/readings/readings.md).
 - **Code:**
 
   ```text
@@ -782,12 +781,26 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
   - Raw high-rate data is kept for a limited time; summarised data, passages and summary statistics are kept for good. **Choose what is recorded:** the Owner picks which Signal K paths are stored and shown, and on which page; anything not chosen is discarded on arrival, except the anchor paths and the alarm history, which are always recorded.
   - **History charts** for every recorded reading, with **notes pinned to points in time** (for example "replaced the house battery bank here"). **Engine hours come in automatically** from Signal K (`propulsion.<port/starboard>.runTime`).
 - **Why:** Signal K is the standard the boat already speaks.
-- **Design:** [boat-data](architecture/boat/boat-data.md) (placeholder contract); write the real design when building.
+- **Design:** [readings](architecture/readings/readings.md) holds the values it records; write the rest of the design when building.
 - **Code:**
 
   ```text
   Libs/NashaLib/Boat/README.md
   ```
+
+### Readings
+
+- **Status:** Built, phase 2 (2026-12-21), on `main`: counters, gauges and events, the On board today tiles, the dialogs and the correction. Not built: the check-in wiring (there is no check-in handler yet), charts, derived counters, a poller, and the maintenance link (phase 3) ([readings](architecture/readings/readings.md#11-not-built)).
+- **Who sees it:** each series has an **audience** the Owner chooses (Public, Crew, Lookout, Editor or Owner, in that order, each seeing what the one before sees); a new series is for Crew. The public sees the Public series only, as tiles; Crew and above also see the feed and the history. Editor and Owner add readings and correct the latest (an Editor a manual one); the Owner makes, edits and deletes series.
+- **What:**
+  - **Series of readings kept with their history:** counters (engine hours, fridge compressor cycles, watermaker hours), gauges (a temperature, wind, current) and events (the bilge pump ran for 40 seconds). Any feature may read a series; the logbook's maintenance jobs will follow a counter (phase 3). Nothing yet is done with the data except to record it and show it.
+  - **The stats page's "On board today" card** shows a **tile** for each series, grouped under a heading for each **category** (Engines, Power, Water, Fuel, Refrigeration, Other): the value and unit (an event: the last run and how many runs in the last 24 hours), its source and age, with a warning in words and an icon for a manual series not read for a long time. An Editor and the Owner get two small icons on each tile: add a reading (opens the dialog with that series chosen) and correct the latest value in place. The Owner has one "Add a meter" button, and a menu on each tile to edit or delete it.
+  - **Three sources, one way in:** typed on the site, polled (not built), or pushed by the boat's gateway through the check-in, matched to a series by its Signal K path with a scale to our unit.
+  - **History is kept 90 days** by Cosmos's own expiry; the latest value of a series never expires.
+- **Why:** A meter's reading must not depend on completing a job, and the same numbers are wanted for the stats page, charts and maintenance (2026-12-21); rejected a reading that exists only inside a job, a meter list held in settings (names would drift and a rename would break readings), keeping the readings inside the logbook (the stats page would depend on it), and a time-series service (the 90-day limit makes Cosmos enough).
+  - A separate container `readings` (2026-12-21): the time-to-live is a container setting, so the logbook stays out of it; rejected sharing the logbook container. The audience is the Owner's choice per series (2026-12-21): rejected an automatic privacy check for gauges and a default of Owner-only. Only Editor and Owner add readings (2026-12-21): rejected letting Crew add. Gauges and events are built with the counters (2026-12-21); rejected counters first.
+- **Design:** [readings](architecture/readings/readings.md).
+- **Code:** `Libs/NashaLib/Readings/`, `Libs/NashaApi/Readings/`, `Apps/NashaWeb/Apis/Readings/`, `Webs/NashaFn/Apis/Http/Readings/`, `Webs/NashaSite/src/components/readings/`, the container in `Infra/modules/cosmos.bicep`.
 
 ### Remote commands and boat state
 

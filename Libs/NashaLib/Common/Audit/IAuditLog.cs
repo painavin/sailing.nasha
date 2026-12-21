@@ -193,6 +193,19 @@ public static class AuditActions
     // field names only, never a position.
     public const string TrackingSegmentsCompute = "tracking.segments.compute";
 
+    // Readings: a manual reading added, the latest corrected, a series saved
+    // or removed (with its readings), and a boat reading below the latest
+    // (flagged, never refused). Field names only.
+    public const string ReadingAdd = "reading.add";
+
+    public const string ReadingCorrect = "reading.correct";
+
+    public const string SeriesSave = "series.save";
+
+    public const string SeriesRemove = "series.remove";
+
+    public const string ReadingFromBoatLower = "reading.boat.lower";
+
     // An owner setting saved or reset on the settings page; the entry names the
     // setting, never the value.
     public const string SettingUpdate = "setting.update";

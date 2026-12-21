@@ -63,14 +63,6 @@ describe('the lifetime stats bar in built pages', () => {
     },
   );
 
-  it('keeps the label on the part that is still a placeholder (the Stats page: power today)', () => {
-    const page = pages.find(
-      (candidate) => servedPath(candidate.name) === '/stats/',
-    );
-
-    expect(page?.html.match(/Sample data/g)?.length).toBeGreaterThanOrEqual(1);
-  });
-
   // The season timelapse is fetched in the browser, as the caller's role
   // allows; the built page holds only its shell.
   it('builds the season timelapse card as an empty shell with no track in it', () => {

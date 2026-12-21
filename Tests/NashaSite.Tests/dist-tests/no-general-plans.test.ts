@@ -5,7 +5,6 @@
  *
  * Reference
  *
- *      docs/architecture/boat/boat-data.md section 1
  *
  * Abstract
  *

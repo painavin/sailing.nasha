@@ -74,6 +74,7 @@ public sealed class RunLockArchitectureFacts
             ["TestAlarmRoutes"] = "The test alarm; no segment.",
             ["BoatTrialApi"] = "A trial echo; no segment.",
             ["ContentRoutes"] = "Journal posts and their media; no segment.",
+            ["ReadingsRoutes"] = "Readings series and values; no segment.",
             ["ClientLogApi"] = "The browser's error log; no segment.",
             ["LogbookRoutes"] = "Projects, tasks, notes and attachments.",
             ["RolesApi"] = "Asks for the caller's roles; writes nothing.",
@@ -110,6 +111,12 @@ public sealed class RunLockArchitectureFacts
             "Nasha:About:FunctionsMemory",
             "Nasha:About:MonthlyBudget",
             "Nasha:About:Version"
+        );
+        Allow(
+            "Readings expiry and thinning; no run reads them.",
+            "Nasha:Readings:HistoryIntervalMinutes",
+            "Nasha:Readings:LatestIntervalSeconds",
+            "Nasha:Readings:RetainDays"
         );
         Allow(
             "Alarms and their delivery; no run reads them.",

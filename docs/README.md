@@ -51,6 +51,7 @@ Update this section at the end of each working session: one short paragraph, not
 | [Technology and tools](architecture/tech-stack.md) | The technology stack, repo layout, Azure layout, CI/CD, local development tools, Claude Code setup, trials to run first |
 | [Logbook](architecture/logbook/logbook.md) | The logbook API: routes, rules every operation follows, project notes and money, statuses, lists and paging, search, dashboard, limits, the generated client, storage |
 | [People](architecture/people/people.md) | The people list built from sign-ins, person keys, `NashaApp users`, leaving, merging and erasing, the Owner's step-by-step for the Entra tenant and the people, and sign-in and how roles reach the API |
+| [Readings](architecture/readings/readings.md) | Series of counters, gauges and events with their 90-day history, one writer for three sources, the boat's Signal K path as a feed, the audience and category of each series, the On board today tiles and the Add reading dialog; phase 2 built, maintenance hooks up in phase 3 |
 | [Photos and PDF attachments](architecture/logbook/photos-and-attachments.md) | The upload flow, the browser pipeline, the attachment rules and where photo location lives, and removing orphan files |
 | [Posts: the blog and the journal](architecture/content/posts.md) | The post schema (draft and published copies, audience), who may read and write, the API, the flow charts and the privacy rules; draft for review |
 | [Posts API: read, save, delete](architecture/content/post-api.md) | Routes 1 to 3 of posts: the public journal read with its cache rules, the save with its ETag, delete, and the audit actions |
@@ -85,7 +86,6 @@ Update this section at the end of each working session: one short paragraph, not
 | [Public files, server side](architecture/site/public-files-api.md) | How the server stream builds the public files route: the shared token service, the profiles, the removal of `BasemapApi`, the per-container settings, the Local answers and Bicep; draft for review. |
 | [Public files, site side](architecture/site/public-files-site.md) | The client `lib/public-files.ts`, the map moved onto it, the Our story carousel, the guide and the tests; draft for review. |
 | [Site plumbing](architecture/site/site-plumbing.md) | Canonical addresses, link previews, the Static Web Apps config (CSP, caching, 404), analytics, the privacy policy |
-| [Boat data on the site](architecture/boat/boat-data.md) | The `BoatDataSource` contract and the placeholder "Sample data" rules |
 | [Settings reference](guides/settings-reference.md) | **Generated** (`NashaApp settings docs`): every setting with its default, range, unit, who may edit it and its design reference |
 | [Code layout](guides/code-layout.md) | One folder per feature, the sub-folder vocabulary, the Domain purity guard |
 | [Developer setup](guides/dev-setup.md) | Setting up a Mac, running NashaWeb, the site, NashaFn and the tests, and what CI checks |

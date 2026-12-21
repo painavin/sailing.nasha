@@ -21,6 +21,7 @@ Containers group records **by owner on a sale**: boat records go with the boat, 
 | `telemetry` | hierarchical `/vesselId`, `/day` | GPS fixes (GPS, inReach) now, one item per GPS fix with a deterministic id, **no TTL until the archive tier exists** ([position-data.md](../tracking/position-data.md)); raw Signal K values by path later | yes |
 | `alarms` | `/vesselId` | alarm instances, acknowledgements, escalation history | yes |
 | `content` | `/vesselId` | blog posts, journal entries, pages, series, later recipes | no |
+| `readings` | `/vesselId` | series of counters, gauges and events and their readings; the container's **default time-to-live is on**, and each reading document carries its own `ttl` (90 days), the series and meta documents none ([readings](../readings/readings.md#3-the-schema)) | yes |
 | `people` | `/vesselId` | crew records and onboarding, consents, subscribers; **not** roles, which are Entra app roles ([security](security.md#1-roles-and-visibility-by-area-and-role)) | no |
 
 - `vesselId` values: `nasha` (the real boat) and **`sim`** (the simulated vessel, always Private, never in public pages or stats, deletable in one go; the simulator reports as `sim`, and its alarms are marked [SIM] on the phones).

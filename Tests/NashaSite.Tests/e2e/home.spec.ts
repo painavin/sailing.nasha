@@ -105,13 +105,11 @@ test('the stats on Home are real: no "Sample data" label, the numbers load from 
   ).toHaveAttribute('href', '/stats/');
 });
 
-test('Stats labels the power placeholder as sample data, and the timelapse and lifetime counters as real', async ({
+test('Stats never labels the timelapse or the lifetime counters as sample data', async ({
   page,
 }) => {
   await page.goto('/stats/');
 
-  const power = page.getByRole('region', { name: 'On board today' });
-  await expect(power.getByText('Sample data', { exact: true })).toBeVisible();
   // The season timelapse loads from the API (stubbed in
   // season-timelapse.spec.ts); it is never labelled as sample data.
   const timelapse = page.getByRole('region', { name: 'Season timelapse' });

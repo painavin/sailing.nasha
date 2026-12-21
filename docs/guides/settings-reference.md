@@ -7,7 +7,7 @@
 Every setting of the site and its default value. The catalog is the only source of defaults; link here (for example `settings-reference.md#nasha-public-holdbacknm`) instead of restating one.
 An anchor is the key in lower case with every character that is not a letter or a digit replaced by `-`.
 
-**97 settings:** 51 wired, 32 coming soon, 14 shown only (facts and links).
+**100 settings:** 54 wired, 32 coming soon, 14 shown only (facts and links).
 
 ## Contents
 
@@ -20,10 +20,10 @@ An anchor is the key in lower case with every character that is not a letter or 
 | [Media](#area-media) | 7 | 7 |
 | [People and access](#area-people) | 5 | 0 |
 | [Alerts and devices](#area-alerts) | 19 | 4 |
-| [Advanced](#area-advanced) | 10 | 8 |
+| [Advanced](#area-advanced) | 13 | 11 |
 | [About](#area-about) | 9 | 0 |
 
-Fixed constants that are not settings: [143 listed below](#constants-not-settings).
+Fixed constants that are not settings: [157 listed below](#constants-not-settings).
 
 ## Kinds
 
@@ -50,8 +50,8 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 
 | Setting | Key | Kind | Default | Range or choices | Unit | Status | Who may edit | What it does | Used by | Notes | Design |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| <a id="nasha-general-cruisingregion"></a>Cruising region | `Nasha:General:CruisingRegion` | Value | Florida | 1 to 40 characters; pattern `^[^0-9]+$` | - | Wired | Owner | One region name, never a place. Published the moment you save. | PublicSiteApi | publishes at once | boat/boat-data.md section 1 and tracking/gps-fix-privacy.md section 1 |
-| <a id="nasha-general-generalplans"></a>General plans | `Nasha:General:GeneralPlans` | Value | (empty) | up to 280 characters | - | Wired | Owner | A sentence or two about the season, shown as plain text on the Where we are page. Visitors see a new text within a few minutes of saving; every save is audited like any setting. Leave it empty to show nothing. | PublicSiteApi | publishes at once | PublicSiteApi; boat/boat-data.md section 1 and tracking/gps-fix-privacy.md section 5 |
+| <a id="nasha-general-cruisingregion"></a>Cruising region | `Nasha:General:CruisingRegion` | Value | Florida | 1 to 40 characters; pattern `^[^0-9]+$` | - | Wired | Owner | One region name, never a place. Published the moment you save. | PublicSiteApi | publishes at once | tracking/gps-fix-privacy.md section 1 |
+| <a id="nasha-general-generalplans"></a>General plans | `Nasha:General:GeneralPlans` | Value | (empty) | up to 280 characters | - | Wired | Owner | A sentence or two about the season, shown as plain text on the Where we are page. Visitors see a new text within a few minutes of saving; every save is audited like any setting. Leave it empty to show nothing. | PublicSiteApi | publishes at once | PublicSiteApi; tracking/gps-fix-privacy.md section 5 |
 
 ### Site
 
@@ -326,6 +326,14 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 | <a id="nasha-data-export"></a>Export everything | `Nasha:Data:Export` | Action | Export | 1 to 500 characters | - | Coming soon | Owner | A download of all logbook data you can read. | none yet | - | site/site-plumbing.md section 5 |
 | <a id="nasha-data-reset"></a>Reset settings to defaults | `Nasha:Data:Reset` | Action | Reset… | 1 to 500 characters | - | Coming soon | Owner | Puts every value on this page back. Asks to confirm first. | none yet | - | new |
 
+### Readings
+
+| Setting | Key | Kind | Default | Range or choices | Unit | Status | Who may edit | What it does | Used by | Notes | Design |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| <a id="nasha-readings-retaindays"></a>Keep readings for | `Nasha:Readings:RetainDays` | Value | 90 days | 1 to 365 | days | Wired | Owner | How long a stored reading is kept before it expires. A change applies to readings written afterwards; the latest value of each series is never removed. | ReadingsRecorder | - | readings/readings.md section 8 |
+| <a id="nasha-readings-latestintervalseconds"></a>Boat feed moves the latest at most every | `Nasha:Readings:LatestIntervalSeconds` | Value | 60 seconds | 1 to 3600 | seconds | Wired | Owner | How often the boat's value may replace a series' latest value. | ReadingsWriter | - | readings/readings.md section 8 |
+| <a id="nasha-readings-historyintervalminutes"></a>Boat feed writes history at most every | `Nasha:Readings:HistoryIntervalMinutes` | Value | 60 minutes | 1 to 1440 | minutes | Wired | Owner | How often the boat's value is kept as a history reading. | ReadingsWriter | - | readings/readings.md section 8 |
+
 <a id="area-about"></a>
 
 ## About
@@ -355,7 +363,7 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 
 These limits are **fixed in the code and are not settings**: the settings page does not show them, an owner cannot change them, and changing one is a code change. They are listed here so they can be tracked. Each value is read from the constant itself, so this list cannot drift. To list a new one, put `[FixedLimit(...)]` on the constant and run `NashaApp settings docs`.
 
-**143 constants.**
+**157 constants.**
 
 ### Privacy and public output
 
@@ -446,6 +454,10 @@ These limits are **fixed in the code and are not settings**: the settings page d
 | `PushoverLimits.MaxTitleLength` | 250 characters | Longest message title Pushover accepts |
 | `PushoverLimits.MinPollSeconds` | 5 seconds | Fastest the site reads a Pushover receipt |
 | `PushoverLimits.MinRetrySeconds` | 30 seconds | Shortest repeat interval Pushover accepts for an emergency message |
+| `ReadingLimits.MaxHistoryItems` | 500 readings | Most readings one history answer carries, newest first |
+| `ReadingsApi.MaxRequestBytes` | 4096 bytes | Largest body a readings call accepts |
+| `ReadingsApi.PublicCacheControl` | public, max-age=60 | How long browsers and the edge may keep the public readings answer |
+| `ReadingsApi.WritesPerMinute` | 60 writes | Readings writes one signed-in person may make per minute |
 | `RequestTimer.MaxPhases` | 8 phases | Most timing phases one API call records |
 | `RolesApi.MaxRequestBytes` | 65536 bytes | Largest body the sign-in roles call accepts |
 | `SettingsApi.MaxRequestBytes` | 32768 bytes | Largest body the settings calls accept |
@@ -468,6 +480,7 @@ These limits are **fixed in the code and are not settings**: the settings page d
 | `ContainerReadToken.ClockSkew` | 5 minutes | How far before now a public file signature starts, so a slow client clock still works |
 | `PersonRecord.RefreshAfter` | 1 day | A person record is rewritten when the new sign-in is more than this later than the stored one |
 | `PushoverAttempts.Lifetime` | 15 minutes | How long a Pushover subscribe or unsubscribe link stays valid after the person pressed the button |
+| `ReadingLimits.MaxFutureMinutes` | 5 minutes | How far ahead of the server clock a reading's time may be |
 
 ### Logbook text and size limits
 
@@ -488,6 +501,14 @@ These limits are **fixed in the code and are not settings**: the settings page d
 | `LogbookLimits.MaxTasksPerProject` | 100 tasks | Most tasks one project can hold |
 | `LogbookLimits.MaxTitleLength` | 200 characters | Longest project title |
 | `MediaFiles.MaxFileNameLength` | 255 characters | Longest attachment file name |
+| `ReadingLimits.MaxEventLengthSeconds` | 86400 seconds | Longest run of an event series |
+| `ReadingLimits.MaxNameLength` | 60 characters | Longest name of a readings series |
+| `ReadingLimits.MaxPathLength` | 200 characters | Longest Signal K path of a series' feed |
+| `ReadingLimits.MaxPointsPerHour` | 60 points | Most one-minute points one gauge hour document holds |
+| `ReadingLimits.MaxSeenPaths` | 200 paths | Most Signal K paths kept in the seen-paths list |
+| `ReadingLimits.MaxSeries` | 50 series | Most readings series one vessel may have |
+| `ReadingLimits.MaxUnitLength` | 10 characters | Longest unit of a readings series |
+| `ReadingLimits.MaxValue` | 100000000 | A counter reading must be below this value |
 
 ### Timeouts and retries
 
@@ -516,6 +537,7 @@ These limits are **fixed in the code and are not settings**: the settings page d
 | `PushoverLimits.RetryAttempts` | 2 retries | How many times a Pushover call is tried again after a server error or a timeout |
 | `PushoverLimits.RetryDelaySeconds` | 5 seconds | How long to wait before trying a Pushover call again after a server error |
 | `PushoverLimits.TotalTimeoutSeconds` | 50 seconds | How long a Pushover call may take in all, with its retries |
+| `ReadingsApi.AuditAppendTimeout` | 30 seconds | How long a readings audit write may run after the caller disconnects |
 | `SettingValidator._patternTimeout` | 0.2 seconds | Longest time one setting text pattern may take to match |
 | `SqliteDatabase.BusyTimeout` | 30 seconds | How long a writer waits for another process's write in the local database |
 

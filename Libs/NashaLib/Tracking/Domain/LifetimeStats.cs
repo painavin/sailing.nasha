@@ -6,7 +6,6 @@
  * Reference
  *
  *      docs/architecture/tracking/gps-fix-serving.md section 6
- *      docs/architecture/boat/boat-data.md section 1
  *      docs/architecture/tracking/gps-fix-privacy.md section 5
  *      docs/architecture/tracking/gps-fix-processing.md section 7
  *      docs/architecture/tracking/gps-fix-processing.md section 7.1

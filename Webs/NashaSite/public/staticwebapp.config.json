@@ -76,6 +76,10 @@
       }
     },
     {
+      "route": "/api/readings",
+      "methods": ["GET"]
+    },
+    {
       "route": "/api/public/passages",
       "methods": ["GET"]
     },

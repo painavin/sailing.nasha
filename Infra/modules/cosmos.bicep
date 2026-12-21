@@ -136,6 +136,39 @@ resource content 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@
   }
 }
 
+// Readings of counters and sensors (docs/architecture/readings/readings.md
+// section 3). The container's default time-to-live is ON (-1: nothing expires
+// unless a document carries its own `ttl`): reading documents carry one, the
+// series and meta documents do not. Only the fields the queries filter and
+// order on are indexed; ORDER BY at DESC, id DESC needs the composite index.
+resource readings 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@2025-04-15' = {
+  parent: database
+  name: 'readings'
+  properties: {
+    resource: {
+      id: 'readings'
+      partitionKey: {
+        paths: ['/vesselId']
+        kind: 'Hash'
+        version: 2
+      }
+      defaultTtl: -1
+      indexingPolicy: {
+        indexingMode: 'consistent'
+        automatic: true
+        includedPaths: [{ path: '/type/?' }, { path: '/seriesId/?' }, { path: '/at/?' }]
+        excludedPaths: [{ path: '/*' }]
+        compositeIndexes: [
+          [
+            { path: '/at', order: 'descending' }
+            { path: '/id', order: 'descending' }
+          ]
+        ]
+      }
+    }
+  }
+}
+
 // GPS fixes from every source (docs/architecture/tracking/position-data.md
 // section 3, docs/architecture/tracking/position-data.md). Hierarchical key
 // vessel + UTC day of the GPS fix. Only /time and /source are indexed (the
@@ -196,4 +229,5 @@ output endpoint string = account.properties.documentEndpoint
 output databaseName string = database.name
 output logbookContainerName string = logbook.name
 output contentContainerName string = content.name
+output readingsContainerName string = readings.name
 output telemetryContainerName string = telemetry.name

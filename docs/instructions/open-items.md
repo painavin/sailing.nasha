@@ -30,6 +30,23 @@
 - The `float-plan` and `emergency-information` sheets are guides like the others. The Lookout reads only what the audience rules give them, so choose an audience the person who needs the sheet can read when you write it.
 - **Waits on:** Navin.
 
+### 189. Readings: phase 2 built, review, then hook up maintenance (Navin, 2026-12-21)
+
+- The design [readings](../architecture/readings/readings.md) is built on `agent/readings` (from `main`, six commits, not merged): the area with counters, gauges and events, the three stores, five routes, the audience per series (Public, Crew, Lookout, Editor, Owner; a new series starts as Crew), only Editor and Owner add readings, the "On board today" tiles by category on the stats page, the Bicep container. The sample power block and `boat-data.md` are removed. Passed: 6729 xUnit, 1486 site unit, 512 dist, 506 e2e (serverless).
+- Left to do: the Cosmos store has no live test; Navin runs the Bicep what-if and deploys the `readings` container; `openapi.json` and `schema.d.ts` are regenerated (not hand-merged) when this branch and the maintenance branch meet; phase 3 (maintenance follows a series, the logbook's Add reading button, `NotUsedReadingsUsage` replaced, the `Nasha:Maintenance:Meters` setting dropped) and the merge of both into `main`.
+- Merged into `main` as one commit (2026-12-21). The review agent was stopped by Navin, so the roles and public answer have had no independent review yet.
+- **Waits on:** Claude: phase 3 (the maintenance integration agent). Navin: your look at the demo (http://localhost:7186/stats/); whether a review of Readings runs before deploy.
+
+### 190. Boat check-in ingest wired to Readings (Navin, 2026-12-21)
+
+- There is no `/api/boat/checkin` handler yet (only the token validator and a trial echo endpoint). When it is built it must call `ReadingsFeed.ApplyAsync`, `ApplyPointsAsync` and `ApplyRunsAsync` and return `GetRecordedPathsAsync` with `recordedPathsVersion`. The device gateway on the boat is built against that contract.
+- **Waits on:** Navin: the word to design it.
+
+### 191. Role order Public, Crew, Lookout, Editor, Owner, site-wide (Navin, 2026-12-21)
+
+- Shared code and docs say Crew and Lookout do not include each other: `Libs/NashaLib/Common/Domain/Roles.cs` (`RoleRules.Satisfies`), `Areas.cs`, `RoleGuard.RequireRole`, `Libs/NashaApi/Common/Auth/RoleGuard.cs` (`RequireLocationAccess`), `docs/architecture/common/security.md` and the role lists in `docs/features.md`; `security.md` has no Readings row. Readings has its own ordered comparison (`SeriesAudiences`).
+- **Waits on:** Navin: launching the agent for the fix.
+
 ## Future todo
 
 Ideas that are not wanted now, one line each. Move one back to Open (with its details) when Navin asks for it.

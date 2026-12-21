@@ -37,6 +37,16 @@ public static class RateLimitPolicies
         TimeSpan.FromMinutes(1)
     );
 
+    public static readonly RateLimitPolicy PublicReadings = new(
+        "public-readings",
+        TimeSpan.FromMinutes(1)
+    );
+
+    public static readonly RateLimitPolicy ReadingsWrite = new(
+        "readings-write",
+        TimeSpan.FromMinutes(1)
+    );
+
     public static readonly RateLimitPolicy PublicPassages = new(
         "public-passages",
         TimeSpan.FromMinutes(1)

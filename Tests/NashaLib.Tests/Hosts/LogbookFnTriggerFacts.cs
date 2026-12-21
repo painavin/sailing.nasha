@@ -258,11 +258,12 @@ public class LogbookFnTriggerFacts
             context.Response.Headers.CacheControl.ToString()
         );
 
-    // The posts routes share the vessel prefix; they are covered by the Content
-    // tests.
+    // The posts and readings routes share the vessel prefix; they are covered by
+    // the Content and Readings tests.
     private static bool IsContentRoute(string route) =>
         route.EndsWith("/journal", StringComparison.Ordinal)
-        || route.Contains("/posts/", StringComparison.Ordinal);
+        || route.Contains("/posts/", StringComparison.Ordinal)
+        || route.Contains("/readings/", StringComparison.Ordinal);
 
     [Fact]
     public void TheListCoversEveryLogbookTrigger()

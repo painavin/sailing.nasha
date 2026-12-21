@@ -468,6 +468,70 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/readings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetReadings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vessels/{vesselId}/readings/series/{seriesId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["SaveReadingSeries"];
+        post?: never;
+        delete: operations["DeleteReadingSeries"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vessels/{vesselId}/readings/series/{seriesId}/readings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["AddReading"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vessels/{vesselId}/readings/series/{seriesId}/latest": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["CorrectLatestReading"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/tracking/latest": {
         parameters: {
             query?: never;
@@ -808,6 +872,14 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AddReadingRequest: {
+            /** Format: double */
+            value: number | string;
+            /** Format: date-time */
+            at: string;
+            /** @default false */
+            acceptLower: boolean;
+        };
         AlertEmailRequest: {
             email: null | string;
         };
@@ -875,6 +947,10 @@ export interface components {
             coldStart?: null | boolean;
             online?: null | boolean;
         };
+        CorrectLatestRequest: {
+            /** Format: double */
+            value: number | string;
+        };
         DashboardMoneyResponse: {
             currency: string;
             /** Format: double */
@@ -897,6 +973,20 @@ export interface components {
             /** Format: int32 */
             overdueTaskCount: number | string;
             money: null | components["schemas"]["DashboardMoneyResponse"][];
+        };
+        FeedRequest: {
+            path: string;
+            /** Format: double */
+            scale: number | string;
+            /** Format: double */
+            offset: number | string;
+        };
+        FeedResponse: {
+            path: string;
+            /** Format: double */
+            scale: number | string;
+            /** Format: double */
+            offset: number | string;
         };
         HealthResponse: {
             status: string;
@@ -1408,6 +1498,30 @@ export interface components {
             /** Format: date-time */
             updatedAt: null | string;
         };
+        ReadingHistoryResponse: {
+            seriesId: string;
+            items: components["schemas"]["ReadingResponse"][];
+            nextCursor: null | string;
+        };
+        ReadingResponse: {
+            /** Format: double */
+            value: number | string;
+            /** Format: date-time */
+            at: string;
+            source: components["schemas"]["ReadingSource"];
+            key: null | string;
+            /** Format: double */
+            min?: null | number | string;
+            /** Format: double */
+            max?: null | number | string;
+        };
+        /** @enum {unknown} */
+        ReadingSource: "Manual" | "Poll" | "Push" | null;
+        ReadingsResponse: {
+            series: components["schemas"]["SeriesResponse"][];
+            history?: null | components["schemas"]["ReadingHistoryResponse"];
+            seenPaths?: null | string[];
+        };
         SaveSettingRequest: {
             value: null | components["schemas"]["JsonNode"];
             /** @default false */
@@ -1475,6 +1589,37 @@ export interface components {
             type: string;
             geometry: components["schemas"]["TrackGeometryResponse"];
             times: string[];
+        };
+        /** @enum {unknown} */
+        SeriesAudience: "Public" | "Crew" | "Lookout" | "Editor" | "Owner" | null;
+        /** @enum {unknown} */
+        SeriesCategory: "Engines" | "Power" | "Water" | "Fuel" | "Refrigeration" | "Other";
+        /** @enum {unknown} */
+        SeriesKind: "Counter" | "Gauge" | "Event";
+        SeriesRequest: {
+            name: string;
+            unit: string;
+            feed: null | components["schemas"]["FeedRequest"];
+            kind?: null | components["schemas"]["SeriesKind"];
+            category?: null | components["schemas"]["SeriesCategory"];
+            audience?: null | components["schemas"]["SeriesAudience"];
+        };
+        SeriesResponse: {
+            id: string;
+            name: string;
+            kind: components["schemas"]["SeriesKind"];
+            unit: string;
+            category: components["schemas"]["SeriesCategory"];
+            /** Format: double */
+            value: null | number | string;
+            /** Format: date-time */
+            at: null | string;
+            source: null | components["schemas"]["ReadingSource"];
+            audience?: null | components["schemas"]["SeriesAudience"];
+            feed?: null | components["schemas"]["FeedResponse"];
+            /** Format: int32 */
+            runsLast24Hours?: null | number | string;
+            key?: null | string;
         };
         SettingCategoryView: {
             id: string;
@@ -3868,6 +4013,314 @@ export interface operations {
             };
             /** @description Too Many Requests */
             429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetReadings: {
+        parameters: {
+            query?: {
+                series?: string;
+                from?: string;
+                to?: string;
+                cursor?: string;
+                limit?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ReadingsResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Too Many Requests */
+            429: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SaveReadingSeries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vesselId: string;
+                seriesId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SeriesRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeriesResponse"];
+                };
+            };
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeriesResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    DeleteReadingSeries: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vesselId: string;
+                seriesId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    AddReading: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vesselId: string;
+                seriesId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AddReadingRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeriesResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    CorrectLatestReading: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vesselId: string;
+                seriesId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CorrectLatestRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SeriesResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Forbidden */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

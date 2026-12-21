@@ -106,7 +106,6 @@ Each document is named for the feature it belongs to in [features](../features.m
 | [common/export-and-backups](common/export-and-backups.md) | Export and backups | Exports and off-Azure copies |
 | [people/people](people/people.md) | People administration, sign-in | People list, `NashaApp users`, sign-in and roles delivery |
 | [boat/boat-checkin](boat/boat-checkin.md) | Boat check-in | The check-in contract, token checks and renewal, device credentials |
-| [boat/boat-data](boat/boat-data.md) | Stats page, Signal K data | Boat data shown on the site and its placeholder |
 | [boat/vessels](boat/vessels.md) | Vessels and sale | Vessel records, the simulator, the sale |
 | [logbook/logbook](logbook/logbook.md) | Projects, tasks and notes; dashboard and search | The logbook API |
 | [logbook/photos-and-attachments](logbook/photos-and-attachments.md) | Photos and PDF attachments | Upload flow, limits, orphans |

@@ -1,6 +1,6 @@
 # Developer setup: a Mac from scratch to a local run
 
-> Last updated: 2026-12-20 (scripts moved to Tests/Scripts; earlier: 2026-12-17; CSharpier owns C# layout; §5b boat registrations and settings; earlier: 2026-12-11; §4 the serverless end-to-end harness, default API stubs and `spec-impact.sh`; earlier: 2026-12-09; §3 trying uploads from the site; §3 photos and PDFs locally, Local data in SQLite and the PowerShell equivalents; §3 Test storage settings and §4 the live Cosmos store facts).
+> Last updated: 2026-12-21 (the Stats page description; earlier: 2026-12-20, scripts moved to Tests/Scripts; earlier: 2026-12-17; CSharpier owns C# layout; §5b boat registrations and settings; earlier: 2026-12-11; §4 the serverless end-to-end harness, default API stubs and `spec-impact.sh`; earlier: 2026-12-09; §3 trying uploads from the site; §3 photos and PDFs locally, Local data in SQLite and the PowerShell equivalents; §3 Test storage settings and §4 the live Cosmos store facts).
 > Goes with [tech-stack.md](../architecture/tech-stack.md), which owns the tool choices and versions (§8), the repo layout and ports (§2), and CI (§7). Project rules are in [CLAUDE.md](../../.claude/CLAUDE.md).
 
 This guide gets a Mac from nothing to a running NashaWeb, site dev server and NashaFn, and explains the CI checks.
@@ -326,7 +326,7 @@ To fix what the checks report: `dotnet csharpier format .` (C# layout, width 80,
   - It needs `pnpm build` first, so it isn't part of `pnpm test`, which CI runs before the build.
   - A new whole-page rule (something every page must have) goes here.
 - **End-to-end** (`pnpm test:e2e`, `e2e/`, config `playwright.config.ts`): Playwright and axe-core in a real browser.
-  - `home.spec.ts` checks that Home loads with a title and exactly one `h1`, shows "Sample data" by the boat figures that are still placeholders (power today) ([boat-data §2](../architecture/boat/boat-data.md#2-placeholder-rules-and-how-the-code-meets-them)), and lets Tab reach the theme switch. `season-timelapse.spec.ts` covers the Stats season timelapse card with both calls stubbed (public, crew, no years, a failed call, keyboard, axe in both themes).
+  - `home.spec.ts` checks that Home loads with a title and exactly one `h1`, and lets Tab reach the theme switch. `season-timelapse.spec.ts` covers the Stats season timelapse card with both calls stubbed (public, crew, no years, a failed call, keyboard, axe in both themes).
   - `navigation.spec.ts` covers the tabs (each opens its page and is marked current, Back, the keyboard, the phone tab bar's sideways scroll, the arrows and the cut-off tab, no sideways page scroll), the regions-only Where we are page, and axe in light and dark on every page.
   - `header.spec.ts` covers:
     - The header signed out, as a guest (no Logbook or Admin tab; the account page thanks them, in both themes), as crew and as owner.

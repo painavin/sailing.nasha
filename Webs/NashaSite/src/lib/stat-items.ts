@@ -7,7 +7,6 @@
  *
  *      docs/architecture/tracking/gps-fix-serving.md section 6
  *      docs/architecture/tracking/gps-fix-processing.md section 7
- *      docs/architecture/boat/boat-data.md section 1
  *
  * Abstract
  *
@@ -18,7 +17,6 @@
  *      Navin Pai
  *
  */
-import type { PowerToday } from './boat-data';
 import type { LifetimeStats } from './lifetime-stats';
 
 /**
@@ -86,33 +84,5 @@ export function statItems(stats?: LifetimeStats): readonly StatItem[] {
       unit: counted('night', stats?.nightsInMarina),
     },
     { label: 'Countries visited', value: value(stats?.countriesVisited) },
-  ];
-}
-
-const kwhFormat = new Intl.NumberFormat('en-US', {
-  minimumFractionDigits: 1,
-  maximumFractionDigits: 1,
-});
-const KWH: StatUnit = { short: 'kWh', spoken: 'kilowatt hours' };
-
-// Today's power on the Stats page, solar first, as the boat's own panel shows
-// it.
-export function powerItems(power: PowerToday): readonly StatItem[] {
-  return [
-    {
-      label: 'Solar today',
-      value: kwhFormat.format(power.solarKwh),
-      unit: KWH,
-    },
-    {
-      label: 'Power used today',
-      value: kwhFormat.format(power.usedKwh),
-      unit: KWH,
-    },
-    {
-      label: 'Batteries',
-      value: numberFormat.format(power.batteryPercent),
-      unit: { short: '%', spoken: 'percent' },
-    },
   ];
 }

@@ -26,6 +26,7 @@ using NashaLib.Common;
 using NashaLib.Logbook;
 using NashaLib.Mapping.GeoNames;
 using NashaLib.Notify;
+using NashaLib.Readings;
 using NashaLib.Settings;
 using NashaLib.Tracking;
 using Xunit;
@@ -215,6 +216,12 @@ public sealed class SettingsCatalogFacts
         [LogbookOptions.SectionName + ":OpenSectionLimit"] = typeof(LogbookApi),
         [LogbookOptions.SectionName + ":MaxPageSize"] = typeof(LogbookApi),
         [LogbookOptions.SectionName + ":LatestNotes"] = typeof(LogbookApi),
+        [ReadingsOptions.SectionName + ":RetainDays"] =
+            typeof(ReadingsRecorder),
+        [ReadingsOptions.SectionName + ":LatestIntervalSeconds"] =
+            typeof(ReadingsWriter),
+        [ReadingsOptions.SectionName + ":HistoryIntervalMinutes"] =
+            typeof(ReadingsWriter),
         [MediaOptions.SectionName + ":UploadUrlMinutes"] =
             typeof(InMemoryMediaStore),
         [MediaOptions.SectionName + ":ReadUrlMinutes"] =

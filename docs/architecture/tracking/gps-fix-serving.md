@@ -1,7 +1,7 @@
 # GPS fix serving: how the processed data is served
 
 > Feature: [Public passages and location privacy](../../features.md#public-passages-and-location-privacy), [Stats page](../../features.md#stats-page).
-> Last updated: 2026-12-19. How the Segments, the newest GPS fix, the public passages and the lifetime counters are served through the API: routes, roles, paging, caches, rate limits and the cache header. Moved out of [GPS fix processing](gps-fix-processing.md) (its old sections 5.5, 5.6, 6.4, 6.6, 6.7, 7.3 and 8) and folded together with the old passage log, public passages and lifetime stats guides. Built from the code on `main` (the code is the truth).
+> Last updated: 2026-12-21. How the Segments, the newest GPS fix, the public passages and the lifetime counters are served through the API: routes, roles, paging, caches, rate limits and the cache header. Moved out of [GPS fix processing](gps-fix-processing.md) (its old sections 5.5, 5.6, 6.4, 6.6, 6.7, 7.3 and 8) and folded together with the old passage log, public passages and lifetime stats guides. Built from the code on `main` (the code is the truth).
 > Siblings: [GPS fix processing](gps-fix-processing.md) (how GPS fixes become Segments and counters) and [GPS fix privacy](gps-fix-privacy.md) (the rules that decide what may leave: the delay, the hold-back, zones, the Owner's hide). This page says **how an answer is carried**; it never restates a privacy rule.
 
 **Where the numbers live.** Every tunable setting has its default, range and unit in the generated [settings reference](../../guides/settings-reference.md), and only there; section 10 says what each does.
@@ -285,7 +285,7 @@ Only in short; the pages own their behaviour.
 
 - The crew Where we are cards are fetched **after sign-in** and never built into a static page; the roles that show them are `LOCATION_ROLES` in `Webs/NashaSite/src/lib/site-tabs.ts`. The segments call is `segments-api.ts` (the cursor, `Load older passages`, `olderStay`); the public call is `public-api.ts` and names no other route ([where we are](../site/where-we-are.md), [map component](../site/where-we-are.md)).
 - The client is generated from the OpenAPI document of NashaApi; the public page calls no tracking, latest or logbook route when signed out (`e2e/where-we-are.spec.ts`).
-- The counters are fetched in the browser (`lib/lifetime-stats.ts`, `StatsBar.astro`); no count is ever part of a built page (`dist-tests/lifetime-stats.test.ts`). The tile layout and labels are in [boat data](../boat/boat-data.md).
+- The counters are fetched in the browser (`lib/lifetime-stats.ts`, `StatsBar.astro`); no count is ever part of a built page (`dist-tests/lifetime-stats.test.ts`). The tiles, in this order: miles sailed, passages, days sailed, nights underway, nights at anchor, nights on a mooring, nights in a marina and countries visited; each shows its value with the unit ("40 days", "7 nights") and a short label under it (Miles sailed, Passages, Sailed, Underway, At anchor, On moorings, In marinas, Countries visited), two columns on a phone and four from the `sm` breakpoint up (`StatsBar.astro`, `src/lib/stat-items.ts`).
 
 ## 10. Settings of serving
 

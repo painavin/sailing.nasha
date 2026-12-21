@@ -34,6 +34,7 @@ using NashaLib.Common;
 using NashaLib.Logbook;
 using NashaLib.Mapping;
 using NashaLib.Notify;
+using NashaLib.Readings;
 using NashaLib.Tracking;
 
 namespace NashaLib.Settings;
@@ -101,6 +102,9 @@ public static class SettingsCatalog
         "Nasha:PublicFiles:Containers:site:RenewalMarginMinutes",
         "Nasha:PublicFiles:Containers:site:RateLimitPerMinute",
         LogbookOptions.SectionName + ":LatestNotes",
+        ReadingsOptions.SectionName + ":RetainDays",
+        ReadingsOptions.SectionName + ":LatestIntervalSeconds",
+        ReadingsOptions.SectionName + ":HistoryIntervalMinutes",
         SiteOptions.SectionName + ":PublicRateLimitPerMinute",
         "Nasha:General:GeneralPlans",
         "Nasha:General:CruisingRegion",
@@ -154,6 +158,11 @@ public static class SettingsCatalog
         [LogbookOptions.SectionName + ":OpenSectionLimit"] = "LogbookApi",
         [LogbookOptions.SectionName + ":MaxPageSize"] = "LogbookApi",
         [LogbookOptions.SectionName + ":LatestNotes"] = "LogbookApi",
+        [ReadingsOptions.SectionName + ":RetainDays"] = "ReadingsRecorder",
+        [ReadingsOptions.SectionName + ":LatestIntervalSeconds"] =
+            "ReadingsWriter",
+        [ReadingsOptions.SectionName + ":HistoryIntervalMinutes"] =
+            "ReadingsWriter",
         [MediaOptions.SectionName + ":UploadUrlMinutes"] = "InMemoryMediaStore",
         [MediaOptions.SectionName + ":ReadUrlMinutes"] = "InMemoryMediaStore",
         [MediaOptions.SectionName + ":BlockSizeBytes"] = "LogbookApi",
@@ -249,7 +258,7 @@ public static class SettingsCatalog
                 "Cruising region",
                 "One region name, never a place. Published the moment you save.",
                 "Florida",
-                "boat/boat-data.md section 1 and tracking/gps-fix-privacy.md section 1",
+                "tracking/gps-fix-privacy.md section 1",
                 provisional: false,
                 publishes: true,
                 maxLength: 40,
@@ -264,7 +273,7 @@ public static class SettingsCatalog
                 "General plans",
                 "A sentence or two about the season, shown as plain text on the Where we are page. Visitors see a new text within a few minutes of saving; every save is audited like any setting. Leave it empty to show nothing.",
                 "",
-                "PublicSiteApi; boat/boat-data.md section 1 and tracking/gps-fix-privacy.md section 5",
+                "PublicSiteApi; tracking/gps-fix-privacy.md section 5",
                 provisional: false,
                 publishes: true,
                 allowEmpty: true,
@@ -1351,6 +1360,45 @@ public static class SettingsCatalog
                 "Puts every value on this page back. Asks to confirm first.",
                 "Reset…",
                 "new"
+            ),
+            Duration(
+                ReadingsOptions.SectionName + ":RetainDays",
+                Advanced,
+                "Readings",
+                "Keep readings for",
+                "How long a stored reading is kept before it expires. A change applies to readings written afterwards; the latest value of each series is never removed.",
+                ReadingsOptions.DefaultRetainDays,
+                "days",
+                ReadingsOptions.MinRetainDays,
+                ReadingsOptions.MaxRetainDays,
+                "readings/readings.md section 8",
+                provisional: false
+            ),
+            Duration(
+                ReadingsOptions.SectionName + ":LatestIntervalSeconds",
+                Advanced,
+                "Readings",
+                "Boat feed moves the latest at most every",
+                "How often the boat's value may replace a series' latest value.",
+                ReadingsOptions.DefaultLatestIntervalSeconds,
+                "seconds",
+                ReadingsOptions.MinLatestIntervalSeconds,
+                ReadingsOptions.MaxLatestIntervalSeconds,
+                "readings/readings.md section 8",
+                provisional: false
+            ),
+            Duration(
+                ReadingsOptions.SectionName + ":HistoryIntervalMinutes",
+                Advanced,
+                "Readings",
+                "Boat feed writes history at most every",
+                "How often the boat's value is kept as a history reading.",
+                ReadingsOptions.DefaultHistoryIntervalMinutes,
+                "minutes",
+                ReadingsOptions.MinHistoryIntervalMinutes,
+                ReadingsOptions.MaxHistoryIntervalMinutes,
+                "readings/readings.md section 8",
+                provisional: false
             ),
             // ---- About (the API fills in Version, Build and Environment)
             Fact(

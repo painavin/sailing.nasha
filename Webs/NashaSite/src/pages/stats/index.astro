@@ -6,16 +6,16 @@
  *
  * Reference
  *
- *      docs/architecture/boat/boat-data.md section 1
  *      docs/architecture/tracking/gps-fix-processing.md section 7
  *      docs/architecture/tracking/timelapse.md section 1
  *      docs/architecture/tracking/gps-fix-serving.md section 6
+ *      docs/architecture/readings/readings.md section 7
  *
  * Abstract
  *
- *      The Stats tab: lifetime counters and the season timelapse load from the
- *      API; power is still a boatData sample. The Owner's visits card is added
- *      after sign-in.
+ *      The Stats tab: lifetime counters, the season timelapse and the On board
+ *      today readings load from the API. The Owner's visits card is added after
+ *      sign-in.
  *
  * Author
  *
@@ -24,18 +24,17 @@
  */
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import PageHeader from '../../components/PageHeader.astro';
-import PowerToday from '../../components/PowerToday.astro';
 import StatsBar from '../../components/StatsBar.astro';
 import SeasonTimelapse from '../../components/timelapse/SeasonTimelapse';
+import ReadingsCard from '../../components/readings/ReadingsCard';
 import VisitsCard from '../../components/stats/VisitsCard';
 ---
 
-{/* The whole voyage. Lifetime counters and the season timelapse load from the
-    API (the timelapse as the caller's role allows); power is still a boatData
-    sample. */}
+{/* The whole voyage. Lifetime counters, the season timelapse and the readings
+    load from the API (each as the caller's role allows). */}
 <BaseLayout
   title="Stats · SV Nasha"
-  description="SV Nasha by the numbers: miles sailed, passages, nights at anchor, countries visited, the season timelapse and today's solar and power."
+  description="SV Nasha by the numbers: miles sailed, passages, nights at anchor, countries visited, the season timelapse and what is on board today."
 >
   <div class="mx-auto max-w-6xl px-5 pt-12 pb-22">
     <PageHeader
@@ -46,7 +45,9 @@ import VisitsCard from '../../components/stats/VisitsCard';
     <div class="mt-9 flex flex-col gap-14">
       <StatsBar heading="Lifetime" />
       <SeasonTimelapse client:visible />
-      <PowerToday />
+      {/* Drawn from GET /api/readings after the page loads: no value is in
+          the built page. */}
+      <ReadingsCard client:load />
       {/* Draws only for the signed-in Owner, after sign-in; nothing of it is
           in the built page. */}
       <VisitsCard client:load />

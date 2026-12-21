@@ -54,6 +54,9 @@ public sealed class StorageOptions
     // Posts (blog, journal, recipes).
     public const string ContentContainer = "content";
 
+    // Readings of counters and sensors (default time-to-live on).
+    public const string ReadingsContainer = "readings";
+
     // GPS fixes.
     public const string TelemetryContainer = "telemetry";
 

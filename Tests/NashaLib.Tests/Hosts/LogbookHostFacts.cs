@@ -669,6 +669,10 @@ public class LogbookHostFacts
                     "/posts/",
                     StringComparison.Ordinal
                 ) != true
+                && endpoint.RoutePattern.RawText?.Contains(
+                    "/readings/",
+                    StringComparison.Ordinal
+                ) != true
             )
             .ToList();
 

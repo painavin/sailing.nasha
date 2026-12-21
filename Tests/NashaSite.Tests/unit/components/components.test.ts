@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      Tests: StatsBar; PowerToday.
+ *      Tests: StatsBar.
  *
  * Author
  *
@@ -14,7 +14,6 @@
  */
 import { experimental_AstroContainer as AstroContainer } from 'astro/container';
 import { describe, expect, it } from 'vitest';
-import PowerToday from '@site/components/PowerToday.astro';
 import StatsBar from '@site/components/StatsBar.astro';
 
 type AstroComponent = Parameters<AstroContainer['renderToString']>[0];
@@ -65,16 +64,5 @@ describe('StatsBar', () => {
     expect(html).toContain('tabular-nums');
     expect(html).toContain('>Lifetime<');
     expect(await render(StatsBar)).toContain('Nasha by the numbers');
-  });
-});
-
-describe('PowerToday', () => {
-  it('lists solar, power used and batteries with the sample label and spoken units', async () => {
-    const html = await render(PowerToday);
-
-    expect(html).toContain('Sample data');
-    expect(html.match(/<dt[\s>]/g)).toHaveLength(3);
-    expect(html).toContain('kilowatt hours');
-    expect(html).toContain('aria-describedby="power-sample-label"');
   });
 });

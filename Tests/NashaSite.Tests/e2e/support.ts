@@ -32,6 +32,8 @@ const AMBIENT_API = new Set([
   // The visit beacon every page sends; a 404 changes nothing.
   // visits.spec.ts stubs it.
   '/api/visits',
+  // The On board today card asks for the readings; readings.spec.ts stubs it.
+  '/api/readings',
 ]);
 
 // The `test` every spec imports. In the serverless harness it serves dist/. Any

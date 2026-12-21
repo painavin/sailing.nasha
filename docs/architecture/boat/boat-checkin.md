@@ -1,8 +1,8 @@
 # Boat check-in contract
 
 > Feature: [Boat check-in](../../features.md#boat-check-in), [Remote commands and boat state](../../features.md#remote-commands-and-boat-state).
-> Last updated: 2026-12-15 (moved here from the architecture overview: the contract, the token checks and renewal, and the device credentials).
-> The server defines this contract and the boat is built to meet it. The boat data shown on the site is in [boat-data](boat-data.md); the roles and the other security rules are in [security](../common/security.md).
+> Last updated: 2026-12-21 (earlier: 2026-12-15, moved here from the architecture overview: the contract, the token checks and renewal, and the device credentials).
+> The server defines this contract and the boat is built to meet it. the roles and the other security rules are in [security](../common/security.md).
 
 ## 1. Boat check-in contract
 
