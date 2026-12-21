@@ -17,7 +17,7 @@ Three static shell pages, each with one React island that fetches everything fro
 - **The Journal tab** stays as it is; the post page belongs to it through `activeTabFor()` (`/journal/post/` starts with `/journal/`). No tab label changes.
 - **Route rule:** `public/staticwebapp.config.json` gets `/journal/edit*` with `allowedRoles` `editor` and `owner` and `Cache-Control: no-store`, next to `/logbook*`. `swa-config.test.ts` gets the same row. Hiding the "Write a post" link is cosmetic; the route rule and the API check the role.
 - **Search engines:** posts.md section 10 says posts are not indexed. `lib/seo.ts` gets `/journal/edit` in the signed-in prefixes and a new "not indexed" prefix `/journal/post`, so both pages get `noindex`, no canonical, and stay out of the sitemap. `/journal/` keeps its canonical.
-- **Editor entry:** the index page has a "Write a post" link (`data-show-for="editor owner"`, built hidden, shown by the header's roles check, like the Logbook tab).
+- **Editor entry:** the index page has a "Write a post" button (`data-show-for="editor owner"`, built hidden, shown by the header's roles check, like the Logbook tab). It is passed to `JournalIndex` as a child and sits on the right of the filter row, styled like the filter buttons.
 
 ## 2. Wireframes
 
@@ -30,9 +30,8 @@ Phone (375 px):
 | header: SV Nasha   theme  acct|
 | tabs: Home [Journal] Where..  |
 +-------------------------------+
-| [Write a post]  (editors only)|
-|                               |
-| Show: (All)(Blog)(Journal)(Recipe)   <- toggle buttons, aria-pressed
+| Show: (All)(Blog)(Journal)(Recipe)   (Write a post)
+|   toggle buttons, aria-pressed; the last is editors only
 |                               |
 | +---------------------------+ |
 | | [thumb] BLOG  14 Dec 2026 | |

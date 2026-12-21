@@ -20,7 +20,7 @@
  *      Navin Pai
  *
  */
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   emptyText,
   filterLabel,
@@ -33,27 +33,31 @@ import { PostListStatus } from './PostListStatus';
 import { usePostList, type PostList } from './use-post-list';
 import './journal.css';
 
-export default function JournalIndex() {
+// The children are the role-gated Write a post link, built by the page.
+export default function JournalIndex({ children }: { children?: ReactNode }) {
   const [filter, setFilter] = useState<KindFilterId>('all');
   const kind = kindOf(filter);
   const list = usePostList(kind === undefined ? {} : { kind });
 
   return (
     <div>
-      <div role="group" aria-label="Show" className="flex flex-wrap gap-2">
-        {KIND_FILTERS.map((entry) => (
-          <button
-            key={entry.id}
-            type="button"
-            aria-pressed={filter === entry.id}
-            className="min-h-11 rounded-full border border-ink-muted/60 bg-surface px-4 py-1.5 text-sm font-semibold text-ink aria-pressed:border-transparent aria-pressed:bg-nasha-navy aria-pressed:text-white dark:aria-pressed:bg-nasha-mist dark:aria-pressed:text-nasha-night"
-            onClick={() => {
-              setFilter(entry.id);
-            }}
-          >
-            {entry.label}
-          </button>
-        ))}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div role="group" aria-label="Show" className="flex flex-wrap gap-2">
+          {KIND_FILTERS.map((entry) => (
+            <button
+              key={entry.id}
+              type="button"
+              aria-pressed={filter === entry.id}
+              className="min-h-11 rounded-full border border-ink-muted/60 bg-surface px-4 py-1.5 text-sm font-semibold text-ink aria-pressed:border-transparent aria-pressed:bg-nasha-navy aria-pressed:text-white dark:aria-pressed:bg-nasha-mist dark:aria-pressed:text-nasha-night"
+              onClick={() => {
+                setFilter(entry.id);
+              }}
+            >
+              {entry.label}
+            </button>
+          ))}
+        </div>
+        {children}
       </div>
       <PostListStatus announcement={list.announcement} />
       <Posts list={list} filter={filter} />

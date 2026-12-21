@@ -105,7 +105,7 @@ The Open Waters Seamap seamarks (buoys, beacons, lights, hazards) are one more v
 - **Local:** `seamap.pmtiles` when the file named by `Nasha:Basemap:LocalSeamapFile` (default `seamap-bvi-fll.pmtiles`, a vector PMTiles with the layers land, light, sea_area and seamark, made by `Tests/Scripts/seamap-extract.ps1`) exists in the basemap folder, else absent; NashaWeb serves it at `/basemap/seamap.pmtiles` with byte ranges. The local option is named `LocalSeamapFile` so it does not clash with the Owner's setting `SeamapFile`, as `Nasha:Basemap:File` is beside `TilesFile`.
 - **The sprite sheet and glyphs are ours:** the chart's sprite sheet is served from `sprites/freenauticalchart.{json,png}` (and `@2x`) under the same base as the map's sprites, uploaded by [the Seamap operations steps](../../guides/basemap-refresh.md#5-seamap-seamarks-cloud-shell-then-your-mac); the glyphs are the container's Noto Sans Regular, Italic and Medium, and the chart's Medium Italic (hazard depths) is drawn in Italic.
   - **A visitor's browser never asks openwaters.io.** The Owner's local analyzer page serves the same sheet from the package at build time.
-- **Credit:** the source carries "© Open Waters: Seamap, © OpenStreetMap contributors", so a map's attribution shows it while the layer is on.
+- **Credit:** the source carries "© Open Waters: Seamap", so a map's attribution shows it while the layer is on; OpenStreetMap is credited once, by the basemap.
 
 ### Drawing the layers on the site's maps
 
@@ -119,7 +119,7 @@ A switch does nothing until its file is chosen (`chosenOverlays` in [`map-overla
   - GeoNames: dots coloured by kind from zoom 11 and names from zoom 13 ([`place-layers.ts`](../../../Webs/NashaSite/src/components/map/place-layers.ts), kinds in [`place-kinds.ts`](../../../Webs/NashaSite/src/components/map/place-kinds.ts), a port of `PlaceKinds` checked by a test). Seamap: [`seamap-layers.ts`](../../../Webs/NashaSite/src/components/map/seamap-layers.ts). Both go under the Stays and tracks, in both themes.
   - [`apply-overlays.ts`](../../../Webs/NashaSite/src/components/map/apply-overlays.ts) adds and removes them and is tested with a recording fake map.
 - **Privacy:** a layer shows only what its file holds around the part of the world in view. It never draws the boat's position, never reads a segment and never changes what the public passages show.
-- **Credits:** "Place names: GeoNames, CC BY 4.0" and "© Open Waters: Seamap, © OpenStreetMap contributors" are in the map's attribution only while their layer is on; the GeoNames credit is also in the site footer.
+- **Credits:** "Place names: GeoNames, CC BY 4.0" and "© Open Waters: Seamap" are in the map's attribution only while their layer is on; the GeoNames credit is also in the site footer.
 
 ### Dated map files
 
@@ -298,7 +298,7 @@ The commands, in order, with what to check after each step, are in the guide [re
 - **GeoNames is converted on a Mac.** tippecanoe is a C++ tool with no ready-made Linux download, Cloud Shell has no root and about 5 GB of home against several GB of temporary files, and only the finished 430 MB file goes up, so the "nothing through a dev box" rule written for the world build does not apply to it.
   - The build is one zoom (11), nothing dropped, with the `region` property; a file built before `region` existed has none and must be replaced and chosen, then a Reprocess run, so the Stays get their country and place name ([Index format](#index-format-and-the-country-lookup)).
   - A build started by a queue message is the later phase that replaces the by-hand route.
-- **Licences.** GeoNames is CC BY 4.0 and Seamap is CC BY 4.0 on top of OpenStreetMap's ODbL, so a page that shows a name or a seamark credits "© Open Waters: Seamap" and "© OpenStreetMap contributors" and GeoNames.
+- **Licences.** GeoNames is CC BY 4.0 and Seamap is CC BY 4.0 on top of OpenStreetMap's ODbL, so a page that shows a name or a seamark credits "© Open Waters: Seamap" and GeoNames, beside the basemap's "© OpenStreetMap contributors" (shown once).
 - **Seamap needs its own sprite sheet and a `User-Agent`.** The chart's sprite sheet comes from the npm package `@openwaters/seamap` (never from openwaters.io), and its version must match the layers; Open Waters requires requests to name the project, and when the copy service's own `User-Agent` is refused, the fallback is a regional file cut locally.
 - **A regional file** is the route when only an area is wanted: `pmtiles extract` with a box, uploaded under a dated name. It fits Cloud Shell's disk only for regions.
 - **Local development** files (`scripts/basemap-extract.ps1`, `scripts/basemap-fetch-assets.ps1`) are separate from production's; see [Refreshing](#refreshing).

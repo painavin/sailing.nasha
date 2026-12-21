@@ -82,7 +82,6 @@ describe('isSitemapPage', () => {
     '/account/',
     '/account',
     '/logbook/project/',
-    '/documents/crew/',
     '/admin/',
     '/alerts/subscribed/',
     '/journal/edit/',

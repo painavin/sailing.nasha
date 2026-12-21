@@ -62,7 +62,6 @@ const SIGNED_IN_PREFIXES = [
   '/account',
   '/alerts',
   '/logbook',
-  '/documents',
   '/admin',
   '/journal/edit',
 ];

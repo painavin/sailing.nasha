@@ -55,7 +55,7 @@ Code: `Libs/NashaLib/Common/Media/` (stores, SAS and local stand-ins, shared wit
 
 ## 4. Not built
 
-A gallery view, automatic thumbnails, a documents library with expiry dates, and audio or video. See the features [documents library](../../features.md#documents-library).
+A gallery view, automatic thumbnails, expiry dates for documents, and audio or video.
 
 ## 5. Where the photo location lives (privacy)
 

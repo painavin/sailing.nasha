@@ -1,7 +1,7 @@
 # Posts: the blog and the journal
 
 > Feature: [Blog and journal](../../features.md#blog-and-journal).
-> Last updated: 2026-12-16. DRAFT FOR REVIEW: the schema (section 3) and the flow charts (section 6) come first, before any code; nothing here is built. Privacy-relevant: have a reviewer read sections 5, 7 and 8 before any post is served. There is no site rebuild for posts.
+> Last updated: 2026-12-21 (recipes have no extra fields or features; a print view is wanted). Earlier: 2026-12-16. DRAFT FOR REVIEW: the schema (section 3) and the flow charts (section 6) come first, before any code; nothing here is built. Privacy-relevant: have a reviewer read sections 5, 7 and 8 before any post is served. There is no site rebuild for posts.
 
 One record type, the **post**, with a `kind`: `blog`, `journal` and `recipe`, and more kinds later. An Editor writes it in a signed-in page, saves it as a draft as often as they like, and **publishes** it for an **audience** they choose. There is **one copy** of a post: a published post is changed only by pressing **Publish** again, which saves and publishes in one step.
 
@@ -94,11 +94,10 @@ The kinds are a list in `Libs/NashaLib/Content/`: `blog`, `journal`, `recipe`. T
 |---|---|
 | `blog` | the post page |
 | `journal` | the post page |
-| `recipe` | the post page (a recipe-shaped page can come later) |
+| `recipe` | the post page |
 
 - **No field belongs to a kind**. A recipe's servings, times and ingredients are text in the body, written by the Editor, for example a `## Ingredients` heading and a list.
 - **Adding a kind** is one name in the list and a page template only if it needs a look of its own. The stored document, the routes, the audience rules, the publish flow and the rebuild do not change.
-- Structured recipe data (scaling servings, `schema.org` Recipe data, the shopping list) would need fields. That is a later change, made when it is asked for.
 
 ### 3.5 The states
 
@@ -338,7 +337,7 @@ flowchart LR
 
 ## 10. Not built (this round)
 
-Recipe fields, scaling, a print view and `schema.org` Recipe data (a recipe is text for now). Timers (scheduled posts and **hold until departure**), email sign-up, categories, tags, series, the shopping list, author bios, search, an uploaded video, revision history, comments. Also not built: **search engine indexing and social link previews** for public posts (not wanted), and an RSS feed. Each is added by its own change, without changing the data; `kind` and the audience do not need to change for it.
+A print view for a post. Timers (scheduled posts and **hold until departure**), email sign-up, categories, tags, series, author bios, search, an uploaded video, revision history, comments. Also not built: **search engine indexing and social link previews** for public posts (not wanted), and an RSS feed. Each is added by its own change, without changing the data; `kind` and the audience do not need to change for it.
 
 ## 11. Code
 

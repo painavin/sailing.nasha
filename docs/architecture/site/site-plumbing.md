@@ -1,7 +1,7 @@
 # SV Nasha: site plumbing (SEO, link previews, security headers, analytics)
 
 > Feature: [Search engines and privacy policy](../../features.md#search-engines-and-privacy-policy), [Domain and email](../../features.md#domain-and-email).
-> Last updated: 2026-12-17 (section 4: the visit beacon is built; 2026-12-15 second domain; earlier: 2026-12-09).
+> Last updated: 2026-12-21 (the /documents route rules are gone; earlier: 2026-12-17; section 4: the visit beacon is built; 2026-12-15 second domain; earlier: 2026-12-09).
 > How the public site is found, previewed, cached and protected. The front-end stack is in [tech-stack §3](../tech-stack.md#3-front-end). All paths below are under `Webs/NashaSite/`.
 
 ## 1. Canonical addresses
@@ -32,7 +32,7 @@ Every page gets:
 The `noindex` rule, in the same order as the table:
 
 - The 404 page gets `noindex` because it's served at whatever address was missing.
-- So does every signed-in page (`/account`, `/logbook`, `/documents`, `/admin`: `isSignedInPath()` in `src/lib/seo.ts`), which has nothing to index.
+- So does every signed-in page (`/account`, `/logbook`, `/admin`: `isSignedInPath()` in `src/lib/seo.ts`), which has nothing to index.
 
 Blog posts will pass their own `image` and `description`.
 Logic lives in `src/lib/seo.ts`, tested by `unit/lib/seo.test.ts`; the rendered tags are tested through Astro's container API in `unit/components/Seo.test.ts`.
@@ -82,12 +82,8 @@ It sets:
   - `/logbook*` (crew, editor, owner; **`private, no-cache`**).
     - Its pages are a static shell with no private data, so they are revalidated on every visit but may be restored from the back/forward cache, and no shared cache keeps them.
     - NashaWeb sends the same for `/logbook`, `SiteFiles.LogbookCacheControl`.
-  - `/documents/crew` and `/documents/crew/*` (crew, editor, owner).
-  - `/documents*` (editor, owner).
 
-  The first matching rule wins, so the crew folder's two rules come before `/documents*`.
-  They are not one `/documents/crew*`, which would also open look-alikes such as `/documents/crew-passports/` to Crew.
-  `unit/lib/swa-config.test.ts` checks the roles, the order and that no `/documents/crew*` rule exists.
+  The first matching rule wins. `unit/lib/swa-config.test.ts` checks the roles.
 
 **The CSP is in two halves, and browsers enforce both:**
 

@@ -1,7 +1,7 @@
 # Security model
 
 > Feature: [Roles and area access](../../features.md#roles-and-area-access), [Sign-in and account](../../features.md#sign-in-and-account), [Audit log](../../features.md#audit-log), [Hosting and cost](../../features.md#hosting-and-cost).
-> Last updated: 2026-12-20 (the cross-site check, section 6, with the cookie and header checks made on production on 2026-12-20; earlier 2026-12-15: moved here from the architecture overview: roles and area visibility, Azure access, deploys, local development and environments).
+> Last updated: 2026-12-21 (the Documents and Crew documents areas are gone; earlier: 2026-12-20; the cross-site check, section 6, with the cookie and header checks made on production on 2026-12-20; earlier 2026-12-15: moved here from the architecture overview: roles and area visibility, Azure access, deploys, local development and environments).
 > The cross-cutting security rules. Sign-in and how roles reach the API are in [people](../people/people.md#5-sign-in-and-how-roles-reach-the-api); the boat token is in [boat check-in](../boat/boat-checkin.md); the stores are in [storage](storage.md).
 
 ## 1. Roles and visibility by area and role
@@ -32,8 +32,6 @@ Roles are the same on every vessel, so the simulated vessel's data follows them 
   | Public | landing page, published blog and journal, the Boat page (equipment names and makes only, no serials, costs or locations aboard) | everyone | Editor, Owner | (none) |
   | Logbook | projects, tasks, maintenance, equipment, ship's log | Crew, Editor, Owner | Editor, Owner | `/logbook*` (API: [logbook](../logbook/logbook.md)) |
   | Money | budget, notes' costs, the computed total spent, invoice fields, purchase records | Editor, Owner | Editor, Owner | API fields only, left out of responses for other roles |
-  | Documents | manuals, invoices, surveys, papers | Editor, Owner | Editor, Owner | `/documents*` |
-  | Crew documents | e.g. safety briefings | Crew, Editor, Owner | Editor, Owner | `/documents/crew/*` and `/documents/crew` (checked before `/documents*`) |
   | Admin | settings, alarm recipients | Owner | Owner | `/admin*` |
   | Content | blog, journal and recipe posts (`Area.Content`) | everyone, then each post's audience (see below) | Editor, Owner | API: [posts API](../content/post-api.md) |
 
@@ -41,7 +39,7 @@ Roles are the same on every vessel, so the simulated vessel's data follows them 
   The Lookout sees only its own pages (emergency information, float plans) and the exact position, always.
   `tracking/latest` and `tracking/segments` allow Crew **or** Lookout (`RoleGuard.RequireLocationAccess`; Editor and Owner include both); the full who-sees-what table for position data is [GPS fix serving §2](../tracking/gps-fix-serving.md#2-who-may-call-what).
   The crew cards on Where we are are shown to the Lookout.
-  It has no logbook, money, documents or settings.
+  It has no logbook, money or settings.
 
 - **Location privacy** is applied in NashaLib before anything reaches a public response; the rules that are built (delay, hold-back, privacy zones, computed at request time) are in [GPS fix privacy §4](../tracking/gps-fix-privacy.md#4-the-public-source-one-door-and-its-inputs) and what is not built (the owner's override text; there are no regions or hysteresis) in [GPS fix privacy §16](../tracking/gps-fix-privacy.md#16-where-the-features-disagree-with-the-code).
 

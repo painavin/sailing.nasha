@@ -51,7 +51,7 @@ public static partial class UserRules
             "editor",
             "Edits the logbook, money, documents and public pages; includes Crew and Lookout."
         ),
-        new("crew", "Reads the logbook and the crew documents."),
+        new("crew", "Reads the logbook."),
         new(
             "lookout",
             "The person ashore keeping an eye out for the boat: sees only its own pages, emergency information, float plans and the exact position, always."

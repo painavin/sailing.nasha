@@ -34,8 +34,6 @@ public class AreaRulesFacts
     [InlineData(Area.Public, true, true, true, true, true, true)]
     [InlineData(Area.Logbook, false, true, false, true, true, true)]
     [InlineData(Area.Money, false, false, false, false, true, true)]
-    [InlineData(Area.Documents, false, false, false, false, true, true)]
-    [InlineData(Area.CrewDocuments, false, true, false, true, true, true)]
     [InlineData(Area.Admin, false, false, false, false, false, true)]
     public void WhoMayRead(
         Area area,
@@ -64,8 +62,6 @@ public class AreaRulesFacts
     [InlineData(Area.Public)]
     [InlineData(Area.Logbook)]
     [InlineData(Area.Money)]
-    [InlineData(Area.Documents)]
-    [InlineData(Area.CrewDocuments)]
     [InlineData(Area.Admin)]
     public void GuestHasExactlyTheAnonymousRightsInEveryArea(Area area)
     {
@@ -84,8 +80,6 @@ public class AreaRulesFacts
     [InlineData(Area.Public)]
     [InlineData(Area.Logbook)]
     [InlineData(Area.Money)]
-    [InlineData(Area.Documents)]
-    [InlineData(Area.CrewDocuments)]
     public void OnlyEditorAndOwnerEditContent(Area area)
     {
         Assert.False(AreaRules.CanEdit(As(), area));

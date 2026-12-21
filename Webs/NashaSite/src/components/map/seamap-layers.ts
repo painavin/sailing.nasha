@@ -23,8 +23,8 @@ import { darkSeamapLayers } from './dark-palette';
 import type { MapTheme } from './types';
 
 export const SEAMAP_SOURCE = 'seamap';
-export const SEAMAP_CREDIT =
-  '© Open Waters: Seamap, © OpenStreetMap contributors';
+// The basemap's own credit already names OpenStreetMap, so it is not repeated.
+export const SEAMAP_CREDIT = '© Open Waters: Seamap';
 
 // Our basemap fonts folder has Noto Sans Regular, Italic and Medium but no
 // Medium Italic (hazard depths), so those use Italic.

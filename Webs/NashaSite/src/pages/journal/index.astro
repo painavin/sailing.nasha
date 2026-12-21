@@ -29,16 +29,17 @@ import JournalIndex from '../../components/journal/JournalIndex';
 >
   <div class="mx-auto max-w-6xl px-5 pt-12 pb-22">
     <h1 class="sr-only">Journal</h1>
-    <p class="mt-6" data-show-for="editor owner" hidden>
-      <a
-        class="inline-flex min-h-11 items-center rounded-md border border-ink-muted/60 bg-surface px-4 py-2 font-semibold text-ink"
-        href="/journal/edit/"
-      >
-        Write a post
-      </a>
-    </p>
     <div class="mt-9">
-      <JournalIndex client:load />
+      <JournalIndex client:load>
+        <a
+          class="inline-flex min-h-11 items-center rounded-full border border-ink-muted/60 bg-surface px-4 py-1.5 text-sm font-semibold text-ink"
+          href="/journal/edit/"
+          data-show-for="editor owner"
+          hidden
+        >
+          Write a post
+        </a>
+      </JournalIndex>
     </div>
   </div>
 </BaseLayout>

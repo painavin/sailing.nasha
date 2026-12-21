@@ -136,15 +136,11 @@ describe('staticwebapp.config.json', () => {
     expect(config.routes.some((route) => route.allowedRoles)).toBe(true);
   });
 
-  // Architecture §4's area table; the first matching rule wins, so the crew
-  // documents come first.
+  // Architecture §4's area table.
   it.each([
     ['/logbook*', ['crew', 'editor', 'owner']],
     // The post editor: Editor and Owner.
     ['/journal/edit*', ['editor', 'owner']],
-    ['/documents/crew', ['crew', 'editor', 'owner']],
-    ['/documents/crew/*', ['crew', 'editor', 'owner']],
-    ['/documents*', ['editor', 'owner']],
     ['/admin*', ['owner']],
     ['/account*', ['authenticated']],
     ['/alerts/*', ['crew', 'lookout', 'editor', 'owner']],
@@ -158,23 +154,6 @@ describe('staticwebapp.config.json', () => {
     expect(
       config.routes.find((rule) => rule.route === route)?.allowedRoles,
     ).toEqual(roles);
-  });
-
-  it('checks the crew folder before /documents*, which would otherwise shut crew out', () => {
-    const order = config.routes.map((rule) => rule.route);
-    for (const crewRoute of ['/documents/crew', '/documents/crew/*']) {
-      expect(order.indexOf(crewRoute)).toBeGreaterThanOrEqual(0);
-      expect(order.indexOf(crewRoute)).toBeLessThan(
-        order.indexOf('/documents*'),
-      );
-    }
-  });
-
-  // /documents/crew* would also open /documents/crew-passports/ to Crew.
-  it('opens only the crew folder itself to Crew, not its look-alikes', () => {
-    expect(
-      config.routes.some((rule) => rule.route === '/documents/crew*'),
-    ).toBe(false);
   });
 
   // Guest holds the public's rights. Only the account page, open to every

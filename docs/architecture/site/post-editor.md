@@ -1,7 +1,7 @@
 # Post editor: one page, like TipTap's Simple Editor
 
 > Feature: [Blog and journal](../../features.md#blog-and-journal).
-> Last updated: 2026-12-20 (the unused demo handleImageUpload is deleted; earlier: 2026-12-16. The design of the editor page: one page-like writing surface that is TipTap's own Simple Editor template, copied by its CLI and adapted. The editor parts of [journal pages](journal-design.md) (sections 2.3, 5.3, 6 and 7) point here.)
+> Last updated: 2026-12-21 (recipe wording; earlier: 2026-12-20, the unused demo handleImageUpload is deleted; earlier: 2026-12-16. The design of the editor page: one page-like writing surface that is TipTap's own Simple Editor template, copied by its CLI and adapted. The editor parts of [journal pages](journal-design.md) (sections 2.3, 5.3, 6 and 7) point here.)
 
 ## 1. The design in short
 
@@ -141,7 +141,7 @@ How the `@/` alias resolved: the CLI read our `tsconfig.json` and wrote its impo
 | `lib/tiptap-utils.ts` | helpers, `MAX_FILE_SIZE`, `isAllowedUri`, `sanitizeUrl`, `cn` | **Keep**; the template's `handleImageUpload` (a demo that faked an upload and named a third-party image) is deleted, the editor calls `uploadPostPhoto` from `use-editor.ts`, and `MAX_FILE_SIZE` is replaced by our limits (section 6.2); `isAllowedUri` is changed (5.3). |
 | `styles/_variables.scss`, `styles/_keyframe-animations.scss`, `scss.d.ts` | the template's colour, radius and shadow variables (302 lines), keyframes, and a type declaration for `.scss` imports | **Keep** (adapted). `scss.d.ts` stays so TypeScript accepts the `import "x.scss"` lines. |
 
-**Everything else is kept as the CLI wrote it,** including task lists, horizontal rule, typography, `Selection`, search and replace and the multicolour highlight popover: the recipes will use them.
+**Everything else is kept as the CLI wrote it,** including task lists, horizontal rule, typography, `Selection`, search and replace and the multicolour highlight popover: recipe posts use them.
 
 ### 5.3 What does not fit our site (found in the real files) and what we change
 

@@ -77,7 +77,7 @@ The Phase 1 accessibility review re-checks them in a browser with axe-core.
 
 | Role | Face | Notes |
 |---|---|---|
-| Display (`font-display`, `.display` utility) | **Bodoni Moda** variable (`@fontsource-variable/bodoni-moda`, OFL) | High contrast, like the page-4 wordmark. `.display` pins the optical size axis to `opsz 10`, because the large optical sizes have hairlines that vanish on screens. |
+| Display (`font-display`, `.display` utility) | **Source Serif 4** variable (`@fontsource-variable/source-serif-4`, OFL) | Sturdy serif whose capitals stay readable on phones. `.display` pins the optical size axis to `opsz 20`. (Font trial; Bodoni Moda's hairlines vanished on phones.) |
 | Body and labels (`font-sans`) | **Figtree** variable (`@fontsource-variable/figtree`, OFL) | A geometric sans like page 4's "SEATTLE, WA". The `.eyebrow` utility is its tracked capitals. |
 
 Only the Latin subsets download (each `@font-face` has a `unicode-range`): about 46 kB and 20 kB.

@@ -1,6 +1,6 @@
 # SV Nasha: features
 
-> Last updated: 2026-12-20 (the escalation rules for a real alarm; a Reprocess deletes a stored document with no readable start and end, and judges one with a single readable time by that time; the Reprocess is a Process from the oldest GPS fix that never overwrites what the Owner set). The one list of what we build and why.
+> Last updated: 2026-12-21 (the Recipes feature is dropped: a recipe is a plain post; the Documents library is dropped; the Locker; earlier: 2026-12-20; the escalation rules for a real alarm; a Reprocess deletes a stored document with no readable start and end, and judges one with a single readable time by that time; the Reprocess is a Process from the oldest GPS fix that never overwrites what the Owner set). The one list of what we build and why.
 > Replaces the requirements list and the decision log, which are history in git.
 > Flow: **feature** (this document: what we build and why) -> **architecture document** (how it is built, under [`docs/architecture/`](architecture/)) -> **code and tests**, which cite the architecture document and section in the `Reference` block of their file header.
 > Reopen nothing recorded in a Why line without Navin. A change goes in as a dated note on the feature, never as a silent edit; a reversed choice keeps the old reasoning under a "Was:" line.
@@ -31,11 +31,11 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 
 - [Public site](#public-site): landing page and Our Story, the Boat page, brand and themes, tabs and header, stats page, season timelapse, public site values, blog and journal, share links, search engines and privacy policy
 - [Sign-in and roles](#sign-in-and-roles): sign-in and account, roles and area access, people administration
-- [Logbook](#logbook): projects tasks and notes, dashboard and search, photos and PDF attachments, documents library, equipment register, maintenance and safety expiry, ship's log, Sailing with us guide, crew onboarding
+- [Logbook](#logbook): projects tasks and notes, dashboard and search, photos and PDF attachments, equipment register, maintenance and safety expiry, ship's log, Sailing with us guide, crew onboarding
 - [Location and passages](#location-and-passages): public passages and location privacy, GPS fix intake, passage log, Where we are, basemap and place names
 - [Boat link and alarms](#boat-link-and-alarms): alarm delivery, alarm rules and escalation, float plans and emergency page, boat check-in, Signal K data and charts, remote commands and boat state, cameras
 - [Platform and ways of working](#platform-and-ways-of-working): audit log, export and backups, vessels and sale, owner settings, monitoring and diagnostics, time and dates, domain and email, accessibility and speed, hosting and cost, ways of working
-- [Planned later](#planned-later): recipes, AI assistant connector, other later phases
+- [Planned later](#planned-later): AI assistant connector, other later phases
 - [Open questions](#open-questions)
 
 ---
@@ -203,7 +203,8 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
   - **Hold a post until after departure:** a post or journal entry can wait to publish until the boat has left the place it describes, plus the usual public delay.
   - **The editor** is TipTap's own Simple Editor template: one page with a toolbar, photos uploaded in place, no title or summary fields (the browser works them out of the first heading and the first paragraph) and no slug (a post's page is found by its id).
   - **Publishing tools:** drafts, scheduled publishing, preview, revision history, and autosave that survives a dropped connection.
-  - Recipes will share the editor, categories, search, RSS and email sign-up ([recipes](#recipes)).
+  - **Recipes** are posts of the kind `recipe`, written like any post with the layout blocks (lists, cards, callouts, photos, a YouTube video); they have no fields of their own.
+  - **A print version** of a post (a print layout, so a recipe or an article prints on its own page) is wanted and not built.
 - **Why:** No comments (2026-12-07): moderation and spam work; rejected comments with moderation. The settings rows for hold-until-departure and for email sign-up and RSS were removed from the catalog until the feature is built (2026-12-15).
 - **Design:** [posts](architecture/content/posts.md) (draft for review) for the pages, [journal pages](architecture/site/journal-design.md), and for the editor, [post editor](architecture/site/post-editor.md); the public location rule is [gps-fix-privacy](architecture/tracking/gps-fix-privacy.md).
 - **Code:**
@@ -228,7 +229,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 
 - **Status:** Partial (2026-12-15). Built: sitemap, link previews, canonical addresses, structured data for the pages built so far. The visitor numbers are the Visit telemetry feature; subscriber consent is not built.
 - **Who sees it:** Public.
-- **What:** A sitemap, link previews (Open Graph) on every page, clean permanent addresses and structured data (the timelapse and recipes use it).
+- **What:** A sitemap, link previews (Open Graph) on every page, clean permanent addresses and structured data (the timelapse uses it).
   - **Visitor analytics that respect privacy:** built as [Visit telemetry](#visit-telemetry): nothing is stored on the visitor's device and no address is kept. **Legal:** a privacy policy, records of email consent, and data deletion on request, for subscribers and for visitors from the EU or California.
   - The HTML of the logbook may be revalidated instead of never stored (it is a static shell with no private data), and the logbook remembers its list in the tab.
 - **Why:** The logbook HTML revalidation (2026-12-09): Navin measured Back to `/logbook/` as slow because the HTML, settings, dashboard and list were fetched each time; nothing is cached server-side.
@@ -292,7 +293,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
   - **Visibility is by area and role, not per item.** Each area has a fixed list of roles that see it and that edit it:
     - *Public* (landing page, published blog and journal, the Boat page) seen by everyone, edited by Editor and Owner.
     - *Logbook* (projects, tasks, maintenance, equipment, ship's log) seen by Crew, Editor and Owner, edited by Editor and Owner.
-    - *Money* (budget, cost and invoice fields, purchase records) and *Documents* Editor and Owner only, apart from a Crew documents folder.
+    - *Money* (budget, cost and invoice fields, purchase records) Editor and Owner only.
     - *Admin* Owner only.
     - The server checks the role on every request and Static Web Apps route rules gate each area's pages; hiding something in the UI is not access control. Location privacy and photo location stripping are separate rules.
   - Roles are as fresh as the person's last sign-in. Crew access for a trip is removed by the Owner afterwards (Entra app roles have no automatic end date). Roles are not per vessel.
@@ -416,17 +417,17 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
   Webs/NashaSite/src/components/logbook/attach/
   ```
 
-### Documents library
+### Captain's Locker
 
-- **Status:** Planned (2026-12-15). Only PDFs on notes exist.
-- **Who sees it:** each document has an audience: Crew, Editor or Owner (the safety briefings are Crew). Editor and Owner add and change them.
-- **What:** **Documents:** PDF manuals, wiring diagrams, equipment documentation, invoices, survey reports. One list at `/documents/`; each document is a record (a title and a file) with the audience that may read it (Crew, Editor or Owner).
-- **Why:** Documents are Money-adjacent and hold personal paperwork, so they follow the area rule ([roles and area access](#roles-and-area-access)).
-- **Design:** [documents](architecture/content/documents.md) (draft for review).
+- **Status:** Planned (2026-12-21). Open item 173.
+- **Who sees it:** Public, with crew-only guides shown to a signed-in crew member. A card on the Boat page opens `/locker/`.
+- **What:** A page of cards in the site's theme, like the Captain's Locker at `bethecaptain.com/pages/locker`. A card is a **guide**: a post of the kind `guide`, written in the post editor with the layout blocks ([post blocks](architecture/content/post-blocks.md)) and drawn on its own sheet page with a title banner and a print layout. First two guides: the **Radio emergency protocol** (VHF channel 16: Mayday and Pan-Pan with fill-in lines) and the **Safety briefing** (ten boxes). A PDF, a link and a video are guides too: PDFs become an allowed file type on posts, with a `file` block.
+- **Why:** Navin writes and changes a guide on the site whenever he likes; no JSON files, build step or commit (Navin, 2026-12-21). It reuses the post editor, audiences, drafts and photo rules. Where equipment is stowed stays blank on a public guide (the public rule for the [Boat page](#the-boat-page)). Rejected: JSON files built into pages at site build (changing a card would need a commit and a deploy); a separate Documents library for PDFs and links (a second record type, editor and set of audiences: Navin dropped it 2026-12-21); an email sign-up for new guides (a list of people needs storage, consent and an unsubscribe).
+- **Design:** [locker](architecture/site/locker.md).
 - **Code:**
 
   ```text
-  Libs/NashaLib/Common/Media/  (note PDFs only)
+  Webs/NashaSite/src/lib/post-blocks/   (the six layout blocks, built)
   ```
 
 ### Visit telemetry
@@ -846,7 +847,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
     - **Crew and Private streams never go to YouTube** (an unlisted link is only a secret link anyone can pass on); they use our own relay, which serves tens of viewers.
     - The server manages YouTube through the YouTube Live Streaming API (creates, starts and ends broadcasts, sets privacy; switching away from Public ends the broadcast) and tells the boat where to send the stream.
     - The YouTube stream key is kept in Key Vault, given to the boat only while needed and changed regularly. YouTube saves recordings of past streams; a setting decides whether each is kept public, made private or deleted, because a saved recording can give away a past anchorage.
-    - Watch for copyrighted background music (a marina bar's) that can get a stream taken down. Live galley cooking sessions can stream the same way ([recipes](#recipes)).
+    - Watch for copyrighted background music (a marina bar's) that can get a stream taken down.
 - **Why:** YouTube for Public only (2026-12-07): YouTube pays to serve any number of viewers and unlisted links do not control access; rejected our own relay for everyone and a third-party service for everyone.
 - **Design:** none yet.
 - **Code:** none.
@@ -1051,19 +1052,6 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 
 ## Planned later
 
-### Recipes
-
-- **Status:** Planned (2026-12-15).
-- **Who sees it:** by area (Public when published).
-- **What:** **Recipes (galley cooking),** a new kind of content alongside blog posts, using the same editor, area visibility, categories, search, RSS and email sign-up.
-  - Each recipe has a short story or intro, ingredients with quantities, **servings that can be scaled**, steps, photos, preparation and cooking time.
-    - **galley tags** (one-pot, no-oven, induction or propane, passage-friendly, made from provisions, made from the day's catch); a **YouTube cooking video** (a link, or an embed from `youtube-nocookie.com` that loads only when someone presses play); a print-friendly version.
-    - **structured recipe data** (schema.org `Recipe`) for rich search results; later, **add the ingredients to the shopping list**.
-  - Optional: show the YouTube channel's latest videos automatically through the YouTube Data API.
-- **Why:** Galley cooking is part of the boat's story.
-- **Design:** none yet.
-- **Code:** none.
-
 ### AI assistant connector
 
 - **Status:** Planned (2026-12-15).
@@ -1107,5 +1095,5 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 8. **Map provider** for maps and the timelapse (decided: MapLibre with a PMTiles basemap; nautical chart overlays such as OpenSeaMap or NOAA charts are still to compare).
 9. **Email service** for sign-ups and alerts: Azure Communication Services Email is in use for sending; alternatives not needed yet.
 10. **Video service** for the cameras: Public is YouTube Live; Crew and Private need our own media server on Azure (Container Apps or a small virtual machine) or a managed service such as Cloudflare Stream or Mux (a managed service would break "Azure only").
-    - Also needed: how many cameras, the Starlink data plan, and whether the YouTube channel is set up for live streaming (it must be verified, and the first live stream may need a waiting period); the channel address is also needed for recipes.
+    - Also needed: how many cameras, the Starlink data plan, and whether the YouTube channel is set up for live streaming (it must be verified, and the first live stream may need a waiting period).
 11. Who receives the **off-Azure backups**, and where are they stored?

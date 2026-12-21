@@ -29,8 +29,6 @@ public enum Area
     Public = 0,
     Logbook = 1,
     Money = 2,
-    Documents = 3,
-    CrewDocuments = 4,
     Admin = 5,
 
     // Blog and journal posts: anyone may read (the post's own audience
@@ -46,8 +44,6 @@ public static class AreaRules
             Area.Public => Role.Public,
             Area.Logbook => Role.Crew,
             Area.Money => Role.Editor,
-            Area.Documents => Role.Editor,
-            Area.CrewDocuments => Role.Crew,
             Area.Admin => Role.Owner,
             Area.Content => Role.Public,
             _ => throw new ArgumentOutOfRangeException(

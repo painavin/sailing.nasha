@@ -84,4 +84,4 @@ Tests/NashaSite.Tests/unit/lib/post-blocks/<name>.test.ts  one file per block
 
 ## 7. Not in this trial
 
-The page template (title banner, cream paper, footer, print page), the `info` post kind, the Locker page and the boat page card, the Documents library cards, the radio card's lettered prefill, and any change to the server.
+The page template (title banner, cream paper, footer, print page), the `guide` post kind, the Locker page and the boat page card, the `file` block for PDFs, the radio card's lettered prefill, and any change to the server.

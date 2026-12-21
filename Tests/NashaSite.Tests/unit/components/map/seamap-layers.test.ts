@@ -59,13 +59,11 @@ function fakeMap(existing: string[]): SeamapTarget & { calls: string[] } {
 }
 
 describe('seamap wiring', () => {
-  it('reads our own PMTiles source and credits Open Waters and OpenStreetMap', () => {
+  it('reads our own PMTiles source and credits Open Waters once', () => {
     expect(parts.source.url).toBe('pmtiles:///basemap/seamap.pmtiles');
     expect(parts.source.type).toBe('vector');
     expect(parts.source.attribution).toBe(SEAMAP_CREDIT);
-    expect(SEAMAP_CREDIT).toBe(
-      '© Open Waters: Seamap, © OpenStreetMap contributors',
-    );
+    expect(SEAMAP_CREDIT).toBe('© Open Waters: Seamap');
   });
 
   it('uses the sprite sheet we serve, and no layer points at the chart source under another id', () => {

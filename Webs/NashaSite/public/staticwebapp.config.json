@@ -70,27 +70,6 @@
       }
     },
     {
-      "route": "/documents/crew",
-      "allowedRoles": ["crew", "editor", "owner"],
-      "headers": {
-        "Cache-Control": "no-store"
-      }
-    },
-    {
-      "route": "/documents/crew/*",
-      "allowedRoles": ["crew", "editor", "owner"],
-      "headers": {
-        "Cache-Control": "no-store"
-      }
-    },
-    {
-      "route": "/documents*",
-      "allowedRoles": ["editor", "owner"],
-      "headers": {
-        "Cache-Control": "no-store"
-      }
-    },
-    {
       "route": "/api/stats/lifetime",
       "headers": {
         "Cache-Control": "public, max-age=60"

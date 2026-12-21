@@ -4,6 +4,8 @@
 
 | # | Item | Closed |
 |---|---|---|
+| 174 | Leftovers of the dropped Documents library: done 2026-12-21. The `Documents` and `CrewDocuments` access areas, their tests, the `/documents*` route rules and the `/documents` signed-in page entry are removed; `security.md`, `site-plumbing.md` and `features.md` follow; the crew role's description no longer says "crew documents" | 2026-12-21 |
+| 159 | Documents library: dropped by Navin 2026-12-21. A PDF, a link and a video become guides in the Captain's Locker ([locker](../architecture/site/locker.md), #173): PDFs get a `file` block and an allowed file type on posts, so there is one record type, one editor and one set of audiences. The design document, the feature entry and the README row are removed; the two unused access areas are #174 | 2026-12-21 |
 | 142 | Delay and real-time wording on the public site: closed by Navin 2026-12-20 with no change to the site. An agent listed 17 places and applied the recommended wording on `agent/delay-wording`; Navin discarded it and wants the current wording kept, so nothing from it is in main | 2026-12-20 |
 | 147 | Leftovers from retiring plan.md: closed by Navin 2026-12-20. `/api/health` stays as it is (version and environment shown); the LICENSE stays MIT with nothing to decide; the "Phase N" wording in comments is left; the Phase 0 checks found CI green and the budget `svnasha-budget` in place (150 USD monthly) | 2026-12-20 |
 | 158 | Blog and journal posts, leftovers: closed by Navin 2026-12-20. The live Cosmos post-store test (no test account exists) and the `pnpm audit` re-check (waits on `svgo`) moved to the Future todo as #172 | 2026-12-20 |

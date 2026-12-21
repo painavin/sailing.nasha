@@ -24,7 +24,7 @@
 }
 
 @theme {
-  --font-display: 'Bodoni Moda Variable', 'Bodoni 72', 'Didot', Georgia, serif;
+  --font-display: 'Source Serif 4 Variable', Georgia, serif;
   --font-sans:
     'Figtree Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI',
     Roboto, sans-serif;
@@ -175,10 +175,9 @@
   letter-spacing: -0.01em;
   line-height: 1.05;
   /*
-   * Bodoni's large optical sizes have hairlines that vanish on screens; page
-   * 4's letters are sturdier.
+   * Pin a text-leaning optical size so headings stay sturdy on phones.
    */
-  font-variation-settings: 'opsz' 10;
+  font-variation-settings: 'opsz' 20;
 }
 
 /* A returning signed-in visitor: keep the checking-state Sign in link's space
