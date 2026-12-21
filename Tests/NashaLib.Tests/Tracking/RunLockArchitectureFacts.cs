@@ -156,10 +156,6 @@ public sealed class RunLockArchitectureFacts
             "Nasha:Maintenance:DueBy",
             "Nasha:Maintenance:RemindDays",
             "Nasha:Map:TimelapseOverlays",
-            "Nasha:Share:DefaultContent",
-            "Nasha:Share:DefaultExpiryDays",
-            "Nasha:Share:Manage",
-            "Nasha:Share:PasswordByDefault",
             "Nasha:Tracking:FastStoreDays",
             "Nasha:Tracking:PollMinutes"
         );
@@ -199,7 +195,6 @@ public sealed class RunLockArchitectureFacts
         Allow(
             "Roles and people; no run reads them.",
             "Nasha:People:AuditLog",
-            "Nasha:People:CrewAccessByDates",
             "Nasha:People:Invitations",
             "Nasha:People:RoleList",
             "Nasha:People:Roles",

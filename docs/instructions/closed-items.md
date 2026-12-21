@@ -1,9 +1,11 @@
 # Closed items
 
-> Last updated: 2026-12-18. What was closed, one row per item, newest first. The live list is [open-items.md](open-items.md).
+> Last updated: 2026-12-21. What was closed, one row per item, newest first. The live list is [open-items.md](open-items.md).
 
 | # | Item | Closed |
 |---|---|---|
+| 183 | Share links, crew-access dates and the Sailing guide anchor, code leftovers: the four `Nasha:Share:*` settings and `Nasha:People:CrewAccessByDates` are removed from the settings catalog, the settings reference is regenerated, the tests follow, and the Our Story comment points to the Locker | 2026-12-21 |
+| 180 | Block tests failed the strict type check (63 errors in six test files): fixed with small typed helpers in `unit/lib/post-blocks/support.ts`; `tsc` is clean and the 95 block tests pass | 2026-12-21 |
 | 174 | Leftovers of the dropped Documents library: done 2026-12-21. The `Documents` and `CrewDocuments` access areas, their tests, the `/documents*` route rules and the `/documents` signed-in page entry are removed; `security.md`, `site-plumbing.md` and `features.md` follow; the crew role's description no longer says "crew documents" | 2026-12-21 |
 | 159 | Documents library: dropped by Navin 2026-12-21. A PDF, a link and a video become guides in the Captain's Locker ([locker](../architecture/site/locker.md), #173): PDFs get a `file` block and an allowed file type on posts, so there is one record type, one editor and one set of audiences. The design document, the feature entry and the README row are removed; the two unused access areas are #174 | 2026-12-21 |
 | 142 | Delay and real-time wording on the public site: closed by Navin 2026-12-20 with no change to the site. An agent listed 17 places and applied the recommended wording on `agent/delay-wording`; Navin discarded it and wants the current wording kept, so nothing from it is in main | 2026-12-20 |

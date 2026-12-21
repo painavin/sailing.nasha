@@ -24,13 +24,13 @@
 - **Feature:** [Captain's Locker](../features.md#captains-locker), design [locker](../architecture/site/locker.md) (draft for review). **Decided (Navin, 2026-12-21):** a Locker card is a post of the new kind `guide`, written in the post editor with the six layout blocks (built and committed, `2335faea`); `/locker/` lists the guides; a card on the Boat page opens it; a guide opens on a sheet page with a title banner and a print layout. A PDF, a link and a video are guides too: PDFs become an allowed file type on posts, with a `file` block; the Documents library (was #159) is dropped. The radio emergency protocol exists as a Draft in Navin's local database.
 - **Branches kept:** `agent/post-blocks-integration` holds the temporary trial pages (`/trial/blocks/`, the three sample bodies) and the six block branches; delete only when Navin says.
 - **Found by the block agents:** the unit tests run in `node` with no DOM library (adding jsdom or `@tiptap/html` is Navin's call); the site has no print styles (the sheet template brings the first); the e2e edits to `journal-editor.spec.ts` (table actions, New post) were only read, not run.
-- **Built (2026-12-21):** `agent/locker-guides`, commit `feb64233`, 68 files. Done: kind `guide`, `excludeKind` journal filter, PDFs on posts, `file` block, `/locker/`, sheet page and print styles, Boat card, tests, docs. Not seen in a browser yet.
+- **Built and pushed (2026-12-21):** committed to `main`; the branch `agent/locker-guides` is a leftover. Done: kind `guide`, `excludeKind` journal filter, PDFs on posts, `file` block, `/locker/`, sheet page and print styles, Boat card, tests, docs. Not seen in a browser yet.
 - **Waits on:** Claude: start a demo server for Navin; Navin: look at it, say when to merge, write the two first guides in the editor (not seeded), whether to add a DOM test library.
 
-### 176. Locker: tests and checks not run (Claude, 2026-12-21)
+### 176. Locker: a print check not done (Claude, 2026-12-21)
 
-- The agent could not run Playwright: the new `e2e/locker.spec.ts` (18 tests), the `excludeKind` assertion in `journal.spec.ts` and the PDF test in `journal-editor.spec.ts` have only been read. The print layout (hidden header and footer, light colours, page breaks) has not been seen in a browser; `astro check` and `scripts/check.sh` were not run.
-- **Waits on:** Claude: run the full `pnpm test:e2e` and look at a print preview before any push.
+- The full `pnpm test:e2e` ran green on 2026-12-21 (485 passed, 7 skipped, none failed), including the 18 Locker specs. Still not seen in a browser: the print layout (hidden header and footer, light colours, page breaks) and `astro check`.
+- **Waits on:** Claude: a print preview check, with Navin's look at the Locker.
 
 ### 177. Locker: the Cosmos list query is unproven (Claude, 2026-12-21)
 
@@ -47,15 +47,21 @@
 - The tab follows the page path (a dist test enforces it), so `/locker/` highlights nothing. An override broke `site-shell.test.ts` and was removed.
 - **Waits on:** Navin: leave it, or have the tab rule know the Locker belongs to the Boat tab.
 
-### 180. Existing block tests fail the strict type check (Claude, 2026-12-21)
-
-- `tsc -p Tests/NashaSite.Tests/tsconfig.json` reports "possibly undefined" in `blank.test.ts`, `callout.test.ts` and others (there before the Locker work).
-- **Waits on:** Claude: fix the tests' types (small).
-
 ### 181. A print version of a journal post (Claude, 2026-12-21)
 
 - **Decided (Navin, 2026-12-21):** the only recipe-related feature wanted. Printing a Journal post page (blog, journal or recipe) prints the post on its own, with no header, footer or menus, light colours and the blocks' page breaks honoured, and a Print button. The Locker's `sheet.css` on `agent/locker-guides` is the first print layout and can be shared.
 - **Waits on:** Claude: start after the Locker branch is merged (it touches the same styles); Navin: the word to start.
+
+### 182. Float plan as a Locker guide: what happens to the overdue alarm (Navin, 2026-12-21)
+
+- **Decided (Navin, 2026-12-21):** the float plan and the emergency information are guides in the Locker, not a feature. A guide is text with fill-in lines, so the server cannot know the destination or the expected arrival.
+- **Open:** [alarms.md](../architecture/notify/alarms.md) (section 5, the "float plan overdue" alarm and the Lookout alert), the settings `Nasha:Alerts:FloatPlanLookout` and `FloatPlanMarginMinutes`, and the Lookout role text ("emergency information, float plans") all assume a stored float plan. Drop the overdue alarm and those settings, or keep a minimal stored float plan (destination and expected arrival) that feeds the alarm. A safety alarm is never removed as a side effect, so nothing was changed.
+- **Waits on:** Navin: drop the alarm, or keep a minimal stored float plan; and whether the Lookout reads Crew guides.
+
+### 184. Named guide addresses (an agent, 2026-12-21)
+
+- **Decided (Navin, 2026-12-21):** a guide may be given a fixed name instead of an auto-made id, so `/locker/guide/?id=sailing-with-us` is a stable link (Our Story's "Sailing with us" button, the float plan and emergency sheets). Only guides; other kinds keep ULIDs.
+- **Waits on:** an agent (`agent/guide-names`), launched 2026-12-21; then Navin: write the guides `sailing-with-us`, `float-plan` and `emergency-information`.
 
 ## Future todo
 

@@ -334,50 +334,6 @@ public static class SettingsCatalog
                 true,
                 "tracking/gps-fix-privacy.md section 13"
             ),
-            Duration(
-                "Nasha:Share:DefaultExpiryDays",
-                Privacy,
-                "Share links",
-                "Default expiry",
-                "New share links stop working after this long.",
-                30,
-                "days",
-                1,
-                365,
-                "features.md#share-links"
-            ),
-            Bool(
-                "Nasha:Share:PasswordByDefault",
-                Privacy,
-                "Share links",
-                "Ask for a password by default",
-                "New share links start with a password field filled in.",
-                true,
-                "features.md#share-links"
-            ),
-            Toggles(
-                "Nasha:Share:DefaultContent",
-                Privacy,
-                "Share links",
-                "What a new link shows",
-                "The starting choices when you make a link for a follower.",
-                "features.md#share-links",
-                [
-                    ("Live position", false),
-                    ("Track", false),
-                    ("Conditions", true),
-                    ("Photos", true),
-                ]
-            ),
-            Action(
-                "Nasha:Share:Manage",
-                Privacy,
-                "Share links",
-                "Existing links",
-                "See, revoke and read the use log of every link. Every use is logged.",
-                "Manage links",
-                "features.md#share-links"
-            ),
             Bool(
                 "Nasha:Cameras:OnlyUnderway",
                 Privacy,
@@ -1026,15 +982,6 @@ public static class SettingsCatalog
                 [],
                 "settings/settings.md section 1; features.md#crew-onboarding-and-sensitive-data",
                 itemPattern: Email
-            ),
-            Bool(
-                "Nasha:People:CrewAccessByDates",
-                People,
-                "Crew",
-                "Crew access follows dates aboard",
-                "Crew access switches on for their dates and off afterwards.",
-                true,
-                "features.md#crew-onboarding-and-sensitive-data"
             ),
             Action(
                 "Nasha:People:AuditLog",

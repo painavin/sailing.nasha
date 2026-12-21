@@ -1,6 +1,6 @@
 # SV Nasha: features
 
-> Last updated: 2026-12-21 (the Ship's log and the Recipes feature are dropped: a recipe is a plain post; the Documents library is dropped; the Locker; earlier: 2026-12-20; the escalation rules for a real alarm; a Reprocess deletes a stored document with no readable start and end, and judges one with a single readable time by that time; the Reprocess is a Process from the oldest GPS fix that never overwrites what the Owner set). The one list of what we build and why.
+> Last updated: 2026-12-21 (Share links dropped; Sailing with us and the float plan and emergency page become Locker guides; crew onboarding simplified; a Boat devices section; the Ship's log and the Recipes feature are dropped: a recipe is a plain post; the Documents library is dropped; the Locker; earlier: 2026-12-20; the escalation rules for a real alarm; a Reprocess deletes a stored document with no readable start and end, and judges one with a single readable time by that time; the Reprocess is a Process from the oldest GPS fix that never overwrites what the Owner set). The one list of what we build and why.
 > Replaces the requirements list and the decision log, which are history in git.
 > Flow: **feature** (this document: what we build and why) -> **architecture document** (how it is built, under [`docs/architecture/`](architecture/)) -> **code and tests**, which cite the architecture document and section in the `Reference` block of their file header.
 > Reopen nothing recorded in a Why line without Navin. A change goes in as a dated note on the feature, never as a silent edit; a reversed choice keeps the old reasoning under a "Was:" line.
@@ -29,11 +29,12 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 
 ## Contents
 
-- [Public site](#public-site): landing page and Our Story, the Boat page, brand and themes, tabs and header, stats page, season timelapse, public site values, blog and journal, share links, search engines and privacy policy
+- [Public site](#public-site): landing page and Our Story, the Boat page, brand and themes, tabs and header, stats page, season timelapse, public site values, blog and journal, search engines and privacy policy
 - [Sign-in and roles](#sign-in-and-roles): sign-in and account, roles and area access, people administration
-- [Logbook](#logbook): projects tasks and notes, dashboard and search, photos and PDF attachments, equipment register, maintenance and safety expiry, Sailing with us guide, crew onboarding
+- [Logbook](#logbook): projects tasks and notes, dashboard and search, photos and PDF attachments, equipment register, maintenance and safety expiry, crew onboarding
 - [Location and passages](#location-and-passages): public passages and location privacy, GPS fix intake, passage log, Where we are, basemap and place names
-- [Boat link and alarms](#boat-link-and-alarms): alarm delivery, alarm rules and escalation, float plans and emergency page, boat check-in, Signal K data and charts, remote commands and boat state, cameras
+- [Alarms](#alarms): alarm delivery, alarm rules and escalation
+- [Boat devices](#boat-devices): NMEA 2000 connection, device gateway, boat check-in, Signal K data and charts, remote commands and boat state, cameras
 - [Platform and ways of working](#platform-and-ways-of-working): audit log, export and backups, vessels and sale, owner settings, monitoring and diagnostics, time and dates, domain and email, accessibility and speed, hosting and cost, ways of working
 - [Planned later](#planned-later): AI assistant connector, other later phases
 - [Open questions](#open-questions)
@@ -44,7 +45,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 
 ### Landing page and Our Story
 
-- **Status:** Partial (2026-12-15). Built: the landing page, Our Story, the name's story, the meanings, photos, the Crew section, the stats bar. Not built: a background video; "Sailing with us" is "coming soon".
+- **Status:** Partial (2026-12-15). Built: the landing page, Our Story, the name's story, the meanings, photos, the Crew section, the stats bar. Not built: a background video; the "Sailing with us" button is "coming soon" until its Locker guide is written.
 - **Who sees it:** Public.
 - **What:**
   - A **beautiful** landing page, the boat's public face. The name is shown as "SV Nasha". It tells the name's story: **Na**vin + **Sha**nnon.
@@ -155,7 +156,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 
 ### Season timelapse
 
-- **Status:** Partial (2026-12-15). Built: the season card on the stats page (a calendar year in the boat's zone, speed controls, colour by speed, a draggable timeline, the Live panel). Not built: a single-passage replay, every track ever sailed, journal entries and photos on the map, speed and wind overlays, share links, MP4 export, stored pre-computed tracks.
+- **Status:** Partial (2026-12-15). Built: the season card on the stats page (a calendar year in the boat's zone, speed controls, colour by speed, a draggable timeline, the Live panel). Not built: a single-passage replay, every track ever sailed, journal entries and photos on the map, speed and wind overlays, MP4 export, stored pre-computed tracks.
 - **Who sees it:** Public (delayed, zones trimmed) and Crew (exact).
 - **What:** **Timelapse, a headline feature:** replay a single passage, a season or every track ever sailed as an animated track on the map, with speed controls and a draggable timeline.
   - journal entries and photos appear where they were taken; optional overlays for boat speed and wind; replays can be shared through a link and later exported as a video (MP4) for social media.
@@ -216,14 +217,6 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
     lib/post-extensions.ts, post-text.ts, ulid.ts
   ```
 
-### Share links
-
-- **Status:** Planned (2026-12-15).
-- **Who sees it:** anyone holding a link; made by the Owner or an Editor.
-- **What:** **Share links** for followers without an account. Each link is private, can be revoked, has an optional expiry date and password, and is limited to what you choose: live position, track, conditions, photos. Every use of a link is logged.
-- **Why:** Followers should not need an account. A shared position must still follow [the location privacy rules](#public-passages-and-location-privacy).
-- **Design:** none yet.
-- **Code:** none.
 
 ### Search engines and privacy policy
 
@@ -421,7 +414,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 
 - **Status:** Built and committed to `main` (2026-12-21), not deployed. Open item 173. The two first guides are written by Navin in the editor; the sections are future work (#175).
 - **Who sees it:** Public, with crew-only guides shown to a signed-in crew member. A card on the Boat page opens `/locker/`.
-- **What:** A page of cards in the site's theme, like the Captain's Locker at `bethecaptain.com/pages/locker`. A card is a **guide**: a post of the kind `guide`, written in the post editor with the layout blocks ([post blocks](architecture/content/post-blocks.md)) and drawn on its own sheet page with a title banner and a print layout. First two guides: the **Radio emergency protocol** (VHF channel 16: Mayday and Pan-Pan with fill-in lines) and the **Safety briefing** (ten boxes). A PDF, a link and a video are guides too: PDFs become an allowed file type on posts, with a `file` block.
+- **What:** A page of cards in the site's theme, like the Captain's Locker at `bethecaptain.com/pages/locker`. A card is a **guide**: a post of the kind `guide`, written in the post editor with the layout blocks ([post blocks](architecture/content/post-blocks.md)) and drawn on its own sheet page with a title banner and a print layout. First two guides: the **Radio emergency protocol** (VHF channel 16: Mayday and Pan-Pan with fill-in lines) and the **Safety briefing** (ten boxes). A PDF, a link and a video are guides too: PDFs become an allowed file type on posts, with a `file` block. **More guides to write:** **Sailing with us** (rules aboard, what to bring, what the boat provides, shared costs and the food kitty, how to get to the boat, what happens if someone leaves early, and that two cats, Irish and Saoirse, live aboard so people with allergies know before they apply), opened from the "Sailing with us" button on Our Story; a **Float plan** sheet (destination, expected arrival, people aboard, with fill-in lines); and an **Emergency information** sheet (MMSI, call sign, EPIRB ID, a description of the hull and its colours, life raft and safety gear, people aboard, medical notes, emergency contacts), for Crew and the Lookout.
 - **Why:** Navin writes and changes a guide on the site whenever he likes; no JSON files, build step or commit (Navin, 2026-12-21). It reuses the post editor, audiences, drafts and photo rules. Where equipment is stowed stays blank on a public guide (the public rule for the [Boat page](#the-boat-page)). Rejected: JSON files built into pages at site build (changing a card would need a commit and a deploy); a separate Documents library for PDFs and links (a second record type, editor and set of audiences: Navin dropped it 2026-12-21); an email sign-up for new guides (a list of people needs storage, consent and an unsubscribe).
 - **Design:** [locker](architecture/site/locker.md).
 - **Code:**
@@ -505,40 +498,19 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
   Libs/NashaLib/Settings/Domain/SettingsCatalog.cs  (entries only)
   ```
 
-### Sailing with us guide
-
-- **Status:** Planned (2026-12-15). "Sailing with us" is "coming soon" on Our Story.
-- **Who sees it:** Public or Crew, set per page; Editors maintain it.
-- **What:** A **"Sailing with us" section** for prospective and new crew:
-  - **rules aboard** (safety, watch-keeping, alcohol and drugs, smoking, saving water and power, using the electric heads and what can't be flushed, quiet hours).
-  - **what to bring** (soft bags rather than hard cases, non-marking shoes, foul-weather gear, seasickness remedies, passport and visas).
-  - what the boat provides.
-  - shared costs and the food kitty.
-  - how to get to the boat.
-  - what happens if someone leaves early.
-  - and **two cats live aboard**, Irish and Saoirse, so people with allergies need to know before they apply.
-- **Why:** New crew should know the rules and the cats before they apply.
-- **Design:** none yet.
-- **Code:**
-
-  ```text
-  Webs/NashaSite/src/pages/our-story/index.astro  (placeholder)
-  ```
 
 ### Crew onboarding and sensitive data
 
-- **Status:** Planned (2026-12-15). Privacy-critical: design and review before building.
-- **Who sees it:** the Owner (sensitive data); the Lookout sees medical details during an emergency.
-- **What:**
-  - **Application form:** sailing experience, certifications, swimming ability, **medical conditions and allergies**, diet, medications, emergency contact, travel insurance, and the dates they're available.
-  - **Onboarding steps,** each with its status: invited or applied; reviewed by the Owner; approved; documents signed; a pre-arrival checklist completed (packing, travel, documents); **Crew access switches on for the dates aboard** and is removed by the Owner afterwards.
-  - **Signing documents online:** for example a waiver and assumption of risk, a crew agreement, the rules aboard, photo and social media consent, and medical disclosure with consent to emergency treatment.
-    - Each signature records the typed name and the person's explicit agreement; the time, and the IP address and browser; and **the exact version of the document**, with a hash of its content. A **PDF copy** is emailed to both sides.
-    - When a document changes, crew sign it again.
-  - **Sensitive crew data** (passport details, medical information) is **encrypted** and visible only to the Owner; medical details are also shown to the Lookout during an emergency. It is **deleted automatically** a set time after the trip, unless the person agrees to keep it. Crew details feed the **people aboard** list on float plans, the emergency page and border-crossing crew lists.
-  - **Consent before people appear publicly:** guests, crew and **especially children** appear in Public content only with their consent, recorded per person. Faces can be blurred, or the person left untagged.
-  - **Legal review:** a **maritime lawyer** should review the waiver and the crew agreement. On a recreational boat, money from crew must stay a **voluntary share of actual trip costs** (fuel, food, supplies); otherwise the boat may count as **carrying passengers for hire** under US Coast Guard rules, which requires a licensed captain. The site records contributions against actual costs.
-- **Why:** Crew access has no automatic end date because Entra app roles have none; removing crew by hand is fine at a handful of people.
+- **Status:** Planned (2026-12-21). A simple version; privacy still comes first, so the design is reviewed before building.
+- **Who sees it:** the Owner (the answers); the Lookout sees the allergies, medical notes and emergency contact of the people aboard during an emergency.
+- **What:** one short **crew form** a person fills in once on the site:
+  - name, sailing experience and certifications, swimming ability, **allergies and medical notes**, diet, emergency contact, and the dates they expect to be aboard.
+  - The Owner reads the answers, **gives the Crew role by hand** in People administration and **removes it by hand afterwards**. There is no onboarding workflow, no approval steps and no access that switches on and off by date.
+  - **Deletion:** the Owner deletes a person's answers when the trip is over. Nothing is deleted automatically.
+  - **No passport details and no payments are collected.**
+  - **No online signing.** A waiver or the rules aboard, if wanted, are guides in the [Captain's Locker](#captains-locker) that people read and sign on paper. No legal review or consent system is built here; asking a person's permission before they appear in a photo or a post is done in person.
+- **Why:** Navin wants it simple, without lawyers or legal machinery (2026-12-21). The answers are personal data, so they are kept to the Owner and an emergency reader and are never in a public page or a cacheable answer.
+  - Was (2026-12-15): an application with onboarding steps, online signing with the typed name, IP address, browser and a hash of the document version, a PDF copy by email, encrypted passport and medical data deleted automatically after the trip, per-person consent for public photos and a maritime lawyer's review of the waiver and the crew agreement. Dropped as too heavy for a handful of crew.
 - **Design:** none yet (write it, and have it reviewed, before building).
 - **Code:** none.
 
@@ -694,7 +666,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 
 ---
 
-## Boat link and alarms
+## Alarms
 
 ### Alarm delivery
 
@@ -752,26 +724,28 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
   Libs/NashaLib/Notify/Domain/EscalationMachine.cs
   ```
 
-### Float plans and emergency page
 
-- **Status:** Planned (2026-12-15). The Lookout role and settings exist.
-- **Who sees it:** Editors enter; the Lookout and Crew read.
-- **What:** **Float plan:** before a passage an Editor enters the destination, expected arrival time and people aboard.
-  - If the boat has not arrived by that time plus a margin, the server **alerts a chosen Lookout**. **Emergency information page** for Crew and the Lookout, holding what a search-and-rescue service asks for:
-    - MMSI and call sign, EPIRB ID.
-    - a description of the hull and its colours, with photos.
-    - life raft and safety gear.
-    - people aboard (from the float plan).
-    - medical notes.
-    - emergency contacts.
-    - and links to the current float plan and the latest position.
-- **Why:** Someone ashore must be able to raise the alarm when the boat does not arrive.
-- **Design:** none yet; safety-critical, write the state machine in `NashaLib/Domain` first ([alarms](architecture/notify/alarms.md)).
-- **Code:**
+---
 
-  ```text
-  Libs/NashaLib/Common/Domain/Roles.cs  (the role only)
-  ```
+## Boat devices
+
+### NMEA 2000 connection
+
+- **Status:** Planned (2026-12-21).
+- **Who sees it:** the Owner (the installation); the data it carries is shown by [Signal K data and charts](#signal-k-data-and-charts).
+- **What:** the boat's NMEA 2000 network (the instruments and sensors that publish engines, tanks, wind, depth and batteries) read onto the boat's Signal K server, so the data can reach the site through the [device gateway](#device-gateway).
+- **Why:** the boat's data starts on its instrument network; the site can only show what is read from it. The devices are built to meet the server contract, so the server work does not wait for them.
+- **Design:** none yet.
+- **Code:** none.
+
+### Device gateway
+
+- **Status:** Planned (2026-12-21).
+- **Who sees it:** the Owner.
+- **What:** the program on the boat (Signal K or Node-RED on the Victron Cerbo GX) that sends the boat's data to the server every few seconds by [boat check-in](#boat-check-in), receives remote commands, and keeps its own list of allowed commands and safety limits and its own direct alerts, so a safety alarm never depends on the site.
+- **Why:** one place on the boat talks to the server over one authenticated route; the server contract is written first and the gateway is built to meet it.
+- **Design:** the server side is [boat check-in](architecture/boat/boat-checkin.md); the gateway itself none yet.
+- **Code:** none.
 
 ### Boat check-in
 

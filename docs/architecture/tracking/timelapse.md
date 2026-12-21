@@ -1,7 +1,7 @@
 # Season timelapse
 
 > Feature: [Season timelapse](../../features.md#season-timelapse).
-> Last updated: 2026-12-11. The Season timelapse card on the stats page and the two endpoints behind it.
+> Last updated: 2026-12-21 (share link dropped). Earlier: 2026-12-11. The Season timelapse card on the stats page and the two endpoints behind it.
 
 What is built is under [season timelapse](../../features.md#season-timelapse) in the features. The privacy rules themselves are not repeated here: they are in [GPS fix privacy](gps-fix-privacy.md) (the rules) and [GPS fix serving §5](gps-fix-serving.md#5-the-anonymous-passages-endpoint) (the endpoint).
 
@@ -60,7 +60,7 @@ The crew year is bounded by the segments call's simplification to 5,000 points i
 
 ## 5. Not built
 
-A single-passage replay, every track ever sailed, journal entries and photos on the map, speed and wind overlays, a share link, an MP4 export, a stored or pre-computed track per year, and a landing-page version. The map draws the Legs with MapLibre and a playhead marker, not the deck.gl `TripsLayer` that [tech stack](../tech-stack.md) proposed.
+A single-passage replay, every track ever sailed, journal entries and photos on the map, speed and wind overlays, an MP4 export, a stored or pre-computed track per year, and a landing-page version. The map draws the Legs with MapLibre and a playhead marker, not the deck.gl `TripsLayer` that [tech stack](../tech-stack.md) proposed.
 
 ## 6. Switching years
 

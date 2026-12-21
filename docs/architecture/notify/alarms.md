@@ -1,7 +1,7 @@
 # Alarms
 
-> Feature: [Alarm rules and escalation](../../features.md#alarm-rules-and-escalation), [Alarm delivery](../../features.md#alarm-delivery), [Float plans and emergency page](../../features.md#float-plans-and-emergency-page).
-> Last updated: 2026-12-20. Safety-critical. The sending side is built ([alarm-delivery](alarm-delivery.md)); the alarm sources, the watchdog and float plans are **planned**: this document is the design they are built to, taken from the feature, not from code. Anything here marked "planned" does not exist yet. Every change to safety logic needs xUnit tests for a missed acknowledgement, a late or duplicate event, a clock jump, the boat going offline and a value on the threshold.
+> Feature: [Alarm rules and escalation](../../features.md#alarm-rules-and-escalation), [Alarm delivery](../../features.md#alarm-delivery).
+> Last updated: 2026-12-21 (the float plan feature entry is now a Locker guide; this document still holds the float plan overdue alarm, see the open items). Earlier: 2026-12-20. Safety-critical. The sending side is built ([alarm-delivery](alarm-delivery.md)); the alarm sources, the watchdog and float plans are **planned**: this document is the design they are built to, taken from the feature, not from code. Anything here marked "planned" does not exist yet. Every change to safety logic needs xUnit tests for a missed acknowledgement, a late or duplicate event, a clock jump, the boat going offline and a value on the threshold.
 
 Code today: `Libs/NashaLib/Notify/Domain/EscalationMachine.cs` (not wired to any source), `Libs/NashaLib/Notify/Domain/TestAlarmMachine.cs` (the test alarm), `Libs/NashaLib/Notify/` (Pushover, recipients).
 

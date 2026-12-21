@@ -308,7 +308,7 @@ public sealed partial class SettingsReferenceFacts
         );
         Assert.Contains("| on |", text, StringComparison.Ordinal);
         Assert.Contains("| off |", text, StringComparison.Ordinal);
-        Assert.Contains("| 30 days |", text, StringComparison.Ordinal);
+        Assert.Contains("| 14 days |", text, StringComparison.Ordinal);
         Assert.Contains("| 30 knots |", text, StringComparison.Ordinal);
 
         // A sensitive text default (an address) would be hidden, never printed.

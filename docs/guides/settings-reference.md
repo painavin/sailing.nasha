@@ -7,18 +7,18 @@
 Every setting of the site and its default value. The catalog is the only source of defaults; link here (for example `settings-reference.md#nasha-public-holdbacknm`) instead of restating one.
 An anchor is the key in lower case with every character that is not a letter or a digit replaced by `-`.
 
-**104 settings:** 51 wired, 39 coming soon, 14 shown only (facts and links).
+**99 settings:** 51 wired, 34 coming soon, 14 shown only (facts and links).
 
 ## Contents
 
 | Area | Settings | Wired |
 |---|---|---|
 | [General](#area-general) | 4 | 3 |
-| [Public and privacy](#area-public) | 16 | 3 |
+| [Public and privacy](#area-public) | 12 | 3 |
 | [Map and tracking](#area-map) | 23 | 20 |
 | [Projects](#area-projects) | 8 | 6 |
 | [Media](#area-media) | 7 | 7 |
-| [People and access](#area-people) | 6 | 0 |
+| [People and access](#area-people) | 5 | 0 |
 | [Alerts and devices](#area-alerts) | 21 | 4 |
 | [Advanced](#area-advanced) | 10 | 8 |
 | [About](#area-about) | 9 | 0 |
@@ -87,15 +87,6 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 | Setting | Key | Kind | Default | Range or choices | Unit | Status | Who may edit | What it does | Used by | Notes | Design |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | <a id="nasha-public-aisreminder"></a>AIS reminder | `Nasha:Public:AisReminder` | Value | on | on or off | - | Coming soon | Owner | Remind me that while AIS transmits, her exact position is public on ship-tracking sites. | none yet | provisional default | tracking/gps-fix-privacy.md section 13 |
-
-### Share links
-
-| Setting | Key | Kind | Default | Range or choices | Unit | Status | Who may edit | What it does | Used by | Notes | Design |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| <a id="nasha-share-defaultexpirydays"></a>Default expiry | `Nasha:Share:DefaultExpiryDays` | Value | 30 days | 1 to 365 | days | Coming soon | Owner | New share links stop working after this long. | none yet | provisional default | features.md#share-links |
-| <a id="nasha-share-passwordbydefault"></a>Ask for a password by default | `Nasha:Share:PasswordByDefault` | Value | on | on or off | - | Coming soon | Owner | New share links start with a password field filled in. | none yet | provisional default | features.md#share-links |
-| <a id="nasha-share-defaultcontent"></a>What a new link shows | `Nasha:Share:DefaultContent` | Value | Live position: off, Track: off, Conditions: on, Photos: on | up to 100 items | - | Coming soon | Owner | The starting choices when you make a link for a follower. | none yet | provisional default | features.md#share-links |
-| <a id="nasha-share-manage"></a>Existing links | `Nasha:Share:Manage` | Action | Manage links | 1 to 500 characters | - | Coming soon | Owner | See, revoke and read the use log of every link. Every use is logged. | none yet | - | features.md#share-links |
 
 ### Cameras
 
@@ -241,12 +232,6 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 | Setting | Key | Kind | Default | Range or choices | Unit | Status | Who may edit | What it does | Used by | Notes | Design |
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | <a id="nasha-people-invitations"></a>Invitations | `Nasha:People:Invitations` | Value | none | up to 100 items; each item matches `^[^@\s]+@[^@\s]+\.[^@\s]+$` | - | Coming soon | Owner | Invite a person and choose their role. | none yet | provisional default | settings/settings.md section 1; features.md#crew-onboarding-and-sensitive-data |
-
-### Crew
-
-| Setting | Key | Kind | Default | Range or choices | Unit | Status | Who may edit | What it does | Used by | Notes | Design |
-|---|---|---|---|---|---|---|---|---|---|---|---|
-| <a id="nasha-people-crewaccessbydates"></a>Crew access follows dates aboard | `Nasha:People:CrewAccessByDates` | Value | on | on or off | - | Coming soon | Owner | Crew access switches on for their dates and off afterwards. | none yet | provisional default | features.md#crew-onboarding-and-sensitive-data |
 
 ### Audit
 
