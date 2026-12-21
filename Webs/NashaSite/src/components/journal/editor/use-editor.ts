@@ -25,8 +25,10 @@ import type { ApiFailure } from '../../logbook/data/logbook-api';
 import type { PostMediaResponse, PostResponse, PostState } from '../post-model';
 import type { JournalApi } from '../journal-api';
 import {
+  ADDRESS_TAKEN,
   AUTOSAVE_DELAY_MS,
   autosaves,
+  checkAddressName,
   checkForm,
   formOf,
   hasContent,
@@ -55,6 +57,9 @@ export interface EditorSnapshot {
   exists: boolean;
   // The server's state; null for a post not yet made.
   state: PostState | null;
+  // A new guide's chosen address (empty: the generated id is used). Fixed once
+  // the post exists.
+  addressName: string;
   form: PostForm;
   media: PostMediaResponse[];
   status: Status;
@@ -80,6 +85,7 @@ export interface UseEditorOptions {
 }
 
 export interface EditorActions {
+  setAddressName: (name: string) => void;
   edit: (patch: Partial<PostForm>) => void;
   publish: () => void;
   unpublish: () => void;
@@ -112,6 +118,7 @@ function initial(start: EditorStart): EditorSnapshot {
       postId: start.postId,
       exists: false,
       state: null,
+      addressName: '',
       form: newForm(start.kind),
       media: [],
     };
@@ -122,9 +129,15 @@ function initial(start: EditorStart): EditorSnapshot {
     postId: post.postId,
     exists: true,
     state: post.state,
+    addressName: '',
     form: formOf(post),
     media: post.media,
   };
+}
+
+// The chosen address counts for a new guide only.
+function chosenName(snapshot: EditorSnapshot): string {
+  return snapshot.form.kind === 'guide' ? snapshot.addressName.trim() : '';
 }
 
 function failureText(failure: ApiFailure): string {
@@ -187,6 +200,11 @@ export function useEditor(
       }
       const sent = before.form;
       const errors = checkForm(sent, wanted === 'Published');
+      const name = before.exists ? '' : chosenName(before);
+      const nameError = checkAddressName(name);
+      if (nameError !== null) {
+        errors.addressName = nameError;
+      }
       const firstError = Object.values(errors)[0];
       if (firstError !== undefined) {
         commit({ status: { kind: 'invalid', message: firstError, errors } });
@@ -195,12 +213,19 @@ export function useEditor(
       }
       commit({ status: { kind: 'saving' } });
       const create = !before.exists;
-      const result = await api.save(
-        before.postId,
-        toRequest(sent, wanted, create),
-      );
+      const postId = name === '' ? before.postId : name;
+      const result = await api.save(postId, toRequest(sent, wanted, create));
       if (!result.ok) {
-        if (result.kind === 'validation') {
+        if (create && name !== '' && result.status === 409) {
+          commit({
+            status: {
+              kind: 'invalid',
+              message: ADDRESS_TAKEN,
+              errors: { addressName: ADDRESS_TAKEN },
+            },
+          });
+          speak(ADDRESS_TAKEN);
+        } else if (result.kind === 'validation') {
           const fields = fieldErrors(result);
           const message = failureText(result);
           commit({ status: { kind: 'invalid', message, errors: fields } });
@@ -222,6 +247,7 @@ export function useEditor(
       const changedMeanwhile = !sameForm(ref.current.form, sent);
       commit({
         exists: true,
+        postId: post.postId,
         state: post.state,
         media: post.media,
         // A save never loses what was typed while it was on its way.
@@ -287,6 +313,30 @@ export function useEditor(
         timer.current = null;
       }
       if (worthSaving) {
+        timer.current = setTimeout(() => {
+          timer.current = null;
+          saveNowRef.current();
+        }, AUTOSAVE_DELAY_MS);
+      }
+    },
+    [commit],
+  );
+
+  const setAddressName = useCallback(
+    (name: string) => {
+      if (ref.current.exists) {
+        return;
+      }
+      const waiting = hasContent(ref.current.form);
+      commit({
+        addressName: name,
+        status: waiting ? { kind: 'dirty' } : { kind: 'clean' },
+      });
+      if (timer.current !== null) {
+        clearTimeout(timer.current);
+        timer.current = null;
+      }
+      if (waiting) {
         timer.current = setTimeout(() => {
           timer.current = null;
           saveNowRef.current();
@@ -476,6 +526,7 @@ export function useEditor(
   return [
     view,
     {
+      setAddressName,
       edit,
       publish,
       unpublish,

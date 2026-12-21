@@ -45,12 +45,41 @@ public static partial class PostRules
 
     private const string UlidAlphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ";
 
+    public const int MinGuideNameLength = 3;
+
+    public const int MaxGuideNameLength = 40;
+
+    // A post id is a ULID, or the fixed name of a guide.
+    public static bool IsPostId(string? id) => IsUlid(id) || IsGuideName(id);
+
     // A 26-character Crockford base32 ULID, upper case; the first character
     // stays at 7 or below so it fits 128 bits.
-    public static bool IsPostId(string? id) =>
+    public static bool IsUlid(string? id) =>
         id is { Length: 26 }
         && id[0] <= '7'
         && id.All(character => UlidAlphabet.Contains(character));
+
+    // Lower-case letters and digits, single hyphens between them. A ULID is
+    // 26 upper-case characters, so a guide name can never be one.
+    public static bool IsGuideName(string? id) =>
+        id is { Length: >= MinGuideNameLength and <= MaxGuideNameLength }
+        && id[0] != '-'
+        && id[^1] != '-'
+        && !id.Contains("--", StringComparison.Ordinal)
+        && id.All(character =>
+            char.IsAsciiLetterLower(character)
+            || char.IsAsciiDigit(character)
+            || character == '-'
+        );
+
+    // A guide name is allowed on a guide only; checked on every save.
+    public static Result CheckIdForKind(string postId, string kind) =>
+        IsGuideName(postId) && kind != PostKinds.Guide
+            ? Error.Validation(
+                "postId",
+                "Only a guide can have a name as its address."
+            )
+            : Result.Success();
 
     public static bool IsMediaId(string? id) =>
         id is { Length: > 0 and <= MaxMediaIdLength }

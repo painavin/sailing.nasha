@@ -1,7 +1,7 @@
 # Posts API: reading, saving, publishing and deleting
 
 > Feature: [Blog and journal](../../features.md#blog-and-journal).
-> Last updated: 2026-12-21 (excludeKind; guide; a PDF has a read link like a photo) (no title, summary or slug on the server; one post by id for any role that may read it; the body is TipTap's JSON, never parsed by the server). Routes 1 to 3 are built (answers to the questions below are in the table at the end). Privacy-relevant: have a reviewer read sections 3, 4 and 8 before any post is served. The contract is `Libs/NashaApi/Content/ContentContracts.cs`; the design is [posts](posts.md) (sections 4, 5 and 5.5), which this document does not reopen. **The last save wins: there is no ETag, no `If-Match` and no 412** ([posts, 5.5](posts.md#55-concurrency-the-last-save-wins)). Routes 4 and 5 (photo upload) are [post media](post-media.md).
+> Last updated: 2026-12-21 (a guide name as `postId`; a taken name answers 409; excludeKind; guide; a PDF has a read link like a photo) (no title, summary or slug on the server; one post by id for any role that may read it; the body is TipTap's JSON, never parsed by the server). Routes 1 to 3 are built (answers to the questions below are in the table at the end). Privacy-relevant: have a reviewer read sections 3, 4 and 8 before any post is served. The contract is `Libs/NashaApi/Content/ContentContracts.cs`; the design is [posts](posts.md) (sections 4, 5 and 5.5), which this document does not reopen. **The last save wins: there is no ETag, no `If-Match` and no 412** ([posts, 5.5](posts.md#55-concurrency-the-last-save-wins)). Routes 4 and 5 (photo upload) are [post media](post-media.md).
 
 This document is how routes 1 to 3 behave, to the last status code: `GET vessels/{vesselId}/journal`, `PUT vessels/{vesselId}/posts/{postId}` and `DELETE vessels/{vesselId}/posts/{postId}`.
 
@@ -28,7 +28,7 @@ Webs/NashaFn/Apis/Http/Content/*.cs                    NashaFn triggers (thin)
 
 | File | What it holds |
 |---|---|
-| `PostRules.cs` | The shape checks (section 5.1), the ULID check for ids, the audience ceiling of a role set (section 3). |
+| `PostRules.cs` | The shape checks (section 5.1), the id checks (a ULID or a guide name, and a name for a guide only), the audience ceiling of a role set (section 3). |
 | `PostRules.Transition.cs` | The PUT state table (section 4.1): `(current state or none, wanted state) -> Save, Publish, Unpublish or Refuse`. |
 | `PostRules.Publish.cs` | The publish checks (section 5.2). The body is not looked into. |
 | `PostRules.Media.cs` | The read link expiry only. |
@@ -95,7 +95,7 @@ flowchart TD
     D -- "yes" --> F{"Body is JSON and under the size cap?"}
     F -- "not JSON, or null" --> E400a["400 the request needs a JSON body"]
     F -- "too large" --> E413["413"]
-    F -- "yes" --> G{"postId is a ULID?"}
+    F -- "yes" --> G{"postId is a ULID or a guide name?"}
     G -- "no" --> E400b["400 on postId"]
     G -- "yes" --> H{"Shape checks pass? (section 5.1)"}
     H -- "no" --> E400c["400 with every bad field"]
@@ -135,7 +135,7 @@ flowchart TD
     C -- "signed in, other role" --> E403["403"]
     C -- "yes" --> D{"Rate limit ok?"}
     D -- "no" --> E429["429"]
-    D -- "yes" --> F{"postId is a ULID?"}
+    D -- "yes" --> F{"postId is a ULID or a guide name?"}
     F -- "no" --> E400["400 on postId"]
     F -- "yes" --> G["IPostStore.GetAsync"]
     G -- "missing, or a Published post above the caller's ceiling" --> E404b["404 not found"]
@@ -204,7 +204,7 @@ All failures are returned together in the 400's `errors` map, keyed by the **wir
 
 | Field in the 400 | Check |
 |---|---|
-| `postId` | A 26-character ULID in Crockford base32, upper case, first character 0 to 7. |
+| `postId` | A 26-character ULID in Crockford base32, upper case, first character 0 to 7; **or**, for a post of kind `guide` only, a guide name: lower-case letters and digits with single hyphens between them, 3 to 40 characters ([posts, section 3.6](posts.md#36-the-post-id-a-ulid-or-for-a-guide-a-name)). A name with any other kind is refused, on the create and on every later save ("Only a guide can have a name as its address."). |
 | `kind` | A kind in `PostKinds.All`. |
 | `body` | At most 200,000 characters (`PostRules.MaxBodyLength`, owned by [posts, section 9](posts.md#9-limits-this-document-owns-them)). Nothing else about the text is checked. |
 | `audience` | A defined `PostAudience` (an undefined number is refused). |
@@ -247,7 +247,7 @@ Both hosts use `ApiProblems.ToProblemDetails`; the body is RFC 9457 problem JSON
 | 401 | Not signed in and the route (or `state=` or `postId=`) needs a role | `Error.Forbidden`, not signed in |
 | 403 | Signed in without the role | `Error.Forbidden` |
 | 404 | No such vessel; a post that is missing or above the caller's ceiling; the `postId=` miss; a save (`Create` false) of a missing id | `Error.NotFound` |
-| 409 | `Create` over an existing id; Published to Draft; delete of a Published post; the store's three tries ran out (`PostStoreErrors.Busy`) | `Error.Busy`, which `ApiProblems` maps to 409; each case has its own message |
+| 409 | `Create` over an existing id (for a guide name the message is "That address name is already taken."; the existing post is never overwritten, in the Cosmos, SQLite and in-memory stores alike); Published to Draft; delete of a Published post; the store's three tries ran out (`PostStoreErrors.Busy`) | `Error.Busy`, which `ApiProblems` maps to 409; each case has its own message |
 | 413 | Body over the size cap | the host, as for settings (the cap is owned here: 1.5 MB (`ContentApi.MaxRequestBytes`), six bytes (an escaped control character) for each of the 200,000 body characters, with room for the other fields; it also applies to routes 4 and 5, whose bodies are tiny) |
 | 429 | Rate limit | `Error.RateLimited` |
 | 5xx | Directory, store, blob or audit failure | thrown, never swallowed |

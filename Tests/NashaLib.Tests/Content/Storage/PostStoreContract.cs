@@ -196,6 +196,32 @@ public abstract class PostStoreContract
         );
     }
 
+    [Fact]
+    public async Task ACreateOverAnExistingGuideNameIsRefusedAndNeverOverwrites()
+    {
+        IPostStore store = Create();
+        Post guide = PostFixtures.Draft("float-plan") with
+        {
+            Kind = PostKinds.Guide,
+        };
+        Assert.True((await store.CreateAsync(guide, _none)).IsSuccess);
+
+        Result<Post> again = await store.CreateAsync(
+            guide with
+            {
+                Body = "Other",
+            },
+            _none
+        );
+
+        Assert.Equal(PostStoreErrors.AlreadyExists("float-plan"), again.Error);
+        Assert.Equal(
+            "Body float-plan",
+            (await store.GetAsync("nasha", "float-plan", _none))?.Body
+        );
+        Assert.Null(await store.GetAsync("nasha", "Float-Plan", _none));
+    }
+
     [Theory]
     [InlineData("a/b")]
     [InlineData("a:b")]

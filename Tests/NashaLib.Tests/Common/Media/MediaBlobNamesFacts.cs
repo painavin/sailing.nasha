@@ -69,6 +69,28 @@ public class MediaBlobNamesFacts
         );
     }
 
+    [Fact]
+    public void APhotoOfANamedGuideIsAccepted()
+    {
+        string name = PostBlobNames.For(
+            Vessels.Nasha,
+            "float-plan",
+            Guid.CreateVersion7().ToString("N")
+        );
+
+        Assert.True(MediaBlobNames.IsValid(name));
+        Assert.True(
+            MediaBlobNames.IsValidPrefix(
+                PostBlobNames.PrefixOf(Vessels.Nasha, "float-plan")
+            )
+        );
+        Assert.False(
+            MediaBlobNames.IsValid(
+                "nasha/posts/Float-plan/aaaaaaaa000040008000000000000002"
+            )
+        );
+    }
+
     [Theory]
     [InlineData("")]
     [InlineData("nasha/../../etc/passwd")]
@@ -86,7 +108,7 @@ public class MediaBlobNamesFacts
     [InlineData("nasha/posts/01JF3K8Z4Q")]
     [InlineData("nasha/posts/../aaaaaaaa000040008000000000000002")]
     [InlineData("nasha/posts/01JF3K8Z4Q/..")]
-    [InlineData("nasha/posts/short/aaaaaaaa000040008000000000000002")]
+    [InlineData("nasha/posts/ab/aaaaaaaa000040008000000000000002")]
     [InlineData("nasha/posts/01JF3K8Z4Q/a%2Fb12345")]
     [InlineData("nasha/posts//aaaaaaaa000040008000000000000002")]
     [InlineData("atlantis/posts/01JF3K8Z4Q/aaaaaaaa000040008000000000000002")]
@@ -118,7 +140,10 @@ public class MediaBlobNamesFacts
 
     [Theory]
     [InlineData("01JF3K8Z4Q", true)]
-    [InlineData("0123456", false)]
+    [InlineData("float-plan", true)]
+    [InlineData("-float-plan", false)]
+    [InlineData("float--plan", false)]
+    [InlineData("ab", false)]
     [InlineData("a/b/c/d/e/f/g", false)]
     [InlineData("", false)]
     public void APostOrPhotoIdFromARequestIsCheckedBeforeStorageIsTouched(

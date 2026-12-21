@@ -19,6 +19,7 @@
  *
  */
 using System.Linq;
+using NashaLib.Content;
 
 namespace NashaLib.Common;
 
@@ -36,7 +37,7 @@ public static class MediaBlobNames
     // A post or photo id from a request: the part of a name the server compares
     // before it touches storage.
     public static bool IsValidPostId(string? id) =>
-        id is not null && IsPostId(id);
+        id is not null && IsPostFolder(id);
 
     // `prefix` is what a store was asked to delete: a note's folder or a
     // post's, ending in "/".
@@ -59,7 +60,7 @@ public static class MediaBlobNames
         string[]? parts = name?.Split('/');
         return parts is [string vessel, PostsFolder, string post, string photo]
             && Vessels.IsKnown(vessel)
-            && IsPostId(post)
+            && IsPostFolder(post)
             && IsPostId(photo);
     }
 
@@ -69,4 +70,8 @@ public static class MediaBlobNames
     private static bool IsPostId(string text) =>
         text.Length is >= MinPostIdLength and <= MaxPostIdLength
         && text.All(char.IsAsciiLetterOrDigit);
+
+    // The folder of a post: a ULID, or a guide's fixed name.
+    private static bool IsPostFolder(string text) =>
+        IsPostId(text) || PostRules.IsGuideName(text);
 }

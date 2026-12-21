@@ -47,6 +47,41 @@ export const KINDS: readonly { id: PostKind; label: string }[] = [
   { id: 'guide', label: 'Guide' },
 ];
 
+// A guide's fixed address: lower-case letters and digits, single hyphens
+// between them. Copied from posts.md, which owns it; the server checks again.
+export const GUIDE_NAME = { min: 3, max: 40 } as const;
+
+const GUIDE_NAME_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+
+export const ADDRESS_NAME_HINT =
+  'Lower-case letters, digits and single hyphens, 3 to 40 characters, ' +
+  'for example sailing-with-us. It can’t be changed later.';
+
+export function isGuideName(id: string): boolean {
+  return (
+    id.length >= GUIDE_NAME.min &&
+    id.length <= GUIDE_NAME.max &&
+    GUIDE_NAME_PATTERN.test(id)
+  );
+}
+
+// The words under the field for a name that can't be used; null when it is
+// empty (a generated id is used) or fine.
+export function checkAddressName(name: string): string | null {
+  if (name === '') {
+    return null;
+  }
+  if (!GUIDE_NAME_PATTERN.test(name)) {
+    return 'Use lower-case letters, digits and single hyphens between them only.';
+  }
+  return isGuideName(name)
+    ? null
+    : `The name needs ${String(GUIDE_NAME.min)} to ${String(GUIDE_NAME.max)} characters.`;
+}
+
+export const ADDRESS_TAKEN =
+  'That address name is already taken. Choose another.';
+
 export interface PostForm {
   kind: string;
   body: string;

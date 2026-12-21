@@ -1,7 +1,7 @@
 # Post editor: one page, like TipTap's Simple Editor
 
 > Feature: [Blog and journal](../../features.md#blog-and-journal).
-> Last updated: 2026-12-21 (Add menu: A PDF; Kind: Guide; recipe wording) (the unused demo handleImageUpload is deleted; earlier: 2026-12-16. The design of the editor page: one page-like writing surface that is TipTap's own Simple Editor template, copied by its CLI and adapted. The editor parts of [journal pages](journal-design.md) (sections 2.3, 5.3, 6 and 7) point here.)
+> Last updated: 2026-12-21 (a new guide has an optional address name; Add menu: A PDF; Kind: Guide; recipe wording) (the unused demo handleImageUpload is deleted; earlier: 2026-12-16. The design of the editor page: one page-like writing surface that is TipTap's own Simple Editor template, copied by its CLI and adapted. The editor parts of [journal pages](journal-design.md) (sections 2.3, 5.3, 6 and 7) point here.)
 
 ## 1. The design in short
 
@@ -59,6 +59,12 @@ The heading rule depends on the kind (a journal note may have no heading text, a
 - **The article** (`PostArticle.tsx`) draws the derived title in its header and the body below it; the summary line is not drawn (it would repeat the first paragraph). `PostBody` skips the body's first node when it is a level 1 heading, so the title is not drawn twice.
 - **The browser tab and the share description** use the same derived values.
 - **A post is addressed by its id:** `/journal/post/?id=<postId>`, read with route 1's `postId` parameter (a post the caller may not read is a 404, [posts, section 5.2](../content/posts.md#52-reading-any-caller-the-answer-depends-on-who-asks)). There is no slug.
+
+### 2.3.1 The address name of a new guide
+
+- **When `Kind` is Guide and the post is not yet made,** the page shows one field above the text: "Address name (optional)", with a hint of the rule (lower-case letters, digits and single hyphens, 3 to 40 characters, fixed once saved). Empty means a ULID, as for every other post. The rule is [posts, section 3.6](../content/posts.md#36-the-post-id-a-ulid-or-for-a-guide-a-name); the browser checks it in `editor-model.ts` (`checkAddressName`) and the server checks it again.
+- **The first save sends the name as the id** (`PUT .../posts/<name>` with `create: true`). A wrong name is shown in plain words and not sent; a 409 shows "That address name is already taken. Choose another." under the page, and changing the field tries again.
+- **After the first save the field is gone** and the name is shown as text; the Kind list is disabled for a named guide (the server refuses another kind). An existing named guide opens and saves like any post.
 
 ### 2.4 Things to know
 

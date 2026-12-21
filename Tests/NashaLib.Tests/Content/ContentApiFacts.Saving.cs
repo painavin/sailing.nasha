@@ -71,6 +71,85 @@ public sealed class ContentApiSavingFacts
     }
 
     [Fact]
+    public async Task AGuideCanBeCreatedWithANameAndASecondCreateIsRefused()
+    {
+        ContentApiFixture fixture = new();
+        PostWriteRequest guide = ContentApiFixture.Write(
+            create: true,
+            kind: PostKinds.Guide
+        );
+
+        Result<PostWriteResult> first = await fixture.SaveAsync(
+            ContentApiFixture.Editor,
+            "float-plan",
+            guide
+        );
+        Result<PostWriteResult> second = await fixture.SaveAsync(
+            ContentApiFixture.Editor,
+            "float-plan",
+            guide with
+            {
+                Body = "Overwritten",
+            }
+        );
+
+        Assert.True(first.IsSuccess);
+        Assert.Equal("float-plan", first.Value.Post.PostId);
+        Assert.Equal(ErrorKind.Busy, second.Error?.Kind);
+        Assert.Contains("name", second.Error!.Message);
+        Assert.Equal(
+            "The engine room.",
+            fixture.Store.Find("float-plan")!.Body
+        );
+    }
+
+    [Theory]
+    [InlineData(PostKinds.Blog)]
+    [InlineData(PostKinds.Journal)]
+    [InlineData(PostKinds.Recipe)]
+    public async Task AGuideNameIsRefusedOnCreateForAnyOtherKind(string kind)
+    {
+        ContentApiFixture fixture = new();
+
+        Result<PostWriteResult> result = await fixture.SaveAsync(
+            ContentApiFixture.Editor,
+            "float-plan",
+            ContentApiFixture.Write(create: true, kind: kind)
+        );
+
+        Assert.Equal(ErrorKind.Validation, result.Error?.Kind);
+        Assert.Contains("postId", result.Error!.FieldErrors!.Keys);
+        Assert.Empty(fixture.Store.All);
+    }
+
+    [Fact]
+    public async Task ANamedGuideCannotBeSavedAsAnotherKindLater()
+    {
+        ContentApiFixture fixture = new();
+        fixture.Seed(
+            1,
+            PostState.Draft,
+            kind: PostKinds.Guide,
+            postId: "float-plan"
+        );
+
+        Result<PostWriteResult> result = await fixture.SaveAsync(
+            ContentApiFixture.Editor,
+            "float-plan",
+            ContentApiFixture.Write(kind: PostKinds.Blog)
+        );
+        Result<PostWriteResult> still = await fixture.SaveAsync(
+            ContentApiFixture.Editor,
+            "float-plan",
+            ContentApiFixture.Write(kind: PostKinds.Guide, body: "Edited")
+        );
+
+        Assert.Contains("postId", result.Error!.FieldErrors!.Keys);
+        Assert.Equal("Edited", still.Value.Post.Body);
+        Assert.Equal(PostKinds.Guide, fixture.Store.Find("float-plan")!.Kind);
+    }
+
+    [Fact]
     public async Task ALaterSaveOfAMissingIdIsNotFoundSoALateAutosaveCannotReviveADeletedPost()
     {
         ContentApiFixture fixture = new();

@@ -87,6 +87,15 @@ public sealed partial class ContentApi
             return shape.Error;
         }
 
+        Result idForKind = PostRules.CheckIdForKind(
+            command.PostId,
+            fields.Kind
+        );
+        if (idForKind.IsFailure)
+        {
+            return idForKind.Error;
+        }
+
         PostAudience ceiling = PostRules.CeilingOf(access.Value);
         return request.Create
             ? await CreatePostAsync(
@@ -157,10 +166,14 @@ public sealed partial class ContentApi
         Result<Post> created = await store.CreateAsync(post, cancellationToken);
         if (created.IsFailure)
         {
-            return
-                created.Error == PostStoreErrors.AlreadyExists(command.PostId)
-                ? Error.Busy("This post already exists; it was saved before.")
-                : created.Error;
+            if (created.Error != PostStoreErrors.AlreadyExists(command.PostId))
+            {
+                return created.Error;
+            }
+
+            return PostRules.IsGuideName(command.PostId)
+                ? Error.Busy("That address name is already taken.")
+                : Error.Busy("This post already exists; it was saved before.");
         }
 
         if (action.Value == PostWriteAction.Publish)

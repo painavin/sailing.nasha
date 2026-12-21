@@ -190,6 +190,65 @@ public sealed class GuideFacts
     }
 
     [Theory]
+    [InlineData(LogbookCaller.Anonymous)]
+    [InlineData(LogbookCaller.Guest)]
+    [InlineData(LogbookCaller.Lookout)]
+    [InlineData(LogbookCaller.Crew)]
+    public async Task ADraftOrUnpublishedNamedGuideIsNotFoundBelowEditor(
+        LogbookCaller caller
+    )
+    {
+        ContentApiFixture fixture = new();
+        fixture.Seed(
+            1,
+            PostState.Draft,
+            kind: PostKinds.Guide,
+            postId: "float-plan"
+        );
+        fixture.Seed(
+            2,
+            PostState.Unpublished,
+            kind: PostKinds.Guide,
+            postId: "sailing-with-us"
+        );
+
+        foreach (string name in new[] { "float-plan", "sailing-with-us" })
+        {
+            Result<JournalReadResult> result = await fixture.ReadAsync(
+                ContentApiFixture.As(caller),
+                new JournalQuery(Vessels.Nasha) { PostId = name }
+            );
+
+            Assert.Equal(ErrorKind.NotFound, result.Error!.Kind);
+        }
+    }
+
+    [Fact]
+    public async Task APublishedNamedGuideIsFoundByNameAndAnEditorSeesADraftOne()
+    {
+        ContentApiFixture fixture = new();
+        fixture.Seed(1, kind: PostKinds.Guide, postId: "sailing-with-us");
+        fixture.Seed(
+            2,
+            PostState.Draft,
+            kind: PostKinds.Guide,
+            postId: "float-plan"
+        );
+
+        Result<JournalReadResult> anyone = await fixture.ReadAsync(
+            NashaPrincipal.Anonymous,
+            new JournalQuery(Vessels.Nasha) { PostId = "sailing-with-us" }
+        );
+        Result<JournalReadResult> editor = await fixture.ReadAsync(
+            ContentApiFixture.Editor,
+            new JournalQuery(Vessels.Nasha) { PostId = "float-plan" }
+        );
+
+        Assert.Equal("sailing-with-us", anyone.Value.Page.Posts[0].PostId);
+        Assert.Equal("float-plan", editor.Value.Page.Posts[0].PostId);
+    }
+
+    [Theory]
     [InlineData(LogbookCaller.Anonymous, PostAudience.Public, true)]
     [InlineData(LogbookCaller.Anonymous, PostAudience.Crew, false)]
     [InlineData(LogbookCaller.Crew, PostAudience.Crew, true)]

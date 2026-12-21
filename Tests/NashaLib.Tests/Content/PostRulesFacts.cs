@@ -37,10 +37,68 @@ public sealed class PostRulesFacts
     [InlineData("01JF3K8Z4Q000000000000001", false)]
     [InlineData("01JF3K8Z4Q00000000000000011", false)]
     [InlineData("01JF3K8Z4I0000000000000001", false)]
-    [InlineData("01jf3k8z4q0000000000000001", false)]
     [InlineData(null, false)]
     public void APostIdIsAnUpperCaseCrockfordUlid(string? id, bool expected) =>
+        Assert.Equal(expected, PostRules.IsUlid(id));
+
+    [Theory]
+    [InlineData("sailing-with-us", true)]
+    [InlineData("float-plan", true)]
+    [InlineData("emergency-information", true)]
+    [InlineData("abc", true)]
+    [InlineData("a1-b2-c3", true)]
+    [InlineData("ab", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    [InlineData("-abc", false)]
+    [InlineData("abc-", false)]
+    [InlineData("ab--cd", false)]
+    [InlineData("Float-plan", false)]
+    [InlineData("float_plan", false)]
+    [InlineData("float plan", false)]
+    [InlineData("float/plan", false)]
+    [InlineData("float.plan", false)]
+    [InlineData("caf\u00e9-menu", false)]
+    [InlineData("0123456789012345678901234567890123456789", true)]
+    [InlineData("01234567890123456789012345678901234567890", false)]
+    public void AGuideNameIsLowerCaseWordsJoinedBySingleHyphens(
+        string? id,
+        bool expected
+    )
+    {
+        Assert.Equal(expected, PostRules.IsGuideName(id));
         Assert.Equal(expected, PostRules.IsPostId(id));
+    }
+
+    [Fact]
+    public void AGuideNameIsNeverAUlidAndAUlidIsNeverAGuideName()
+    {
+        string ulid = "01JF3K8Z4Q0000000000000001";
+
+        Assert.True(PostRules.IsUlid(ulid));
+        Assert.False(PostRules.IsGuideName(ulid));
+        Assert.False(PostRules.IsUlid("sailing-with-us"));
+        Assert.False(PostRules.IsUlid(new string('a', 26)));
+        Assert.True(PostRules.IsGuideName(new string('a', 26)));
+    }
+
+    [Theory]
+    [InlineData("guide", true)]
+    [InlineData("blog", false)]
+    [InlineData("journal", false)]
+    [InlineData("recipe", false)]
+    public void AGuideNameIsAllowedOnAGuideOnly(string kind, bool allowed)
+    {
+        Assert.Equal(
+            allowed,
+            PostRules.CheckIdForKind("float-plan", kind).IsSuccess
+        );
+        Assert.True(
+            PostRules
+                .CheckIdForKind("01JF3K8Z4Q0000000000000001", kind)
+                .IsSuccess
+        );
+    }
 
     [Fact]
     public void TheCeilingIsTheHighestRoleAndLookoutAndGuestReadPublicOnly()

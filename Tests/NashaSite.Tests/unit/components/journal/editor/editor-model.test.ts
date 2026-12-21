@@ -22,13 +22,16 @@
  */
 import { describe, expect, it } from 'vitest';
 import {
+  ADDRESS_TAKEN,
   autosaves,
   bodyOf,
   canDelete,
+  checkAddressName,
   checkForm,
   doneText,
   formOf,
   hasContent,
+  isGuideName,
   KINDS,
   LIMITS,
   listTitle,
@@ -282,5 +285,45 @@ describe('guides in the editor', () => {
         { ...item('P2', 'image/jpeg'), status: 'Pending' as const },
       ]).map((entry) => entry.mediaId),
     ).toEqual(['P1']);
+  });
+});
+
+describe('the address name of a new guide', () => {
+  it('accepts lower-case words joined by single hyphens, 3 to 40 characters', () => {
+    for (const name of [
+      'sailing-with-us',
+      'float-plan',
+      'abc',
+      'a1-b2',
+      'a'.repeat(40),
+    ]) {
+      expect(isGuideName(name)).toBe(true);
+      expect(checkAddressName(name)).toBeNull();
+    }
+  });
+
+  it('treats an empty name as no name, so a generated id is used', () => {
+    expect(checkAddressName('')).toBeNull();
+  });
+
+  it('says which rule a wrong name breaks', () => {
+    for (const name of [
+      'Float-plan',
+      'a_b_c',
+      '-abc',
+      'abc-',
+      'a--b',
+      'a b c',
+    ]) {
+      expect(isGuideName(name)).toBe(false);
+      expect(checkAddressName(name)).toMatch(/lower-case letters/);
+    }
+    expect(checkAddressName('ab')).toBe('The name needs 3 to 40 characters.');
+    expect(checkAddressName('a'.repeat(41))).toMatch(/3 to 40/);
+  });
+
+  it('is never a generated id: those are upper case', () => {
+    expect(isGuideName('01JF3K8Z4Q0000000000000001')).toBe(false);
+    expect(ADDRESS_TAKEN).toMatch(/already taken/);
   });
 });

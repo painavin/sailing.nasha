@@ -318,11 +318,12 @@ internal sealed class ContentApiFixture
         PostAudience audience = PostAudience.Public,
         string kind = PostKinds.Blog,
         IReadOnlyList<PostMedia>? media = null,
-        string? body = null
+        string? body = null,
+        string? postId = null
     )
     {
         Post post = new(
-            PostId(number),
+            postId ?? PostId(number),
             Vessels.Nasha,
             kind,
             state,

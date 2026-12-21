@@ -282,6 +282,76 @@ test.describe('Editor', () => {
     expect(at(server.puts, 1).postDataJSON()).not.toHaveProperty('create');
   });
 
+  test('offers an address name for a new guide only, and saves the guide under it', async ({
+    page,
+  }) => {
+    await stubSignIn(page, 'editor');
+    await page.clock.install();
+    const server = await stubServer(page, []);
+    await page.goto('/journal/edit/?new=blog');
+    await expect(page.getByLabel('Address name (optional)')).toHaveCount(0);
+    await page.getByLabel('Kind').selectOption('guide');
+    await page.getByLabel('Address name (optional)').fill('float-plan');
+    await write(page, 'Float plan', 'Where we are going.');
+    await page.clock.runFor(2500);
+    await expect(page.getByText(/^Saved at /)).toBeVisible();
+    expect(server.puts).toHaveLength(1);
+    expect(at(server.puts, 0).url()).toMatch(/\/posts\/float-plan$/);
+    expect(at(server.puts, 0).postDataJSON()).toMatchObject({
+      create: true,
+      kind: 'guide',
+    });
+    await expect(page).toHaveURL(/\/journal\/edit\/\?post=float-plan$/);
+    // The name is fixed once the guide exists.
+    await expect(page.getByLabel('Address name (optional)')).toHaveCount(0);
+    await expect(page.getByText('float-plan', { exact: true })).toBeVisible();
+  });
+
+  test('uses a generated id for a new guide with no address name', async ({
+    page,
+  }) => {
+    await stubSignIn(page, 'editor');
+    await page.clock.install();
+    const server = await stubServer(page, []);
+    await page.goto('/journal/edit/?new=guide');
+    await write(page, 'Float plan', 'Where we are going.');
+    await page.clock.runFor(2500);
+    await expect(page.getByText(/^Saved at /)).toBeVisible();
+    expect(at(server.puts, 0).url()).toMatch(/\/posts\/[0-9A-Z]{26}$/);
+  });
+
+  test('refuses a wrong address name in words without calling the server, and says when a name is taken', async ({
+    page,
+  }) => {
+    await stubSignIn(page, 'editor');
+    await page.clock.install();
+    let taken = true;
+    const server = await stubServer(page, [], () => (taken ? 409 : null));
+    await page.goto('/journal/edit/?new=guide');
+    const name = page.getByLabel('Address name (optional)');
+    await name.fill('Float Plan');
+    await write(page, 'Float plan', 'Where we are going.');
+    await page.clock.runFor(2500);
+    await expect(
+      page.getByText(/lower-case letters, digits/i).last(),
+    ).toBeVisible();
+    expect(server.puts).toHaveLength(0);
+    await name.fill('float-plan');
+    await page.clock.runFor(2500);
+    await expect(
+      page
+        .getByRole('alert')
+        .getByText(/already taken/)
+        .first(),
+    ).toBeVisible();
+    expect(server.puts).toHaveLength(1);
+    taken = false;
+    await name.fill('float-plan-2');
+    await page.clock.runFor(2500);
+    await expect(page.getByText(/^Saved at /)).toBeVisible();
+    expect(at(server.puts, 1).url()).toMatch(/\/posts\/float-plan-2$/);
+  });
+
   test('creates nothing until the post has something in it', async ({
     page,
   }) => {

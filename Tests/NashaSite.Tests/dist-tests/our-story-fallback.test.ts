@@ -37,6 +37,14 @@ describe('the built Our story page', () => {
     );
   });
 
+  it('links Sailing with us to its Locker guide', () => {
+    const card =
+      /<section[^>]*aria-labelledby="sailing-with-us".*?<\/section>/s;
+    const html = page?.html.match(card)?.[0] ?? '';
+    expect(html).toContain('href="/locker/guide/?id=sailing-with-us"');
+    expect(html).not.toContain('Coming soon');
+  });
+
   it('carries no storage address, token or photo of the site container', () => {
     // The content security policy meta names the storage host on purpose;
     // nothing else may.

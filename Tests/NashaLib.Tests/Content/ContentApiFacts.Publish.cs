@@ -365,7 +365,7 @@ public sealed class ContentApiPublishFacts
         );
         Result badId = await fixture.DeleteAsync(
             ContentApiFixture.Editor,
-            "nope"
+            "NOPE"
         );
 
         Assert.Equal(ErrorKind.Busy, published.Error?.Kind);

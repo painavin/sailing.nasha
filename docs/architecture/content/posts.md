@@ -1,7 +1,7 @@
 # Posts: the blog and the journal
 
 > Feature: [Blog and journal](../../features.md#blog-and-journal).
-> Last updated: 2026-12-21 (kind guide; PDFs in the media list; recipes have no extra fields or features; a print view is wanted). DRAFT FOR REVIEW: the schema (section 3) and the flow charts (section 6) come first, before any code; nothing here is built. Privacy-relevant: have a reviewer read sections 5, 7 and 8 before any post is served. There is no site rebuild for posts.
+> Last updated: 2026-12-21 (a guide may have a fixed name as its id; kind guide; PDFs in the media list; recipes have no extra fields or features; a print view is wanted). DRAFT FOR REVIEW: the schema (section 3) and the flow charts (section 6) come first, before any code; nothing here is built. Privacy-relevant: have a reviewer read sections 5, 7 and 8 before any post is served. There is no site rebuild for posts.
 
 One record type, the **post**, with a `kind`: `blog`, `journal`, `recipe` and `guide`, and more kinds later. An Editor writes it in a signed-in page, saves it as a draft as often as they like, and **publishes** it for an **audience** they choose. There is **one copy** of a post: a published post is changed only by pressing **Publish** again, which saves and publishes in one step.
 
@@ -32,7 +32,7 @@ One record type, the **post**, with a `kind`: `blog`, `journal`, `recipe` and `g
 
 | Thing | Where | Notes |
 |---|---|---|
-| The post's text (the TipTap document as JSON text, opaque to the server), audience, cover | one document in the Cosmos `content` container, partition `/vesselId` ([storage, section 1](../common/storage.md#1-cosmos-db-svnashacosmos-database-nasha-1000-rus-shared-free-tier)) | The document id is `post:{postId}`; `type` is `post`. |
+| The post's text (the TipTap document as JSON text, opaque to the server), audience, cover | one document in the Cosmos `content` container, partition `/vesselId` ([storage, section 1](../common/storage.md#1-cosmos-db-svnashacosmos-database-nasha-1000-rus-shared-free-tier)) | The document id is `post:{postId}`; `type` is `post`. The `postId` is a ULID or a guide name ([section 3.6](#36-the-post-id-a-ulid-or-for-a-guide-a-name)). |
 | Photos | the private `media` Blob container, blob name `<vesselId>/posts/<postId>/<mediaId>` ([storage, blob containers](../common/storage.md#2-blob-storage-svnashastorage-keys-disabled-entra-only)) | The server chooses the name, never the caller. Same SAS upload as note photos. |
 | Videos | nowhere: a YouTube node in the text (TipTap's standard YouTube extension) | |
 | The post's list of photos (file name, type, size, status) | inside the post document, owned by the server | The image node in the text holds the photo's id; a reader's page swaps in the short-lived read link for it. The alt text and caption are attributes of the node. |
@@ -119,6 +119,15 @@ stateDiagram-v2
 
 A `Published` post cannot be saved on its own (only Publish changes it) and cannot be deleted: unpublish it first, so a live page never disappears by one click.
 
+### 3.6 The post id: a ULID, or for a guide a name
+
+- **Every post has a ULID** made by the browser (26 upper-case Crockford base32 characters), except a post of kind `guide`, which may instead have a **guide name** chosen by a person: lower-case letters and digits with single hyphens between them (`^[a-z0-9]+(-[a-z0-9]+)*$`), 3 to 40 characters, for example `sailing-with-us`, `float-plan`, `emergency-information` (Navin, 2026-12-21). It makes `/locker/guide/?id=sailing-with-us` a link that never changes, for example from the Our Story page. Why: a guide is linked from other pages, and a ULID cannot be typed or remembered. Rejected: a slug field beside the id (a second key to keep in step); names for every kind (only guides are linked by hand).
+- **A guide name can never look like a ULID.** A ULID is 26 upper-case characters and a name has no upper-case letter, so the two sets are disjoint (`PostRules.IsUlid`, `PostRules.IsGuideName`).
+- **A name is allowed on a `guide` only.** The API refuses it for any other kind on the create and on every later save (`PostRules.CheckIdForKind`, a 400 keyed `postId`), so a named guide cannot be turned into a blog post.
+- **The name is the key and is fixed.** There is no rename. A create over a name that is already taken is refused with a 409 and never overwrites, in every store ([post API, section 8.1](post-api.md#81-error-mapping)).
+- **Nothing changes in who may read it.** A guessable name gives no access: a Draft, Unpublished or above-ceiling guide is a 404 for a caller who may not read it, exactly as for a ULID ([section 5.2](#52-reading-any-caller-the-answer-depends-on-who-asks)).
+- **Where else the id is used** (all safe for the lower-case-and-hyphen form): the Cosmos document id `post:{postId}` (no `/ \ ? #`), the blob folder `<vesselId>/posts/<postId>/` (`MediaBlobNames` accepts a ULID or a guide name there; the photo id stays letters and digits), the paging cursor (an ordinal tie-break on the id, the same in every store), and the SQLite and in-memory stores (plain text keys). The visit paths and the Static Web Apps routes carry no id (it is in the query string).
+
 ## 4. Who may do what
 
 **Roles** are the Entra app roles ([security](../common/security.md#1-roles-and-visibility-by-area-and-role)): Owner includes Editor; Editor includes Crew and Lookout; Crew and Lookout do not include each other.
@@ -163,7 +172,7 @@ Everything else (publish, unpublish, the editor's list, one post) is a case of t
 
 #### 5.1.1 The `PUT`
 
-- **The id is made by the browser** (a ULID). The first save of a post says `Create: true` and makes it (201); every later save updates it (200). The vessel comes from the path and must be one the server knows, never from the body.
+- **The id is made by the browser** (a ULID, or a guide name typed by the person making a guide: [section 3.6](#36-the-post-id-a-ulid-or-for-a-guide-a-name)). The first save of a post says `Create: true` and makes it (201); every later save updates it (200). The vessel comes from the path and must be one the server knows, never from the body.
 - **The body is the whole post:** `kind`, `body`, `audience`, `coverMediaId` and the wanted `state`. The media list is not sent.
 - **The `state` in the body says what the Editor wants:**
 

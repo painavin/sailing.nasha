@@ -4,6 +4,7 @@
 
 | # | Item | Closed |
 |---|---|---|
+| 184 | Named guide addresses: a guide may have a fixed name as its id (`sailing-with-us`, `float-plan`, `emergency-information`), enforced by the server and the editor, with the rule, duplicate and privacy tests; the Our Story button opens `/locker/guide/?id=sailing-with-us` | 2026-12-21 |
 | 183 | Share links, crew-access dates and the Sailing guide anchor, code leftovers: the four `Nasha:Share:*` settings and `Nasha:People:CrewAccessByDates` are removed from the settings catalog, the settings reference is regenerated, the tests follow, and the Our Story comment points to the Locker | 2026-12-21 |
 | 180 | Block tests failed the strict type check (63 errors in six test files): fixed with small typed helpers in `unit/lib/post-blocks/support.ts`; `tsc` is clean and the 95 block tests pass | 2026-12-21 |
 | 174 | Leftovers of the dropped Documents library: done 2026-12-21. The `Documents` and `CrewDocuments` access areas, their tests, the `/documents*` route rules and the `/documents` signed-in page entry are removed; `security.md`, `site-plumbing.md` and `features.md` follow; the crew role's description no longer says "crew documents" | 2026-12-21 |

@@ -26,8 +26,8 @@ import NameStory from '../../components/landing/NameStory.astro';
 ---
 
 {/* site-design section 7.4 and 3: the name, its meanings, the crew and the
-    ship's cats. The Sailing with us button will open a Captain's Locker
-    guide (docs/features.md#captains-locker). */}
+    ship's cats. The Sailing with us button opens the Captain's Locker
+    guide named sailing-with-us (docs/features.md#captains-locker). */}
 <BaseLayout
   title="Our story · SV Nasha"
   description="Nasha takes the Na from Navin and the Sha from Shannon. What the name means in several languages, and the crew: Navin, Shannon and the ship's cats Irish and Saoirse."
@@ -54,9 +54,12 @@ import NameStory from '../../components/landing/NameStory.astro';
         For crew joining us: rules aboard, what to pack, and how to get to the
         boat.
       </p>
-      <span class="mt-4 inline-block rounded-full border border-current px-3 py-1 text-xs font-semibold tracking-wider text-accent uppercase">
-        Coming soon
-      </span>
+      <a
+        class="mt-4 inline-flex min-h-11 items-center rounded-full border border-ink-muted/60 bg-surface px-4 py-1.5 text-sm font-semibold text-ink"
+        href="/locker/guide/?id=sailing-with-us"
+      >
+        Read the guide
+      </a>
     </section>
   </div>
 </BaseLayout>

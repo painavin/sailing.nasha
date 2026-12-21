@@ -45,7 +45,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 
 ### Landing page and Our Story
 
-- **Status:** Partial (2026-12-15). Built: the landing page, Our Story, the name's story, the meanings, photos, the Crew section, the stats bar. Not built: a background video; the "Sailing with us" button is "coming soon" until its Locker guide is written.
+- **Status:** Partial (2026-12-15). Built: the landing page, Our Story, the name's story, the meanings, photos, the Crew section, the stats bar. Not built: a background video; the "Sailing with us" button opens the Locker guide `sailing-with-us`, which Navin still has to write.
 - **Who sees it:** Public.
 - **What:**
   - A **beautiful** landing page, the boat's public face. The name is shown as "SV Nasha". It tells the name's story: **Na**vin + **Sha**nnon.

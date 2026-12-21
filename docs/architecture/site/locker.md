@@ -1,7 +1,7 @@
 # The Captain's Locker: guides as posts
 
 > Feature: [Captain's Locker](../../features.md#captains-locker).
-> Last updated: 2026-12-21 (built on branch `agent/locker-guides`: the Journal asks the route with `excludeKind=guide`; the sheet page is `noindex`). Reviewed by Navin 2026-12-21. It rests on [post blocks](../content/post-blocks.md) (built and committed) and on [posts](../content/posts.md).
+> Last updated: 2026-12-21 (named guides; built on branch `agent/locker-guides`: the Journal asks the route with `excludeKind=guide`; the sheet page is `noindex`). Reviewed by Navin 2026-12-21. It rests on [post blocks](../content/post-blocks.md) (built and committed) and on [posts](../content/posts.md).
 
 ## 1. The design in short
 
@@ -86,12 +86,18 @@ Both are written by Navin in the editor with the blocks, starting from the corre
 | Radio emergency protocol | Public | a dark notice and a gold DSC notice, four numbered cards, the red Mayday panel with its nine numbered steps and fill-in blanks, a dark "If no reply" band, the Pan-Pan panel, Ship's data in two cards, a closing band |
 | Safety briefing | Public | a row of blanks (vessel, captain, date), ten numbered cards in two columns with fill-in lines and Yes / No boxes, a dark closing band with signature blanks |
 
+### 6.1 Named guides
+
+- A guide may have a **fixed name as its id**, so `/locker/guide/?id=<name>` is a stable link. The rule, and why only guides have it, is [posts, section 3.6](../content/posts.md#36-the-post-id-a-ulid-or-for-a-guide-a-name); the editor field is [post editor, section 2.3.1](post-editor.md#231-the-address-name-of-a-new-guide). The sheet page and the cards read the id from the post and need nothing else (they never parsed it as a ULID).
+- **The three planned names:** `sailing-with-us` (the Our Story "Sailing with us" button links to it), `float-plan` and `emergency-information`. Navin creates them in the editor by typing the name when starting the guide; a name cannot be changed afterwards.
+- A named guide that is a Draft, Unpublished or above the caller's audience is a 404 exactly like any other post, so a guessable name leaks nothing.
+
 ## 7. Tests
 
 - **Unit** (`Tests/NashaSite.Tests/unit/`): the kind list and label; the Journal list excludes `guide`; the Locker card list and its states (loading, empty, error); the sheet page reading `?id=`; the Print button.
 - **Dist-tests** (`dist-tests/`): the built `/locker/` and `/locker/guide/` pages are shells (no guide text built in), carry the print stylesheet, and the Boat page links to `/locker/`.
 - **e2e** (`e2e/locker.spec.ts`, every `/api/*` call stubbed): the Locker page shows the stubbed cards and opens one; the Boat page card opens the Locker; axe in light and dark; keyboard use; the Print button is present.
-- **NashaLib** (`Tests/NashaLib.Tests/Content/`): `guide` is an allowed kind; an unknown kind is still refused; a post accepts a PDF upload (first bytes `%PDF-`, size limit) and refuses a renamed non-PDF; the read link is made only for a post the caller may read; the blob scans skip it.
+- **NashaLib** (`Tests/NashaLib.Tests/Content/`): the guide-name rule, a name for a guide only (create and later saves), a taken name refused in every store, a Draft named guide a 404 below Editor; `guide` is an allowed kind; an unknown kind is still refused; a post accepts a PDF upload (first bytes `%PDF-`, size limit) and refuses a renamed non-PDF; the read link is made only for a post the caller may read; the blob scans skip it.
 
 ## 8. Streams and order of work
 

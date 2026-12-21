@@ -44,8 +44,10 @@ import {
 } from '../post-format';
 import { AddMenu } from './AddMenu';
 import {
+  ADDRESS_NAME_HINT,
   bodyOf,
   doneText,
+  isGuideName,
   KINDS,
   LIMITS,
   RAW_PHOTO_MAX_BYTES,
@@ -108,7 +110,12 @@ export function PostEditor({ api, start }: PostEditorProps) {
     problem: string | null;
   } | null>(null);
   const [dropMessage, setDropMessage] = useState<string | null>(null);
-  const ids = { kind: useId(), audience: useId(), address: useId() };
+  const ids = {
+    kind: useId(),
+    audience: useId(),
+    address: useId(),
+    name: useId(),
+  };
   const errors = status.kind === 'invalid' ? status.errors : {};
   const published = state === 'Published';
   const media = readyMedia(snapshot.media);
@@ -375,6 +382,7 @@ export function PostEditor({ api, start }: PostEditorProps) {
             id={ids.kind}
             className={`${field} mt-1 w-full`}
             value={form.kind}
+            disabled={exists && isGuideName(snapshot.postId)}
             onChange={(event) => {
               actions.edit({ kind: event.target.value });
             }}
@@ -406,6 +414,36 @@ export function PostEditor({ api, start }: PostEditorProps) {
           </select>
         </div>
       </div>
+      {!exists && form.kind === 'guide' ? (
+        <div className="mt-4">
+          <label htmlFor={ids.name} className="block text-sm font-semibold">
+            Address name (optional)
+          </label>
+          <input
+            id={ids.name}
+            type="text"
+            className={`${field} mt-1 w-full`}
+            value={snapshot.addressName}
+            maxLength={40}
+            autoCapitalize="none"
+            autoComplete="off"
+            spellCheck={false}
+            aria-describedby={`${ids.name}-hint`}
+            aria-invalid={errors.addressName === undefined ? undefined : true}
+            onChange={(event) => {
+              actions.setAddressName(event.target.value);
+            }}
+          />
+          <p id={`${ids.name}-hint`} className="mt-1 text-sm text-ink-muted">
+            {ADDRESS_NAME_HINT} Leave it empty for a generated address.
+          </p>
+        </div>
+      ) : null}
+      {exists && isGuideName(snapshot.postId) ? (
+        <p className="mt-4 text-sm text-ink-muted">
+          Address name: <code>{snapshot.postId}</code>
+        </p>
+      ) : null}
       {pendingAudience === null ? null : (
         <ConfirmPanel
           message="Make this post public? Anyone on the internet will be able to read it once it is published."

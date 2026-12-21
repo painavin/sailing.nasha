@@ -58,10 +58,10 @@
 - **Open:** [alarms.md](../architecture/notify/alarms.md) (section 5, the "float plan overdue" alarm and the Lookout alert), the settings `Nasha:Alerts:FloatPlanLookout` and `FloatPlanMarginMinutes`, and the Lookout role text ("emergency information, float plans") all assume a stored float plan. Drop the overdue alarm and those settings, or keep a minimal stored float plan (destination and expected arrival) that feeds the alarm. A safety alarm is never removed as a side effect, so nothing was changed.
 - **Waits on:** Navin: drop the alarm, or keep a minimal stored float plan; and whether the Lookout reads Crew guides.
 
-### 184. Named guide addresses (an agent, 2026-12-21)
+### 185. The editor's "View the post" link for a guide (Claude, 2026-12-21)
 
-- **Decided (Navin, 2026-12-21):** a guide may be given a fixed name instead of an auto-made id, so `/locker/guide/?id=sailing-with-us` is a stable link (Our Story's "Sailing with us" button, the float plan and emergency sheets). Only guides; other kinds keep ULIDs.
-- **Waits on:** an agent (`agent/guide-names`), launched 2026-12-21; then Navin: write the guides `sailing-with-us`, `float-plan` and `emergency-information`.
+- The link (`idHref` in the editor) sends a published guide to `/journal/post/?id=`, not to its sheet page `/locker/guide/?id=`. It was like this before #184.
+- **Waits on:** Claude: small fix, with the editor's other follow-ups.
 
 ## Future todo
 
