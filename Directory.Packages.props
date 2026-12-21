@@ -20,7 +20,7 @@
     />
     <PackageVersion Include="CsvHelper" Version="33.1.0" />
     <PackageVersion Include="GeoTimeZone" Version="7.0.0" />
-    <PackageVersion Include="Microsoft.ApplicationInsights" Version="2.23.0" />
+    <PackageVersion Include="Microsoft.ApplicationInsights" Version="3.2.0" />
     <PackageVersion
       Include="Microsoft.ApplicationInsights.WorkerService"
       Version="2.23.0"
