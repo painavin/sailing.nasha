@@ -546,7 +546,7 @@ public class LogbookSectionFacts
             (
                 await ListAsync(
                     fixture,
-                    F.As(LogbookCaller.Lookout),
+                    F.As(LogbookCaller.Guest),
                     "bogus",
                     "bogus",
                     "bogus"

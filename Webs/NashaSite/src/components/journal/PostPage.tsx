@@ -27,6 +27,7 @@ import {
 } from 'react';
 import { createRequestScope } from '../../api/resilient-fetch';
 import { browserStorage, readRolesCache } from '../../lib/roles-cache';
+import { hasRoleAtLeast } from '../../lib/site-tabs';
 import type { PostResponse } from './post-model';
 import { createJournalApi, type JournalApi } from './journal-api';
 import { PostArticle } from './PostArticle';
@@ -63,7 +64,7 @@ export function useMounted(): boolean {
 
 function rememberedEditRight(): boolean {
   const roles = readRolesCache(browserStorage(), Date.now()) ?? [];
-  return roles.includes('editor') || roles.includes('owner');
+  return hasRoleAtLeast(roles, 'editor');
 }
 
 function readSearch(): string {

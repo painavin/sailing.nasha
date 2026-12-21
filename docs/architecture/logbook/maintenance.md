@@ -1,7 +1,7 @@
 # Maintenance: jobs that come due, as projects
 
 > Feature: [Maintenance and safety expiry](../../features.md#maintenance-and-safety-expiry).
-> Last updated: 2026-12-21 (built, meters from [Readings](../readings/readings.md); see [section 12](#12-whats-built)). Built on the [logbook](logbook.md) with as little new code as possible. Private (Crew read; Editor and Owner write); nothing is public and nothing sends a notification.
+> Last updated: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; built, meters from [Readings](../readings/readings.md); see [section 12](#12-whats-built)). Built on the [logbook](logbook.md) with as little new code as possible. Private (Crew read; Editor and Owner write); nothing is public and nothing sends a notification.
 
 ## 1. The design in short
 
@@ -71,7 +71,7 @@ No new area and no new role.
 
 | Action | Roles |
 |---|---|
-| Read jobs, their notes and the Maintenance view | Crew, Editor, Owner (`Area.Logbook`); not Lookout; the simulated vessel needs an Editor |
+| Read jobs, their notes and the Maintenance view | Crew, Lookout, Editor, Owner (`Area.Logbook`); the simulated vessel needs an Editor |
 | Create, change, complete, skip or delete a job; write notes; attach photos and PDFs | Editor, Owner |
 | See a job's cost and spent | Money readers (Editor, Owner); `null` for Crew, as for projects |
 

@@ -87,23 +87,23 @@ public static partial class PostRules
             char.IsAsciiLetterOrDigit(character) || character is '_' or '-'
         );
 
-    // Lookout and Guest read Public only; Crew reads up to Crew; the higher
+    // Guest reads Public only; Crew and Lookout read up to Crew; the higher
     // roles include the lower ones.
     public static PostAudience CeilingOf(IReadOnlySet<Role> roles)
     {
         ArgumentNullException.ThrowIfNull(roles);
 
-        if (roles.Contains(Role.Owner))
+        if (RoleRules.Satisfies(roles, Role.Owner))
         {
             return PostAudience.Owner;
         }
 
-        if (roles.Contains(Role.Editor))
+        if (RoleRules.Satisfies(roles, Role.Editor))
         {
             return PostAudience.Editor;
         }
 
-        return roles.Contains(Role.Crew)
+        return RoleRules.Satisfies(roles, Role.Crew)
             ? PostAudience.Crew
             : PostAudience.Public;
     }
@@ -112,7 +112,7 @@ public static partial class PostRules
     {
         ArgumentNullException.ThrowIfNull(roles);
 
-        return roles.Contains(Role.Owner) || roles.Contains(Role.Editor);
+        return RoleRules.Satisfies(roles, Role.Editor);
     }
 
     // Every bad field together, keyed by the wire name of the request field.

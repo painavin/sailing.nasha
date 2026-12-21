@@ -425,7 +425,7 @@ public partial class LogbookApiFacts
             ErrorKind.Forbidden,
             (
                 await fixture.Api.GetSettingsAsync(
-                    F.As(LogbookCaller.Lookout),
+                    F.As(LogbookCaller.Guest),
                     Vessels.Nasha,
                     None
                 )

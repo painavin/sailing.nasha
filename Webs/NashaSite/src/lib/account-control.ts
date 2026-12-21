@@ -58,8 +58,8 @@ export type AccountState =
 const ROLE_ORDER: readonly (readonly [string, string])[] = [
   ['owner', 'Owner'],
   ['editor', 'Editor'],
-  ['crew', 'Crew'],
   ['lookout', 'Lookout'],
+  ['crew', 'Crew'],
   ['guest', 'Guest'],
 ];
 

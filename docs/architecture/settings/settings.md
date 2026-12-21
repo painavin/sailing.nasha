@@ -1,7 +1,7 @@
 # Admin settings: how the settings system works
 
 > Feature: [Owner settings](../../features.md#owner-settings).
-> Last updated: 2026-12-21 (the float plan overdue alarm is dropped; earlier: 2026-12-20 (the .nasha-data paths follow its folder layout; earlier 2026-12-19: a save of a setting a run reads takes the run lock; the run lease setting is gone; the alert list check shared by the page, `settings set` and import; the visitor analytics setting removed; 2026-12-16 the settings search described; 2026-12-11: section 11 export and import; section 9 the Who is alerted card). This is the guide: how the settings store, API and page work. Every setting and its default is in the generated [settings reference](../../guides/settings-reference.md).
+> Last updated: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; earlier: the float plan overdue alarm is dropped; earlier: 2026-12-20 (the .nasha-data paths follow its folder layout; earlier 2026-12-19: a save of a setting a run reads takes the run lock; the run lease setting is gone; the alert list check shared by the page, `settings set` and import; the visitor analytics setting removed; 2026-12-16 the settings search described; 2026-12-11: section 11 export and import; section 9 the Who is alerted card). This is the guide: how the settings store, API and page work. Every setting and its default is in the generated [settings reference](../../guides/settings-reference.md).
 
 ## 1. What it is
 
@@ -220,13 +220,13 @@ Read-only, as in section 8; roles are changed in Entra and there is no write pat
   - `q` is a name search, at most 50 characters, case- and accent-insensitive (`PeopleListings.Fold`). `take` is 1 to 50 (default 10). `after` is the `next` marker of the previous page and needs a `role`.
   - The role check (Editor, Owner) runs first on both hosts, before any query text is read; a bad query is a 400 after that.
 - **Answer** (`PeopleList` in `Libs/NashaLib/People/Admin/PeopleListings.cs`): `total`, `matching`, and one group per role with `total`, `matching`, `included`, `people` (`name` and the person's app roles) and `next` (null on the last page).
-  - Names only: no email, object id or sign-in time, and nothing about a person is logged. A person with two roles sits once, in the first of Owner, Editor, Crew, Lookout, and the row says "also lookout".
+  - Names only: no email, object id or sign-in time, and nothing about a person is logged. A person with two roles sits once, in the highest of Owner, Editor, Lookout, Crew, and the row says "also crew".
   - Former people are left out.
 - **First load:** the `Who has which role` row of `GET /api/settings` carries the answer to an empty query: every count, the first 10 of each working role, and no Guests rows (`included: false`). With a search, Guests rows are included; with `role=guest` only that group comes back.
 - **Order and paging:** inside a group by folded name, then a one-way hash of the id, so equal names have a fixed order. `next` encodes that sort key, not an offset, so someone who signs in while you page can't repeat or hide a row. A made-up or oversized marker is a 400.
 - **Cost:** the server reads the sign-in records and filters in memory (the store has no name index), so one call costs one read of the list; only the page is sent. With 150 people the first load sends 18 rows (`PeopleListingsFacts`, `SettingsHostFacts`).
 - **The page** (`PeopleList.tsx`, `people-list.ts`):
-  - a summary line ("17 people: 1 Owner, 0 Editors, 3 Crew, 1 Lookout, 12 Guests", Guests left out when there are none)
+  - a summary line ("17 people: 1 Owner, 0 Editors, 1 Lookout, 3 Crew, 12 Guests", Guests left out when there are none)
   - a labelled search that waits 300 ms after typing
   - a heading per group ("Nobody yet" when empty)
   - Guests folded behind a button with `aria-expanded` ("12 Guests, show them")

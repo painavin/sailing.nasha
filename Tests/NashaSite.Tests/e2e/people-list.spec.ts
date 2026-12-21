@@ -99,7 +99,7 @@ test.describe('who has which role, desktop', () => {
     const { calls } = await openPeople(page);
     await expect(
       page.getByText(
-        '30 people: 1 Owner, 0 Editors, 3 Crew, 1 Lookout, 25 Guests',
+        '30 people: 1 Owner, 0 Editors, 1 Lookout, 3 Crew, 25 Guests',
       ),
     ).toBeVisible();
     await expect(

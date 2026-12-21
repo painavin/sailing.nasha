@@ -1,7 +1,7 @@
 # GPS fix serving: how the processed data is served
 
 > Feature: [Public passages and location privacy](../../features.md#public-passages-and-location-privacy), [Stats page](../../features.md#stats-page).
-> Last updated: 2026-12-21. How the Segments, the newest GPS fix, the public passages and the lifetime counters are served through the API: routes, roles, paging, caches, rate limits and the cache header. Moved out of [GPS fix processing](gps-fix-processing.md) (its old sections 5.5, 5.6, 6.4, 6.6, 6.7, 7.3 and 8) and folded together with the old passage log, public passages and lifetime stats guides. Built from the code on `main` (the code is the truth).
+> Last updated: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner). How the Segments, the newest GPS fix, the public passages and the lifetime counters are served through the API: routes, roles, paging, caches, rate limits and the cache header. Moved out of [GPS fix processing](gps-fix-processing.md) (its old sections 5.5, 5.6, 6.4, 6.6, 6.7, 7.3 and 8) and folded together with the old passage log, public passages and lifetime stats guides. Built from the code on `main` (the code is the truth).
 > Siblings: [GPS fix processing](gps-fix-processing.md) (how GPS fixes become Segments and counters) and [GPS fix privacy](gps-fix-privacy.md) (the rules that decide what may leave: the delay, the hold-back, zones, the Owner's hide). This page says **how an answer is carried**; it never restates a privacy rule.
 
 **Where the numbers live.** Every tunable setting has its default, range and unit in the generated [settings reference](../../guides/settings-reference.md), and only there; section 10 says what each does.
@@ -79,7 +79,7 @@ Static Web Apps route rules (`Webs/NashaSite/public/staticwebapp.config.json`) g
 | The public site values (`cruisingRegion`, the general plans, the region text, the map switches) | yes | yes | yes | yes | yes | yes | `GET /api/public/site` | none: anonymous by design; a fixed record ([public site values](../site/public-site-values.md)) |
 
 - **Exact** means the true position, **including inside a privacy zone**: zones apply to the public only.
-- A Lookout sees exact positions and nothing else of the logbook. Editor and Owner include Crew and Lookout (`RoleRules.Satisfies`).
+- Crew, Lookout, Editor and Owner see exact positions: each includes the ones before it (`RoleRules.Satisfies`), so the Lookout has the Crew's position rights, and also the logbook as Crew reads it.
 - The crew cards on Where we are are fetched after sign-in and never built into a page; the roles list for showing them is `LOCATION_ROLES` in `Webs/NashaSite/src/lib/site-tabs.ts`. Hiding is cosmetic; the API checks on every call.
 - `GET /api/tracking/latest` and `GET /api/tracking/segments` have a Static Web Apps rule allowing `crew`, `lookout`, `editor` and `owner`; the server check is still the control.
 - A person on the CLI is not a role: `NashaApp` on production needs `--env prod`, Navin's own Azure sign-in and a confirmation.
@@ -96,7 +96,7 @@ A vessel that does not exist is NotFound; a `cursor` sent with a range is a vali
 
 ```mermaid
 flowchart TD
-    req["GET /api/tracking/segments"] --> role{"Vessel role, then Crew or Lookout or above?"}
+    req["GET /api/tracking/segments"] --> role{"Vessel role, then Crew or above?"}
     role -- no --> deny["Refused: nothing is read"]
     role -- yes --> mode{"A from or until given?"}
     mode -- no --> page["Whole log: list the Segments, newest first, cut after the cursor, take one page (3.2)"]
@@ -170,7 +170,7 @@ sequenceDiagram
 
 | Case | Answer |
 |---|---|
-| Not signed in, a Guest, or no Crew or Lookout role | refused, nothing read |
+| Not signed in, a Guest, or below Crew | refused, nothing read |
 | Unknown vessel | NotFound |
 | A bad `from` or `until`, `from` not before `until`, a range wider than the setting | validation error, 400 |
 | A bad cursor, another vessel's cursor, a cursor with a range | 400 |

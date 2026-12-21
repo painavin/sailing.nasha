@@ -45,15 +45,15 @@ describe('PeopleListView', () => {
   it('starts with the summary, then a labelled search, then a heading for every working group', () => {
     const html = render();
     expect(html).toContain(
-      '30 people: 1 Owner, 0 Editors, 3 Crew, 1 Lookout, 25 Guests',
+      '30 people: 1 Owner, 0 Editors, 1 Lookout, 3 Crew, 25 Guests',
     );
     expect(html).toContain('<label for="p-search"');
     expect(html).toContain('Search people by name');
     for (const heading of [
       'Owner (1)',
       'Editors (0)',
-      'Crew (3)',
       'Lookout (1)',
+      'Crew (3)',
     ]) {
       expect(html).toMatch(
         new RegExp(`<h4[^>]*>${heading.replace(/[()]/g, '\\$&')}</h4>`),

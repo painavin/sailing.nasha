@@ -78,7 +78,12 @@ describe('staticwebapp.config.json', () => {
   it('revalidates the logbook shell on every visit and never lets a shared cache keep it', () => {
     const logbook = config.routes.find((route) => route.route === '/logbook*');
     expect(logbook?.headers?.['Cache-Control']).toBe('private, no-cache');
-    expect(logbook?.allowedRoles).toEqual(['crew', 'editor', 'owner']);
+    expect(logbook?.allowedRoles).toEqual([
+      'crew',
+      'lookout',
+      'editor',
+      'owner',
+    ]);
   });
 
   // The settings page used to be /admin/settings/; the one address is /admin/.
@@ -138,7 +143,7 @@ describe('staticwebapp.config.json', () => {
 
   // Architecture §4's area table.
   it.each([
-    ['/logbook*', ['crew', 'editor', 'owner']],
+    ['/logbook*', ['crew', 'lookout', 'editor', 'owner']],
     // The post editor: Editor and Owner.
     ['/journal/edit*', ['editor', 'owner']],
     ['/admin*', ['owner']],
@@ -157,10 +162,9 @@ describe('staticwebapp.config.json', () => {
   });
 
   // Guest holds the public's rights. Only the account page, open to every
-  // signed-in person, may admit it; no route may name 'guest'. The Lookout has
-  // no pages here but sees the exact position, so only the segments and latest
-  // routes name it.
-  it('names no guest anywhere and the lookout only on the position routes, so a Guest reaches only what the public and every signed-in person do', () => {
+  // signed-in person, may admit it; no route may name 'guest'. The Lookout
+  // is named wherever Crew is (it includes Crew) and nowhere else.
+  it('names no guest anywhere and the lookout exactly where it names crew, so a Guest reaches only what the public and every signed-in person do', () => {
     for (const rule of config.routes) {
       expect(rule.allowedRoles ?? []).not.toContain('guest');
       expect(rule.allowedRoles ?? []).not.toContain('shorecontact');
@@ -171,10 +175,20 @@ describe('staticwebapp.config.json', () => {
         .map((rule) => rule.route),
     ).toEqual([
       '/alerts/*',
+      '/logbook*',
       '/api/tracking/segments',
       '/api/tracking/latest',
       '/api/alerts/pushover/*',
     ]);
+    expect(
+      config.routes
+        .filter((rule) => rule.allowedRoles?.includes('crew'))
+        .map((rule) => rule.route),
+    ).toEqual(
+      config.routes
+        .filter((rule) => rule.allowedRoles?.includes('lookout'))
+        .map((rule) => rule.route),
+    );
     const open = config.routes.filter((rule) =>
       rule.allowedRoles?.includes('authenticated'),
     );

@@ -788,7 +788,7 @@ public partial class LogbookApiFacts
     [Theory]
     [InlineData(LogbookCaller.Anonymous, 401)]
     [InlineData(LogbookCaller.Guest, 403)]
-    [InlineData(LogbookCaller.Lookout, 403)]
+    [InlineData(LogbookCaller.Lookout, 200)]
     [InlineData(LogbookCaller.Crew, 200)]
     [InlineData(LogbookCaller.Editor, 200)]
     [InlineData(LogbookCaller.Owner, 200)]
@@ -929,7 +929,7 @@ public partial class LogbookApiFacts
         )
         {
             await fixture.Api.SearchAsync(
-                F.As(LogbookCaller.Lookout),
+                F.As(LogbookCaller.Guest),
                 new SearchLogbookQuery(Vessels.Nasha, "winch"),
                 None
             );

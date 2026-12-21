@@ -295,7 +295,6 @@ public class LogbookNoteLinkFacts
     [Theory]
     [InlineData(LogbookCaller.Anonymous)]
     [InlineData(LogbookCaller.Guest)]
-    [InlineData(LogbookCaller.Lookout)]
     public async Task SomeoneWhoCannotReadTheNoteNeverGetsItsLinks(
         LogbookCaller caller
     )

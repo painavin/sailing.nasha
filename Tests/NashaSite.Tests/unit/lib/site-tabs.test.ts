@@ -15,10 +15,16 @@
 import { describe, expect, it } from 'vitest';
 import {
   ACCOUNT_PATH,
+  ADMIN_ROLES,
   activeTabFor,
   applyRoleVisibility,
   HIDE_FOR_ATTRIBUTE,
   canSeeTab,
+  hasRoleAtLeast,
+  LOCATION_ROLES,
+  LOGBOOK_ROLES,
+  ROLE_ORDER,
+  rolesAtLeast,
   rolesFromAttribute,
   SIGN_OUT_PATH,
   signInHref,
@@ -70,10 +76,11 @@ describe('canSeeTab', () => {
 
   it.each([
     [[], false, false],
-    [['lookout'], false, false],
     [['guest'], false, false],
     [['shorecontact'], false, false],
     [['crew'], true, false],
+    [['lookout'], true, false],
+    [['crew', 'lookout'], true, false],
     [['editor'], true, false],
     [['owner'], true, true],
     [['crew', 'owner'], true, true],
@@ -158,7 +165,7 @@ describe('signInHref', () => {
 
 describe('applyRoleVisibility', () => {
   it('hides everything role-gated when signed out', () => {
-    const elements = [gated('crew editor owner'), gated('owner')];
+    const elements = [gated('crew lookout editor owner'), gated('owner')];
     elements.forEach((element) => (element.hidden = false));
 
     applyRoleVisibility(elements, []);
@@ -167,7 +174,7 @@ describe('applyRoleVisibility', () => {
   });
 
   it('shows crew the Logbook but not Admin', () => {
-    const elements = [gated('crew editor owner'), gated('owner')];
+    const elements = [gated('crew lookout editor owner'), gated('owner')];
 
     applyRoleVisibility(elements, ['crew']);
 
@@ -175,7 +182,7 @@ describe('applyRoleVisibility', () => {
   });
 
   it('shows the owner both', () => {
-    const elements = [gated('crew editor owner'), gated('owner')];
+    const elements = [gated('crew lookout editor owner'), gated('owner')];
 
     applyRoleVisibility(elements, ['owner']);
 
@@ -213,15 +220,50 @@ describe('applyRoleVisibility for the public stand-in', () => {
   it.each([
     [[], false],
     [['guest'], false],
-    [['lookout'], false],
     [['crew'], true],
+    [['lookout'], true],
     [['editor'], true],
     [['owner'], true],
   ])('for roles %j hidden is %s', (roles, hidden) => {
-    const element = standIn('crew editor owner');
+    const element = standIn('crew lookout editor owner');
 
     applyRoleVisibility([element], roles);
 
     expect(element.hidden).toBe(hidden);
+  });
+});
+
+describe('the role order', () => {
+  it('runs Crew, Lookout, Editor, Owner, each including the ones before', () => {
+    expect(ROLE_ORDER).toEqual(['crew', 'lookout', 'editor', 'owner']);
+    expect(rolesAtLeast('crew')).toEqual([
+      'crew',
+      'lookout',
+      'editor',
+      'owner',
+    ]);
+    expect(rolesAtLeast('lookout')).toEqual(['lookout', 'editor', 'owner']);
+    expect(rolesAtLeast('editor')).toEqual(['editor', 'owner']);
+    expect(rolesAtLeast('owner')).toEqual(['owner']);
+  });
+
+  it('gives the logbook and the exact position to Crew and up', () => {
+    expect(LOGBOOK_ROLES).toEqual(['crew', 'lookout', 'editor', 'owner']);
+    expect(LOCATION_ROLES).toEqual(['crew', 'lookout', 'editor', 'owner']);
+    expect(ADMIN_ROLES).toEqual(['owner']);
+  });
+
+  it.each([
+    [[], 'crew', false],
+    [['guest'], 'crew', false],
+    [['lookout'], 'crew', true],
+    [['lookout'], 'lookout', true],
+    [['lookout'], 'editor', false],
+    [['crew', 'lookout'], 'editor', false],
+    [['editor'], 'lookout', true],
+    [['owner'], 'editor', true],
+    [['editor'], 'owner', false],
+  ] as const)('roles %j at least %s: %s', (roles, role, expected) => {
+    expect(hasRoleAtLeast(roles, role)).toBe(expected);
   });
 });

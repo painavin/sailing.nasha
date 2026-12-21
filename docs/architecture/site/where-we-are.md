@@ -1,11 +1,11 @@
 # Where we are
 
 > Feature: [Where we are](../../features.md#where-we-are).
-> Last updated: 2026-12-16 (the dark map colours, below; the phone Passage picker is an accordion, a prototype awaiting Navin). The page `/where-we-are/` (Prototype D, approved by Navin as is).
+> Last updated: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; earlier: 2026-12-16 (the dark map colours, below; the phone Passage picker is an accordion, a prototype awaiting Navin). The page `/where-we-are/` (Prototype D, approved by Navin as is))
 > What is processed and stored is owned by [GPS fix processing](../tracking/gps-fix-processing.md), what may be published by [GPS fix privacy](../tracking/gps-fix-privacy.md), and how it is served and who may see which data by [GPS fix serving](../tracking/gps-fix-serving.md); this page keeps the page's own behaviour.
 
 One page, one grid, two audiences.
-Crew, Editor and Owner see real data; everyone else sees the public view.
+Crew, Lookout, Editor and Owner see real data; everyone else sees the public view.
 Both fill **the same boxes** at every width; only the contents differ, so nothing moves when the audience is decided.
 
 ## Cards
@@ -104,7 +104,7 @@ Hiding is cosmetic; the API checks the role on every call.
    - A Stay with no centre is not drawn.
    - Fields relied on: `id`, `kind`, `start`, `end`, `distanceNm`, `gapCount`, `centre`, `radiusM`, `track.geometry.coordinates`, `track.times`; none had to be added.
 
-**Who sees it:** the roles in `LOCATION_ROLES` in `lib/site-tabs.ts`, checked again by the API ([GPS fix serving §2](../tracking/gps-fix-serving.md#2-who-may-call-what)); nothing else of the logbook opens to a Lookout.
+**Who sees it:** the roles in `LOCATION_ROLES` in `lib/site-tabs.ts`, checked again by the API ([GPS fix serving §2](../tracking/gps-fix-serving.md#2-who-may-call-what)); they are Crew and up, so a Lookout sees the same.
 
 **Empty state:** when there is no Leg, the Passage and Play cards say "No passages yet." in the same boxes; the Owner alone also sees "Process the positions in Settings, under Map and tracking." with a link to the Admin page (read from the roles the header remembers).
 

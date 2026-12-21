@@ -40,7 +40,7 @@ public enum PostState
 }
 
 // The lowest role that may read a published post; each level includes the ones
-// above it (Public < Crew < Editor < Owner). Lookout reads Public only. The
+// above it (Public < Crew < Editor < Owner); a Lookout reads as Crew. The
 // numbers are the order, so a caller who may read up to a ceiling may read
 // every post at or below it.
 public enum PostAudience

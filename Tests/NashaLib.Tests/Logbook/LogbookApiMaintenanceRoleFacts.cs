@@ -81,7 +81,7 @@ public class LogbookApiMaintenanceRoleFacts
     {
         int[] row = (vessel, IsWrite(call)) switch
         {
-            (Vessels.Nasha, false) => [401, 403, 403, 200, 200, 200],
+            (Vessels.Nasha, false) => [401, 403, 200, 200, 200, 200],
             (Vessels.Nasha, true) => [401, 403, 403, 403, 200, 200],
             (Vessels.Sim, _) => [401, 403, 403, 403, 200, 200],
             _ => [404, 404, 404, 404, 404, 404],

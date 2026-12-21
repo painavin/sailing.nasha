@@ -75,9 +75,9 @@ const PUBLIC_FAILED =
 // are not public.
 const PUBLIC_ZONE = 'UTC';
 
-// The boat's time zone is a logbook setting, which a Lookout may not read (the
-// logbook stays closed to it): it gets UTC and no refused request. Unknown
-// roles (no remembered entry) try, and the 403 is tolerated.
+// The boat's time zone is a logbook setting, which Crew and up may read; the
+// public gets UTC and no refused request. Unknown roles (no remembered entry)
+// try, and the 403 is tolerated.
 function readsLogbookSettings(): boolean {
   const roles = readRolesCache(browserStorage(), Date.now());
   return (

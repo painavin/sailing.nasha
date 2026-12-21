@@ -31,8 +31,8 @@ export const SEARCH_DELAY_MS = 300;
 export const GROUP_ORDER = [
   'owner',
   'editor',
-  'crew',
   'lookout',
+  'crew',
   'guest',
 ] as const;
 export type GroupRole = (typeof GROUP_ORDER)[number];
@@ -65,7 +65,7 @@ export function countOf(group: Pick<PeopleGroupPage, 'total'>): number {
   return toNumber(group.total);
 }
 
-// "5 people: 1 Owner, 0 Editors, 3 Crew, 1 Lookout, 12 Guests". Zeros show for
+// "5 people: 1 Owner, 0 Editors, 1 Lookout, 3 Crew, 12 Guests". Zeros show for
 // the four working roles; Guests only when there are some.
 export function summaryText(list: PeopleList): string {
   const total = toNumber(list.total);

@@ -1,7 +1,7 @@
 # SV Nasha: site plumbing (SEO, link previews, security headers, analytics)
 
 > Feature: [Search engines and privacy policy](../../features.md#search-engines-and-privacy-policy), [Domain and email](../../features.md#domain-and-email).
-> Last updated: 2026-12-21 (the /documents route rules are gone; earlier: 2026-12-17; section 4: the visit beacon is built; 2026-12-15 second domain; earlier: 2026-12-09).
+> Last updated: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; earlier: the /documents route rules are gone; earlier: 2026-12-17; section 4: the visit beacon is built; 2026-12-15 second domain; earlier: 2026-12-09).
 > How the public site is found, previewed, cached and protected. The front-end stack is in [tech-stack §3](../tech-stack.md#3-front-end). All paths below are under `Webs/NashaSite/`.
 
 ## 1. Canonical addresses
@@ -79,7 +79,7 @@ It sets:
   - `/admin*` (owner).
   - `/account*` (authenticated).
   - `/alerts/*` (crew, lookout, editor, owner): the page Pushover sends a person back to ([alarm delivery](../notify/alarm-delivery.md)); in no tab, not in the sitemap.
-  - `/logbook*` (crew, editor, owner; **`private, no-cache`**).
+  - `/logbook*` (crew, lookout, editor, owner; **`private, no-cache`**).
     - Its pages are a static shell with no private data, so they are revalidated on every visit but may be restored from the back/forward cache, and no shared cache keeps them.
     - NashaWeb sends the same for `/logbook`, `SiteFiles.LogbookCacheControl`.
 

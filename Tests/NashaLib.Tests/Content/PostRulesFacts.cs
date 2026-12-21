@@ -101,7 +101,7 @@ public sealed class PostRulesFacts
     }
 
     [Fact]
-    public void TheCeilingIsTheHighestRoleAndLookoutAndGuestReadPublicOnly()
+    public void TheCeilingIsTheHighestRoleAndOnlyGuestReadsPublicOnly()
     {
         Assert.Equal(
             PostAudience.Public,
@@ -112,8 +112,12 @@ public sealed class PostRulesFacts
             PostRules.CeilingOf(new HashSet<Role> { Role.Guest })
         );
         Assert.Equal(
-            PostAudience.Public,
+            PostAudience.Crew,
             PostRules.CeilingOf(new HashSet<Role> { Role.Lookout })
+        );
+        Assert.Equal(
+            PostAudience.Crew,
+            PostRules.CeilingOf(new HashSet<Role> { Role.Crew })
         );
         Assert.Equal(
             PostAudience.Crew,

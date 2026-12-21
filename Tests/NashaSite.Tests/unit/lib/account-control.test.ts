@@ -131,6 +131,7 @@ describe('accountFrom', () => {
 describe('roleLabel', () => {
   it.each([
     [['owner', 'crew'], 'Owner'],
+    [['crew', 'lookout'], 'Lookout'],
     [['editor'], 'Editor'],
     [['crew'], 'Crew'],
     [['lookout'], 'Lookout'],

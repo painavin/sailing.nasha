@@ -1,7 +1,7 @@
 # SV Nasha: technology, tools and dev setup
 
 > Feature: [Hosting and cost](../features.md#hosting-and-cost), [Ways of working](../features.md#ways-of-working).
-> Last updated: 2026-12-21 (the float plan overdue alarm is dropped; earlier: 2026-12-20 (the `@tiptap/extension-heading` dependency for the post blocks; Tests/Scripts; earlier: 2026-12-17; the photo carousel; earlier: 2026-12-14 §10 trials list; 2026-12-11: §3 map data is self-hosted PMTiles, §5 telemetry has no TTL; 2026-12-08: §6 names: the availability test).
+> Last updated: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; earlier: the float plan overdue alarm is dropped; earlier: 2026-12-20 (the `@tiptap/extension-heading` dependency for the post blocks; Tests/Scripts; earlier: 2026-12-17; the photo carousel; earlier: 2026-12-14 §10 trials list; 2026-12-11: §3 map data is self-hosted PMTiles, §5 telemetry has no TTL; 2026-12-08: §6 names: the availability test).
 > It goes with [features](../features.md).
 > Each row is marked as one of:
 > - **Decided**: agreed in discussion.
@@ -85,7 +85,7 @@ Examples of NashaApp verbs:
 - **Front-end work:** run `pnpm dev` (Astro, port 4321, hot reload). It forwards `/api` to NashaWeb on 7180.
 - **Production-like run:** `dotnet run` NashaWeb, which serves the built `dist/` and `/api` together.
 - **Signing in locally:**
-  - NashaWeb has a **development-only** sign-in with sample users for each role (Public, Crew, Editor, Owner, Lookout; a Guest is the one with no role): `/.auth/login/dev?user=owner`.
+  - NashaWeb has a **development-only** sign-in with sample users for each role (Public, Crew, Lookout, Editor, Owner; a Guest is the one with no role): `/.auth/login/dev?user=owner`.
   - It's **registered only when `Nasha:Environment` is Local** (in any build configuration, since CI tests Release builds), so Test has no such route, and NashaWeb drops any `x-ms-client-principal` the browser sends.
   - It mimics `/.auth/me` and the `x-ms-client-principal` header that Static Web Apps sends ([people §5](people/people.md#5-sign-in-and-how-roles-reach-the-api)).
 - **Boat check-ins locally:**

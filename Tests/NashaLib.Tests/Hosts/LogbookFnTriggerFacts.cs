@@ -663,7 +663,7 @@ public class LogbookFnTriggerFacts
             }
         );
         (int shore, HttpContext _, F _) = await RunAsync(
-            new TriggerCall("SearchLogbook", LogbookCaller.Lookout)
+            new TriggerCall("SearchLogbook", LogbookCaller.Guest)
             {
                 Query = "?q=%20",
             }
@@ -750,7 +750,7 @@ public class LogbookFnTriggerFacts
             }
         );
         (int shore, HttpContext _, F _) = await RunAsync(
-            new TriggerCall("ListProjects", LogbookCaller.Lookout)
+            new TriggerCall("ListProjects", LogbookCaller.Guest)
             {
                 Query = query,
             }

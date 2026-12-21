@@ -1,7 +1,7 @@
 # Posts: the blog and the journal
 
 > Feature: [Blog and journal](../../features.md#blog-and-journal).
-> Last updated: 2026-12-21 (a guide may have a fixed name as its id; kind guide; PDFs in the media list; recipes have no extra fields or features; a print view is wanted). DRAFT FOR REVIEW: the schema (section 3) and the flow charts (section 6) come first, before any code; nothing here is built. Privacy-relevant: have a reviewer read sections 5, 7 and 8 before any post is served. There is no site rebuild for posts.
+> Last updated: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; earlier: a guide may have a fixed name as its id; kind guide; PDFs in the media list; recipes have no extra fields or features; a print view is wanted). DRAFT FOR REVIEW: the schema (section 3) and the flow charts (section 6) come first, before any code; nothing here is built. Privacy-relevant: have a reviewer read sections 5, 7 and 8 before any post is served. There is no site rebuild for posts.
 
 One record type, the **post**, with a `kind`: `blog`, `journal`, `recipe` and `guide`, and more kinds later. An Editor writes it in a signed-in page, saves it as a draft as often as they like, and **publishes** it for an **audience** they choose. There is **one copy** of a post: a published post is changed only by pressing **Publish** again, which saves and publishes in one step.
 
@@ -130,7 +130,7 @@ A `Published` post cannot be saved on its own (only Publish changes it) and cann
 
 ## 4. Who may do what
 
-**Roles** are the Entra app roles ([security](../common/security.md#1-roles-and-visibility-by-area-and-role)): Owner includes Editor; Editor includes Crew and Lookout; Crew and Lookout do not include each other.
+**Roles** are the Entra app roles ([security](../common/security.md#1-roles-and-visibility-by-area-and-role)): the order is Public, Crew, Lookout, Editor, Owner and each includes the ones before it. There is no `lookout` audience: a Lookout reads what Crew reads.
 
 ### 4.1 Managing posts (the drafts, the editor, publishing)
 
@@ -143,10 +143,10 @@ A `Published` post cannot be saved on its own (only Publish changes it) and cann
 
 The audience is the **lowest** role that may read the published post.
 
-| Audience | Anonymous / Guest | Lookout | Crew | Editor | Owner |
+| Audience | Anonymous / Guest | Crew | Lookout | Editor | Owner |
 |---|:-:|:-:|:-:|:-:|:-:|
 | `public` | yes | yes | yes | yes | yes |
-| `crew` | no | no | yes | yes | yes |
+| `crew` | no | yes | yes | yes | yes |
 | `editor` | no | no | no | yes | yes |
 | `owner` | no | no | no | no | yes |
 

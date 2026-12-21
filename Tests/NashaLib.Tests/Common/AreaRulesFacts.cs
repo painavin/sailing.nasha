@@ -32,24 +32,25 @@ public class AreaRulesFacts
 
     [Theory]
     [InlineData(Area.Public, true, true, true, true, true, true)]
-    [InlineData(Area.Logbook, false, true, false, true, true, true)]
+    [InlineData(Area.Content, true, true, true, true, true, true)]
+    [InlineData(Area.Logbook, false, true, true, true, true, true)]
     [InlineData(Area.Money, false, false, false, false, true, true)]
     [InlineData(Area.Admin, false, false, false, false, false, true)]
     public void WhoMayRead(
         Area area,
         bool anonymous,
         bool crew,
-        bool shoreContact,
-        bool crewAndShore,
+        bool lookout,
+        bool crewAndLookout,
         bool editor,
         bool owner
     )
     {
         Assert.Equal(anonymous, AreaRules.CanRead(As(), area));
         Assert.Equal(crew, AreaRules.CanRead(As(Role.Crew), area));
-        Assert.Equal(shoreContact, AreaRules.CanRead(As(Role.Lookout), area));
+        Assert.Equal(lookout, AreaRules.CanRead(As(Role.Lookout), area));
         Assert.Equal(
-            crewAndShore,
+            crewAndLookout,
             AreaRules.CanRead(As(Role.Crew, Role.Lookout), area)
         );
         Assert.Equal(editor, AreaRules.CanRead(As(Role.Editor), area));

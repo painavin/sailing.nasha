@@ -49,13 +49,13 @@ public static partial class UserRules
         ),
         new(
             "editor",
-            "Edits the logbook, money, documents and public pages; includes Crew and Lookout."
+            "Edits the logbook, money, documents and public pages; includes Lookout and Crew."
         ),
-        new("crew", "Reads the logbook."),
         new(
             "lookout",
-            "The person ashore keeping an eye out for the boat: sees only its own pages and the exact position, always."
+            "The person ashore keeping an eye out for the boat: everything Crew sees (the logbook, Crew posts, the exact position, alarms); never edits."
         ),
+        new("crew", "Reads the logbook, Crew posts and the exact position."),
     ];
 
     // A recognised site role means they can make entries or be assigned work;

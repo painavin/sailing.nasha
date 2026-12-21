@@ -31,7 +31,7 @@ using NashaLib.Settings;
 namespace NashaLib.People;
 
 // Roles holds every app role the person has, so a Crew and Lookout person is
-// listed once, under Crew, and reads "also lookout".
+// listed once, under Lookout (the higher), and reads "also crew".
 public sealed record PersonRow(string Name, IReadOnlyList<string> Roles);
 
 // Included is false for a group whose rows were left out on purpose (Guests,
@@ -85,8 +85,8 @@ public static class PeopleListings
     [
         Role.Owner,
         Role.Editor,
-        Role.Crew,
         Role.Lookout,
+        Role.Crew,
         Role.Guest,
     ];
 

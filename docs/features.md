@@ -1,6 +1,6 @@
 # SV Nasha: features
 
-> Last updated: 2026-12-21 (the maintenance alarm is dropped; the float plan overdue alarm dropped; Share links dropped; Sailing with us and the float plan and emergency page become Locker guides; crew onboarding simplified; a Boat devices section; the Ship's log and the Recipes feature are dropped: a recipe is a plain post; the Documents library is dropped; the Locker; earlier: 2026-12-20; the escalation rules for a real alarm; a Reprocess deletes a stored document with no readable start and end, and judges one with a single readable time by that time; the Reprocess is a Process from the oldest GPS fix that never overwrites what the Owner set). The one list of what we build and why.
+> Last updated: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; earlier: the maintenance alarm is dropped; the float plan overdue alarm dropped; Share links dropped; Sailing with us and the float plan and emergency page become Locker guides; crew onboarding simplified; a Boat devices section; the Ship's log and the Recipes feature are dropped: a recipe is a plain post; the Documents library is dropped; the Locker; earlier: 2026-12-20; the escalation rules for a real alarm; a Reprocess deletes a stored document with no readable start and end, and judges one with a single readable time by that time; the Reprocess is a Process from the oldest GPS fix that never overwrites what the Owner set). The one list of what we build and why.
 > Replaces the requirements list and the decision log, which are history in git.
 > Flow: **feature** (this document: what we build and why) -> **architecture document** (how it is built, under [`docs/architecture/`](architecture/)) -> **code and tests**, which cite the architecture document and section in the `Reference` block of their file header.
 > Reopen nothing recorded in a Why line without Navin. A change goes in as a dated note on the feature, never as a silent edit; a reversed choice keeps the old reasoning under a "Was:" line.
@@ -19,7 +19,7 @@ The system is:
 
 **Order of work.** Planned features are picked one at a time by Navin; the numbered list in [open items](instructions/open-items.md) says what is next. Until the server raises alarms itself, the alarms on board the boat are the only alarm path.
 
-**How to read an entry.** Status is Built, Partial or Planned, with the date it was last checked against the code. "Who sees it" names the roles ([roles and area access](#roles-and-area-access)): Public, Guest (signed in with no role; same as Public), Crew, Editor, Owner, Lookout.
+**How to read an entry.** Status is Built, Partial or Planned, with the date it was last checked against the code. "Who sees it" names the roles ([roles and area access](#roles-and-area-access)): Public, Guest (signed in with no role; same as Public), Crew, Lookout, Editor, Owner.
 
 Why holds the reasoning and the options that were rejected, with the date of the choice. Design links to the architecture document that says how it is built; Code names the main folders.
 
@@ -276,15 +276,16 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 - **Status:** Built (2026-12-15).
 - **Who sees it:** all roles; the Owner assigns them.
 - **What:**
+  - **The order** (Navin, 2026-12-21): **Public -> Crew -> Lookout -> Editor -> Owner**. Each role can do everything the roles before it can, and more; Guest sits with Public. The one rule is `RoleRules.Satisfies` ([security](architecture/common/security.md#1-roles-and-area-access)).
   - **Public:** anyone, no sign-in; expected scale **hundreds** of viewers; sees the landing page, blog, public stats and anything marked Public.
   - **Crew (semi-private):** signed-in, invited; **tens**; sees the exact live location and the logbook (but not money or documents).
-  - **Editors:** **a few** people; create and edit projects, tasks, logs, documents, photos and blog posts, and send commands to the boat.
-  - **Owner/admin:** Navin; manages users, roles and boat devices. Roles are Entra app roles assigned in the Entra admin center.
-  - **Lookout** (earlier "Shore contact"): the person ashore keeping an eye out for the boat. Separate from Crew. Sees its own pages and the exact position **in real time, always** (the same location rights as Crew; privacy zones apply to the public only) and nothing else: no logbook, money, documents or settings.
+  - **Lookout** (earlier "Shore contact"): the person ashore keeping an eye out for the boat. Sees everything Crew sees (the logbook, Crew posts, the exact position **in real time, always**, with privacy zones applying to the public only) and more as the order grows; cannot edit: no money, logbook writes, settings, user management or commands to the boat.
+  - **Editors:** **a few** people; include Lookout and Crew; create and edit projects, tasks, logs, documents, photos and blog posts, and send commands to the boat.
+  - **Owner/admin:** Navin; includes all; manages users, roles and boat devices. Roles are Entra app roles assigned in the Entra admin center.
   - **Guest:** anyone signed in who holds no role. Rights exactly as the public. Implicit, never assigned by hand, never an Entra role, replaced by any real role; a token claiming `guest` grants nothing.
   - **Visibility is by area and role, not per item.** Each area has a fixed list of roles that see it and that edit it:
     - *Public* (landing page, published blog and journal, the Boat page) seen by everyone, edited by Editor and Owner.
-    - *Logbook* (projects, tasks, maintenance, equipment) seen by Crew, Editor and Owner, edited by Editor and Owner.
+    - *Logbook* (projects, tasks, maintenance, equipment) seen by Crew, Lookout, Editor and Owner, edited by Editor and Owner.
     - *Money* (budget, cost and invoice fields, purchase records) Editor and Owner only.
     - *Admin* Owner only.
     - The server checks the role on every request and Static Web Apps route rules gate each area's pages; hiding something in the UI is not access control. Location privacy and photo location stripping are separate rules.
@@ -292,7 +293,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 - **Why:** Entra app roles (2026-12-07, Navin: the standard Microsoft pattern, far less of our own security code; a custom role store produced a high-severity review finding).
   - Rejected: our own role store with automatic Crew expiry and portal role management, Static Web Apps role invitations (built-in providers only). Area visibility (2026-12-07, Navin: far simpler and harder to get wrong; lists, search and the dashboard need no per-item filtering and route rules gate whole areas).
   - Rejected: per-item Public/Crew/Private, one role list for the whole logbook (it would show Crew the money and documents). Guest as an effective role (2026-12-09): nothing in Entra gives a new sign-up a default app role and doing it ourselves needs a cross-tenant Graph write permission and a security review; "assignment required" is turned off after the code is live (code first, then the setting) so a role-less sign-in reaches the site.
-  - Lookout is one word (names considered: Watcher, Keeper); the old value `shorecontact` is rejected with a clear message. The Lookout sees location as Crew does (2026-12-10).
+  - Lookout is one word (names considered: Watcher, Keeper); the old value `shorecontact` is rejected with a clear message. The Lookout sees location as Crew does (2026-12-10). 2026-12-21: Navin put Lookout above Crew in one order (Public, Crew, Lookout, Editor, Owner), so the Lookout also reads the logbook and Crew posts; was: Crew and Lookout separate, the Lookout seeing only its own pages and the position.
 - **Design:** [people, security model](architecture/people/people.md#5-sign-in-and-how-roles-reach-the-api), [people](architecture/people/people.md), [site-design](architecture/site/site-design.md#73-account-control-headeraccountcontroltsx).
 - **Code:**
 
@@ -520,7 +521,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 ### Public passages and location privacy
 
 - **Status:** Partial (2026-12-15). Built: the rules, the anonymous passages endpoint, hiding a passage, public Stays. Not built: the override text, and the AIS reminder.
-- **Who sees it:** Public (past passages only); Crew, Editor, Owner and Lookout (exact, live).
+- **Who sees it:** Public (past passages only); Crew, Lookout, Editor and Owner (exact, live).
 - **What:**
   - **Public location privacy** (best effort; the boat's AIS is public): the public sees **past passages only**, each as a line of real recorded GPS fixes rounded to about 11 m, after the delay.
     - Never the current position, and nothing inside a privacy zone. The rules are applied when the page asks, from the stored Legs, so a new Leg, a hide or a changed setting shows without a reprocess.
@@ -616,7 +617,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 ### Where we are
 
 - **Status:** Built (2026-12-15).
-- **Who sees it:** Public (the public view) and Crew, Editor, Owner, Lookout (real data).
+- **Who sees it:** Public (the public view) and Crew, Lookout, Editor, Owner (real data).
 - **What:** One page, one grid, two audiences: both fill the same cards at every width and only the contents differ, so nothing moves when the audience is decided.
   - The crew and public views share one set of components and differ only by the data they get and the role signed in. Maps offer a **chart or map view and a satellite view**.
   - The page may ask the browser for its location (only the new-zone map does), so a zone can be placed where the person is. The phone Passage card is an accordion picker.

@@ -10,9 +10,9 @@
  *
  * Abstract
  *
- *      Who sees the exact position: Crew and Lookout, and Editor and Owner who
- *      include both. Guest and signed-out callers never do, and Lookout gains
- *      nothing else (the logbook stays closed to it).
+ *      Who sees the exact position: Crew and up (Lookout, Editor, Owner).
+ *      Guest and signed-out callers never do. A Lookout reads the logbook
+ *      like Crew and never edits it.
  *
  * Author
  *
@@ -51,13 +51,20 @@ public class LocationAccessFacts
     }
 
     [Fact]
-    public void LookoutStillHasNoLogbookAccess()
+    public void LookoutReadsTheLogbookLikeCrewButNeverEditsIt()
     {
-        Result<IReadOnlySet<Role>> result = new RoleGuard().RequireRole(
-            LogbookApiFixture.As(LogbookCaller.Lookout),
-            AreaRules.ReadRole(Area.Logbook)
-        );
+        NashaPrincipal lookout = LogbookApiFixture.As(LogbookCaller.Lookout);
+        RoleGuard guard = new();
 
-        Assert.True(result.IsFailure);
+        Assert.True(
+            guard
+                .RequireRole(lookout, AreaRules.ReadRole(Area.Logbook))
+                .IsSuccess
+        );
+        Assert.True(
+            guard
+                .RequireRole(lookout, AreaRules.EditRole(Area.Logbook))
+                .IsFailure
+        );
     }
 }

@@ -1,12 +1,12 @@
 # The Captain's Locker: guides as posts
 
 > Feature: [Captain's Locker](../../features.md#captains-locker).
-> Last updated: 2026-12-21 (built and on `main`; named guides; the Journal asks the route with `excludeKind=guide`; the sheet page is `noindex`). Reviewed by Navin 2026-12-21. It rests on [post blocks](../content/post-blocks.md) (built and committed) and on [posts](../content/posts.md).
+> Last updated: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; earlier: built and on `main`; named guides; the Journal asks the route with `excludeKind=guide`; the sheet page is `noindex`). Reviewed by Navin 2026-12-21. It rests on [post blocks](../content/post-blocks.md) (built and committed) and on [posts](../content/posts.md).
 
 ## 1. The design in short
 
 - **A Locker card is a post of a new kind, `guide`.** The radio emergency protocol, the safety briefing, the letters and the longer guides are written in the post editor with the layout blocks (callouts, columns of cards, blanks, labels, page breaks) and read through the post reader. There are no JSON files and no build step for content: **Navin writes and changes a guide on the site, as Owner, whenever he likes.**
-- **Who reads it follows the post's audience** (Public, Crew, Editor, Owner) and its state (Draft, Published, Unpublished), exactly as for any post. A signed-in Crew member sees the Crew guides on the same page; an anonymous visitor sees the Public ones.
+- **Who reads it follows the post's audience** (Public, Crew, Editor, Owner; a Lookout reads as Crew) and its state (Draft, Published, Unpublished), exactly as for any post. A signed-in Crew member sees the Crew guides on the same page; an anonymous visitor sees the Public ones.
 - **`/locker/`** is a page of cards in the site's theme (light and dark): one card per published guide the caller may read, each with the title, the opening words of the guide (the excerpt the Journal list already draws) and an Open link. It asks the same posts route the Journal uses, for the kind `guide`.
 - **A card on [the Boat page](../../../Webs/NashaSite/src/pages/the-boat/index.astro)** named "Captain's Locker" opens `/locker/`; it sits above the Equipment card.
 - **A guide opens on its own page**, `/locker/guide/?id=<postId>`, drawn by the post reader inside a **sheet page template**: a navy title banner with the post's title, cream paper (night blue in the dark theme), the sheet's footer line, and a **print layout** (Letter, the site's header, footer and menus hidden, the colours kept, the page breaks honoured, a Print button). The Journal's own post page does not change.

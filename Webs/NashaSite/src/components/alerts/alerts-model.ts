@@ -18,18 +18,14 @@
  *      Navin Pai
  *
  */
+import { rolesAtLeast } from '../../lib/site-tabs';
 import type { PushoverReturnRequest } from './alerts-api';
 
 export const RETURN_PATH = '/alerts/subscribed/';
 export const ACCOUNT_PATH = '/account/';
 
 // The four roles that can subscribe; the server checks the same on every call.
-export const ALERT_ROLES: readonly string[] = [
-  'crew',
-  'lookout',
-  'editor',
-  'owner',
-];
+export const ALERT_ROLES: readonly string[] = rolesAtLeast('crew');
 
 export function canSubscribe(roles: readonly string[]): boolean {
   return roles.some((role) => ALERT_ROLES.includes(role));

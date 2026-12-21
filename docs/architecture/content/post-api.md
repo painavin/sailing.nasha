@@ -1,7 +1,7 @@
 # Posts API: reading, saving, publishing and deleting
 
 > Feature: [Blog and journal](../../features.md#blog-and-journal).
-> Last updated: 2026-12-21 (a guide name as `postId`; a taken name answers 409; excludeKind; guide; a PDF has a read link like a photo) (no title, summary or slug on the server; one post by id for any role that may read it; the body is TipTap's JSON, never parsed by the server). Routes 1 to 3 are built (answers to the questions below are in the table at the end). Privacy-relevant: have a reviewer read sections 3, 4 and 8 before any post is served. The contract is `Libs/NashaApi/Content/ContentContracts.cs`; the design is [posts](posts.md) (sections 4, 5 and 5.5), which this document does not reopen. **The last save wins: there is no ETag, no `If-Match` and no 412** ([posts, 5.5](posts.md#55-concurrency-the-last-save-wins)). Routes 4 and 5 (photo upload) are [post media](post-media.md).
+> Last updated: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; earlier: a guide name as `postId`; a taken name answers 409; excludeKind; guide; a PDF has a read link like a photo) (no title, summary or slug on the server; one post by id for any role that may read it; the body is TipTap's JSON, never parsed by the server). Routes 1 to 3 are built (answers to the questions below are in the table at the end). Privacy-relevant: have a reviewer read sections 3, 4 and 8 before any post is served. The contract is `Libs/NashaApi/Content/ContentContracts.cs`; the design is [posts](posts.md) (sections 4, 5 and 5.5), which this document does not reopen. **The last save wins: there is no ETag, no `If-Match` and no 412** ([posts, 5.5](posts.md#55-concurrency-the-last-save-wins)). Routes 4 and 5 (photo upload) are [post media](post-media.md).
 
 This document is how routes 1 to 3 behave, to the last status code: `GET vessels/{vesselId}/journal`, `PUT vessels/{vesselId}/posts/{postId}` and `DELETE vessels/{vesselId}/posts/{postId}`.
 
@@ -41,12 +41,12 @@ The ceiling is the highest audience the caller may read. It is worked out on the
 |---|---|---|:-:|
 | Anonymous (not signed in) | `Public` | public | no (401) |
 | Guest (signed in, no app role) | `Public` | public | no (403) |
-| Lookout | `Public` | public | no (403) |
 | Crew | `Crew` | public, crew | no (403) |
+| Lookout | `Crew` | public, crew | no (403) |
 | Editor | `Editor` | public, crew, editor | yes |
 | Owner | `Owner` | all four | yes |
 
-- Lookout does not include Crew and Crew does not include Lookout ([security](../common/security.md#1-roles-and-visibility-by-area-and-role)); a person with both roles gets the higher ceiling, so `Crew` and `Lookout` together is `Crew`.
+- The roles run Public, Crew, Lookout, Editor, Owner and each includes the ones before it ([security](../common/security.md#1-roles-and-visibility-by-area-and-role)); a person with several roles gets the highest ceiling. There is no `lookout` audience: a Lookout reads up to `crew`.
 - **A post above the caller's ceiling is a 404, never a 403,** in a one-post read (`postId=`), in a `PUT` and in a `DELETE`. In a list it is simply left out.
 - The ceiling applies to **Published** posts. A Draft or Unpublished post is only ever in an answer for Editor and Owner who asked with `state=` or `postId=`; for anyone else it does not exist (a one-post read of one is a 404).
 - **An Editor cannot see or change a Published post whose audience is `owner`** (it is above the Editor's ceiling, so it is a 404 to them, in the list, the `PUT` and the `DELETE`). Publishing a post with an audience above your own ceiling is refused with 400 on `audience`; saving a Draft with any audience is allowed, because a new post starts at `owner` ([posts, section 8](posts.md#8-privacy)). See "Navin: comments", question 1.
@@ -305,9 +305,9 @@ Written through `IAuditLog` after the write (the same `AppendAuditAsync` pattern
 
 Y is allowed. 401 and 403 as in section 8.1. "public only", "up to crew" and the like mean the caller sees only posts at or below their ceiling.
 
-| Route | Anonymous | Guest | Lookout | Crew | Editor | Owner |
+| Route | Anonymous | Guest | Crew | Lookout | Editor | Owner |
 |---|:-:|:-:|:-:|:-:|:-:|:-:|
-| 1 `GET journal` (no `state`, no `postId`) | Y, public only | Y, public only | Y, public only | Y, up to crew | Y, up to editor | Y, all |
+| 1 `GET journal` (no `state`, no `postId`) | Y, public only | Y, public only | Y, up to crew | Y, up to crew | Y, up to editor | Y, all |
 | 1 `GET journal` with `state=` or `postId=` | 401 | 403 | 403 | 403 | Y | Y |
 | 2 `PUT post` | 401 | 403 | 403 | 403 | Y | Y |
 | 3 `DELETE post` | 401 | 403 | 403 | 403 | Y | Y |

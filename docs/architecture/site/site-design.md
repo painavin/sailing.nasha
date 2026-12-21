@@ -1,7 +1,7 @@
 # SV Nasha — Site design
 
 > Feature: [Brand and themes](../../features.md#brand-and-themes), [Tabs and header](../../features.md#tabs-and-header), [Landing page and Our Story](../../features.md#landing-page-and-our-story).
-> Last updated: 2026-12-21 (the logbook Maintenance view; the logbook Projects and Maintenance buttons; the Boat page card and the Locker pages) (§8 the tab bar arrows and reduced motion; earlier: the logbook search box, Where we are one view, header account from /.auth/me)
+> Last updated: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; the logbook Maintenance view; the logbook Projects and Maintenance buttons; the Boat page card and the Locker pages) (§8 the tab bar arrows and reduced motion; earlier: the logbook search box, Where we are one view, header account from /.auth/me)
 
 The look of the public site: brand tokens, type, the light and dark themes, the interim brand assets, the header with its tabs and account menu, and the tab pages.
 It follows page 4 of Shannon's PDF (never pages 6 and 7) and light and dark on every page ([brand and themes](../../features.md#brand-and-themes)).
@@ -158,7 +158,7 @@ Sticky, with the same two rows at every width.
 | The boat | `/the-boat/` | everyone | `pages/the-boat/index.astro` |
 | Captain's Locker | `/locker/` and `/locker/guide/?id=` | everyone (the API decides what a reader may see) | `pages/locker/index.astro`, `pages/locker/guide/index.astro` |
 | Our story | `/our-story/` | everyone | `pages/our-story/index.astro` |
-| Logbook (lock icon) | `/logbook/` | Crew, Editor, Owner | the logbook pages under `pages/logbook/` |
+| Logbook (lock icon) | `/logbook/` | Crew, Lookout, Editor, Owner | the logbook pages under `pages/logbook/` |
 | Admin (lock icon) | `/admin/` | Owner | `pages/admin/index.astro` (the settings page, [settings guide](../settings/settings.md); `/admin/settings/` redirects here) |
 
 - **Real links**, and the current one has `aria-current="page"`.
@@ -358,7 +358,7 @@ The `/logbook/` page shows:
     - The ids are read once per tile per search; choosing or deselecting a tile re-applies the same words without searching again. The tiles stay visible and usable while a search shows, and **Clear search** keeps the selected tile.
   - **What it shows:** the matching projects in the same table, in the server's order (sorting is off), each with "Matched in the project, its tasks and its notes" from `matchedIn`; one live line for the scope and count ("3 of the Active projects match “x”", "… of all projects …"), "No Active projects match", the cut-off (the server's `truncated`, with the scope: only the first 500 matches were looked at) or the failure.
     - The Sort control is not drawn while a search shows.
-  - **429** says "Too many searches. Wait a minute, then search again."; 403 says the role cannot search. The box is drawn whenever the logbook is (Crew, Editor and Owner may all search, so it needs no role check of its own); the server checks the role on every search.
+  - **429** says "Too many searches. Wait a minute, then search again."; 403 says the role cannot search. The box is drawn whenever the logbook is (Crew, Lookout, Editor and Owner may all search, so it needs no role check of its own); the server checks the role on every search.
 - A side pane whose first panel is **Money** (Editor and Owner only) directly above **Recently updated**.
 - A **Projects** and a **Maintenance** button on the heading row, on the left of the **Tasks for** switch; Maintenance shows "Maintenance: coming soon." until the maintenance log is built.
 
@@ -374,7 +374,7 @@ Layout and access:
 - They keep D's 1320 px wrapper (`.lb-wrap`), wider than the tab pages, because the list has nine columns; the padding matches the shell's.
 - The sticky side panes sit below the shell's sticky header (`--header-h`).
 - Both pages are built with **no logbook data**, only a heading and a loading message; everything comes from `/api` after sign-in (CLAUDE.md).
-- `/logbook*` is gated by the Static Web Apps route rule (Crew, Editor, Owner) and `Seo.astro` marks every signed-in page `noindex`, without a canonical.
+- `/logbook*` is gated by the Static Web Apps route rule (Crew, Lookout, Editor, Owner) and `Seo.astro` marks every signed-in page `noindex`, without a canonical.
 
 **Data** (`logbook-api.ts`, over `src/api/client.ts` and the generated `schema.d.ts`):
 - Every call returns an `ApiResult`: the data, or a failure with its kind and the parsed problem details.

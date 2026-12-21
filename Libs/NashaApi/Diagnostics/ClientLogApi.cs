@@ -202,9 +202,7 @@ public sealed partial class ClientLogApi(
         }
 
         IReadOnlySet<Role> roles = roleGuard.GetEffectiveRoles(principal);
-        return
-            RoleRules.Satisfies(roles, Role.Crew)
-            || RoleRules.Satisfies(roles, Role.Lookout)
+        return RoleRules.Satisfies(roles, Role.Crew)
             ? Result.Success()
             : Error.Forbidden("This needs a site role.");
     }

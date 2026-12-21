@@ -18,6 +18,7 @@
  *      Navin Pai
  *
  */
+import { hasRoleAtLeast } from '../../lib/site-tabs';
 import { api, NASHA_VESSEL, type Schemas } from '../../api/client';
 import { settle, type ApiFailure } from '../logbook/data/logbook-api';
 import { boatTimeZoneOf } from '../logbook/data/model';
@@ -83,13 +84,11 @@ export async function fetchRoles(): Promise<CallerRoles> {
     return NO_ROLES;
   }
   const roles: string[] = me.data.roles;
-  const owner = roles.includes('owner');
-  const editor = owner || roles.includes('editor');
   return {
     signedIn: true,
-    crew: editor || roles.includes('crew'),
-    editor,
-    owner,
+    crew: hasRoleAtLeast(roles, 'crew'),
+    editor: hasRoleAtLeast(roles, 'editor'),
+    owner: hasRoleAtLeast(roles, 'owner'),
   };
 }
 

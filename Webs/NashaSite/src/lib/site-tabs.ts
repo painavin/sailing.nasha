@@ -39,11 +39,28 @@ export interface SiteTab {
   readonly roles?: readonly string[];
 }
 
-export const LOGBOOK_ROLES = ['crew', 'editor', 'owner'] as const;
-// Who sees the exact position (the crew cards on Where we are): Lookout too,
-// and nothing else of the logbook.
-export const LOCATION_ROLES = ['crew', 'lookout', 'editor', 'owner'] as const;
-export const ADMIN_ROLES = ['owner'] as const;
+// The site roles, lowest first (Public and Guest sit below Crew). Each role
+// includes the ones before it; the server's RoleRules is the same order.
+export const ROLE_ORDER = ['crew', 'lookout', 'editor', 'owner'] as const;
+export type SiteRole = (typeof ROLE_ORDER)[number];
+
+// The role and every role above it.
+export function rolesAtLeast(role: SiteRole): readonly SiteRole[] {
+  return ROLE_ORDER.slice(ROLE_ORDER.indexOf(role));
+}
+
+// True when any of the roles is the given one or above it.
+export function hasRoleAtLeast(
+  roles: readonly string[],
+  role: SiteRole,
+): boolean {
+  return rolesAtLeast(role).some((allowed) => roles.includes(allowed));
+}
+
+export const LOGBOOK_ROLES = rolesAtLeast('crew');
+// Who sees the exact position (the crew cards on Where we are): Crew and up.
+export const LOCATION_ROLES = rolesAtLeast('crew');
+export const ADMIN_ROLES = rolesAtLeast('owner');
 
 export const SITE_TABS: readonly SiteTab[] = [
   { id: 'home', label: 'Home', href: '/' },

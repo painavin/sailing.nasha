@@ -194,9 +194,9 @@ function runBootScript(options: {
   checked?: boolean;
   now?: number;
 }) {
-  const logbook = fakeElement('crew editor owner');
+  const logbook = fakeElement('crew lookout editor owner');
   const admin = fakeElement('owner');
-  const standIn = fakeElement('crew editor owner', HIDE_FOR_ATTRIBUTE);
+  const standIn = fakeElement('crew lookout editor owner', HIDE_FOR_ATTRIBUTE);
   standIn.hidden = false;
   const listeners: (() => void)[] = [];
   const chipText = { initial: '', name: '' };
@@ -277,7 +277,7 @@ describe('rolesBootScript', () => {
     expect(admin.hidden).toBe(true);
   });
 
-  it('hides the public stand-in for crew, editors and owners but leaves it for everyone else', () => {
+  it('hides the public stand-in for crew, lookouts, editors and owners but leaves it for everyone else', () => {
     expect(
       runBootScript({ stored: entry(['crew'], NOW - 5000) }).standIn.hidden,
     ).toBe(true);
@@ -289,7 +289,7 @@ describe('rolesBootScript', () => {
     ).toBe(false);
     expect(
       runBootScript({ stored: entry(['lookout'], NOW - 5000) }).standIn.hidden,
-    ).toBe(false);
+    ).toBe(true);
     expect(runBootScript({ stored: null }).standIn.hidden).toBe(false);
   });
 
@@ -328,12 +328,12 @@ describe('rolesBootScript', () => {
     expect(drawn.chipText).toEqual({ initial: '', name: '' });
   });
 
-  it('shows neither for a lookout', () => {
+  it('shows the logbook but not admin for a lookout', () => {
     const { logbook, admin } = runBootScript({
       stored: entry(['lookout'], NOW),
     });
 
-    expect(logbook.hidden).toBe(true);
+    expect(logbook.hidden).toBe(false);
     expect(admin.hidden).toBe(true);
   });
 

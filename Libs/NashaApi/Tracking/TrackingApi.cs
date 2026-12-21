@@ -90,8 +90,7 @@ public sealed class TrackingApi(
             return Error.NotFound("There is no such vessel.");
         }
 
-        // Same guards as the segments: exact position is for Crew and Lookout
-        // and up.
+        // Same guards as the segments: exact position is for Crew and up.
         Result<IReadOnlySet<Role>> guard = roleGuard.RequireRole(
             principal,
             Vessels.ReadRole(vesselId)

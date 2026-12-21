@@ -821,7 +821,7 @@ public class LogbookViewFacts
         );
         Assert.Equal(
             ErrorKind.Forbidden,
-            (await ViewAsync(fixture, F.As(LogbookCaller.Lookout), "bogus"))
+            (await ViewAsync(fixture, F.As(LogbookCaller.Guest), "bogus"))
                 .Error
                 ?.Kind
         );

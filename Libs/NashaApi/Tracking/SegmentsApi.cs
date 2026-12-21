@@ -318,7 +318,7 @@ public sealed class SegmentsApi(
             ]);
     }
 
-    // Same guards as the tracks: Crew and Lookout and up; Guest is refused, and
+    // Same guards as the tracks: Crew and up; Guest is refused, and
     // sim needs Editor.
     private Result<IReadOnlySet<Role>> Authorise(
         NashaPrincipal principal,

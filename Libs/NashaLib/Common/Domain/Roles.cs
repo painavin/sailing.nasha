@@ -62,26 +62,47 @@ public static class RoleRules
     // renamed.
     public const string RetiredShoreContactName = "shorecontact";
 
-    // Owner includes Editor; Editor includes Crew and Lookout. Crew and Lookout
-    // don't include each other.
+    // The order, lowest first: Public (anonymous or Guest), Crew, Lookout,
+    // Editor, Owner. Each includes everything the ones before it can do.
+    public static int LevelOf(Role role) =>
+        role switch
+        {
+            Role.Public or Role.Guest => 0,
+            Role.Crew => 1,
+            Role.Lookout => 2,
+            Role.Editor => 3,
+            Role.Owner => 4,
+            _ => -1,
+        };
+
+    // The highest level any of the roles reaches; no roles is Public.
+    public static int HighestLevelOf(IReadOnlySet<Role> effective)
+    {
+        ArgumentNullException.ThrowIfNull(effective);
+
+        int highest = 0;
+        foreach (Role role in effective)
+        {
+            highest = Math.Max(highest, LevelOf(role));
+        }
+
+        return highest;
+    }
+
+    // True when the caller's highest level is at or above the required one.
+    // Guest or an undefined value as the requirement is never met.
     public static bool Satisfies(IReadOnlySet<Role> effective, Role required)
     {
         ArgumentNullException.ThrowIfNull(effective);
 
-        return required switch
+        if (required == Role.Public)
         {
-            Role.Public => true,
-            Role.Crew => effective.Contains(Role.Crew)
-                || effective.Contains(Role.Editor)
-                || effective.Contains(Role.Owner),
-            Role.Lookout => effective.Contains(Role.Lookout)
-                || effective.Contains(Role.Editor)
-                || effective.Contains(Role.Owner),
-            Role.Editor => effective.Contains(Role.Editor)
-                || effective.Contains(Role.Owner),
-            Role.Owner => effective.Contains(Role.Owner),
-            _ => false,
-        };
+            return true;
+        }
+
+        return required != Role.Guest
+            && LevelOf(required) > 0
+            && HighestLevelOf(effective) >= LevelOf(required);
     }
 
     public static string ToSiteRoleName(Role role) =>

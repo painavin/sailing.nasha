@@ -34,20 +34,51 @@ public class RolesFacts
         Role.Owner,
     ];
 
+    private static readonly Role[] _order =
+    [
+        Role.Public,
+        Role.Crew,
+        Role.Lookout,
+        Role.Editor,
+        Role.Owner,
+    ];
+
+    // Every pair: a role satisfies every role at or below it in the order
+    // Public, Crew, Lookout, Editor, Owner, and none above it.
+    [Fact]
+    public void EveryRoleSatisfiesTheRolesAtOrBelowItAndNoneAbove()
+    {
+        for (int heldIdx = 0; heldIdx < _order.Length; heldIdx++)
+        {
+            for (
+                int requiredIdx = 0;
+                requiredIdx < _order.Length;
+                requiredIdx++
+            )
+            {
+                Assert.Equal(
+                    requiredIdx <= heldIdx,
+                    RoleRules.Satisfies(
+                        new HashSet<Role> { _order[heldIdx] },
+                        _order[requiredIdx]
+                    )
+                );
+            }
+        }
+    }
+
     [Theory]
-    [InlineData(Role.Owner, Role.Owner, true)]
-    [InlineData(Role.Owner, Role.Editor, true)]
-    [InlineData(Role.Owner, Role.Crew, true)]
-    [InlineData(Role.Owner, Role.Lookout, true)]
-    [InlineData(Role.Editor, Role.Owner, false)]
-    [InlineData(Role.Editor, Role.Crew, true)]
-    [InlineData(Role.Editor, Role.Lookout, true)]
-    [InlineData(Role.Crew, Role.Lookout, false)]
-    [InlineData(Role.Crew, Role.Editor, false)]
-    [InlineData(Role.Lookout, Role.Crew, false)]
+    [InlineData(Role.Lookout, Role.Crew, true)]
     [InlineData(Role.Lookout, Role.Lookout, true)]
+    [InlineData(Role.Lookout, Role.Editor, false)]
+    [InlineData(Role.Lookout, Role.Owner, false)]
+    [InlineData(Role.Crew, Role.Lookout, false)]
+    [InlineData(Role.Editor, Role.Lookout, true)]
+    [InlineData(Role.Editor, Role.Crew, true)]
+    [InlineData(Role.Editor, Role.Owner, false)]
+    [InlineData(Role.Owner, Role.Lookout, true)]
     [InlineData(Role.Crew, Role.Public, true)]
-    public void HigherRolesIncludeLowerOnesButCrewAndLookoutAreSeparate(
+    public void LookoutSitsBetweenCrewAndEditor(
         Role held,
         Role required,
         bool satisfied
@@ -57,6 +88,58 @@ public class RolesFacts
             satisfied,
             RoleRules.Satisfies(new HashSet<Role> { held }, required)
         );
+    }
+
+    [Fact]
+    public void ACallerWithSeveralRolesHasTheHighestOne()
+    {
+        Assert.True(
+            RoleRules.Satisfies(
+                new HashSet<Role> { Role.Crew, Role.Lookout },
+                Role.Lookout
+            )
+        );
+        Assert.False(
+            RoleRules.Satisfies(
+                new HashSet<Role> { Role.Crew, Role.Lookout },
+                Role.Editor
+            )
+        );
+        Assert.True(
+            RoleRules.Satisfies(
+                new HashSet<Role> { Role.Crew, Role.Owner },
+                Role.Owner
+            )
+        );
+        Assert.True(
+            RoleRules.Satisfies(
+                new HashSet<Role> { Role.Guest, Role.Lookout },
+                Role.Crew
+            )
+        );
+    }
+
+    [Fact]
+    public void LevelsFollowTheOrderAndGuestIsPublic()
+    {
+        Assert.Equal([0, 1, 2, 3, 4], _order.Select(RoleRules.LevelOf));
+        Assert.Equal(0, RoleRules.LevelOf(Role.Guest));
+        Assert.Equal(0, RoleRules.HighestLevelOf(new HashSet<Role>()));
+        Assert.Equal(
+            2,
+            RoleRules.HighestLevelOf(
+                new HashSet<Role> { Role.Crew, Role.Lookout }
+            )
+        );
+    }
+
+    [Fact]
+    public void GuestAndAnUndefinedRoleAreNeverMetAsARequirement()
+    {
+        HashSet<Role> everything = new(_appRoles);
+
+        Assert.False(RoleRules.Satisfies(everything, Role.Guest));
+        Assert.False(RoleRules.Satisfies(everything, (Role)99));
     }
 
     // Guest holds exactly the public's rights, so it satisfies Public and

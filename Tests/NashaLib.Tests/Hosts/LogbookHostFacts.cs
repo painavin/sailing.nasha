@@ -135,7 +135,8 @@ public class LogbookHostFacts
 
     [Theory]
     [InlineData(null, HttpStatusCode.Unauthorized)]
-    [InlineData("lookout", HttpStatusCode.Forbidden)]
+    [InlineData("public", HttpStatusCode.Forbidden)]
+    [InlineData("lookout", HttpStatusCode.OK)]
     [InlineData("crew", HttpStatusCode.OK)]
     [InlineData("editor", HttpStatusCode.OK)]
     public async Task EveryAnswerIsNoStoreAndRefusalsAreProblemDetails(

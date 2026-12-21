@@ -85,15 +85,15 @@ public sealed class PeopleListingsFacts
         ]);
 
         Assert.Equal(
-            ["owner", "editor", "crew", "lookout", "guest"],
+            ["owner", "editor", "lookout", "crew", "guest"],
             list.Groups.Select(group => group.Role)
         );
         Assert.Equal([1, 0, 1, 0, 2], list.Groups.Select(group => group.Total));
-        PersonRow crew = list
-            .Groups.Single(group => group.Role == "crew")
+        PersonRow lookout = list
+            .Groups.Single(group => group.Role == "lookout")
             .People.Single();
-        Assert.Equal("Both Roles", crew.Name);
-        Assert.Equal(["crew", "lookout"], crew.Roles);
+        Assert.Equal("Both Roles", lookout.Name);
+        Assert.Equal(["lookout", "crew"], lookout.Roles);
         Assert.Equal(4, list.Total);
     }
 
@@ -122,7 +122,7 @@ public sealed class PeopleListingsFacts
         Assert.Equal(150, list.Total);
         Assert.Equal(150, list.Matching);
         Assert.Equal(
-            [1, 2, 10, 5],
+            [1, 2, 5, 10],
             list.Groups.Take(4).Select(group => group.People.Count)
         );
         PeopleGroupPage crew = list.Groups.Single(group =>

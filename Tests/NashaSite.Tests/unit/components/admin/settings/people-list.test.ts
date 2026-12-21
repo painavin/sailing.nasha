@@ -45,20 +45,20 @@ function listOf(counts: Record<string, number>): PeopleList {
 }
 
 describe('summaryText', () => {
-  it('reads "N people: 1 Owner, 0 Editors, 3 Crew, 1 Lookout, 12 Guests" with Guests last', () => {
+  it('reads "N people: 1 Owner, 0 Editors, 1 Lookout, 3 Crew, 12 Guests" with Guests last', () => {
     expect(
       summaryText(
         listOf({ owner: 1, editor: 0, crew: 3, lookout: 1, guest: 12 }),
       ),
-    ).toBe('17 people: 1 Owner, 0 Editors, 3 Crew, 1 Lookout, 12 Guests');
+    ).toBe('17 people: 1 Owner, 0 Editors, 1 Lookout, 3 Crew, 12 Guests');
   });
 
   it('shows a zero for each working role but leaves Guests out when there are none', () => {
     expect(summaryText(listOf({ owner: 1 }))).toBe(
-      '1 person: 1 Owner, 0 Editors, 0 Crew, 0 Lookouts',
+      '1 person: 1 Owner, 0 Editors, 0 Lookouts, 0 Crew',
     );
     expect(summaryText(listOf({}))).toBe(
-      '0 people: 0 Owners, 0 Editors, 0 Crew, 0 Lookouts',
+      '0 people: 0 Owners, 0 Editors, 0 Lookouts, 0 Crew',
     );
   });
 
@@ -67,7 +67,7 @@ describe('summaryText', () => {
       listOf({ owner: 2, editor: 1, lookout: 2, guest: 1 }),
     );
     expect(text).toBe(
-      '6 people: 2 Owners, 1 Editor, 0 Crew, 2 Lookouts, 1 Guest',
+      '6 people: 2 Owners, 1 Editor, 2 Lookouts, 0 Crew, 1 Guest',
     );
     expect(text.toLowerCase()).not.toContain('no role');
   });

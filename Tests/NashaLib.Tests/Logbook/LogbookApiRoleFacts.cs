@@ -119,7 +119,7 @@ public class LogbookApiRoleFacts
             [
                 401,
                 403,
-                403,
+                Allowed,
                 Allowed,
                 Allowed,
                 Allowed,

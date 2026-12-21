@@ -103,6 +103,25 @@ test.describe('signed in as a guest', () => {
   }
 });
 
+// A Lookout includes Crew: it sees the Logbook tab, and never Admin.
+test.describe('signed in as a lookout', () => {
+  test.beforeEach(async ({ page }) => {
+    await stubSignIn(page, 'lookout');
+  });
+
+  test('adds Logbook but not Admin', async ({ page }) => {
+    await page.goto('/');
+    await waitForAccount(page, 'lookout');
+
+    await expect(
+      siteTabs(page).getByRole('link', { name: /^Logbook/ }),
+    ).toHaveAttribute('href', '/logbook/');
+    await expect(
+      siteTabs(page).getByRole('link', { name: /^Admin/ }),
+    ).toHaveCount(0);
+  });
+});
+
 test.describe('signed in as crew', () => {
   test.beforeEach(async ({ page }) => {
     await stubSignIn(page, 'crew');

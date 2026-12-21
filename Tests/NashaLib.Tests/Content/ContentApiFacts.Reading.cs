@@ -59,7 +59,7 @@ public sealed class ContentApiReadingFacts
     [Theory]
     [InlineData(LogbookCaller.Anonymous, 1)]
     [InlineData(LogbookCaller.Guest, 1)]
-    [InlineData(LogbookCaller.Lookout, 1)]
+    [InlineData(LogbookCaller.Lookout, 2)]
     [InlineData(LogbookCaller.Crew, 2)]
     [InlineData(LogbookCaller.Editor, 3)]
     [InlineData(LogbookCaller.Owner, 4)]

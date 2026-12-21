@@ -1,7 +1,7 @@
 # Logbook API
 
 > Feature: [Projects, tasks and notes](../../features.md#projects-tasks-and-notes), [Logbook dashboard and search](../../features.md#logbook-dashboard-and-search).
-> Last updated: 2026-12-21 (the project kind `Maintenance`: routes, lists, search and dashboard take a `kind`; a job's meter is a Readings counter; see [maintenance](maintenance.md)). Earlier: 2026-12-21 (the ship's log is dropped), 2026-12-19. Split out of `architecture.md` section 8 on 2026-12-15; the people part is in [people](../people/people.md) and the note attachments are in [photos-and-attachments](photos-and-attachments.md).
+> Last updated: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; the project kind `Maintenance`: routes, lists, search and dashboard take a `kind`; a job's meter is a Readings counter; see [maintenance](maintenance.md)). Earlier: 2026-12-21 (the ship's log is dropped), 2026-12-19. Split out of `architecture.md` section 8 on 2026-12-15; the people part is in [people](../people/people.md) and the note attachments are in [photos-and-attachments](photos-and-attachments.md).
 
 ## 1. Overview and code
 
@@ -87,7 +87,7 @@ Tests: `Tests/NashaLib.Tests/Logbook/` and `Hosts/`, including:
 
 **Rules every operation follows:**
 - **Vessel first:** an unknown `vesselId` is 404; `sim` needs Editor (`Vessels.ReadRole`), so Crew never see simulator data.
-- **Then the area** (§4): reading needs the Logbook area (Crew, Editor, Owner; not Lookout), writing needs Editor.
+- **Then the area** (§4): reading needs the Logbook area (Crew, Lookout, Editor, Owner), writing needs Editor.
   - **Money** (`money.budget` and `money.spent`, and every note's `cost`) is returned only to callers who may read the Money area (Editor, Owner): for anyone else `money` is `null`, whatever is stored.
   - A request carrying money from someone who can't edit the Money area is refused (400), not silently dropped, and such a caller's update keeps the stored money.
   - With today's area table everyone who may write the logbook may also edit Money, so this check is defence in depth (`LogbookRules.CheckMoneyEdit`, tested directly); it starts to matter if the table changes.
@@ -260,7 +260,7 @@ Tests: `Tests/NashaLib.Tests/Logbook/` and `Hosts/`, including:
 
 **Search** reads note text, which no other code did before. The code is `LogbookApi.SearchAsync` (`Libs/NashaApi/Logbook/LogbookApi.Search.cs`) and the match rule `LogbookSearch` (`Libs/NashaLib/Logbook/Domain/LogbookSearch.cs`).
 
-- **Route:** `GET vessels/{vesselId}/logbook/search?q=`, the same vessel and Logbook-area check as the projects list (Crew, Editor, Owner; the simulated vessel needs an Editor), run before the query is read. No Static Web Apps route rule is needed: `/api/*` is gated by the server, as for the projects list.
+- **Route:** `GET vessels/{vesselId}/logbook/search?q=`, the same vessel and Logbook-area check as the projects list (Crew, Lookout, Editor, Owner; the simulated vessel needs an Editor), run before the query is read. No Static Web Apps route rule is needed: `/api/*` is gated by the server, as for the projects list.
 - **Match rule** (the same as the settings page search): `q` is trimmed, lowercased and split on whitespace; every word must be a substring of the searched text, in any order. No accent folding, no fuzziness, no ranking.
 - **Across parts:** a project matches when every word is found somewhere in the union of its own text, its tasks' text and its notes' text, so "engine oil" finds a project titled "Engine service" whose task is "Change the oil".
   - The text of one task or note is searched on its own and never joined to another's, but a word may sit in different ones.

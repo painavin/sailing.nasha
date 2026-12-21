@@ -79,33 +79,20 @@ public static class SeriesAudiences
             ? found
             : SeriesAudience.Crew;
 
-    // The highest level any of the caller's roles reaches.
-    public static SeriesAudience LevelOf(IReadOnlySet<Role> roles)
-    {
-        SeriesAudience level = SeriesAudience.Public;
-        foreach (Role role in roles)
+    public static Role RoleOf(SeriesAudience audience) =>
+        audience switch
         {
-            SeriesAudience reached = role switch
-            {
-                Role.Crew => SeriesAudience.Crew,
-                Role.Lookout => SeriesAudience.Lookout,
-                Role.Editor => SeriesAudience.Editor,
-                Role.Owner => SeriesAudience.Owner,
-                _ => SeriesAudience.Public,
-            };
-            if (reached > level)
-            {
-                level = reached;
-            }
-        }
-
-        return level;
-    }
+            SeriesAudience.Crew => Role.Crew,
+            SeriesAudience.Lookout => Role.Lookout,
+            SeriesAudience.Editor => Role.Editor,
+            SeriesAudience.Owner => Role.Owner,
+            _ => Role.Public,
+        };
 
     public static bool CanRead(
         SeriesAudience audience,
         IReadOnlySet<Role> roles
-    ) => LevelOf(roles) >= audience;
+    ) => RoleRules.Satisfies(roles, RoleOf(audience));
 }
 
 [JsonConverter(typeof(JsonStringEnumConverter<ReadingSource>))]

@@ -1,7 +1,7 @@
 # People
 
 > Feature: [People administration](../../features.md#people-administration), [Roles and area access](../../features.md#roles-and-area-access), [Sign-in and account](../../features.md#sign-in-and-account).
-> Last updated: 2026-12-15. The people part of the logbook API (moved from `architecture.md` section 8), plus how people are administered. Roles themselves are Entra app roles: [people, security model](../people/people.md#5-sign-in-and-how-roles-reach-the-api). Operations: [section 4](#4-operations-the-owners-step-by-step).
+> Last updated: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; earlier: 2026-12-15. The people part of the logbook API (moved from `architecture.md` section 8), plus how people are administered. Roles themselves are Entra app roles: [people, security model](../people/people.md#5-sign-in-and-how-roles-reach-the-api). Operations: [section 4](#4-operations-the-owners-step-by-step))
 
 ## 1. The people list and person keys
 
@@ -225,7 +225,7 @@ dotnet run --project Apps/NashaApp -- users close-window --apply
 
 #### Roles: Lookout and Guest
 
-The assignable roles are `owner`, `editor`, `crew` and `lookout` (the person ashore keeping an eye out for the boat; it was called `shorecontact`, and that name now gives a "renamed to lookout" error).
+The assignable roles are `owner`, `editor`, `lookout` and `crew`, in the order Public, Crew, Lookout, Editor, Owner, each including the ones before it ([security](../common/security.md#1-roles-and-visibility-by-area-and-role)); `lookout` is the person ashore keeping an eye out for the boat; it was called `shorecontact`, and that name now gives a "renamed to lookout" error.
 **`guest` is not a role you give**: it is what a person with no role is, with exactly the public's rights.
 
 `assign`, `set-role` and `create` refuse it.

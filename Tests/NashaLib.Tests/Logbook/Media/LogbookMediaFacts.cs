@@ -1057,10 +1057,9 @@ public class LogbookMediaFacts
     }
 
     [Theory]
-    [InlineData(LogbookCaller.Lookout)]
     [InlineData(LogbookCaller.Guest)]
     [InlineData(LogbookCaller.Anonymous)]
-    public async Task LookoutAndThePublicAndAnonymousCallersGetNoNoteAtAll(
+    public async Task ThePublicAndAnonymousCallersGetNoNoteAtAll(
         LogbookCaller caller
     )
     {

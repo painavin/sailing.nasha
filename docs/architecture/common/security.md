@@ -1,19 +1,14 @@
 # Security model
 
 > Feature: [Roles and area access](../../features.md#roles-and-area-access), [Sign-in and account](../../features.md#sign-in-and-account), [Audit log](../../features.md#audit-log), [Hosting and cost](../../features.md#hosting-and-cost).
-> Last updated: 2026-12-21 (the Lookout's pages no longer name float plans; the Documents and Crew documents areas are gone; earlier: 2026-12-20; the cross-site check, section 6, with the cookie and header checks made on production on 2026-12-20; earlier 2026-12-15: moved here from the architecture overview: roles and area visibility, Azure access, deploys, local development and environments).
+> Last updated: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; earlier: the Lookout's pages no longer name float plans; the Documents and Crew documents areas are gone; earlier: 2026-12-20; the cross-site check, section 6, with the cookie and header checks made on production on 2026-12-20; earlier 2026-12-15: moved here from the architecture overview: roles and area visibility, Azure access, deploys, local development and environments).
 > The cross-cutting security rules. Sign-in and how roles reach the API are in [people](../people/people.md#5-sign-in-and-how-roles-reach-the-api); the boat token is in [boat check-in](../boat/boat-checkin.md); the stores are in [storage](storage.md).
 
 ## 1. Roles and visibility by area and role
 
 **Roles:**
 
-- `Public` (no sign-in)
-- `Guest` (signed in, no role)
-- `Crew`
-- `Lookout` (earlier Shore contact)
-- `Editor`
-- `Owner`
+The order, lowest first (Navin, 2026-12-21): **Public** (no sign-in) -> **Guest** (signed in, no role; the same rights as Public) -> **Crew** -> **Lookout** (earlier Shore contact) -> **Editor** -> **Owner**. Each role can do everything the roles before it can, and more: a Lookout sees everything Crew sees and more, and cannot edit; an Editor includes Lookout and Crew; the Owner includes all.
 
 Crew, Lookout, Editor and Owner are **Entra app roles** on the `svnasha-web` registration (Microsoft's standard pattern), with the values `crew`, `lookout`, `editor`, `owner`; these are also the names `staticwebapp.config.json` uses.
 
@@ -21,7 +16,7 @@ Crew, Lookout, Editor and Owner are **Entra app roles** on the `svnasha-web` reg
 
 Roles are the same on every vessel, so the simulated vessel's data follows them too.
 
-- **Role rules** (`Libs/NashaLib/Common/Domain/Roles.cs`): Owner includes Editor; Editor includes Crew and Lookout; Crew and Lookout don't include each other.
+- **Role rules** (`Libs/NashaLib/Common/Domain/Roles.cs`): `RoleRules.Satisfies(callerRoles, required)` is true when the caller's highest level is at or above the required one (Public 0, Crew 1, Lookout 2, Editor 3, Owner 4; Guest is 0). Every server check, the post and series audiences and the Readings area use it. The site has the same order in `Webs/NashaSite/src/lib/site-tabs.ts` (`ROLE_ORDER`, `rolesAtLeast`) and `staticwebapp.config.json` lists a role wherever the roles above it are listed.
 - **Visibility by area and role:** items carry no visibility of their own.
   - Each area has a fixed list of roles, and every endpoint declares its area.
   - One check in NashaApi decides from the area and the principal's roles, and every endpoint has a test that a role outside the list can't read or edit; see the definition of done in [CLAUDE.md](../../../.claude/CLAUDE.md#definition-of-done).
@@ -30,16 +25,17 @@ Roles are the same on every vessel, so the simulated vessel's data follows them 
   | Area | Contents | Read | Edit | Route |
   |---|---|---|---|---|
   | Public | landing page, published blog and journal, the Boat page (equipment names and makes only, no serials, costs or locations aboard) | everyone | Editor, Owner | (none) |
-  | Logbook | projects, tasks, maintenance, equipment | Crew, Editor, Owner | Editor, Owner | `/logbook*` (API: [logbook](../logbook/logbook.md)) |
+  | Logbook | projects, tasks, maintenance, equipment | Crew, Lookout, Editor, Owner | Editor, Owner | `/logbook*` (API: [logbook](../logbook/logbook.md)) |
   | Money | budget, notes' costs, the computed total spent, invoice fields, purchase records | Editor, Owner | Editor, Owner | API fields only, left out of responses for other roles |
   | Admin | settings, alarm recipients | Owner | Owner | `/admin*` |
   | Content | blog, journal and recipe posts (`Area.Content`) | everyone, then each post's audience (see below) | Editor, Owner | API: [posts API](../content/post-api.md) |
+  | Readings | the boat's meters (counters, gauges, events) | each series' audience, Public up to Owner, set per series by the Owner ([readings](../readings/readings.md#4-who-may-do-what)) | Editor (add a reading), Owner (series) | API: `/api/readings` |
+  | Position | the exact GPS fixes, tracks and the Live card | Crew, Lookout, Editor, Owner | (none) | `/api/tracking/latest`, `/api/tracking/segments` |
+  | Alarm self-service | the person's own Pushover subscription | Crew, Lookout, Editor, Owner | the same person | `/alerts/*`, `/api/alerts/pushover/*` |
 
-  Blog and journal posts are the one exception to "items carry no visibility of their own" (Navin, 2026-12-16): each post carries an **audience** (`public`, `crew`, `editor` or `owner`, each including the roles above it; the Lookout sees only `public`), chosen by the Editor. Drafts and unpublished posts are Editor and Owner only. Only Owner and Editor can create or change posts ([posts](../content/posts.md#4-who-may-do-what)).
-  The Lookout sees only its own pages and the exact position, always.
-  `tracking/latest` and `tracking/segments` allow Crew **or** Lookout (`RoleGuard.RequireLocationAccess`; Editor and Owner include both); the full who-sees-what table for position data is [GPS fix serving §2](../tracking/gps-fix-serving.md#2-who-may-call-what).
-  The crew cards on Where we are are shown to the Lookout.
-  It has no logbook, money or settings.
+  Blog and journal posts are the one exception to "items carry no visibility of their own" (Navin, 2026-12-16): each post carries an **audience** (`public`, `crew`, `editor` or `owner`, each including the ones before it; a Lookout reads up to `crew`), chosen by the Editor. Drafts and unpublished posts are Editor and Owner only. Only Owner and Editor can create or change posts ([posts](../content/posts.md#4-who-may-do-what)).
+  The Lookout sees everything Crew sees (the logbook, Crew posts, the exact position, the crew cards on Where we are, alarm self-service) and cannot edit: no Money, no logbook writes, no settings, no user management and no commands to the boat.
+  `tracking/latest` and `tracking/segments` allow Crew and up (`RoleGuard.RequireLocationAccess`); the full who-sees-what table for position data is [GPS fix serving §2](../tracking/gps-fix-serving.md#2-who-may-call-what).
 
 - **Location privacy** is applied in NashaLib before anything reaches a public response; the rules that are built (delay, hold-back, privacy zones, computed at request time) are in [GPS fix privacy §4](../tracking/gps-fix-privacy.md#4-the-public-source-one-door-and-its-inputs) and what is not built (the owner's override text; there are no regions or hysteresis) in [GPS fix privacy §16](../tracking/gps-fix-privacy.md#16-where-the-features-disagree-with-the-code).
 
