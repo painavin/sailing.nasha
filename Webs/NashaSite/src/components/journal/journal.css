@@ -4,6 +4,13 @@
  * colour is chosen here.
  */
 
+@import './blocks/callout.css';
+@import './blocks/columns.css';
+@import './blocks/section-heading.css';
+@import './blocks/blank.css';
+@import './blocks/label.css';
+@import './blocks/page-break.css';
+
 .post-prose {
   color: var(--nasha-ink);
   font-size: 1.0625rem;
@@ -194,8 +201,29 @@
   gap: 0.5rem;
 }
 
-.post-prose li[data-type='taskItem'] > input {
-  margin-top: 0.4em;
+.post-prose li[data-type='taskItem'] input[type='checkbox'] {
+  appearance: none;
+  flex: none;
+  box-sizing: border-box;
+  width: 1.05rem;
+  height: 1.05rem;
+  margin: 0.3em 0 0;
+  border: 2px solid var(--nasha-ink);
+  border-radius: 0.2rem;
+  background: var(--nasha-surface);
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+/* A ticked box is filled, with a ring of the surface colour inside. */
+.post-prose li[data-type='taskItem'] input[type='checkbox']:checked {
+  background: var(--nasha-ink);
+  box-shadow: inset 0 0 0 2px var(--nasha-surface);
+}
+
+.post-prose li[data-type='taskItem'] input[type='checkbox']:focus-visible {
+  outline: 3px solid var(--nasha-accent);
+  outline-offset: 2px;
 }
 
 .post-prose li[data-type='taskItem'][data-checked='true'] > div {
@@ -227,4 +255,33 @@
 .post-thumb button {
   position: relative;
   z-index: 1;
+}
+
+/*
+ * The editor's content carries .post-prose, so the blocks look as in the
+ * reader. These keep the template's own paragraph margins from changing the
+ * rhythm inside a callout or card, and outline a selected block.
+ */
+.tiptap.ProseMirror.post-prose > * + * {
+  margin-top: 1.1em;
+}
+
+.tiptap.ProseMirror.post-prose :is(.post-callout, .post-card) > * + * {
+  margin-top: 0.6em;
+}
+
+.tiptap.ProseMirror.post-prose :is(.post-callout, .post-card) > :first-child {
+  margin-top: 0;
+}
+
+.tiptap.ProseMirror.post-prose
+  :is(
+    .post-callout,
+    .post-card,
+    .post-columns,
+    .post-blank,
+    .post-label
+  ).ProseMirror-selectednode {
+  outline: 2px solid var(--nasha-accent);
+  outline-offset: 2px;
 }

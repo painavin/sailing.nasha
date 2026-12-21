@@ -193,7 +193,7 @@ export function PostEditor({ api, start }: PostEditorProps) {
       attributes: {
         autocomplete: 'off',
         'aria-label': 'Text of the post. The first line is its title.',
-        class: 'simple-editor',
+        class: 'simple-editor post-prose',
       },
     },
     onUpdate: ({ editor }) => {

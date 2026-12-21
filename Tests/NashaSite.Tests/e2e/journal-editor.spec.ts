@@ -220,9 +220,13 @@ test.describe('Editor list', () => {
     await expect(
       page.getByRole('link', { name: /Edit Refit, part I/ }),
     ).toHaveAttribute('href', '/journal/edit/?post=P1');
+    await expect(page.getByRole('link', { name: 'New post' })).toHaveAttribute(
+      'href',
+      '/journal/edit/?new=blog',
+    );
     await expect(
-      page.getByRole('link', { name: 'New journal note' }),
-    ).toHaveAttribute('href', '/journal/edit/?new=journal');
+      page.getByRole('link', { name: /^New (blog post|journal note|recipe)/ }),
+    ).toHaveCount(0);
     await page.getByRole('button', { name: 'Draft', exact: true }).click();
     await expect(page.getByText('Refit, part I')).toHaveCount(0);
     await expect(page.getByText('Untitled journal note').first()).toBeVisible();
@@ -519,6 +523,7 @@ test.describe('Editor', () => {
       .getByRole('button', { name: 'Add a photo, a video or a table' })
       .click();
     await page.waitForTimeout(2600);
+    await page.getByRole('menuitem', { name: 'Table actions' }).click();
     await page
       .getByRole('menuitem', { name: 'Table: add a row below' })
       .click();

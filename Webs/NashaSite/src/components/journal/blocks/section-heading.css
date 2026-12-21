@@ -1,0 +1,31 @@
+/*
+ * Section heading with an eyebrow (docs/architecture/content/post-blocks.md
+ * sections 3 and 4): a small label above a level 2 or 3 heading and a thin
+ * rule under it. The post's first heading (its title) is left alone.
+ */
+
+.post-prose :is(h2, h3)[data-eyebrow]:not(:first-child) {
+  border-bottom: 1px solid var(--nasha-gold);
+  padding-bottom: 0.3em;
+}
+
+.post-prose :is(h2, h3)[data-eyebrow]:not(:first-child)::before {
+  content: attr(data-eyebrow);
+  display: block;
+  color: var(--nasha-gold);
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.18em;
+  line-height: 1.4;
+  margin-bottom: 0.25em;
+  text-transform: uppercase;
+}
+
+@media print {
+  .post-prose :is(h2, h3)[data-eyebrow]:not(:first-child) {
+    break-after: avoid;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+}

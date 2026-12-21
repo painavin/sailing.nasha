@@ -1,0 +1,57 @@
+/*
+ * Module Name
+ *
+ *      label.css
+ *
+ * Reference
+ *
+ *      docs/architecture/content/post-blocks.md section 4
+ *
+ * Abstract
+ *
+ *      The look of the inline label tag. The gold is a site token with a
+ *      value for each theme.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+.post-prose .post-label {
+  display: inline-block;
+  font-family: var(--font-sans);
+  font-size: 0.72em;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  line-height: 1.5;
+  text-transform: uppercase;
+  vertical-align: baseline;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+.post-prose .post-label[data-tone='gold'] {
+  color: var(--nasha-gold);
+}
+
+.post-prose .post-label[data-tone='plain'] {
+  color: var(--color-ink-muted);
+}
+
+.post-prose .post-label[data-tone='owner'],
+.post-prose .post-label[data-tone='crew'] {
+  padding: 0.05em 0.7em;
+  border-radius: 999px;
+  letter-spacing: 0.1em;
+}
+
+.post-prose .post-label[data-tone='owner'] {
+  background: var(--color-nasha-navy);
+  color: var(--color-nasha-gold-light);
+  box-shadow: inset 0 0 0 1px var(--color-nasha-gold-light);
+}
+
+.post-prose .post-label[data-tone='crew'] {
+  background: var(--color-nasha-ocean);
+  color: var(--color-nasha-sailcloth);
+}

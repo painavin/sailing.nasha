@@ -1,7 +1,7 @@
 # SV Nasha: technology, tools and dev setup
 
 > Feature: [Hosting and cost](../features.md#hosting-and-cost), [Ways of working](../features.md#ways-of-working).
-> Last updated: 2026-12-20 (Tests/Scripts; earlier: 2026-12-17; the photo carousel; earlier: 2026-12-14 §10 trials list; 2026-12-11: §3 map data is self-hosted PMTiles, §5 telemetry has no TTL; 2026-12-08: §6 names: the availability test).
+> Last updated: 2026-12-20 (the `@tiptap/extension-heading` dependency for the post blocks; Tests/Scripts; earlier: 2026-12-17; the photo carousel; earlier: 2026-12-14 §10 trials list; 2026-12-11: §3 map data is self-hosted PMTiles, §5 telemetry has no TTL; 2026-12-08: §6 names: the availability test).
 > It goes with [features](../features.md).
 > Each row is marked as one of:
 > - **Decided**: agreed in discussion.
@@ -163,7 +163,7 @@ Examples of NashaApp verbs:
 | Timelapse | **MapLibre line layers and a playhead** driven by the season timelapse island, on the same `TrackMap` map (no deck.gl) | Chosen (built) | Animates the season's passages over time without another rendering library: [map component guide](site/where-we-are.md). |
 | Charts | **uPlot**, or ECharts, for time-series data | Proposed | Fast with long sensor histories. |
 | Photo carousel | **Swiper** 14.5.0 (MIT), React components with the EffectCoverflow, Autoplay, Pagination, Keyboard and A11y modules | Built | The Our story coverflow ([public files, site side](site/public-files-site.md#3-the-carousel)); loaded on that page only, about 32 KB of script gzipped. |
-| Rich-text editor | **TipTap**, built on ProseMirror, with its standard extensions (starter kit, image, YouTube, link, highlight, text align, task lists and others), and TipTap's **Simple Editor template** copied into `src/components/tiptap/` (Radix, floating-ui, base-ui, Sass) | Built | Used for the blog, journal and recipes. Its JSON document is stored as one text field that the server never parses; readers draw it with TipTap's static renderer ([posts](content/posts.md), [post editor](site/post-editor.md)). |
+| Rich-text editor | **TipTap**, built on ProseMirror, with its standard extensions (starter kit, image, YouTube, link, highlight, text align, task lists, and the heading extension on its own so the layout blocks can extend it; others), and TipTap's **Simple Editor template** copied into `src/components/tiptap/` (Radix, floating-ui, base-ui, Sass) | Built | Used for the blog, journal and recipes. Its JSON document is stored as one text field that the server never parses; readers draw it with TipTap's static renderer ([posts](content/posts.md), [post editor](site/post-editor.md)). |
 | Fonts | Variable web fonts, **trimmed to the characters needed** for Devanagari, Cyrillic and Arabic script | Proposed | |
 
 Notes on the rows above:

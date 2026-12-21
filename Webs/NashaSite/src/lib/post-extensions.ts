@@ -13,7 +13,9 @@
  *      The one TipTap extension list the editor and the reader share:
  *      everything that decides what a post's document can hold (the page starts
  *      with a heading, marks, lists, task lists, rule, alignment, the photo
- *      node with its mediaId and resize handles, YouTube). Editor-only helpers
+ *      node with its mediaId and resize handles, YouTube, and the layout
+ *      blocks: callout, columns and card, section heading, blank, label and
+ *      page break). Editor-only helpers
  *      (placeholder, search, typography, file drop) are added by the editor.
  *
  * Author
@@ -33,6 +35,16 @@ import { TableKit } from '@tiptap/extension-table';
 import Youtube from '@tiptap/extension-youtube';
 import StarterKit from '@tiptap/starter-kit';
 import type { Extensions } from '@tiptap/core';
+import { Blank } from './post-blocks/blank';
+import { Callout } from './post-blocks/callout';
+import {
+  DEFAULT_CARD_BLOCKS,
+  PostCard,
+  PostColumns,
+} from './post-blocks/columns';
+import { Label } from './post-blocks/label';
+import { PageBreak } from './post-blocks/page-break';
+import { SectionHeading } from './post-blocks/section-heading';
 
 // The photo's id in the post's media list; the reader swaps the read link into
 // src. Its alt, title, width, height and textAlign are TipTap's own.
@@ -53,12 +65,15 @@ const LINK_SCHEMES = /^(?:https?|mailto):/i;
 export const POST_EXTENSIONS: Extensions = [
   StarterKit.configure({
     document: false,
+    // SectionHeading below is the heading, with the eyebrow added.
+    heading: false,
     link: false,
     // The trailing node would be a heading here, because the first block of a
     // post must be one.
     trailingNode: false,
   }),
   PostDocument,
+  SectionHeading,
   Link.configure({
     openOnClick: false,
     enableClickSelection: true,
@@ -75,6 +90,14 @@ export const POST_EXTENSIONS: Extensions = [
   Superscript,
   Subscript,
   Youtube.configure({ nocookie: true, controls: true }),
+  // The layout blocks (docs/architecture/content/post-blocks.md).
+  Callout,
+  PostColumns,
+  // A card may hold a callout; a callout may not hold columns.
+  PostCard.configure({ blocks: [...DEFAULT_CARD_BLOCKS, 'callout'] }),
+  Blank,
+  Label,
+  PageBreak,
   // Dragging a corner changes the width and height attributes (display only;
   // the file is not changed).
   PostImage.configure({

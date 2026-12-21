@@ -1,7 +1,7 @@
 # Journal pages: the index, the post view and the editor
 
 > Feature: [Blog and journal](../../features.md#blog-and-journal).
-> Last updated: 2026-12-20 (the .nasha-data paths follow its folder layout; earlier 2026-12-16: the editor page is described in [post editor](post-editor.md); the editor and the reader are TipTap, built; the server never parses the body). Built on branch `agent/posts-tiptap`. The data, the five API routes and the privacy rules are in [posts](../content/posts.md) (read it first); this document is the site side only. Brand and tokens: [site design](site-design.md#2-colour-tokens).
+> Last updated: 2026-12-20 (the editor list has one New post button at the right of the state filters; the .nasha-data paths follow its folder layout; earlier 2026-12-16: the editor page is described in [post editor](post-editor.md); the editor and the reader are TipTap, built; the server never parses the body). Built on branch `agent/posts-tiptap`. The data, the five API routes and the privacy rules are in [posts](../content/posts.md) (read it first); this document is the site side only. Brand and tokens: [site design](site-design.md#2-colour-tokens).
 
 Three static shell pages, each with one React island that fetches everything from `/api`. **No post content is ever built into a page** (posts.md section 1). The editor is TipTap; the post view and the index draw the stored body with TipTap's own `generateHTML` built from the same extension list as the editor, so the editor and the readers cannot drift.
 
@@ -81,8 +81,8 @@ Desktop: the same single column, `max-w-3xl`, with photos at the column width. T
 List view:
 
 ```text
-| Posts you can edit      [New blog post] [New journal note] [New recipe]
-| State: (All)(Draft)(Published)(Unpublished)
+| Posts you can edit
+| State: (All)(Draft)(Published)(Unpublished)            [New post]
 | +-----------------------------------------------------------------+
 | | Refit, part I      BLOG  [Published]  Public   updated 14 Dec   | Edit  View
 | | (no title) 13 Dec  JOURNAL [Draft]    Owner    updated 13 Dec   | Edit

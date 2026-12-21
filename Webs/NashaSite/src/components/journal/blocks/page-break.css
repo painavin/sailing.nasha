@@ -1,0 +1,61 @@
+/*
+ * Module Name
+ *
+ *      page-break.css
+ *
+ * Reference
+ *
+ *      docs/architecture/content/post-blocks.md section 4
+ *
+ * Abstract
+ *
+ *      The pageBreak block: a faint dashed rule with the words "Page break"
+ *      on screen, invisible in print where it ends the page.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+.post-prose hr.post-page-break {
+  position: relative;
+  height: 0;
+  margin: 2rem 0;
+  border: 0;
+  border-top: 1px dashed var(--color-line);
+  overflow: visible;
+}
+
+.post-prose hr.post-page-break::after {
+  content: 'Page break';
+  position: absolute;
+  top: -0.7em;
+  right: 0;
+  padding: 0 0.5rem;
+  background: var(--color-page);
+  color: var(--color-ink-muted);
+  font-size: 0.7rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  line-height: 1.4;
+}
+
+/* The editor's selection ring, as for a horizontal rule. */
+.post-prose hr.post-page-break.ProseMirror-selectednode {
+  border-top-color: var(--color-accent);
+  outline: 2px solid var(--color-accent);
+  outline-offset: 4px;
+}
+
+@media print {
+  .post-prose hr.post-page-break {
+    margin: 0;
+    border: 0;
+    break-after: page;
+    page-break-after: always;
+  }
+
+  .post-prose hr.post-page-break::after {
+    content: none;
+  }
+}

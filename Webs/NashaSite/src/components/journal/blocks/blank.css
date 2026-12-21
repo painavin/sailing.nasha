@@ -1,0 +1,96 @@
+/*
+ * Module Name
+ *
+ *      blank.css
+ *
+ * Reference
+ *
+ *      docs/architecture/content/post-blocks.md sections 3 and 4
+ *
+ * Abstract
+ *
+ *      The look of the inline blank: a printed form line with a tiny
+ *      caption drawn from data-hint, below the line or above it.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+.post-blank {
+  --blank-width: 9rem;
+  display: inline-block;
+  position: relative;
+  box-sizing: border-box;
+  width: var(--blank-width);
+  max-width: 100%;
+  /* An empty inline-block sits its bottom edge on the text baseline. */
+  height: 1em;
+  margin: 0 0.15em;
+  border-bottom: 1px solid color-mix(in srgb, currentColor 75%, transparent);
+  vertical-align: baseline;
+}
+
+.post-blank[data-width='short'] {
+  --blank-width: 5rem;
+}
+
+.post-blank[data-width='long'] {
+  --blank-width: 14rem;
+}
+
+.post-blank[data-width='full'] {
+  display: block;
+  width: 100%;
+  height: 1.6em;
+  margin: 0.4em 0;
+}
+
+/* The hint is out of flow, so it never widens the line height. */
+.post-blank[data-hint]::after,
+.post-blank[data-hint][data-hint-position='above']::before {
+  position: absolute;
+  left: 0;
+  right: 0;
+  overflow: hidden;
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.12em;
+  text-overflow: ellipsis;
+  text-transform: uppercase;
+  white-space: nowrap;
+  /* Follows the container's text, so it holds on light, dark and red panels. */
+  color: color-mix(in srgb, currentColor 88%, transparent);
+  pointer-events: none;
+}
+
+.post-blank[data-hint]::after {
+  content: attr(data-hint);
+  top: calc(100% + 0.2rem);
+}
+
+.post-blank[data-hint][data-hint-position='above']::after {
+  content: none;
+}
+
+.post-blank[data-hint][data-hint-position='above']::before {
+  content: attr(data-hint);
+  bottom: calc(100% + 0.2rem);
+}
+
+/* Room for the hint, so the next line does not draw over it. */
+.post-blank[data-hint]:not([data-hint-position='above']) {
+  margin-bottom: 0.6rem;
+}
+
+.post-blank[data-hint][data-hint-position='above'] {
+  margin-top: 0.8rem;
+}
+
+@media print {
+  .post-blank {
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+}

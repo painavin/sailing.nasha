@@ -1,0 +1,123 @@
+/*
+ * The callout block (docs/architecture/content/post-blocks.md sections 3
+ * and 4). Site tokens only (gold and red are in styles/global.css); all text at
+ * 4.5:1 or better on its panel.
+ */
+
+.post-callout {
+  --callout-red-ink: #ffffff;
+  --callout-dark: var(--color-nasha-navy);
+  --callout-dark-ink: #f4f8fa;
+  --callout-dark-accent: var(--color-nasha-teal-light);
+  --callout-question-bg: #eef1f3;
+  display: block;
+  padding: 0.9rem 1.1rem;
+  border: 1px solid var(--nasha-line);
+  border-radius: 0.5rem;
+  background: var(--nasha-surface);
+  --callout-ink: var(--nasha-ink);
+  color: var(--callout-ink);
+}
+
+/* The dark panel and the question panel are darker than the theme's surface. */
+:root.dark .post-callout {
+  --callout-dark: #050b1a;
+  --callout-question-bg: #162a57;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not(.light) .post-callout {
+    --callout-dark: #050b1a;
+    --callout-question-bg: #162a57;
+  }
+}
+
+.post-callout > * + * {
+  margin-top: 0.7em;
+}
+
+.post-callout > :first-child {
+  margin-top: 0;
+}
+
+.post-callout[data-variant='dark'] {
+  background: var(--callout-dark);
+  border-color: var(--callout-dark);
+  --callout-ink: var(--callout-dark-ink);
+  color: var(--callout-ink);
+}
+
+.post-callout[data-variant='red'] {
+  background: var(--nasha-red-fill);
+  border-color: var(--nasha-red-fill);
+  --callout-ink: var(--callout-red-ink);
+  color: var(--callout-ink);
+}
+
+/* Everything inside keeps the panel's own text colour, wherever the callout
+   is nested (a card's heading colour, for one, never reaches it). */
+.post-callout.post-callout :where(p, li, h2, h3, h4, strong, em, blockquote) {
+  color: var(--callout-ink);
+}
+
+.post-callout.post-callout :where(li)::marker {
+  color: var(--callout-ink);
+}
+
+.post-callout[data-variant='red'] a {
+  color: var(--callout-ink);
+}
+
+/* Gold and plain label tags read on a dark or red panel. */
+.post-prose .post-callout[data-variant='dark'] .post-label[data-tone='gold'],
+.post-prose .post-callout[data-variant='dark'] .post-label[data-tone='plain'],
+.post-prose .post-callout[data-variant='red'] .post-label[data-tone='gold'],
+.post-prose .post-callout[data-variant='red'] .post-label[data-tone='plain'] {
+  color: var(--color-nasha-gold-light);
+}
+
+.post-prose .post-callout[data-variant='red'] .post-label[data-tone='gold'],
+.post-prose .post-callout[data-variant='red'] .post-label[data-tone='plain'] {
+  color: var(--callout-ink);
+}
+
+.post-callout[data-variant='dark'] a {
+  color: var(--callout-dark-accent);
+}
+
+.post-callout[data-variant='gold'] {
+  background: var(--nasha-gold-tint);
+  border: 0;
+  border-left: 5px solid var(--nasha-gold);
+  border-radius: 0 0.5rem 0.5rem 0;
+}
+
+.post-callout[data-variant='dashed'] {
+  background: transparent;
+  border: 2px dashed var(--nasha-ink-muted);
+}
+
+.post-callout[data-variant='question'] {
+  background: var(--callout-question-bg);
+  border: 0;
+  border-left: 5px solid var(--nasha-gold);
+  border-radius: 0 0.5rem 0.5rem 0;
+}
+
+.post-callout[data-variant='question'] > :first-child {
+  font-weight: 600;
+}
+
+@media (max-width: 640px) {
+  .post-callout {
+    padding: 0.75rem 0.85rem;
+  }
+}
+
+@media print {
+  .post-callout {
+    break-inside: avoid;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+}

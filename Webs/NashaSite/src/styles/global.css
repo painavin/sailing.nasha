@@ -51,6 +51,8 @@
   --color-nasha-mist: #e8f2f5;
   --color-nasha-fog: #a8c0cc;
   --color-nasha-dusk: #3d5478;
+  /* Gold text on dark panels (the callout and label blocks). */
+  --color-nasha-gold-light: #f0c75e;
 
   /* The accordion picker's list opening (used with motion-safe:). */
   --animate-accordion-open: accordion-open 150ms ease-out;
@@ -78,6 +80,11 @@
   --color-accent: var(--nasha-accent);
   --color-line: var(--nasha-line);
   --color-ribbon: var(--nasha-ribbon);
+  --color-gold: var(--nasha-gold);
+  --color-gold-tint: var(--nasha-gold-tint);
+  --color-red: var(--nasha-red);
+  --color-red-fill: var(--nasha-red-fill);
+  --color-green: var(--nasha-green);
 }
 
 :root {
@@ -92,6 +99,16 @@
    * mist on dark.
    */
   --nasha-ribbon: var(--color-nasha-navy);
+  /*
+   * The post blocks' gold, red and green (docs/architecture/content/
+   * post-blocks.md section 4): text and borders; the tint and the red fill are
+   * panel backgrounds (white text on the fill).
+   */
+  --nasha-gold: #8a5a00;
+  --nasha-gold-tint: #fbf3de;
+  --nasha-red: #b3261e;
+  --nasha-red-fill: #9b1c1c;
+  --nasha-green: #1b6b3a;
   color-scheme: light;
 
   @variant dark {
@@ -102,6 +119,11 @@
     --nasha-accent: var(--color-nasha-teal);
     --nasha-line: var(--color-nasha-slate);
     --nasha-ribbon: var(--color-nasha-mist);
+    --nasha-gold: #e6b84a;
+    --nasha-gold-tint: #1d2a4d;
+    --nasha-red: #ff9d94;
+    --nasha-red-fill: #b3261e;
+    --nasha-green: #7fd69b;
     color-scheme: dark;
   }
 }

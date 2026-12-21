@@ -25,7 +25,7 @@ import { PostListStatus } from '../PostListStatus';
 import { AudienceWord, KindChip, StateChip } from '../PostMeta';
 import { editHref, postDateTime, idHref } from '../post-format';
 import { usePostList } from '../use-post-list';
-import { KINDS, listTitle } from './editor-model';
+import { listTitle } from './editor-model';
 
 const STATES: readonly ('All' | PostState)[] = [
   'All',
@@ -44,31 +44,25 @@ export default function EditorList() {
   return (
     <div>
       <h1 className="display text-3xl">Write a post</h1>
-      <p className="mt-4 flex flex-wrap gap-2" aria-label="Start a new post">
-        {KINDS.map((kind) => (
-          <a
-            key={kind.id}
-            className={`${button} min-h-11`}
-            href={`/journal/edit/?new=${kind.id}`}
-          >
-            New {kind.label.toLowerCase()}
-          </a>
-        ))}
-      </p>
-      <div role="group" aria-label="Show" className="mt-6 flex flex-wrap gap-2">
-        {STATES.map((name) => (
-          <button
-            key={name}
-            type="button"
-            className={`${button} min-h-11`}
-            aria-pressed={show === name}
-            onClick={() => {
-              setShow(name);
-            }}
-          >
-            {name}
-          </button>
-        ))}
+      <div className="mt-6 flex flex-wrap items-center justify-between gap-2">
+        <div role="group" aria-label="Show" className="flex flex-wrap gap-2">
+          {STATES.map((name) => (
+            <button
+              key={name}
+              type="button"
+              className={`${button} min-h-11`}
+              aria-pressed={show === name}
+              onClick={() => {
+                setShow(name);
+              }}
+            >
+              {name}
+            </button>
+          ))}
+        </div>
+        <a className={`${button} min-h-11`} href="/journal/edit/?new=blog">
+          New post
+        </a>
       </div>
       <PostListStatus announcement={list.announcement} />
       {list.phase === 'loading' ? (

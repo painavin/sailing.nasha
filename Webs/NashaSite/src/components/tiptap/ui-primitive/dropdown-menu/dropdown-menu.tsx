@@ -253,11 +253,14 @@ function DropdownMenuSubContent({
   ...props
 }: React.ComponentProps<typeof DropdownMenuPrimitive.SubContent>) {
   return (
-    <DropdownMenuPrimitive.SubContent
-      data-slot="tiptap-dropdown-menu-sub-content"
-      className={cn('tiptap-dropdown-menu-sub-content', className)}
-      {...props}
-    />
+    <DropdownMenuPrimitive.Portal>
+      <DropdownMenuPrimitive.SubContent
+        data-slot="tiptap-dropdown-menu-sub-content"
+        className={cn('tiptap-dropdown-menu-sub-content', className)}
+        collisionPadding={8}
+        {...props}
+      />
+    </DropdownMenuPrimitive.Portal>
   );
 }
 
