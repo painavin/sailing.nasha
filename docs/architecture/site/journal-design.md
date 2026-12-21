@@ -1,7 +1,7 @@
 # Journal pages: the index, the post view and the editor
 
 > Feature: [Blog and journal](../../features.md#blog-and-journal).
-> Last updated: 2026-12-21 (the Journal leaves out guides) (the editor list has one New post button at the right of the state filters; the .nasha-data paths follow its folder layout; earlier 2026-12-16: the editor page is described in [post editor](post-editor.md); the editor and the reader are TipTap, built; the server never parses the body). Built on branch `agent/posts-tiptap`. The data, the five API routes and the privacy rules are in [posts](../content/posts.md) (read it first); this document is the site side only. Brand and tokens: [site design](site-design.md#2-colour-tokens).
+> Last updated: 2026-12-21 (choosing Public has no confirmation; the Journal leaves out guides) (the editor list has one New post button at the right of the state filters; the .nasha-data paths follow its folder layout; earlier 2026-12-16: the editor page is described in [post editor](post-editor.md); the editor and the reader are TipTap, built; the server never parses the body). Built on branch `agent/posts-tiptap`. The data, the five API routes and the privacy rules are in [posts](../content/posts.md) (read it first); this document is the site side only. Brand and tokens: [site design](site-design.md#2-colour-tokens).
 
 Three static shell pages, each with one React island that fetches everything from `/api`. **No post content is ever built into a page** (posts.md section 1). The editor is TipTap; the post view and the index draw the stored body with TipTap's own `generateHTML` built from the same extension list as the editor, so the editor and the readers cannot drift.
 
@@ -92,7 +92,7 @@ List view:
 
 Edit view: one page-like writing surface with TipTap's Simple Editor template (copied by its CLI and adapted), **no Title or Summary inputs and no preview pane**; the first block is the title and the browser works out `Title` and `Summary` when it saves. The wireframes, the toolbar and the rules are in [post editor](post-editor.md).
 
-Panels that replace the status line when needed (all inline, none a modal): the **public confirmation** (section 4.3), the **delete confirmation**. The Add menu opens a YouTube address form and the toolbar's link form ([post editor, sections 5 and 6](post-editor.md#5-the-toolbar)).
+Panels that replace the status line when needed (all inline, none a modal): the **delete confirmation**. The Add menu opens a YouTube address form and the toolbar's link form ([post editor, sections 5 and 6](post-editor.md#5-the-toolbar)).
 
 ## 3. The index: lazy loading
 
@@ -142,9 +142,9 @@ Title (or "Untitled journal note" plus the first words), kind chip, state chip (
 
 Draft: outline, muted ink. Published: white on teal-ink (light) and night on teal (dark). Unpublished: outline, dusk and fog. Each has its word.
 
-### 4.3 The public confirmation
+### 4.3 Choosing Public
 
-Choosing **Public** in the Audience list does not apply at once: an inline panel (the settings page's `ConfirmPanel` look) says "Make this post public? Anyone on the internet will be able to read it once it is published." with **Yes, make it public** and **Cancel**. The list shows the old value until confirmed. The Publish button's label always names the audience: "Publish to Crew".
+Choosing **Public** in the Audience list applies at once, with no confirmation panel (Navin, 2026-12-21: it was annoying). The Publish button's label always names the audience: "Publish to Crew", "Publish to everyone"; nothing is public until it is published.
 
 ## 5. The editor
 
@@ -294,7 +294,7 @@ New CSS in `journal.css` (prose, blockquote, code, tables) uses the same tokens 
 - The island draws what the API sends; hiding something in the page is not access control (the server checks the audience and the Editor role on every call).
 - A `Draft` or `Unpublished` post is read only in the editor (`state=All`, Editor and Owner); the post page reads published posts only, so a link to a taken-down post says "We can't find that post".
 - The editor never sends the media list, and sends its calls one at a time so an older save never lands after a newer one.
-- Audience starts at `owner`; `public` asks for confirmation (section 4.3). Location in the text is the Editor's responsibility (posts.md section 8); the editor shows a one-line reminder under the Audience list when `public` is chosen: "Writing where we are now? Posts about a place are published after we have left it."
+- Audience starts at `owner`; `public` applies at once (section 4.3). Location in the text is the Editor's responsibility (posts.md section 8); the editor shows a one-line reminder under the Audience list when `public` is chosen: "Writing where we are now? Posts about a place are published after we have left it."
 - Photo location is dropped by the browser pipeline before upload (`uploadPostPhoto` uses the default strip mode); nothing here touches `NOTE_PHOTO_METADATA`.
 
 ## 11. What the build taught

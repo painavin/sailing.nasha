@@ -179,9 +179,10 @@ test.describe('logbook landing page', () => {
     await mockLogbook(page, 'owner');
     await page.goto('/logbook/');
 
+    await expect(page.getByRole('radio', { name: 'Projects' })).toBeChecked();
     await expect(
-      page.getByRole('heading', { level: 1, name: 'Projects' }),
-    ).toBeVisible();
+      page.getByRole('radio', { name: 'Maintenance' }),
+    ).not.toBeChecked();
     await expect(tile(page, 'Blocked')).toBeVisible();
     await expect(
       page.getByRole('heading', { name: 'All projects' }),
@@ -215,6 +216,20 @@ test.describe('logbook landing page', () => {
     await expect(page.getByRole('table')).toHaveCount(1);
   });
 
+  test('the Maintenance button says it is coming soon and Projects brings the list back', async ({
+    page,
+  }) => {
+    await mockLogbook(page, 'owner');
+    await page.goto('/logbook/');
+    await page.getByText('Maintenance', { exact: true }).click();
+    await expect(page.getByText('Maintenance: coming soon.')).toBeVisible();
+    await expect(
+      page.getByRole('radio', { name: 'Maintenance' }),
+    ).toBeChecked();
+    await expect(page.getByRole('table')).toHaveCount(0);
+    await page.getByText('Projects', { exact: true }).click();
+    await expect(page.getByRole('table')).toHaveCount(1);
+  });
   test('gives Crew no money and no edit controls', async ({ page }) => {
     await mockLogbook(page, 'crew');
     await page.goto('/logbook/');

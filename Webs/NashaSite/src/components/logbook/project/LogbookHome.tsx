@@ -158,6 +158,7 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
   const [state, setState] = useState<ListState>(DEFAULT_LIST_STATE);
   const [now, setNow] = useState(() => new Date());
   const [creating, setCreating] = useState(false);
+  const [section, setSection] = useState<LogbookSection>('projects');
   const [paneFetch, setPaneFetch] = useState<PaneFetch>(FETCH_IDLE);
   const [more, setMore] = useState<MoreStatus>(IDLE);
   const [announcement, setAnnouncement] = useState('');
@@ -601,6 +602,26 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
     );
   };
 
+  if (section === 'maintenance') {
+    return (
+      <div className="lb-root lb-wrap">
+        <ListHeading
+          settings={null}
+          state={state}
+          now={now}
+          timeZone={boatTimeZoneOf(null)}
+          count={0}
+          onWho={() => undefined}
+          section={section}
+          onSection={setSection}
+        />
+        <div className="lb-panel lb-pad">
+          <p role="status">Maintenance: coming soon.</p>
+        </div>
+      </div>
+    );
+  }
+
   if (phase.kind !== 'ready') {
     return (
       <div className="lb-root lb-wrap">
@@ -612,6 +633,8 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
           timeZone={boatTimeZoneOf(null)}
           count={0}
           onWho={() => undefined}
+          section={section}
+          onSection={setSection}
         />
         {phase.kind === 'loading' ? (
           <p role="status" className="lb-muted">
@@ -640,6 +663,8 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
         fetch={paneFetch}
         more={more}
         announcement={announcement}
+        section={section}
+        onSection={setSection}
         onState={changeState}
         onMore={loadMore}
         onRetry={() => {
@@ -672,7 +697,16 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
   );
 }
 
+export type LogbookSection = 'projects' | 'maintenance';
+
+const SECTIONS: readonly { id: LogbookSection; label: string }[] = [
+  { id: 'projects', label: 'Projects' },
+  { id: 'maintenance', label: 'Maintenance' },
+];
+
 interface HeadingProps {
+  section?: LogbookSection;
+  onSection?: (section: LogbookSection) => void;
   settings: Settings | null;
   state: ListState;
   now: Date;
@@ -682,6 +716,8 @@ interface HeadingProps {
 }
 
 function ListHeading({
+  section = 'projects',
+  onSection = () => undefined,
   settings,
   state,
   now,
@@ -694,11 +730,30 @@ function ListHeading({
   return (
     <div className="lb-head">
       <div>
-        <p className="lb-eyebrow eyebrow">Logbook</p>
-        <h1 className="lb-h1 display">Projects</h1>
+        <h1 className="sr-only">Logbook</h1>
+        <fieldset className="lb-seg lb-big">
+          <legend>Logbook</legend>
+          {SECTIONS.map((entry) => (
+            <label key={entry.id}>
+              <input
+                type="radio"
+                name="lb-section"
+                value={entry.id}
+                checked={section === entry.id}
+                onChange={() => {
+                  onSection(entry.id);
+                }}
+              />
+              {entry.label}
+            </label>
+          ))}
+        </fieldset>
       </div>
       {settings !== null && (
         <div className="lb-head-right">
+          <p className="lb-date">
+            {todayLine(now, timeZone)} · {plural(count, 'project')}
+          </p>
           <fieldset
             className={
               people.length > SWITCH_ONE_LINE_MAX
@@ -722,9 +777,6 @@ function ListHeading({
               </label>
             ))}
           </fieldset>
-          <p className="lb-date">
-            {todayLine(now, timeZone)} · {plural(count, 'project')}
-          </p>
         </div>
       )}
     </div>
@@ -741,6 +793,8 @@ export function todayLine(now: Date, timeZone: string): string {
 }
 
 interface ViewProps {
+  section?: LogbookSection;
+  onSection?: (section: LogbookSection) => void;
   overview: Overview;
   state: ListState;
   now: Date;
@@ -763,6 +817,8 @@ interface ViewProps {
 // What the landing page draws; money only when settings say so (canSeeMoney,
 // security section 1).
 export function ProjectsView({
+  section = 'projects',
+  onSection = () => undefined,
   overview,
   state,
   now,
@@ -808,6 +864,8 @@ export function ProjectsView({
   return (
     <>
       <ListHeading
+        section={section}
+        onSection={onSection}
         settings={settings}
         state={state}
         now={now}
@@ -1435,20 +1493,6 @@ function Pane({ recent, totals, ctx, now, onOpen }: PaneProps) {
             </li>
           ))}
         </ul>
-      </section>
-      <section className="lb-placeholders" aria-label="Coming later">
-        <div className="lb-placeholder">
-          <span className="lb-block eyebrow">Coming later</span>
-          <strong>Maintenance due and overdue</strong>
-          <br />
-          Arrives with the maintenance log.
-        </div>
-        <div className="lb-placeholder">
-          <span className="lb-block eyebrow">Coming later</span>
-          <strong>Boat status</strong>
-          <br />
-          Batteries, bilge and connection, once the boat reports in.
-        </div>
       </section>
     </div>
   );

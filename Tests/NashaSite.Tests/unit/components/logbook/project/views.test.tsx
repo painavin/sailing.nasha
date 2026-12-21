@@ -213,7 +213,7 @@ describe('landing page', () => {
     const pressed = landing('owner', null, SAMPLE_PEOPLE, {}, 86, {
       tile: 'complete',
     });
-    expect(count(pressed, /aria-pressed="true"/g)).toBe(1);
+    expect(count(pressed, /class="lb-tile[^"]*" aria-pressed="true"/g)).toBe(1);
     expect(pressed).toMatch(
       /aria-pressed="true"><span class="lb-n">87<\/span>/,
     );

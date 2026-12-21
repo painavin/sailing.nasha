@@ -100,9 +100,6 @@ export function PostEditor({ api, start }: PostEditorProps) {
     },
   });
   const { form, state, exists, status, working, done } = snapshot;
-  const [pendingAudience, setPendingAudience] = useState<PostAudience | null>(
-    null,
-  );
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [picking, setPicking] = useState(false);
   const [video, setVideo] = useState<{
@@ -330,10 +327,6 @@ export function PostEditor({ api, start }: PostEditorProps) {
   };
 
   const chooseAudience = (value: PostAudience) => {
-    if (value === 'Public' && form.audience !== 'Public') {
-      setPendingAudience('Public');
-      return;
-    }
     actions.edit({ audience: value });
   };
 
@@ -444,19 +437,6 @@ export function PostEditor({ api, start }: PostEditorProps) {
           Address name: <code>{snapshot.postId}</code>
         </p>
       ) : null}
-      {pendingAudience === null ? null : (
-        <ConfirmPanel
-          message="Make this post public? Anyone on the internet will be able to read it once it is published."
-          confirmLabel="Yes, make it public"
-          onConfirm={() => {
-            actions.edit({ audience: pendingAudience });
-            setPendingAudience(null);
-          }}
-          onCancel={() => {
-            setPendingAudience(null);
-          }}
-        />
-      )}
       {form.audience === 'Public' ? (
         <p className="mt-2 text-sm text-ink-muted">
           Writing where we are now? Posts about a place are published after we

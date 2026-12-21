@@ -1,7 +1,7 @@
 # SV Nasha — Site design
 
 > Feature: [Brand and themes](../../features.md#brand-and-themes), [Tabs and header](../../features.md#tabs-and-header), [Landing page and Our Story](../../features.md#landing-page-and-our-story).
-> Last updated: 2026-12-21 (the Boat page card and the Locker pages) (§8 the tab bar arrows and reduced motion; earlier: the logbook search box, Where we are one view, header account from /.auth/me)
+> Last updated: 2026-12-21 (the logbook Projects and Maintenance buttons; the Boat page card and the Locker pages) (§8 the tab bar arrows and reduced motion; earlier: the logbook search box, Where we are one view, header account from /.auth/me)
 
 The look of the public site: brand tokens, type, the light and dark themes, the interim brand assets, the header with its tabs and account menu, and the tab pages.
 It follows page 4 of Shannon's PDF (never pages 6 and 7) and light and dark on every page ([brand and themes](../../features.md#brand-and-themes)).
@@ -337,7 +337,7 @@ Nothing imports from `docs/site-design/prototypes/`.
 
 | Route | Island | What it shows |
 |---|---|---|
-| `/logbook/` | `LogbookHome.tsx` | Seven count tiles, the **Tasks for** switch, **All projects** (one sortable list), a side pane with **Money** above **Recently updated**, and placeholders for maintenance and boat status (details in the list below the table) |
+| `/logbook/` | `LogbookHome.tsx` | Seven count tiles, the **Tasks for** switch, **All projects** (one sortable list), a side pane with **Money** above **Recently updated**, and, above them, the **Projects** and **Maintenance** buttons beside the **Tasks for** switch (Maintenance says it is coming soon) (details in the list below the table) |
 | `/logbook/project/?id=<id>` | `ProjectPage.tsx` | One project: status and priority, the **Blocked because** box, the four dates (created, started, finished, due) with overdue flags, tasks, Money for Editor and Owner, and the notes log |
 
 The `/logbook/` page shows:
@@ -354,7 +354,7 @@ The `/logbook/` page shows:
     - The Sort control is not drawn while a search shows.
   - **429** says "Too many searches. Wait a minute, then search again."; 403 says the role cannot search. The box is drawn whenever the logbook is (Crew, Editor and Owner may all search, so it needs no role check of its own); the server checks the role on every search.
 - A side pane whose first panel is **Money** (Editor and Owner only) directly above **Recently updated**.
-- D's placeholders for maintenance and boat status.
+- A **Projects** and a **Maintenance** button on the heading row, on the left of the **Tasks for** switch; Maintenance shows "Maintenance: coming soon." until the maintenance log is built.
 
 Astro builds static pages, so there is one project page for every project: the id is in the query string and the island fetches it.
 

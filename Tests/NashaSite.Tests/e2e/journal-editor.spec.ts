@@ -439,7 +439,7 @@ test.describe('Editor', () => {
     expect(JSON.stringify(sent)).toContain('"href":"https://example.com"');
   });
 
-  test('asks before making a post public, and keeps the old audience on Cancel', async ({
+  test('choosing Public applies at once and the Publish button names it', async ({
     page,
   }) => {
     await stubSignIn(page, 'editor');
@@ -448,13 +448,8 @@ test.describe('Editor', () => {
     const audience = page.getByLabel('Who can read it');
     await expect(audience).toHaveValue('Owner');
     await audience.selectOption('Public');
-    await expect(page.getByText(/Make this post public\?/)).toBeVisible();
-    await expect(audience).toHaveValue('Owner');
-    await page.getByRole('button', { name: 'Cancel' }).click();
-    await expect(audience).toHaveValue('Owner');
-    await audience.selectOption('Public');
-    await page.getByRole('button', { name: 'Yes, make it public' }).click();
     await expect(audience).toHaveValue('Public');
+    await expect(page.getByText(/Make this post public\?/)).toHaveCount(0);
     await expect(
       page.getByRole('button', { name: /^Publish to everyone/ }),
     ).toBeVisible();
@@ -851,7 +846,7 @@ test.describe('Editor', () => {
         'Refit, part I',
       );
       await page.getByLabel('Who can read it').selectOption('Public');
-      await expect(page.getByText(/Make this post public\?/)).toBeVisible();
+      await expect(page.getByLabel('Who can read it')).toHaveValue('Public');
       await expectNoBlockingAxeViolations(page);
     });
   }
