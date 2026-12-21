@@ -1,7 +1,7 @@
 # The Captain's Locker: guides as posts
 
 > Feature: [Captain's Locker](../../features.md#captains-locker).
-> Last updated: 2026-12-21 (named guides; built on branch `agent/locker-guides`: the Journal asks the route with `excludeKind=guide`; the sheet page is `noindex`). Reviewed by Navin 2026-12-21. It rests on [post blocks](../content/post-blocks.md) (built and committed) and on [posts](../content/posts.md).
+> Last updated: 2026-12-21 (built and on `main`; named guides; the Journal asks the route with `excludeKind=guide`; the sheet page is `noindex`). Reviewed by Navin 2026-12-21. It rests on [post blocks](../content/post-blocks.md) (built and committed) and on [posts](../content/posts.md).
 
 ## 1. The design in short
 
@@ -79,7 +79,7 @@ A PDF card, a link card and a video card need no new record type. They are guide
 
 ## 6. The two first guides
 
-Both are written by Navin in the editor with the blocks, starting from the corrected samples in `Webs/NashaSite/src/pages/trial/samples/` on the branch `agent/post-blocks-integration` (the radio emergency protocol already exists as a Draft in the local database). On production they are created by Navin through the editor, not by a script. The content rules of section 4 apply; the Ship's data and briefing lines that name a place aboard stay blank.
+Both are written by Navin in the editor with the blocks, with the blocks (the radio emergency protocol already exists as a Draft in the local database). On production they are created by Navin through the editor, not by a script. The content rules of section 4 apply; the Ship's data and briefing lines that name a place aboard stay blank.
 
 | Guide | Audience | Shape |
 |---|---|---|

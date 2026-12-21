@@ -286,3 +286,50 @@
   outline: 2px solid var(--nasha-accent);
   outline-offset: 2px;
 }
+
+/*
+ * The printed post: the post alone on the page, in light colours, with the
+ * site's header, footer and the page's own links and buttons left off
+ * (docs/architecture/site/journal-design.md section 2.2).
+ */
+@page {
+  size: Letter;
+  margin: 0.6in 0.6in 0.7in;
+}
+
+@media print {
+  body:has(.journal-post) > header,
+  body:has(.journal-post) > footer,
+  body:has(.journal-post) > a[href='#main'],
+  .journal-post .post-actions {
+    display: none !important;
+  }
+
+  body:has(.journal-post) {
+    background: none;
+  }
+
+  body:has(.journal-post) main > div {
+    padding: 0;
+  }
+
+  .journal-post {
+    background: none;
+    color: var(--color-ink);
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  .journal-post :where(h1, h2, h3, h4) {
+    break-after: avoid;
+  }
+
+  .journal-post :where(figure, img, table, blockquote, pre) {
+    break-inside: avoid;
+  }
+
+  /* A video player prints as an empty box. */
+  .journal-post .post-video {
+    display: none;
+  }
+}

@@ -1,7 +1,7 @@
 # Security model
 
 > Feature: [Roles and area access](../../features.md#roles-and-area-access), [Sign-in and account](../../features.md#sign-in-and-account), [Audit log](../../features.md#audit-log), [Hosting and cost](../../features.md#hosting-and-cost).
-> Last updated: 2026-12-21 (the Documents and Crew documents areas are gone; earlier: 2026-12-20; the cross-site check, section 6, with the cookie and header checks made on production on 2026-12-20; earlier 2026-12-15: moved here from the architecture overview: roles and area visibility, Azure access, deploys, local development and environments).
+> Last updated: 2026-12-21 (the Lookout's pages no longer name float plans; the Documents and Crew documents areas are gone; earlier: 2026-12-20; the cross-site check, section 6, with the cookie and header checks made on production on 2026-12-20; earlier 2026-12-15: moved here from the architecture overview: roles and area visibility, Azure access, deploys, local development and environments).
 > The cross-cutting security rules. Sign-in and how roles reach the API are in [people](../people/people.md#5-sign-in-and-how-roles-reach-the-api); the boat token is in [boat check-in](../boat/boat-checkin.md); the stores are in [storage](storage.md).
 
 ## 1. Roles and visibility by area and role
@@ -36,7 +36,7 @@ Roles are the same on every vessel, so the simulated vessel's data follows them 
   | Content | blog, journal and recipe posts (`Area.Content`) | everyone, then each post's audience (see below) | Editor, Owner | API: [posts API](../content/post-api.md) |
 
   Blog and journal posts are the one exception to "items carry no visibility of their own" (Navin, 2026-12-16): each post carries an **audience** (`public`, `crew`, `editor` or `owner`, each including the roles above it; the Lookout sees only `public`), chosen by the Editor. Drafts and unpublished posts are Editor and Owner only. Only Owner and Editor can create or change posts ([posts](../content/posts.md#4-who-may-do-what)).
-  The Lookout sees only its own pages (emergency information, float plans) and the exact position, always.
+  The Lookout sees only its own pages and the exact position, always.
   `tracking/latest` and `tracking/segments` allow Crew **or** Lookout (`RoleGuard.RequireLocationAccess`; Editor and Owner include both); the full who-sees-what table for position data is [GPS fix serving §2](../tracking/gps-fix-serving.md#2-who-may-call-what).
   The crew cards on Where we are are shown to the Lookout.
   It has no logbook, money or settings.

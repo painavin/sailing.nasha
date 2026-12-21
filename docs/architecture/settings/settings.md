@@ -1,7 +1,7 @@
 # Admin settings: how the settings system works
 
 > Feature: [Owner settings](../../features.md#owner-settings).
-> Last updated: 2026-12-20 (the .nasha-data paths follow its folder layout; earlier 2026-12-19: a save of a setting a run reads takes the run lock; the run lease setting is gone; the alert list check shared by the page, `settings set` and import; the visitor analytics setting removed; 2026-12-16 the settings search described; 2026-12-11: section 11 export and import; section 9 the Who is alerted card). This is the guide: how the settings store, API and page work. Every setting and its default is in the generated [settings reference](../../guides/settings-reference.md).
+> Last updated: 2026-12-21 (the float plan overdue alarm is dropped; earlier: 2026-12-20 (the .nasha-data paths follow its folder layout; earlier 2026-12-19: a save of a setting a run reads takes the run lock; the run lease setting is gone; the alert list check shared by the page, `settings set` and import; the visitor analytics setting removed; 2026-12-16 the settings search described; 2026-12-11: section 11 export and import; section 9 the Who is alerted card). This is the guide: how the settings store, API and page work. Every setting and its default is in the generated [settings reference](../../guides/settings-reference.md).
 
 ## 1. What it is
 
@@ -282,7 +282,7 @@ What Navin decided (2026-12-10), and what it means for the page:
 | The logbook | Projects | Project categories, who can be assigned tasks, page sizes and limits, and due-date reminders |
 | | Media | Upload and read link lifetimes, upload block size, the stale-upload age, the photo and PDF size limits and the photo long edge |
 | People and alerts | People and access | Read-only: roles and the sign-up window (links to Entra) and who has which role. Coming soon: invitations, crew access by dates aboard, and the audit log link |
-| | Alerts and devices | Alarm recipients and escalation (wired), the **Test alarm** row (a button that rings everyone on the list, with live status and the last results; the weekly test stays "Coming soon"), quiet hours, alarm thresholds, float-plan and offline rules, and the boat devices allowed to check in |
+| | Alerts and devices | Alarm recipients and escalation (wired), the **Test alarm** row (a button that rings everyone on the list, with live status and the last results; the weekly test stays "Coming soon"), quiet hours, alarm thresholds, offline rules, and the boat devices allowed to check in |
 | System | Advanced | Tunable limits (basemap token lifetime and rate limit, the public rate limit, page maxima, newest notes), the simulated-vessel switch, export and reset |
 | | About | Version, build, environment and read-only facts about the Azure setup |
 

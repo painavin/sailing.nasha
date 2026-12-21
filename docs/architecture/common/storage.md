@@ -1,7 +1,7 @@
 # Storage: Cosmos DB and Blob Storage
 
 > Feature: [Hosting and cost](../../features.md#hosting-and-cost), [Audit log](../../features.md#audit-log), [Photos and PDF attachments](../../features.md#photos-and-pdf-attachments), [Basemap and place names](../../features.md#basemap-and-place-names), [GPS fix intake](../../features.md#gps-fix-intake).
-> Last updated: 2026-12-21 (the ship's log is gone from the container list; earlier: 2026-12-16, media stores now in Common/Media; moved here from the architecture overview: the Cosmos containers and the Blob containers).
+> Last updated: 2026-12-21 (float plans are gone from the alarms container; the ship's log is gone from the container list; earlier: 2026-12-16, media stores now in Common/Media; moved here from the architecture overview: the Cosmos containers and the Blob containers).
 > The data model: what is stored where, how the stores are reached and which values are owned here. The overview is in [architecture](../architecture.md); the roles that guard the data are in [security](security.md).
 
 ## 1. Cosmos DB (`svnasha-cosmos`, database `nasha`, 1000 RU/s shared, free tier)
@@ -19,7 +19,7 @@ Containers group records **by owner on a sale**: boat records go with the boat, 
 | `logbook` | `/vesselId` | projects, tasks and project notes, maintenance entries and schedules, equipment, document metadata, passages and stays | yes |
 | `boat` | `/vesselId` | devices and their certificate registry, commands and results, desired vs reported state, last check-in | yes |
 | `telemetry` | hierarchical `/vesselId`, `/day` | GPS fixes (GPS, inReach) now, one item per GPS fix with a deterministic id, **no TTL until the archive tier exists** ([position-data.md](../tracking/position-data.md)); raw Signal K values by path later | yes |
-| `alarms` | `/vesselId` | alarm instances, acknowledgements, escalation history, float plans | yes |
+| `alarms` | `/vesselId` | alarm instances, acknowledgements, escalation history | yes |
 | `content` | `/vesselId` | blog posts, journal entries, pages, series, later recipes | no |
 | `people` | `/vesselId` | crew records and onboarding, consents, subscribers; **not** roles, which are Entra app roles ([security](security.md#1-roles-and-visibility-by-area-and-role)) | no |
 

@@ -1,7 +1,7 @@
 # Alarms
 
 > Feature: [Alarm rules and escalation](../../features.md#alarm-rules-and-escalation), [Alarm delivery](../../features.md#alarm-delivery).
-> Last updated: 2026-12-21 (the float plan feature entry is now a Locker guide; this document still holds the float plan overdue alarm, see the open items). Earlier: 2026-12-20. Safety-critical. The sending side is built ([alarm-delivery](alarm-delivery.md)); the alarm sources, the watchdog and float plans are **planned**: this document is the design they are built to, taken from the feature, not from code. Anything here marked "planned" does not exist yet. Every change to safety logic needs xUnit tests for a missed acknowledgement, a late or duplicate event, a clock jump, the boat going offline and a value on the threshold.
+> Last updated: 2026-12-21 (the float plan overdue alarm is dropped; the float plan and the emergency information are Captain's Locker guides). Earlier: 2026-12-20. Safety-critical. The sending side is built ([alarm-delivery](alarm-delivery.md)); the alarm sources and the watchdog are **planned**: this document is the design they are built to, taken from the feature, not from code. Anything here marked "planned" does not exist yet. Every change to safety logic needs xUnit tests for a missed acknowledgement, a late or duplicate event, a clock jump, the boat going offline and a value on the threshold.
 
 Code today: `Libs/NashaLib/Notify/Domain/EscalationMachine.cs` (not wired to any source), `Libs/NashaLib/Notify/Domain/TestAlarmMachine.cs` (the test alarm), `Libs/NashaLib/Notify/` (Pushover, recipients).
 
@@ -52,7 +52,6 @@ The machine is not wired to a real alarm source; the test alarm (`TestAlarmServi
 | Conditions | wind above a set speed; heel above a set angle; fridge or freezer temperature | Signal K |
 | Engine room | smoke, CO, heat (supplementary; never replace alarms on board) | sensors |
 | Link | boat gone silent | server watchdog |
-| Passage | float plan overdue | server timer |
 | Records | maintenance or expiry due | server timer |
 
 Thresholds are settings. Context reduces false alarms: for example, where shower or sink water drains into the bilge, bilge-pump runs are compared with use of the freshwater pump.
@@ -65,8 +64,6 @@ Thresholds are settings. Context reduces false alarms: for example, where shower
   - Left open on purpose: what the boat sends (the Signal K `navigation.anchor.*` paths are only a proposal), the check's rules and thresholds, and whether the server's check alerts at all.
   - The server's check is a plain state machine in `NashaLib/Domain` with its thresholds tuned on real tracks, tested and reviewed by a separate agent before it ships; the anchor paths and the alarm history are always recorded, never filtered by the Signal K path choice.
 - **Boat-raised alarms:** alarms raised on the boat arrive as Signal K `notifications.*` and are sent on to the phones.
-- **Float plan overdue:** before a passage an Editor enters the destination, expected arrival and people aboard; if the boat has not arrived by that time plus a margin the server alerts a chosen Lookout.
-  - The Lookout role and the emergency page (MMSI, call sign, EPIRB ID, hull description, life raft and safety gear, people aboard, medical notes, emergency contacts, a link to the current float plan and the latest position) are planned.
 - **Delivery-failed fallback:** when an alarm cannot be delivered by Pushover, mail the people on the list (not built; the machine already emits `RaiseDeliveryFailureAction` for a driver to act on, [section 3](#3-escalation-built-as-a-machine-not-wired)).
 
 ## 6. What must not happen

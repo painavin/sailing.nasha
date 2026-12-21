@@ -32,7 +32,7 @@ The layout is in [tech-stack §2](../docs/architecture/tech-stack.md).
 - All build output goes to `Build/` (set by `Common.targets`; gitignored).
 
 ## Safety-Critical Code
-This covers alarms, the watchdog, escalation, float plans, anchor watch, commands to the boat, and checking the boat's credentials.
+This covers alarms, the watchdog, escalation, anchor watch, commands to the boat, and checking the boat's credentials.
 - Write the logic as **plain state machines in a `Domain` folder** of its area: *(state, event, time) → next actions*. They take an injected clock and do no I/O. Durable orchestrations and timers only drive them.
 - **Every change to safety logic comes with xUnit tests**, including the edge cases: a missed acknowledgement, a late or duplicate event, a clock jump, the boat going offline, and a value sitting right on the threshold.
 - **Fail loudly, never silently.** If an alarm can't be delivered, that is an alarm too. Don't catch and swallow exceptions on alarm or command paths.

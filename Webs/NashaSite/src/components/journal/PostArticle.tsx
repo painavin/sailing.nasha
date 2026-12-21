@@ -10,7 +10,8 @@
  * Abstract
  *
  *      One post as a page: back link, kind and audience, the h1, the lead,
- *      author and date, the cover and the text.
+ *      author and date, the cover and the text, and a Print button; the
+ *      printed page is the post alone (journal.css).
  *
  * Author
  *
@@ -48,8 +49,8 @@ export function PostArticle({
     : post.media.find((item) => item.mediaId === post.coverMediaId);
   const reload = onReloadPhoto === undefined ? {} : { onReload: onReloadPhoto };
   return (
-    <article>
-      <p>
+    <article className="journal-post print-light">
+      <p className="post-actions">
         <a
           className="font-semibold text-accent underline underline-offset-4"
           href="/journal/"
@@ -84,13 +85,22 @@ export function PostArticle({
       <div className="mt-8">
         <PostBody body={post.body} media={post.media} skipTitle {...reload} />
       </div>
-      <footer className="mt-12 flex flex-wrap items-center gap-4 border-t border-line pt-6">
+      <footer className="post-actions mt-12 flex flex-wrap items-center gap-4 border-t border-line pt-6">
         <a
           className="font-semibold text-accent underline underline-offset-4"
           href="/journal/"
         >
           <span aria-hidden="true">← </span>Back to the journal
         </a>
+        <button
+          type="button"
+          className="min-h-11 rounded-md border border-ink-muted/60 bg-surface px-3 py-1.5 text-sm font-semibold text-ink"
+          onClick={() => {
+            window.print();
+          }}
+        >
+          Print this post
+        </button>
         {canEdit ? (
           <a
             className="rounded-md border border-ink-muted/60 bg-surface px-3 py-1.5 text-sm font-semibold text-ink"

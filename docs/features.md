@@ -1,6 +1,6 @@
 # SV Nasha: features
 
-> Last updated: 2026-12-21 (Share links dropped; Sailing with us and the float plan and emergency page become Locker guides; crew onboarding simplified; a Boat devices section; the Ship's log and the Recipes feature are dropped: a recipe is a plain post; the Documents library is dropped; the Locker; earlier: 2026-12-20; the escalation rules for a real alarm; a Reprocess deletes a stored document with no readable start and end, and judges one with a single readable time by that time; the Reprocess is a Process from the oldest GPS fix that never overwrites what the Owner set). The one list of what we build and why.
+> Last updated: 2026-12-21 (the float plan overdue alarm dropped; Share links dropped; Sailing with us and the float plan and emergency page become Locker guides; crew onboarding simplified; a Boat devices section; the Ship's log and the Recipes feature are dropped: a recipe is a plain post; the Documents library is dropped; the Locker; earlier: 2026-12-20; the escalation rules for a real alarm; a Reprocess deletes a stored document with no readable start and end, and judges one with a single readable time by that time; the Reprocess is a Process from the oldest GPS fix that never overwrites what the Owner set). The one list of what we build and why.
 > Replaces the requirements list and the decision log, which are history in git.
 > Flow: **feature** (this document: what we build and why) -> **architecture document** (how it is built, under [`docs/architecture/`](architecture/)) -> **code and tests**, which cite the architecture document and section in the `Reference` block of their file header.
 > Reopen nothing recorded in a Why line without Navin. A change goes in as a dated note on the feature, never as a silent edit; a reversed choice keeps the old reasoning under a "Was:" line.
@@ -205,7 +205,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
   - **The editor** is TipTap's own Simple Editor template: one page with a toolbar, photos uploaded in place, no title or summary fields (the browser works them out of the first heading and the first paragraph) and no slug (a post's page is found by its id).
   - **Publishing tools:** drafts, scheduled publishing, preview, revision history, and autosave that survives a dropped connection.
   - **Recipes** are posts of the kind `recipe`, written like any post with the layout blocks (lists, cards, callouts, photos, a YouTube video); they have no fields of their own.
-  - **A print version** of a post (a print layout, so a recipe or an article prints on its own page) is wanted and not built.
+  - **A print version** of a post: a Print button on the post page, and a printed page that is the post alone (no site header, footer or buttons, light colours, page breaks kept).
 - **Why:** No comments (2026-12-07): moderation and spam work; rejected comments with moderation. The settings rows for hold-until-departure and for email sign-up and RSS were removed from the catalog until the feature is built (2026-12-15).
 - **Design:** [posts](architecture/content/posts.md) (draft for review) for the pages, [journal pages](architecture/site/journal-design.md), and for the editor, [post editor](architecture/site/post-editor.md); the public location rule is [gps-fix-privacy](architecture/tracking/gps-fix-privacy.md).
 - **Code:**
@@ -281,7 +281,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
   - **Crew (semi-private):** signed-in, invited; **tens**; sees the exact live location and the logbook (but not money or documents).
   - **Editors:** **a few** people; create and edit projects, tasks, logs, documents, photos and blog posts, and send commands to the boat.
   - **Owner/admin:** Navin; manages users, roles and boat devices. Roles are Entra app roles assigned in the Entra admin center.
-  - **Lookout** (earlier "Shore contact"): the person ashore keeping an eye out for the boat. Separate from Crew. Sees the emergency information page, float plans and the exact position **in real time, always** (the same location rights as Crew; privacy zones apply to the public only) and nothing else: no logbook, money, documents or settings.
+  - **Lookout** (earlier "Shore contact"): the person ashore keeping an eye out for the boat. Separate from Crew. Sees its own pages and the exact position **in real time, always** (the same location rights as Crew; privacy zones apply to the public only) and nothing else: no logbook, money, documents or settings.
   - **Guest:** anyone signed in who holds no role. Rights exactly as the public. Implicit, never assigned by hand, never an Entra role, replaced by any real role; a token claiming `guest` grants nothing.
   - **Visibility is by area and role, not per item.** Each area has a fixed list of roles that see it and that edit it:
     - *Public* (landing page, published blog and journal, the Boat page) seen by everyone, edited by Editor and Owner.
@@ -702,7 +702,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 - **What:**
   - **Alarm types** (thresholds configurable): **Location:** anchor drag (the boat's own watch is the first alarm and the server's independent check the second) and boat moved outside its marina area (theft).
     - **Bilge:** pump running more often than set, high water; **Power:** shore power lost, batteries low; **Conditions:** wind above a set speed, heel above a set angle, fridge or freezer temperature.
-    - **Engine room:** smoke, CO or heat (supplementary; they **never** replace the alarms on board); **Link:** boat gone silent; **Passage:** float plan overdue; **Records:** maintenance or expiry due.
+    - **Engine room:** smoke, CO or heat (supplementary; they **never** replace the alarms on board); **Link:** boat gone silent; **Records:** maintenance or expiry due.
   - **Context-aware to cut false alarms:** for example, if shower or sink water drains into the bilge, compare bilge-pump runs with use of the freshwater pump. **Monitor each battery separately:** the house bank and both starter batteries.
   - **Every alarm has:** a severity level; hysteresis or a gap before it can clear; acknowledgement; **escalation** (if not acknowledged within X minutes, alert the next person: Navin, then Shannon, then a third contact); quiet hours for low-priority alarms; a full history.
   - Alarms raised on the boat, carried as Signal K `notifications.*`, are sent on to the phones.
@@ -1061,7 +1061,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 4. **Native-speaker check** of the Arabic meaning (landing page).
 5. Confirm with Pushover whether emergency priority breaks through **silent mode on iPhone** (Critical Alerts), and check its message limits.
 6. Check current **Entra External ID** pricing and sign-in options.
-7. Who is the **third escalation contact** and the **float-plan Lookout**?
+7. Who is the **third escalation contact**?
 8. **Map provider** for maps and the timelapse (decided: MapLibre with a PMTiles basemap; nautical chart overlays such as OpenSeaMap or NOAA charts are still to compare).
 9. **Email service** for sign-ups and alerts: Azure Communication Services Email is in use for sending; alternatives not needed yet.
 10. **Video service** for the cameras: Public is YouTube Live; Crew and Private need our own media server on Azure (Container Apps or a small virtual machine) or a managed service such as Cloudflare Stream or Mux (a managed service would break "Azure only").

@@ -560,6 +560,27 @@ test.describe('Post view', () => {
     ).toBeVisible();
   });
 
+  test('has a Print button, and a printed post is the post alone', async ({
+    page,
+  }) => {
+    await stubSignIn(page, 'editor');
+    await stubJournal(page, () => ({ posts: [post(1)] }));
+    await page.goto('/journal/post/?id=P1');
+    await expect(
+      page.getByRole('button', { name: 'Print this post' }),
+    ).toBeVisible();
+    await page.emulateMedia({ media: 'print' });
+    await expect(page.locator('body > header')).toBeHidden();
+    await expect(page.locator('body > footer')).toBeHidden();
+    await expect(
+      page.getByRole('button', { name: 'Print this post' }),
+    ).toBeHidden();
+    await expect(
+      page.getByRole('link', { name: 'Edit this post' }),
+    ).toBeHidden();
+    await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+  });
+
   test('offers the Edit link to an Editor only', async ({ page }) => {
     await stubSignIn(page, 'editor');
     await stubJournal(page, () => ({ posts: [post(1)] }));

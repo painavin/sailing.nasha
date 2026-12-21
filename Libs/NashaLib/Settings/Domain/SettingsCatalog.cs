@@ -1208,28 +1208,6 @@ public static class SettingsCatalog
                 "Set on the boat",
                 "boat/boat-checkin.md section 1; notify/alarms.md section 5"
             ),
-            Choice(
-                "Nasha:Alerts:FloatPlanLookout",
-                Alerts,
-                "Passages",
-                "Float plan Lookout",
-                "Who is alerted if the boat has not arrived by the plan plus the margin.",
-                ["Second recipient", "Third recipient"],
-                "Second recipient",
-                "notify/alarms.md section 5; open question 8"
-            ),
-            Duration(
-                "Nasha:Alerts:FloatPlanMarginMinutes",
-                Alerts,
-                "Passages",
-                "Float plan margin",
-                "Extra time after the expected arrival.",
-                60,
-                "minutes",
-                15,
-                720,
-                "notify/alarms.md section 5"
-            ),
             Duration(
                 "Nasha:Alerts:OfflineOnPurposeHours",
                 Alerts,

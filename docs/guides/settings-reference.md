@@ -7,7 +7,7 @@
 Every setting of the site and its default value. The catalog is the only source of defaults; link here (for example `settings-reference.md#nasha-public-holdbacknm`) instead of restating one.
 An anchor is the key in lower case with every character that is not a letter or a digit replaced by `-`.
 
-**99 settings:** 51 wired, 34 coming soon, 14 shown only (facts and links).
+**97 settings:** 51 wired, 32 coming soon, 14 shown only (facts and links).
 
 ## Contents
 
@@ -19,7 +19,7 @@ An anchor is the key in lower case with every character that is not a letter or 
 | [Projects](#area-projects) | 8 | 6 |
 | [Media](#area-media) | 7 | 7 |
 | [People and access](#area-people) | 5 | 0 |
-| [Alerts and devices](#area-alerts) | 21 | 4 |
+| [Alerts and devices](#area-alerts) | 19 | 4 |
 | [Advanced](#area-advanced) | 10 | 8 |
 | [About](#area-about) | 9 | 0 |
 
@@ -284,8 +284,6 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 
 | Setting | Key | Kind | Default | Range or choices | Unit | Status | Who may edit | What it does | Used by | Notes | Design |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| <a id="nasha-alerts-floatplanlookout"></a>Float plan Lookout | `Nasha:Alerts:FloatPlanLookout` | Value | Second recipient | Second recipient, Third recipient | - | Coming soon | Owner | Who is alerted if the boat has not arrived by the plan plus the margin. | none yet | provisional default | notify/alarms.md section 5; open question 8 |
-| <a id="nasha-alerts-floatplanmarginminutes"></a>Float plan margin | `Nasha:Alerts:FloatPlanMarginMinutes` | Value | 60 minutes | 15 to 720 | minutes | Coming soon | Owner | Extra time after the expected arrival. | none yet | provisional default | notify/alarms.md section 5 |
 | <a id="nasha-alerts-offlineonpurposehours"></a>Offline on purpose, default | `Nasha:Alerts:OfflineOnPurposeHours` | Value | 8 hours | 1 to 24 | hours | Coming soon | Owner | How long "offline on purpose" hushes the silent alarm. Can be snoozed. | none yet | provisional default | notify/alarms.md section 4 |
 
 ### Boat devices

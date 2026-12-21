@@ -120,8 +120,6 @@ public sealed class RunLockArchitectureFacts
             "Nasha:Alerts:Delivery",
             "Nasha:Alerts:Devices",
             "Nasha:Alerts:EscalateMinutes",
-            "Nasha:Alerts:FloatPlanLookout",
-            "Nasha:Alerts:FloatPlanMarginMinutes",
             "Nasha:Alerts:FridgeMaxCelsius",
             "Nasha:Alerts:HeelDegrees",
             "Nasha:Alerts:OfflineOnPurposeHours",

@@ -54,7 +54,7 @@ public static partial class UserRules
         new("crew", "Reads the logbook."),
         new(
             "lookout",
-            "The person ashore keeping an eye out for the boat: sees only its own pages, emergency information, float plans and the exact position, always."
+            "The person ashore keeping an eye out for the boat: sees only its own pages and the exact position, always."
         ),
     ];
 

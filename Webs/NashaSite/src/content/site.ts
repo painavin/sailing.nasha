@@ -77,13 +77,13 @@ export const humans = {
   members: [
     {
       name: 'Navin',
-      role: 'Crew',
+      role: 'Captain',
       // PLACEHOLDER bio: Navin to write.
       bio: 'The “Na” in Nasha. A longer hello from Navin is on its way.',
     },
     {
       name: 'Shannon',
-      role: 'Crew',
+      role: 'Co-Captain',
       // PLACEHOLDER bio: Navin and Shannon to write.
       bio: 'The “Sha” in Nasha. A longer hello from Shannon is on its way.',
     },

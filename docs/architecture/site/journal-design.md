@@ -1,7 +1,7 @@
 # Journal pages: the index, the post view and the editor
 
 > Feature: [Blog and journal](../../features.md#blog-and-journal).
-> Last updated: 2026-12-21 (choosing Public has no confirmation; the Journal leaves out guides) (the editor list has one New post button at the right of the state filters; the .nasha-data paths follow its folder layout; earlier 2026-12-16: the editor page is described in [post editor](post-editor.md); the editor and the reader are TipTap, built; the server never parses the body). Built on branch `agent/posts-tiptap`. The data, the five API routes and the privacy rules are in [posts](../content/posts.md) (read it first); this document is the site side only. Brand and tokens: [site design](site-design.md#2-colour-tokens).
+> Last updated: 2026-12-21 (a printed post; choosing Public has no confirmation; the Journal leaves out guides) (the editor list has one New post button at the right of the state filters; the .nasha-data paths follow its folder layout; earlier 2026-12-16: the editor page is described in [post editor](post-editor.md); the editor and the reader are TipTap, built; the server never parses the body). Built on branch `agent/posts-tiptap`. The data, the five API routes and the privacy rules are in [posts](../content/posts.md) (read it first); this document is the site side only. Brand and tokens: [site design](site-design.md#2-colour-tokens).
 
 Three static shell pages, each with one React island that fetches everything from `/api`. **No post content is ever built into a page** (posts.md section 1). The editor is TipTap; the post view and the index draw the stored body with TipTap's own `generateHTML` built from the same extension list as the editor, so the editor and the readers cannot drift.
 
@@ -70,9 +70,12 @@ Desktop (1280 px): the same list in one column of `max-w-3xl` (a journal reads b
 | YouTube player (a node)       |
 |-------------------------------|
 | <- Back to the journal        |
+| [Print this post]             |
 | [Edit this post] (editors)    |
 +-------------------------------+
 ```
+
+**Printing:** the Print button calls the browser's print. The printed page (`journal.css`, `@media print`) is the post alone: the site's header and footer, the back links and the buttons are left off (the `post-actions` class), the colours are the light ones whatever the theme (`print-light`), headings stay with their text, photos and tables are not split, a video player is not printed, and a page break block ends the page.
 
 Desktop: the same single column, `max-w-3xl`, with photos at the column width. The h1 is the title the browser works out of the text's first heading; an untitled journal entry has the h1 "Journal entry, 13 Dec 2026". There is no summary line under it ([post editor, section 2](post-editor.md#2-how-the-browser-works-out-the-title-and-the-summary)).
 

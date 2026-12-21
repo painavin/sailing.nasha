@@ -1,7 +1,7 @@
 # Alarm delivery and alert people: the one reference
 
 > Feature: [Alarm delivery](../../features.md#alarm-delivery).
-> Last updated: 2026-12-20 (the no-body alert routes refuse a cross-site request, section 12). Open item #40. The single reference for who is alerted, how a person subscribes to our Pushover application, and how an alarm is sent: the fields on a person, the subscribe flow, the Pushover client, the secret stores, the test alarm and escalation state machines, every alert route, the settings and the cards. Built from the code on `main` (the code is the truth). **Nothing here is wired to a real alarm source yet**: only the test alarm is built ([section 18](#18-not-built)).
+> Last updated: 2026-12-21 (the float plan overdue alarm is dropped; earlier: 2026-12-20 (the no-body alert routes refuse a cross-site request, section 12). Open item #40. The single reference for who is alerted, how a person subscribes to our Pushover application, and how an alarm is sent: the fields on a person, the subscribe flow, the Pushover client, the secret stores, the test alarm and escalation state machines, every alert route, the settings and the cards. Built from the code on `main` (the code is the truth). **Nothing here is wired to a real alarm source yet**: only the test alarm is built ([section 18](#18-not-built)).
 
 An alarm that cannot be delivered is itself an alarm: nothing in this path swallows a failure.
 A Pushover key, an email address, a receipt and Pushover's `acknowledged_by` are personal or secret and never appear in an answer, a log line or an audit entry.
@@ -648,7 +648,7 @@ The Who is alerted card's stateful behaviour is covered by `e2e/alert-people.spe
 
 ## 18. Not built
 
-- Real alarm sources (wind, heel, bilge, battery, fridge, link, anchor watch, float plan) and anything that starts `EscalationMachine`.
+- Real alarm sources (wind, heel, bilge, battery, fridge, link, anchor watch) and anything that starts `EscalationMachine`.
 - The **delivery-failed email fallback** (TODO): when an alarm cannot be delivered by Pushover, mail the people on the list.
 - The **configurable weekly test timer** (`Nasha:Alerts:WeeklyTest` stays "Coming soon") and the separate alert when nobody acknowledges a weekly test.
 - Quiet hours and the other alarm settings.

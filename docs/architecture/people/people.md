@@ -362,7 +362,7 @@ Run by the main session after Navin approves each change; nothing here is in Bic
        { "id": "a346b43d-0c57-41db-9ee0-91efa8323c5b", "value": "owner", "displayName": "Owner", "description": "Manages users, roles and boat devices.", "allowedMemberTypes": ["User"], "isEnabled": true },
        { "id": "3cfa324c-4237-441c-9f7c-1235702d4788", "value": "editor", "displayName": "Editor", "description": "Creates and edits content and sends boat commands.", "allowedMemberTypes": ["User"], "isEnabled": true },
        { "id": "06dd8bfa-84e1-4cfc-b80c-3904a3848c0c", "value": "crew", "displayName": "Crew", "description": "Sees the exact live location and Crew content.", "allowedMemberTypes": ["User"], "isEnabled": true },
-       { "id": "48f9434a-adb7-402c-933d-0ff7e3d2d33c", "value": "lookout", "displayName": "Lookout", "description": "Sees the emergency page, float plans and the position during passages.", "allowedMemberTypes": ["User"], "isEnabled": true } ],
+       { "id": "48f9434a-adb7-402c-933d-0ff7e3d2d33c", "value": "lookout", "displayName": "Lookout", "description": "Sees the position during passages.", "allowedMemberTypes": ["User"], "isEnabled": true } ],
      "requiredResourceAccess": [{ "resourceAppId": "00000003-0000-0000-c000-000000000000", "resourceAccess": [
          { "id": "37f7f235-527c-4136-accd-4a02d197296e", "type": "Scope" },
          { "id": "14dad69e-099b-42c9-810b-d002981feec1", "type": "Scope" },

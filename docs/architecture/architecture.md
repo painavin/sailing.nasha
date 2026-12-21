@@ -1,7 +1,7 @@
 # SV Nasha: architecture
 
 > Feature: [Sign-in and account](../features.md#sign-in-and-account), [Roles and area access](../features.md#roles-and-area-access), [Boat check-in](../features.md#boat-check-in), [Audit log](../features.md#audit-log), [Hosting and cost](../features.md#hosting-and-cost).
-> Last updated: 2026-12-15 (cut down to the 30,000-foot view: the data model, the security model, the boat check-in contract and the environments moved to the documents in the map below).
+> Last updated: 2026-12-21 (the float plan overdue alarm is dropped; earlier: 2026-12-15 (cut down to the 30,000-foot view: the data model, the security model, the boat check-in contract and the environments moved to the documents in the map below).
 > How everything in [features](../features.md) fits together. Technology choices are in [tech-stack](tech-stack.md); the detail of each part is in the document linked from it. This page holds no contracts, keys or settings.
 
 ## 1. Components
@@ -66,7 +66,7 @@ flowchart TD
 1. **Public page.** The browser gets pre-built HTML from `svnasha-swa`, with nothing Private or Crew in it. Islands may call public `/api` endpoints. Privacy: [GPS fix privacy](tracking/gps-fix-privacy.md).
 2. **Signed-in call.** The browser calls `/api/...`; Static Web Apps authenticates the session and forwards it with `x-ms-client-principal`; NashaApi checks the role on the server for every operation. Roles: [security §1](common/security.md#1-roles-and-visibility-by-area-and-role); sign-in: [people §5](people/people.md#5-sign-in-and-how-roles-reach-the-api).
 3. **Boat check-in.** The gateway posts to `/api/boat/checkin` with an Entra access token every few seconds, and the server answers with commands. Contract and token checks: [boat check-in](boat/boat-checkin.md).
-4. **Scheduled and long-running work** runs in NashaFn only: timers and Durable orchestrations call a `NashaLib/Domain` state machine and perform the actions it returns. The jobs are the boat watchdog, alarm escalation, float-plan deadlines, command expiry, public-location publishing, maintenance and expiry reminders, storm watch, the weekly test alarm and the off-Azure export. Alarm rules: [alarms](notify/alarms.md); delivery: [alarm delivery](notify/alarm-delivery.md).
+4. **Scheduled and long-running work** runs in NashaFn only: timers and Durable orchestrations call a `NashaLib/Domain` state machine and perform the actions it returns. The jobs are the boat watchdog, alarm escalation, command expiry, public-location publishing, maintenance and expiry reminders, storm watch, the weekly test alarm and the off-Azure export. Alarm rules: [alarms](notify/alarms.md); delivery: [alarm delivery](notify/alarm-delivery.md).
 5. **Uploads** go straight from the browser to a private blob with a short-lived signed link. Flow and limits: [photos and attachments](logbook/photos-and-attachments.md); containers: [storage §2](common/storage.md#2-blob-storage-svnashastorage-keys-disabled-entra-only).
 
 ## 3. Azure at a glance
@@ -116,7 +116,7 @@ Each document is named for the feature it belongs to in [features](../features.m
 | [tracking/gps-fix-serving](tracking/gps-fix-serving.md) | Public passages, stats | Who may call what, and the cache windows |
 | [tracking/timelapse](tracking/timelapse.md) | Season timelapse | The season replay |
 | [mapping/basemap-and-places](mapping/basemap-and-places.md) | Basemap and place names | Tiles, fonts, sprites, GeoNames |
-| [notify/alarms](notify/alarms.md) | Alarm rules, float plans | Alarm rules and escalation |
+| [notify/alarms](notify/alarms.md) | Alarm rules | Alarm rules and escalation |
 | [notify/alarm-delivery](notify/alarm-delivery.md) | Alarm delivery | Pushover, alert people, secrets |
 | [settings/settings](settings/settings.md) | Owner settings | How the settings system works |
 | [site/site-design](site/site-design.md) | Brand and themes, tabs, logbook pages | The site's look and pages |

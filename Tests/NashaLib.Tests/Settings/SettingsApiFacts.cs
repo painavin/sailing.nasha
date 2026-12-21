@@ -304,7 +304,7 @@ public sealed class SettingsApiFacts
             await _api.ListAsync(Owner, CancellationToken.None)
         ).Value;
         Assert.Equal(9, response.Categories.Count);
-        Assert.True(response.Settings.Count >= 99);
+        Assert.True(response.Settings.Count >= 97);
         Assert.Contains(response.Settings, view =>
             view.Key == SettingKeys.PublicPrivacyZones && view.Sensitive
         );

@@ -80,4 +80,13 @@ describe('PostArticle cover', () => {
       ),
     ).toBe(2);
   });
+
+  it('has a Print button and marks what the printed page leaves out', () => {
+    const html = renderToStaticMarkup(
+      <PostArticle post={post('m1')} canEdit={false} />,
+    );
+    expect(html).toContain('Print this post');
+    expect(html).toContain('journal-post print-light');
+    expect(html).toContain('post-actions');
+  });
 });

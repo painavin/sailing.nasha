@@ -1,7 +1,7 @@
 # SV Nasha: technology, tools and dev setup
 
 > Feature: [Hosting and cost](../features.md#hosting-and-cost), [Ways of working](../features.md#ways-of-working).
-> Last updated: 2026-12-20 (the `@tiptap/extension-heading` dependency for the post blocks; Tests/Scripts; earlier: 2026-12-17; the photo carousel; earlier: 2026-12-14 §10 trials list; 2026-12-11: §3 map data is self-hosted PMTiles, §5 telemetry has no TTL; 2026-12-08: §6 names: the availability test).
+> Last updated: 2026-12-21 (the float plan overdue alarm is dropped; earlier: 2026-12-20 (the `@tiptap/extension-heading` dependency for the post blocks; Tests/Scripts; earlier: 2026-12-17; the photo carousel; earlier: 2026-12-14 §10 trials list; 2026-12-11: §3 map data is self-hosted PMTiles, §5 telemetry has no TTL; 2026-12-08: §6 names: the availability test).
 > It goes with [features](../features.md).
 > Each row is marked as one of:
 > - **Decided**: agreed in discussion.
@@ -64,7 +64,7 @@ Nasha.sln  global.json  Common.targets  Directory.Packages.props  swa-cli.config
 
 | Host | Runs | Used for |
 |---|---|---|
-| **NashaFn** | NashaApi over Functions HTTP triggers, plus **timers and Durable workflows**: watchdog, alarm escalation, float-plan deadlines, public-location publishing | Production in Azure (a test environment can be added later) |
+| **NashaFn** | NashaApi over Functions HTTP triggers, plus **timers and Durable workflows**: watchdog, alarm escalation, public-location publishing | Production in Azure (a test environment can be added later) |
 | **NashaWeb** | NashaApi over ASP.NET Core minimal APIs, and the built `NashaSite/dist` from the same process. **No timers**, so a local run and Azure never both run scheduled jobs (the same rule as PaisaWeb). | Local development: `http://localhost:7180` |
 | **NashaApp** | NashaLib verbs | Utilities (examples in the list below the table) |
 
@@ -111,7 +111,7 @@ Examples of NashaApp verbs:
 
 **Design rules specific to SV Nasha**:
 1. **Safety logic is plain, testable state machines in `NashaLib/Domain`.**
-   - This covers alarm escalation, float-plan deadlines, command expiry, the watchdog, anchor watch, passage and stay detection, and public-location publishing.
+   - This covers alarm escalation, command expiry, the watchdog, anchor watch, passage and stay detection, and public-location publishing.
    - Each takes *(state, event, time)* and returns the next actions.
    - NashaFn's Durable orchestrations and timers only drive them.
    - The xUnit tests, `NashaApp job run` and `NashaApp simulate` run the same code with a test clock.
@@ -179,7 +179,7 @@ Notes on the rows above:
 |---|---|---|---|
 | Compute | **Azure Functions, Flex Consumption**, **.NET 11 isolated worker**, with ASP.NET Core integration for HTTP. **Capped at 1 instance** per function group: a few visitors a day plus the boat's check-ins. | Decided | HTTP API, boat check-ins, scheduled jobs, blob events. |
 | Boat authentication | **OAuth 2.0 client credentials against Entra ID** (replacing mutual TLS). Boats call `https://www.sailingnasha.com/api/boat/...`. Details in the list below the table. | Trial 1 | Whether the token survives the Static Web Apps proxy, the Bicep for Entra, and token lifetime: [boat check-in §2](boat/boat-checkin.md#2-how-the-boats-token-is-checked-and-renewed). |
-| Long-running workflows | **Durable Functions** (.NET isolated) for alarm escalation (wait for acknowledgement, otherwise alert the next person), float-plan deadlines, command expiry, and camera auto-off | Proposed | Flex supports Durable Functions with the Azure Storage or Durable Task Scheduler back ends. |
+| Long-running workflows | **Durable Functions** (.NET isolated) for alarm escalation (wait for acknowledgement, otherwise alert the next person), command expiry, and camera auto-off | Proposed | Flex supports Durable Functions with the Azure Storage or Durable Task Scheduler back ends. |
 | Validation and API contract | C# request and response records with **System.Text.Json** and validation. An **OpenAPI** document is generated at build time, and the TypeScript API client in `Webs/NashaSite/src/api/` is generated from it (for example with `openapi-typescript`). | Proposed | One contract for the front end, the boat's check-in, and later the AI connector. |
 | Azure SDKs | `Microsoft.Azure.Cosmos`, `Azure.Storage.Blobs` (user-delegation SAS: the media links and the basemap token), `Azure.Identity` (**managed identity, no keys in code**), `Azure.Communication.Email`, plus Key Vault references for secrets. **`Microsoft.Data.Sqlite`** for the Local-only SQLite store (plain SQL, no EF) | Proposed | |
 | Images | **Magick.NET** for thumbnails, AVIF/WebP and **HEIC** (iPhone photos), and for stripping photo location data. **Not used for project-note photos:** see below the table | Trial, on hold | Check that the native library runs on Flex Consumption (Linux), and check its size and cold-start effect. Fallback: SkiaSharp, with a separate HEIC decoder. |

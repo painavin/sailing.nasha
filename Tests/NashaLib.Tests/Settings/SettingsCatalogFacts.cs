@@ -78,7 +78,7 @@ public sealed class SettingsCatalogFacts
             Assert.Contains(all, setting => setting.Area == slug)
         );
         Assert.True(
-            all.Count >= 99,
+            all.Count >= 97,
             $"The catalog should hold the whole inventory; it has {all.Count}."
         );
     }

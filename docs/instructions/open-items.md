@@ -19,49 +19,16 @@
 ## Open
 
 
-### 173. The Captain's Locker (Navin, 2026-12-20)
-
-- **Feature:** [Captain's Locker](../features.md#captains-locker), design [locker](../architecture/site/locker.md) (draft for review). **Decided (Navin, 2026-12-21):** a Locker card is a post of the new kind `guide`, written in the post editor with the six layout blocks (built and committed, `2335faea`); `/locker/` lists the guides; a card on the Boat page opens it; a guide opens on a sheet page with a title banner and a print layout. A PDF, a link and a video are guides too: PDFs become an allowed file type on posts, with a `file` block; the Documents library (was #159) is dropped. The radio emergency protocol exists as a Draft in Navin's local database.
-- **Branches kept:** `agent/post-blocks-integration` holds the temporary trial pages (`/trial/blocks/`, the three sample bodies) and the six block branches; delete only when Navin says.
-- **Found by the block agents:** the unit tests run in `node` with no DOM library (adding jsdom or `@tiptap/html` is Navin's call); the site has no print styles (the sheet template brings the first); the e2e edits to `journal-editor.spec.ts` (table actions, New post) were only read, not run.
-- **Built and pushed (2026-12-21):** committed to `main`; the branch `agent/locker-guides` is a leftover. Done: kind `guide`, `excludeKind` journal filter, PDFs on posts, `file` block, `/locker/`, sheet page and print styles, Boat card, tests, docs. Not seen in a browser yet.
-- **Waits on:** Claude: start a demo server for Navin; Navin: look at it, say when to merge, write the two first guides in the editor (not seeded), whether to add a DOM test library.
-
-### 176. Locker: a print check not done (Claude, 2026-12-21)
-
-- The full `pnpm test:e2e` ran green on 2026-12-21 (485 passed, 7 skipped, none failed), including the 18 Locker specs. Still not seen in a browser: the print layout (hidden header and footer, light colours, page breaks) and `astro check`.
-- **Waits on:** Claude: a print preview check, with Navin's look at the Locker.
-
-### 177. Locker: the Cosmos list query is unproven (Claude, 2026-12-21)
-
-- The journal route's new `excludeKind` (`c.kind != @excludeKind`) ran only against the in-memory and SQLite stores, not Cosmos.
-- **Waits on:** Claude: check the query text against the Cosmos container's indexes (and run it against Cosmos when it is first deployed, read-only).
-
-### 178. Docs: post-blocks.md still describes a trial (Claude, 2026-12-21)
-
-- [post-blocks.md](../architecture/content/post-blocks.md) says the six blocks are on `agent/post-blocks-integration` with a temporary `/trial/` page; they are on `main` now and the trial branch and pages are to be deleted.
-- **Waits on:** Claude: rewrite its status line; Navin: say when the `agent/post-blocks-integration` branches may be deleted (listed under #173).
-
-### 179. Locker pages do not highlight the Boat tab (Navin, 2026-12-21)
-
-- The tab follows the page path (a dist test enforces it), so `/locker/` highlights nothing. An override broke `site-shell.test.ts` and was removed.
-- **Waits on:** Navin: leave it, or have the tab rule know the Locker belongs to the Boat tab.
-
-### 181. A print version of a journal post (Claude, 2026-12-21)
-
-- **Decided (Navin, 2026-12-21):** the only recipe-related feature wanted. Printing a Journal post page (blog, journal or recipe) prints the post on its own, with no header, footer or menus, light colours and the blocks' page breaks honoured, and a Print button. The Locker's `sheet.css` on `agent/locker-guides` is the first print layout and can be shared.
-- **Waits on:** Claude: start after the Locker branch is merged (it touches the same styles); Navin: the word to start.
-
-### 182. Float plan as a Locker guide: what happens to the overdue alarm (Navin, 2026-12-21)
-
-- **Decided (Navin, 2026-12-21):** the float plan and the emergency information are guides in the Locker, not a feature. A guide is text with fill-in lines, so the server cannot know the destination or the expected arrival.
-- **Open:** [alarms.md](../architecture/notify/alarms.md) (section 5, the "float plan overdue" alarm and the Lookout alert), the settings `Nasha:Alerts:FloatPlanLookout` and `FloatPlanMarginMinutes`, and the Lookout role text ("emergency information, float plans") all assume a stored float plan. Drop the overdue alarm and those settings, or keep a minimal stored float plan (destination and expected arrival) that feeds the alarm. A safety alarm is never removed as a side effect, so nothing was changed.
-- **Waits on:** Navin: drop the alarm, or keep a minimal stored float plan; and whether the Lookout reads Crew guides.
-
 ### 185. The editor's "View the post" link for a guide (Claude, 2026-12-21)
 
 - The link (`idHref` in the editor) sends a published guide to `/journal/post/?id=`, not to its sheet page `/locker/guide/?id=`. It was like this before #184.
 - **Waits on:** Claude: small fix, with the editor's other follow-ups.
+
+### 186. Write the Locker guides (Navin, 2026-12-21)
+
+- The Locker is built and committed; the guides are Navin's to write in the editor (`/journal/edit/?new=guide`): the **Radio emergency protocol** (a draft exists in his local database), the **Safety briefing**, and three with fixed address names: `sailing-with-us` (the Our Story button opens it), `float-plan` and `emergency-information`.
+- The `float-plan` and `emergency-information` sheets are guides like the others. The Lookout reads only what the audience rules give them, so choose an audience the person who needs the sheet can read when you write it.
+- **Waits on:** Navin.
 
 ## Future todo
 
@@ -82,3 +49,4 @@ Ideas that are not wanted now, one line each. Move one back to Open (with its de
 | 171 | Public files and the Our story carousel, leftovers (was #160): the token is not renewed for photos loaded later; `BASEMAP_PRECONNECT_ORIGIN` pre-connects for the basemap only; nothing is announced to screen readers while the carousel turns (Swiper turns it off during autoplay, by design); separate rate-limit buckets per visitor behind the proxy are unit-tested (last public `X-Forwarded-For` entry) but not proven live |
 | 172 | Blog and journal posts, leftovers (was #158): run `LiveCosmosPostStoreContractFacts` once a test Cosmos account exists (it refuses `svnasha-cosmos`; set `NASHA_COSMOS_TEST_ENDPOINT`); run `pnpm audit` again when `svgo` moves to `css-what` 8.1.0 or later (3 moderate findings, build time only; Astro 7.5.2 and `svgo` 4.1.0 do not yet; Navin decided to wait, no override) |
 | 175 | Locker sections: a Section dropdown in the post editor (shown for the kind Guide), an optional `section` field on a guide, an ordered list of section names in Settings (for example Core tools, Checklists and guides, Skills videos, Case studies), a heading per section on `/locker/`, cards A to Z inside a section, guides with no or an unknown section under "More" ([locker](../architecture/site/locker.md)) |
+| 187 | Add a DOM test library (jsdom or `@tiptap/html`) so the editor and reader blocks can be tested for what they draw; the unit tests run in `node` with no DOM today |
