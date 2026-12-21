@@ -139,6 +139,7 @@ public sealed partial class LogbookApi
         MaintenanceContext? context = await MaintenanceContextAsync(
             query.VesselId,
             kind.Value == ProjectKind.Maintenance,
+            access.Value,
             cancellationToken
         );
         bool truncated = matches.Count > shown.Count;

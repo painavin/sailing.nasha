@@ -75,7 +75,8 @@ No new area and no new role.
 | Create, change, complete, skip or delete a job; write notes; attach photos and PDFs | Editor, Owner |
 | See a job's cost and spent | Money readers (Editor, Owner); `null` for Crew, as for projects |
 
-- A thing the caller may not read is a 404, never a 403, as the logbook does. The vessel and the role are checked before the body is read.
+- **A refused caller** gets 401 (not signed in) or 403 (signed in without the role); 404 is for an unknown vessel. The vessel and the role are checked before the body is read.
+- **A meter follows its series' audience** ([readings section 4](../readings/readings.md#4-who-may-do-what)). A caller who may not read the series sees the job with no `currentReading` and no `meterId`, the job is never overdue or due soon by that meter for them, and naming that series on a save is a 400 on `maintenance.meterId`, the same as a series that does not exist. The Readings routes answer 404 for such a series.
 - **The leak test, both ways.** A store contract test creates a project and a maintenance job and asserts that the job is in none of the project views, panels, counts, the dashboard, the recently updated list or the project search, and that the project is in none of the maintenance ones. It runs on every store.
 
 ## 5. The API
@@ -93,7 +94,8 @@ The existing logbook routes ([logbook, section 2](logbook.md#2-routes)) with a `
 
 - **No new route.** The Maintenance page is the projects page with `kind=Maintenance`.
 - **Completing and the next job are one write.** The store writes the completed job and the new job together (one Cosmos transactional batch within the vessel partition, one SQLite transaction, one lock in memory). The `PUT` is guarded by the job's ETag and happens only on the status change, so a retry or a double press gets a 412 and cannot create two next jobs.
-- **Reopening a completed job** (back to Active) does not delete the job created from it; the Owner deletes it if wrong.
+- **Reopening a completed job** (back to Active) does not delete the job created from it. Completing or skipping the reopened job again saves it but creates **no next job while its series already has an open job** (Planned, Active or Blocked, other than itself). The check is made when the next job is planned, before the one write; it is not atomic with it in any store (it reads the series' open jobs, the ETag guards only the job being saved), so two different open jobs of one series completed in the same instant could still both create one. That window is accepted; the Owner deletes a surplus job.
+- **A series made more private than a job's reader.** A job whose series was later restricted to a role above an Editor cannot be saved by that Editor until the Owner changes the series' audience or the job's meter: the series reads as missing (400 on `maintenance.meterId`).
 - **Deleting a job** deletes that job only, as for a project; the series continues from the jobs that remain.
 - **Audit:** the logbook's actions (`project.create`, `project.update`, `note.create`) name the fields that changed, never their values; a completion that creates the next job also writes `project.create` for it.
 
@@ -229,10 +231,10 @@ The design is whole and built. The meters follow Readings ([Readings, section 10
 
 Everything in sections 1 to 8. The store's `ReplaceProjectWithNextAsync` writes a completed job and its next job in one write (a Cosmos transactional batch, a SQLite transaction, one lock in memory). `LogbookReadingsUsage` answers Readings' `IReadingsUsage` with one count of the jobs, of any status, that follow a series, so deleting a followed series is refused (409, "used by N maintenance jobs"); `LogbookApi` reads each counter's latest through `IReadingsReader`.
 
-- **Tests** (all run and passing): `Logbook/MaintenanceRulesFacts.cs`; `Logbook/Storage/LogbookStoreContract.Maintenance.cs` (every store), `LogbookDocumentsContract` and `CosmosLogbookContainerFacts`; `Logbook/LogbookApiFacts.Maintenance.cs` and `LogbookApiMaintenanceRoleFacts.cs` (literal statuses for every job call, caller and vessel); `kind` and `series` in `Hosts/LogbookHostFacts.cs` and `LogbookFnTriggerFacts.cs`; RemindDays in `LogbookOptionsFacts.cs`, the meter checks, the series' reading as the current reading and the refused delete in `LogbookApiFacts.Maintenance.cs`; on the site `unit/components/logbook/project/maintenance.test.tsx`, `data/search.test.ts` and `e2e/logbook-maintenance.spec.ts`.
+- **Tests** (all run and passing): `Logbook/MaintenanceRulesFacts.cs`; `Logbook/Storage/LogbookStoreContract.Maintenance.cs` (every store), `LogbookDocumentsContract` and `CosmosLogbookContainerFacts`; `Logbook/LogbookApiFacts.Maintenance.cs` and `LogbookApiMaintenanceRoleFacts.cs` (literal statuses for every job call, caller and vessel); `LogbookApiMaintenanceMeterAudienceFacts.cs` (every series audience against every caller for the job list, dashboard, search, detail and save); `LogbookApiMaintenanceReopenFacts.cs` (complete, reopen, complete again leaves one open job, on the in-memory, Cosmos and SQLite stores); `kind` and `series` in `Hosts/LogbookHostFacts.cs` and `LogbookFnTriggerFacts.cs`; RemindDays in `LogbookOptionsFacts.cs`, the meter checks, the series' reading as the current reading and the refused delete in `LogbookApiFacts.Maintenance.cs`; on the site `unit/components/logbook/project/maintenance.test.tsx`, `data/search.test.ts` and `e2e/logbook-maintenance.spec.ts`.
 - **The Overdue card** for jobs counts overdue jobs (the panel's total).
 - **A series list** shows the kind's tile counts, not the series'.
 - **The last done date** of a series has no field in the API, so rows do not show it.
 - **An update of a job** must carry its `maintenance` fields (400 on `maintenance` otherwise), so a rule is never wiped by leaving it out.
 - **Known, left as is:** a task added while a job is being completed is missed by the copy onto the next job.
-- **A refused caller** gets 401 or 403 as in the rest of the logbook; 404 is for an unknown vessel.
+- **A refused caller:** see [section 4](#4-who-may-do-what).

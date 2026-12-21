@@ -201,35 +201,6 @@ public sealed class ReadingsWriterFacts
     }
 
     [Fact]
-    public void AManualReadingAtTheLatestsTimeIsKeptButDoesNotMoveIt()
-    {
-        ReadingSeries series = ReadingFixtures.Series(412, at: _now);
-
-        WriteDecision decision = ReadingFixtures
-            .Writer()
-            .Decide(series, ReadingFixtures.Manual(413, _now))
-            .Value;
-
-        Assert.True(decision.WriteHistory);
-        Assert.False(decision.MoveLatest);
-    }
-
-    [Fact]
-    public void AManualReadingAtTheLatestsTimeButLowerNeedsAcceptLower()
-    {
-        ReadingSeries series = ReadingFixtures.Series(412, at: _now);
-
-        Result<WriteDecision> refused = ReadingFixtures
-            .Writer()
-            .Decide(series, ReadingFixtures.Manual(411, _now));
-
-        Assert.Contains(
-            ReadingsWriter.AcceptLowerField,
-            refused.Error!.FieldErrors!.Keys
-        );
-    }
-
-    [Fact]
     public void ALowerCounterIsRefusedUnlessAcceptLowerIsSentAndThenFlagged()
     {
         ReadingsWriter writer = ReadingFixtures.Writer();
@@ -254,6 +225,36 @@ public sealed class ReadingsWriterFacts
         Assert.True(accepted.MoveLatest);
         Assert.True(accepted.LowerThanLatest);
         Assert.False(equal.LowerThanLatest);
+    }
+
+    [Fact]
+    public void AManualCounterAtTheLatestsSecondIsIdempotentOrABusy409()
+    {
+        ReadingsWriter writer = ReadingFixtures.Writer();
+        ReadingSeries series = ReadingFixtures.Series(412, at: _now);
+
+        Result<WriteDecision> same = writer.Decide(
+            series,
+            ReadingFixtures.Manual(412)
+        );
+        Result<WriteDecision> other = writer.Decide(
+            series,
+            ReadingFixtures.Manual(413)
+        );
+        Result<WriteDecision> lower = writer.Decide(
+            series,
+            ReadingFixtures.Manual(400, acceptLower: true)
+        );
+        Result<WriteDecision> later = writer.Decide(
+            series,
+            ReadingFixtures.Manual(413, _now.AddSeconds(1))
+        );
+
+        Assert.True(same.IsSuccess);
+        Assert.False(same.Value.MoveLatest);
+        Assert.Equal(ErrorKind.Busy, other.Error?.Kind);
+        Assert.Equal(ErrorKind.Busy, lower.Error?.Kind);
+        Assert.True(later.Value.MoveLatest);
     }
 
     [Fact]

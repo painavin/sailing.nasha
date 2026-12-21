@@ -621,6 +621,33 @@ public abstract class ReadingsStoreContract
         Assert.Empty(await PointsAsync(store));
     }
 
+    [Theory]
+    [InlineData(1, 1, 4.5)]
+    [InlineData(4, 3.5, 4.5)]
+    [InlineData(3.5, 3.5, 4.5)]
+    [InlineData(6, 3.5, 6)]
+    [InlineData(2, 2, 4.5)]
+    public async Task ACorrectedPointStaysBetweenItsMinAndMax(
+        double corrected,
+        double min,
+        double max
+    )
+    {
+        IReadingsStore store = Create();
+        Reading point = PointAt(-5, 4, 3.5, 4.5);
+        await store.AddPointAsync(point, 3600, _none);
+
+        await store.ReplaceReadingValueAsync(
+            Vessels.Nasha,
+            point.Id,
+            corrected,
+            _none
+        );
+
+        Reading kept = Assert.Single(await PointsAsync(store));
+        Assert.Equal((min, corrected, max), (kept.Min, kept.Value, kept.Max));
+    }
+
     [Fact]
     public async Task ADeleteLeavesNoHourDocumentsAndNoRunsOfTheSeries()
     {

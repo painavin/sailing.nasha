@@ -26,8 +26,12 @@ export function isGuide(post: PostResponse): boolean {
   return post.kind === GUIDE_KIND;
 }
 
+export function guideIdHref(postId: string): string {
+  return `/locker/guide/?id=${encodeURIComponent(postId)}`;
+}
+
 export function guideHref(post: PostResponse): string {
-  return `/locker/guide/?id=${encodeURIComponent(post.postId)}`;
+  return guideIdHref(post.postId);
 }
 
 // A to Z by title, ignoring case and accents; ties keep the post id order so

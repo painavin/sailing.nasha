@@ -87,6 +87,35 @@ public sealed class ReadingsGaugeEventFacts
     }
 
     [Fact]
+    public void AManualGaugePointInTheLatestsMinuteMovesTheLatestToo()
+    {
+        ReadingsWriter writer = ReadingFixtures.Writer();
+        ReadingSeries series = Gauge(3, _now.AddMinutes(-2));
+
+        WriteDecision same = writer
+            .Decide(
+                series,
+                Point(4, _now.AddMinutes(-2), source: ReadingSource.Manual)
+            )
+            .Value;
+        WriteDecision older = writer
+            .Decide(
+                series,
+                Point(4, _now.AddMinutes(-3), source: ReadingSource.Manual)
+            )
+            .Value;
+        WriteDecision feed = writer
+            .Decide(series, Point(4, _now.AddMinutes(-2)))
+            .Value;
+
+        Assert.True(same.WriteHistory);
+        Assert.True(same.MoveLatest);
+        Assert.True(older.WriteHistory);
+        Assert.False(older.MoveLatest);
+        Assert.False(feed.MoveLatest);
+    }
+
+    [Fact]
     public void AGaugePointKeepsMinAvgMaxAndAPlainValueIsAllThree()
     {
         ReadingsWriter writer = ReadingFixtures.Writer();

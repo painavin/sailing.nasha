@@ -3,9 +3,6 @@
  *
  *      GeneralPlans.tsx
  *
- * Reference
- *
- *
  * Abstract
  *
  *      The general plans text from the public site values;

@@ -44,7 +44,7 @@ public enum ReadingsAction
     // Owner: make, change or remove a series.
     ManageSeries,
 
-    // Crew, Editor, Owner: add a manual reading.
+    // Editor, Owner: add a manual reading.
     AddReading,
 
     // Editor, Owner: replace the latest value.
@@ -673,6 +673,21 @@ public sealed partial class ReadingsApi(
             errors["kind"] = ["The kind of a series can't change."];
         }
 
+        if (request.Kind is { } askedKind && !Enum.IsDefined(askedKind))
+        {
+            errors["kind"] = ["The kind is not one of the known kinds."];
+        }
+
+        if (request.Category is { } category && !Enum.IsDefined(category))
+        {
+            errors["category"] = ["The category is not one of the known ones."];
+        }
+
+        if (request.Audience is { } audience && !Enum.IsDefined(audience))
+        {
+            errors["audience"] = ["The audience is not one of the known ones."];
+        }
+
         if (existing is null && all.Count >= ReadingLimits.MaxSeries)
         {
             errors["name"] =
@@ -915,8 +930,8 @@ public sealed partial class ReadingsApi(
         if (before is null)
         {
             return after.Feed is null
-                ? ["name", "kind", "unit", "ownerOnly"]
-                : ["name", "kind", "unit", "ownerOnly", "feed"];
+                ? ["name", "kind", "unit", "category", "audience"]
+                : ["name", "kind", "unit", "category", "audience", "feed"];
         }
 
         List<string> fields = [];

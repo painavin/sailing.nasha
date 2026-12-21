@@ -477,6 +477,26 @@ describe('the job form', () => {
       check({ status: 'Complete', doneReading: '4301.123' }).doneReading,
     ).toBeDefined();
     expect(check({ meterId: '' }).meterId).toBeDefined();
+    // Any usage field needs a meter, as the server requires.
+    const noUsage = {
+      meterId: '',
+      repeatUsage: '',
+      remindUsage: '',
+      dueReading: '',
+      doneReading: '',
+    };
+    expect(check(noUsage).meterId).toBeUndefined();
+    for (const field of [
+      'repeatUsage',
+      'remindUsage',
+      'dueReading',
+      'doneReading',
+    ]) {
+      expect(check({ ...noUsage, [field]: '10' }).meterId).toBeDefined();
+      expect(
+        check({ ...noUsage, [field]: '10', meterId: 'm-aaaaaaaa' }).meterId,
+      ).toBeUndefined();
+    }
     expect(check({ status: 'Complete' }).doneReading).toBeDefined();
     expect(
       check({ status: 'Complete', doneReading: '4301' }).doneReading,

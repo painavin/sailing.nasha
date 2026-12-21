@@ -68,6 +68,7 @@ public sealed partial class LogbookApi
                 view,
                 plan,
                 canSeeMoney,
+                roles,
                 cancellationToken
             );
         }
@@ -122,6 +123,7 @@ public sealed partial class LogbookApi
         MaintenanceContext? context = await MaintenanceContextAsync(
             query.VesselId,
             plan.Kind == ProjectKind.Maintenance,
+            roles,
             cancellationToken
         );
         IReadOnlyDictionary<
@@ -161,6 +163,7 @@ public sealed partial class LogbookApi
         ProjectView view,
         ListPlan plan,
         bool canSeeMoney,
+        IReadOnlySet<Role> roles,
         CancellationToken cancellationToken
     )
     {
@@ -182,6 +185,7 @@ public sealed partial class LogbookApi
         MaintenanceContext? context = await MaintenanceContextAsync(
             vesselId,
             plan.Kind == ProjectKind.Maintenance,
+            roles,
             cancellationToken
         );
         ProjectPage page;
@@ -611,6 +615,7 @@ public sealed partial class LogbookApi
         MaintenanceContext? context = await MaintenanceContextAsync(
             project.VesselId,
             stored.Value.Value.Kind == ProjectKind.Maintenance,
+            roles,
             cancellationToken
         );
         return new ProjectDetailResponse(
@@ -699,7 +704,7 @@ public sealed partial class LogbookApi
         }
 
         Project project = built.Value;
-        Result meter = await CheckMeterAsync(project, cancellationToken);
+        Result meter = await CheckMeterAsync(project, roles, cancellationToken);
         if (meter.IsFailure)
         {
             return meter.Error;
@@ -733,6 +738,7 @@ public sealed partial class LogbookApi
             await MaintenanceContextAsync(
                 project.VesselId,
                 project.Kind == ProjectKind.Maintenance,
+                roles,
                 cancellationToken
             )
         );
@@ -827,7 +833,7 @@ public sealed partial class LogbookApi
         }
 
         Project project = built.Value;
-        Result meter = await CheckMeterAsync(project, cancellationToken);
+        Result meter = await CheckMeterAsync(project, roles, cancellationToken);
         if (meter.IsFailure)
         {
             return meter.Error;
@@ -936,6 +942,7 @@ public sealed partial class LogbookApi
             await MaintenanceContextAsync(
                 project.VesselId,
                 project.Kind == ProjectKind.Maintenance,
+                roles,
                 cancellationToken
             )
         );
@@ -977,6 +984,28 @@ public sealed partial class LogbookApi
             : Result.Success();
     }
 
+    private async Task<bool> SeriesHasOtherOpenJobAsync(
+        Project job,
+        string seriesId,
+        CancellationToken cancellationToken
+    )
+    {
+        ProjectPage open = await store.QueryProjectsAsync(
+            job.VesselId,
+            new ProjectPageRequest(
+                ProjectFilter.Open with
+                {
+                    Kind = ProjectKind.Maintenance,
+                    SeriesId = seriesId,
+                },
+                ProjectOrder.UpdatedDesc,
+                2
+            ),
+            cancellationToken
+        );
+        return open.Items.Any(other => other.Value.Id != job.Id);
+    }
+
     // Null unless the job has just been completed or skipped and repeats.
     private async Task<Result<NextJobPlan?>> PlanNextJobAsync(
         Project before,
@@ -999,6 +1028,20 @@ public sealed partial class LogbookApi
         if (tasks.IsFailure)
         {
             return tasks.Error;
+        }
+
+        // A reopened job completed again must not add a second open job to
+        // its series; the job itself still saves (maintenance.md section 5).
+        if (
+            after.Maintenance is { } info
+            && await SeriesHasOtherOpenJobAsync(
+                after,
+                info.SeriesId,
+                cancellationToken
+            )
+        )
+        {
+            return Result.Success<NextJobPlan?>(null);
         }
 
         NextJobPlan? next = MaintenanceRules.NextJob(

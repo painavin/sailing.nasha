@@ -27,6 +27,7 @@ import { Guides } from '@site/components/locker/LockerIndex';
 import {
   guideFrom,
   guideHref,
+  guideIdHref,
   NEW_GUIDE_HREF,
   sortGuides,
 } from '@site/components/locker/locker-model';
@@ -101,6 +102,9 @@ describe('locker model', () => {
 
   it('opens a card on the sheet page, with the id encoded', () => {
     expect(guideHref(guide('01 A', 'x'))).toBe('/locker/guide/?id=01%20A');
+    expect(guideIdHref('sailing-with-us')).toBe(
+      '/locker/guide/?id=sailing-with-us',
+    );
     expect(NEW_GUIDE_HREF).toBe('/journal/edit/?new=guide');
   });
 

@@ -418,8 +418,14 @@ function validateJob(
         'Enter a reading from 0 to 10000000 with at most 2 decimals, or leave it empty.';
     }
   }
-  if (form.repeatUsage.trim() !== '' && form.meterId === '') {
-    errors.meterId = 'Choose the meter this job repeats by.';
+  const usageFields = [
+    form.repeatUsage,
+    form.remindUsage,
+    form.dueReading,
+    form.doneReading,
+  ];
+  if (form.meterId === '' && usageFields.some((text) => text.trim() !== '')) {
+    errors.meterId = 'Choose the meter these readings and rules are of.';
   }
   if (
     form.status === 'Complete' &&

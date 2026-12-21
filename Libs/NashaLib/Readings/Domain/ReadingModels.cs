@@ -26,7 +26,7 @@ using NashaLib.Common;
 
 namespace NashaLib.Readings;
 
-// Only Counter is built; the others are designed in readings section 3.
+// The three kinds are described in readings section 3.
 [JsonConverter(typeof(JsonStringEnumConverter<SeriesKind>))]
 public enum SeriesKind
 {

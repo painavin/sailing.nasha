@@ -1325,4 +1325,104 @@ public sealed class ReadingsApiFacts
         Assert.False(result.Cacheable);
         Assert.Equal(ErrorKind.Forbidden, add.Error?.Kind);
     }
+
+    [Theory]
+    [InlineData("kind", "{\"name\":\"X\",\"unit\":\"h\",\"kind\":99}")]
+    [InlineData("kind", "{\"name\":\"X\",\"unit\":\"h\",\"kind\":0}")]
+    [InlineData("category", "{\"name\":\"X\",\"unit\":\"h\",\"category\":99}")]
+    [InlineData("audience", "{\"name\":\"X\",\"unit\":\"h\",\"audience\":99}")]
+    [InlineData("audience", "{\"name\":\"X\",\"unit\":\"h\",\"audience\":0}")]
+    public async Task ANumericEnumValueThatIsNotDefinedIsA400OnItsField(
+        string field,
+        string json
+    )
+    {
+        ReadingsApiFixture fixture = new();
+        SeriesRequest request = JsonSerializer.Deserialize<SeriesRequest>(
+            json,
+            JsonSerializerOptions.Web
+        )!;
+
+        Result<SeriesWriteResult> result = await fixture.SaveAsync(
+            ReadingsApiFixture.As(LogbookCaller.Owner),
+            "m-cccccccc",
+            request
+        );
+
+        Assert.Equal(ErrorKind.Validation, result.Error?.Kind);
+        Assert.Equal([field], result.Error!.FieldErrors!.Keys);
+        Assert.Empty(
+            await fixture.Store.ListSeriesAsync(
+                Vessels.Nasha,
+                CancellationToken.None
+            )
+        );
+    }
+
+    [Fact]
+    public async Task ADefinedNumericEnumValueIsStillAccepted()
+    {
+        ReadingsApiFixture fixture = new();
+        SeriesRequest request = JsonSerializer.Deserialize<SeriesRequest>(
+            "{\"name\":\"X\",\"unit\":\"h\",\"audience\":4}",
+            JsonSerializerOptions.Web
+        )!;
+
+        Result<SeriesWriteResult> result = await fixture.SaveAsync(
+            ReadingsApiFixture.As(LogbookCaller.Owner),
+            "m-cccccccc",
+            request
+        );
+
+        Assert.Equal(SeriesAudience.Editor, result.Value.Series.Audience);
+    }
+
+    [Fact]
+    public async Task ACreateAuditsTheCategoryAndTheAudienceNotOwnerOnly()
+    {
+        ReadingsApiFixture fixture = new();
+
+        await fixture.SaveAsync(
+            ReadingsApiFixture.As(LogbookCaller.Owner),
+            "m-cccccccc",
+            ReadingsApiFixture.Request()
+        );
+
+        Assert.Equal(
+            ["name", "kind", "unit", "category", "audience"],
+            fixture.Audit.Entries.Single().ChangedFields
+        );
+    }
+
+    [Fact]
+    public async Task AManualCounterAtTheLatestsSecondWithAnotherValueIsA409()
+    {
+        ReadingsApiFixture fixture = new();
+        await fixture.SeedAsync();
+        NashaPrincipal editor = ReadingsApiFixture.As(LogbookCaller.Editor);
+        DateTimeOffset at = ReadingFixtures.Now.AddMinutes(-3);
+        await fixture.AddAsync(editor, ReadingsApiFixture.Port, 500, at: at);
+
+        Result<SeriesResponse> other = await fixture.AddAsync(
+            editor,
+            ReadingsApiFixture.Port,
+            501,
+            at: at
+        );
+        Result<SeriesResponse> same = await fixture.AddAsync(
+            editor,
+            ReadingsApiFixture.Port,
+            500,
+            at: at
+        );
+
+        Assert.Equal(ErrorKind.Busy, other.Error?.Kind);
+        Assert.Equal(
+            StatusCodes.Status409Conflict,
+            ApiProblems.StatusCodeFor(other.Error!, signedIn: true)
+        );
+        Assert.Contains("use the edit icon", other.Error!.Message);
+        Assert.True(same.IsSuccess);
+        Assert.Equal(500, same.Value.Value);
+    }
 }

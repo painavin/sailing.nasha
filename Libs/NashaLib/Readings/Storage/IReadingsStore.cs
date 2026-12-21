@@ -139,6 +139,7 @@ public sealed record SeriesSummary(
     string Name,
     string Unit,
     SeriesKind Kind,
+    SeriesAudience Audience,
     LatestReading? Latest
 );
 
@@ -192,6 +193,7 @@ public sealed class ReadingsReader(IReadingsStore store) : IReadingsReader
                 series.Name,
                 series.Unit,
                 series.Kind,
+                series.Audience,
                 series.Latest
             )),
         ];

@@ -33,6 +33,7 @@ import { button, field } from '../../admin/settings/ui';
 import { checkLinkUrl, youTubeId } from '../../logbook/notes/links';
 import { POST_EXTENSIONS } from '../../../lib/post-extensions';
 import type { JournalApi } from '../journal-api';
+import { GUIDE_KIND, guideIdHref } from '../../locker/locker-model';
 import { StateChip } from '../PostMeta';
 import { parseBody } from '../post-fields';
 import type { PostAudience } from '../post-model';
@@ -81,6 +82,11 @@ function isBlank(doc: JSONContent): boolean {
       (block.type === 'heading' || block.type === 'paragraph') &&
       (block.content === undefined || block.content.length === 0),
   );
+}
+
+// A guide is read on its sheet page; every other kind on the post page.
+function viewHref(kind: string, postId: string): string {
+  return kind === GUIDE_KIND ? guideIdHref(postId) : idHref(postId);
 }
 
 export function PostEditor({ api, start }: PostEditorProps) {
@@ -346,7 +352,7 @@ export function PostEditor({ api, start }: PostEditorProps) {
           {published ? (
             <a
               className="font-semibold text-accent underline underline-offset-4"
-              href={idHref(snapshot.postId)}
+              href={viewHref(form.kind, snapshot.postId)}
             >
               View the post
             </a>
@@ -680,7 +686,7 @@ export function PostEditor({ api, start }: PostEditorProps) {
                 {' '}
                 <a
                   className="text-accent underline underline-offset-4"
-                  href={idHref(snapshot.postId)}
+                  href={viewHref(form.kind, snapshot.postId)}
                 >
                   Open the post
                 </a>

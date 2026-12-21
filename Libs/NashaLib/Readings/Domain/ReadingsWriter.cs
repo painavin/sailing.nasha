@@ -189,6 +189,19 @@ public sealed class ReadingsWriter(
             );
         }
 
+        if (
+            reading.Source == ReadingSource.Manual
+            && latest is not null
+            && reading.At == latest.At
+            && reading.Value != latest.Value
+        )
+        {
+            // Busy is the 409 the API already uses for "that already exists".
+            return Error.Busy(
+                "A reading at that time already exists, use the edit icon."
+            );
+        }
+
         bool lower = latest is not null && reading.Value < latest.Value;
         Reading history = new(
             series.VesselId,
@@ -240,7 +253,15 @@ public sealed class ReadingsWriter(
         LatestReading? latest = series.Latest;
         if (reading.Source == ReadingSource.Manual)
         {
-            return new WriteDecision(point, true, newer, false);
+            // A manual point replaces its minute, so in the latest's minute
+            // it is the latest too: the point and `latest` agree.
+            bool inLatestMinute = latest is not null && reading.At == latest.At;
+            return new WriteDecision(
+                point,
+                true,
+                newer || inLatestMinute,
+                false
+            );
         }
 
         if (latest is not null && reading.At == latest.At)

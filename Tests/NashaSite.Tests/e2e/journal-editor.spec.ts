@@ -455,6 +455,20 @@ test.describe('Editor', () => {
     ).toBeVisible();
   });
 
+  test('a published guide links to its sheet page, not the post page', async ({
+    page,
+  }) => {
+    await stubSignIn(page, 'editor');
+    await stubServer(page, [
+      stored({ postId: 'sailing-with-us', kind: 'guide' }),
+    ]);
+    await page.goto('/journal/edit/?post=sailing-with-us');
+    await page.getByRole('button', { name: 'Publish to Owner only' }).click();
+    await expect(
+      page.getByRole('link', { name: 'View the post' }),
+    ).toHaveAttribute('href', '/locker/guide/?id=sailing-with-us');
+  });
+
   test('publishes with the whole post, then has no autosave and a Publish changes button', async ({
     page,
   }) => {

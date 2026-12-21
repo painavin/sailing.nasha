@@ -154,6 +154,7 @@ public sealed partial class LogbookApi
         MaintenanceContext? context = await MaintenanceContextAsync(
             vesselId,
             isJobs,
+            access.Value,
             cancellationToken
         );
         // The panels, the overdue list and the open list are independent reads:

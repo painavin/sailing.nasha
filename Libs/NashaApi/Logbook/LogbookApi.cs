@@ -470,42 +470,64 @@ public sealed partial class LogbookApi(
     private sealed record MaintenanceContext(
         BoatCalendar Calendar,
         IReadOnlyDictionary<string, decimal> Readings,
+        IReadOnlySet<string> ReadableMeters,
         int DefaultRemindDays
     );
 
     private async Task<MaintenanceContext?> MaintenanceContextAsync(
         string vesselId,
         bool needed,
+        IReadOnlySet<Role> roles,
         CancellationToken cancellationToken
-    ) =>
-        needed
-            ? new MaintenanceContext(
-                BoatCalendarNow(),
-                await CounterReadingsAsync(vesselId, cancellationToken),
-                Settings.RemindDays
-            )
-            : null;
+    )
+    {
+        if (!needed)
+        {
+            return null;
+        }
 
-    // The latest value of each counter series that has one, by series id.
-    private async Task<
-        IReadOnlyDictionary<string, decimal>
-    > CounterReadingsAsync(
+        List<SeriesSummary> meters = await ReadableCountersAsync(
+            vesselId,
+            roles,
+            cancellationToken
+        );
+        return new MaintenanceContext(
+            BoatCalendarNow(),
+            meters
+                .Where(series => series.Latest is not null)
+                .ToDictionary(
+                    series => series.Id,
+                    series => (decimal)series.Latest!.Value,
+                    StringComparer.Ordinal
+                ),
+            meters
+                .Select(series => series.Id)
+                .ToHashSet(StringComparer.Ordinal),
+            Settings.RemindDays
+        );
+    }
+
+    // The counter series the caller may read; one they may not is absent, as
+    // it is from the Readings routes.
+    private async Task<List<SeriesSummary>> ReadableCountersAsync(
         string vesselId,
+        IReadOnlySet<Role> roles,
         CancellationToken cancellationToken
     ) =>
-        (await readings.ListSeriesAsync(vesselId, cancellationToken))
-            .Where(series =>
-                series.Kind == SeriesKind.Counter && series.Latest is not null
-            )
-            .ToDictionary(
-                series => series.Id,
-                series => (decimal)series.Latest!.Value,
-                StringComparer.Ordinal
-            );
+        [
+            .. (
+                await readings.ListSeriesAsync(vesselId, cancellationToken)
+            ).Where(series =>
+                series.Kind == SeriesKind.Counter
+                && SeriesAudiences.CanRead(series.Audience, roles)
+            ),
+        ];
 
-    // The meter must be a counter series of Readings that exists now.
+    // The meter must be a counter series of Readings that exists now and that
+    // the caller may read (otherwise it is answered as one that does not exist).
     private async Task<Result> CheckMeterAsync(
         Project project,
+        IReadOnlySet<Role> roles,
         CancellationToken cancellationToken
     )
     {
@@ -514,13 +536,12 @@ public sealed partial class LogbookApi(
             return Result.Success();
         }
 
-        IReadOnlyList<SeriesSummary> series = await readings.ListSeriesAsync(
+        List<SeriesSummary> series = await ReadableCountersAsync(
             project.VesselId,
+            roles,
             cancellationToken
         );
-        return series.Any(found =>
-            found.Id == meterId && found.Kind == SeriesKind.Counter
-        )
+        return series.Any(found => found.Id == meterId)
             ? Result.Success()
             : Error.Validation(
                 "maintenance.meterId",
@@ -568,7 +589,11 @@ public sealed partial class LogbookApi(
         {
             RepeatDays = info.RepeatDays,
             RemindDays = info.RemindDays,
-            MeterId = info.MeterId,
+            MeterId =
+                info.MeterId is { } meter
+                && context?.ReadableMeters.Contains(meter) == true
+                    ? meter
+                    : null,
             RepeatUsage = info.RepeatUsage,
             RemindUsage = info.RemindUsage,
             DueReading = info.DueReading,

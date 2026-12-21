@@ -181,8 +181,12 @@ internal sealed class LogbookApiFixture
 
     public const decimal SeededBudget = 4321.5m;
 
-    public LogbookApiFixture(IAuditLog? auditLog = null)
+    public LogbookApiFixture(
+        IAuditLog? auditLog = null,
+        ILogbookStore? store = null
+    )
     {
+        Store = store ?? new InMemoryLogbookStore();
         ReadingsStore = new InMemoryReadingsStore(Clock);
         Readings = new ReadingsReader(ReadingsStore);
         Media = new InMemoryMediaStore(
@@ -221,7 +225,7 @@ internal sealed class LogbookApiFixture
     public static string KeyOf(Guid objectId) =>
         PersonKeys.For(IdentityKey.ForObjectId(objectId));
 
-    public InMemoryLogbookStore Store { get; } = new();
+    public ILogbookStore Store { get; }
 
     public InMemoryAuditLog Audit { get; } = new();
 
