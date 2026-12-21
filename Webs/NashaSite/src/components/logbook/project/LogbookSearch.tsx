@@ -18,10 +18,19 @@
  *
  */
 import { useRef } from 'react';
+import type { ProjectKind } from '../data/logbook-api';
+import { wordsFor } from '../data/kind';
 import { SEARCH_MAX_LENGTH, resultsLine } from '../data/search';
 import type { LogbookSearch, SearchState } from './use-logbook-search';
 
-export function SearchBox({ search }: { search: LogbookSearch }) {
+export function SearchBox({
+  search,
+  kind = 'Project',
+}: {
+  search: LogbookSearch;
+  kind?: ProjectKind;
+}) {
+  const label = wordsFor(kind).search;
   const active = search.state.kind !== 'idle';
   const input = useRef<HTMLInputElement>(null);
   // Clearing leaves the focus in the box, ready for the next words.
@@ -39,7 +48,7 @@ export function SearchBox({ search }: { search: LogbookSearch }) {
       }}
     >
       <label className="sr-only" htmlFor="lb-search-q">
-        Search projects, tasks and notes
+        {label}
       </label>
       <input
         id="lb-search-q"
@@ -47,7 +56,7 @@ export function SearchBox({ search }: { search: LogbookSearch }) {
         type="search"
         value={search.text}
         maxLength={SEARCH_MAX_LENGTH}
-        placeholder="Search projects, tasks and notes"
+        placeholder={label}
         autoComplete="off"
         enterKeyHint="search"
         onChange={(event) => {
@@ -74,12 +83,18 @@ export function SearchBox({ search }: { search: LogbookSearch }) {
 
 // Searching, the result count (and the cut-off note), no result, or why the
 // search failed. One live region.
-export function SearchNote({ state }: { state: SearchState }) {
+export function SearchNote({
+  state,
+  kind = 'Project',
+}: {
+  state: SearchState;
+  kind?: ProjectKind;
+}) {
   const text =
     state.kind === 'loading'
       ? `Searching for “${state.query}”…`
       : state.kind === 'done'
-        ? resultsLine(state.hits, state.query, state.scope)
+        ? resultsLine(state.hits, state.query, state.scope, kind)
         : state.kind === 'failed'
           ? state.message
           : '';

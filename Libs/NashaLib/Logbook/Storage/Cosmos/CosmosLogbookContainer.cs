@@ -139,6 +139,97 @@ internal sealed class CosmosLogbookContainer : ILogbookDocuments
         return Written(response);
     }
 
+    public async Task<BatchWrite> ReplaceAndCreateAsync(
+        string vesselId,
+        JsonObject replacement,
+        string ifMatch,
+        IReadOnlyList<JsonObject> creations,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(replacement);
+        ArgumentNullException.ThrowIfNull(ifMatch);
+        ArgumentNullException.ThrowIfNull(creations);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(
+            creations.Count + 1,
+            ILogbookDocuments.MaxBatchOperations
+        );
+
+        string id = replacement[CosmosDocumentMapping.IdProperty]
+            ?.GetValue<string>()
+            ?? throw new ArgumentException(
+                "A logbook document needs an id.",
+                nameof(replacement)
+            );
+        List<MemoryStream> bodies = [ToStream(replacement)];
+        bodies.AddRange(creations.Select(ToStream));
+        try
+        {
+            TransactionalBatch batch = _container
+                .CreateTransactionalBatch(new PartitionKey(vesselId))
+                .ReplaceItemStream(
+                    id,
+                    bodies[0],
+                    new TransactionalBatchItemRequestOptions
+                    {
+                        IfMatchEtag = ifMatch,
+                    }
+                );
+            foreach (MemoryStream body in bodies.Skip(1))
+            {
+                batch = batch.CreateItemStream(body);
+            }
+
+            using TransactionalBatchResponse response =
+                await batch.ExecuteAsync(cancellationToken);
+            if (response.IsSuccessStatusCode)
+            {
+                return new BatchWrite(
+                    DocumentStatus.Ok,
+                    [
+                        .. Enumerable
+                            .Range(0, bodies.Count)
+                            .Select(opIdx =>
+                                response[opIdx].ETag
+                                ?? throw new InvalidDataException(
+                                    "A logbook batch write came back without an ETag."
+                                )
+                            ),
+                    ]
+                );
+            }
+
+            // The failing operation's status; the others report 424 and
+            // nothing was written.
+            return response.StatusCode switch
+            {
+                HttpStatusCode.NotFound => new BatchWrite(
+                    DocumentStatus.NotFound
+                ),
+                HttpStatusCode.PreconditionFailed => new BatchWrite(
+                    DocumentStatus.PreconditionFailed
+                ),
+                HttpStatusCode.Conflict => new BatchWrite(
+                    DocumentStatus.AlreadyExists
+                ),
+                _ => throw new CosmosException(
+                    $"Writing {bodies.Count} logbook documents failed: {response.ErrorMessage}",
+                    response.StatusCode,
+                    0,
+                    response.ActivityId,
+                    response.RequestCharge
+                ),
+            };
+        }
+        finally
+        {
+            foreach (MemoryStream body in bodies)
+            {
+                body.Dispose();
+            }
+        }
+    }
+
     public async Task<DocumentWrite> DeleteBatchAsync(
         string vesselId,
         IReadOnlyList<string> ids,
@@ -414,15 +505,36 @@ internal sealed class CosmosLogbookContainer : ILogbookDocuments
     }
 
     // The clauses are fixed text chosen by the filter's shape; every value is a
-    // parameter (@s0, @only, @except).
+    // parameter (@s0, @only, @except, @kind, @series). No filter at all means
+    // every kind; a filter sees one (an older document has no kind: Project).
     private static QueryDefinition WithFilter(
         string select,
         string orderBy,
         LogbookQuery query
     )
     {
-        ProjectFilter filter = query.Filter ?? ProjectFilter.Any;
+        ProjectFilter? asked = query.Filter;
+        ProjectFilter filter = asked ?? ProjectFilter.Any;
         StringBuilder text = new(select);
+        if (asked is not null)
+        {
+            text.Append(
+                filter.Kind == ProjectKind.Project
+                    ? " AND (NOT IS_DEFINED(c.kind) OR c.kind = @kind)"
+                    : " AND c.kind = @kind"
+            );
+        }
+
+        if (filter.SeriesId is not null)
+        {
+            text.Append(" AND c.maintenance.seriesId = @series");
+        }
+
+        if (filter.MeterId is not null)
+        {
+            text.Append(" AND c.maintenance.meterId = @meter");
+        }
+
         List<string> statuses = filter
             .Statuses.Select(status => status.ToString())
             .ToList();
@@ -447,6 +559,23 @@ internal sealed class CosmosLogbookContainer : ILogbookDocuments
         }
 
         QueryDefinition definition = new(text.Append(orderBy).ToString());
+        if (asked is not null)
+        {
+            definition = definition.WithParameter(
+                "@kind",
+                filter.Kind.ToString()
+            );
+        }
+
+        if (filter.SeriesId is { } series)
+        {
+            definition = definition.WithParameter("@series", series);
+        }
+
+        if (filter.MeterId is { } meter)
+        {
+            definition = definition.WithParameter("@meter", meter);
+        }
         for (int statusIdx = 0; statusIdx < statuses.Count; statusIdx++)
         {
             definition = definition.WithParameter(

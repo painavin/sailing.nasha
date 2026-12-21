@@ -32,6 +32,7 @@ using NashaApi.Helpers;
 using NashaLib.Common;
 using NashaLib.Logbook;
 using NashaLib.People;
+using NashaLib.Readings;
 
 namespace NashaLib.Tests;
 
@@ -182,6 +183,8 @@ internal sealed class LogbookApiFixture
 
     public LogbookApiFixture(IAuditLog? auditLog = null)
     {
+        ReadingsStore = new InMemoryReadingsStore(Clock);
+        Readings = new ReadingsReader(ReadingsStore);
         Media = new InMemoryMediaStore(
             Clock,
             new TestOptionsMonitor<MediaOptions>(MediaSettings)
@@ -196,6 +199,7 @@ internal sealed class LogbookApiFixture
             new TestOptionsMonitor<LogbookOptions>(Settings),
             Clock,
             Limiter,
+            Readings,
             Logger
         );
     }
@@ -224,6 +228,10 @@ internal sealed class LogbookApiFixture
     public RateLimiter Limiter { get; } = TestRateLimiter.New();
 
     public FixedTimeProvider Clock { get; } = new(Now);
+
+    public InMemoryReadingsStore ReadingsStore { get; }
+
+    public ReadingsReader Readings { get; }
 
     public FakeLogger<LogbookApi> Logger { get; } = new();
 

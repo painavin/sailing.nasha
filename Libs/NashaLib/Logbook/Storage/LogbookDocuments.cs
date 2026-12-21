@@ -46,6 +46,13 @@ internal sealed record DocumentWrite(
     string? ETag = null
 );
 
+// The result of one all-or-nothing batch: on Ok, the new ETag of each
+// document in the order sent (the replacement, then the creations).
+internal sealed record BatchWrite(
+    DocumentStatus Status,
+    IReadOnlyList<string>? ETags = null
+);
+
 internal enum LogbookQueryKind
 {
     // Live projects (not being deleted), by id.
@@ -145,6 +152,18 @@ internal interface ILogbookDocuments
         string vesselId,
         string id,
         string? ifMatch,
+        CancellationToken cancellationToken
+    );
+
+    // Replaces one document (If-Match) and creates the others, together or
+    // not at all: NotFound if the replaced one is gone, PreconditionFailed if
+    // its ETag isn't ifMatch, AlreadyExists if a created id is taken. At most
+    // MaxBatchOperations documents in all.
+    Task<BatchWrite> ReplaceAndCreateAsync(
+        string vesselId,
+        JsonObject replacement,
+        string ifMatch,
+        IReadOnlyList<JsonObject> creations,
         CancellationToken cancellationToken
     );
 

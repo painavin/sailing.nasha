@@ -19,14 +19,15 @@
  *
  */
 import type {
+  ProjectKind,
   ProjectPriority,
   ProjectStatus,
   TaskStatus,
 } from '../data/logbook-api';
 import { Icon, type IconName } from './Icons';
+import { statusLabel, type Job } from '../data/kind';
 import {
   PRIORITY_LABELS,
-  STATUS_LABELS,
   TASK_STATUS_LABELS,
   type Timing,
 } from '../data/model';
@@ -46,12 +47,18 @@ const TASK_ICON: Record<TaskStatus, IconName> = {
   Done: 'boxDone',
 };
 
-export function StatusChip({ status }: { status: ProjectStatus }) {
+export function StatusChip({
+  status,
+  kind = 'Project',
+}: {
+  status: ProjectStatus;
+  kind?: ProjectKind;
+}) {
   const style = STATUS_STYLE[status];
   return (
     <span className={`lb-chip lb-st-${style.cls}`}>
       <Icon name={style.icon} />
-      {STATUS_LABELS[status]}
+      {statusLabel(status, kind)}
     </span>
   );
 }
@@ -78,6 +85,17 @@ export function TaskStatusTag({ status }: { status: TaskStatus }) {
       {TASK_STATUS_LABELS[status]}
     </span>
   );
+}
+
+// What the server worked out for an open job: overdue, or due soon.
+export function jobTiming(job: Job | null, open: boolean): Timing | null {
+  if (job === null || !open) {
+    return null;
+  }
+  if (job.overdue) {
+    return { kind: 'overdue', text: 'Overdue' };
+  }
+  return job.dueSoon ? { kind: 'soon', text: 'Due soon' } : null;
 }
 
 export function TimingTag({ timing }: { timing: Timing | null }) {

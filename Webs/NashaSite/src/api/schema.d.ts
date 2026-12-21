@@ -1061,6 +1061,43 @@ export interface components {
             boatTimeZone: string;
             media: components["schemas"]["MediaLimitsResponse"];
             currentAssignee?: null | components["schemas"]["LogbookAssigneeResponse"];
+            /** Format: int32 */
+            maintenanceRemindDays?: number | string;
+        };
+        MaintenanceRequest: {
+            /** Format: int32 */
+            repeatDays?: null | number | string;
+            /** Format: int32 */
+            remindDays?: null | number | string;
+            meterId?: null | string;
+            /** Format: double */
+            repeatUsage?: null | number | string;
+            /** Format: double */
+            remindUsage?: null | number | string;
+            /** Format: double */
+            dueReading?: null | number | string;
+            /** Format: double */
+            doneReading?: null | number | string;
+        };
+        MaintenanceResponse: {
+            seriesId: string;
+            /** Format: int32 */
+            repeatDays?: null | number | string;
+            /** Format: int32 */
+            remindDays?: null | number | string;
+            meterId?: null | string;
+            /** Format: double */
+            repeatUsage?: null | number | string;
+            /** Format: double */
+            remindUsage?: null | number | string;
+            /** Format: double */
+            dueReading?: null | number | string;
+            /** Format: double */
+            doneReading?: null | number | string;
+            overdue?: boolean;
+            dueSoon?: boolean;
+            /** Format: double */
+            currentReading?: null | number | string;
         };
         MediaLimitsResponse: {
             /** Format: int64 */
@@ -1255,6 +1292,8 @@ export interface components {
             /** Format: int32 */
             notesTotal: number | string;
         };
+        /** @enum {unknown} */
+        ProjectKind: "Project" | "Maintenance";
         ProjectListItemResponse: {
             project: components["schemas"]["ProjectResponse"];
             tasks: components["schemas"]["ProjectTaskSummaryResponse"][];
@@ -1340,6 +1379,8 @@ export interface components {
             dueDate: null | string;
             money: null | components["schemas"]["ProjectMoney"];
             assignedTo?: null | string;
+            kind?: null | components["schemas"]["ProjectKind"];
+            maintenance?: null | components["schemas"]["MaintenanceRequest"];
         };
         ProjectResponse: {
             id: string;
@@ -1365,6 +1406,8 @@ export interface components {
             updatedAt: string;
             etag: string;
             assignedToFormer?: null | boolean;
+            kind?: components["schemas"]["ProjectKind"];
+            maintenance?: null | components["schemas"]["MaintenanceResponse"];
         };
         /** @enum {unknown} */
         ProjectSection: "Blocked" | "Active" | "HighPriority" | "Planned" | "Completed";
@@ -2374,7 +2417,9 @@ export interface operations {
     };
     GetLogbookDashboard: {
         parameters: {
-            query?: never;
+            query?: {
+                kind?: string;
+            };
             header?: never;
             path: {
                 vesselId: string;
@@ -2434,6 +2479,7 @@ export interface operations {
         parameters: {
             query?: {
                 q?: string;
+                kind?: string;
             };
             header?: never;
             path: {
@@ -2506,6 +2552,8 @@ export interface operations {
                 view?: string;
                 cursor?: string;
                 limit?: string;
+                kind?: string;
+                series?: string;
             };
             header?: never;
             path: {

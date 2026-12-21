@@ -497,6 +497,7 @@ public class LogbookApiRoleFacts
                 && method.Name.EndsWith("Async", StringComparison.Ordinal)
             )
             .Select(method => method.Name[..^"Async".Length])
+            .Distinct()
             .Order(StringComparer.Ordinal)
             .ToList();
 

@@ -35,6 +35,7 @@ using NashaApi.Helpers;
 using NashaLib.Common;
 using NashaLib.Common.Visits;
 using NashaLib.Content;
+using NashaLib.Logbook;
 using NashaLib.Mapping.GeoNames;
 using NashaLib.Notify;
 using NashaLib.Readings;
@@ -58,6 +59,8 @@ public static class NashaApiServices
         // endpoints to start.
         services.AddNashaStorage(configuration);
         services.AddNashaContent(configuration);
+        // Before Readings, so the logbook's answer replaces its default.
+        services.AddSingleton<IReadingsUsage, LogbookReadingsUsage>();
         services.AddNashaReadings(configuration);
         // Open item 40: Pushover, the alarm email and the test alarm.
         services.AddNashaNotify(configuration);

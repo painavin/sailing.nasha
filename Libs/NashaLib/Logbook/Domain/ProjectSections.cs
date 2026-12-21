@@ -56,6 +56,9 @@ public enum ProjectOrder
     // Planned Low, then closed work; inside each group, newest update first
     // (closed work by completion date).
     OpenFirst = 3,
+
+    // Maintenance jobs: the due date, oldest first (no due date last).
+    DueAsc = 4,
 }
 
 // Empty Statuses means any status. Only and Except each name one priority.
@@ -78,10 +81,40 @@ public sealed record ProjectFilter(IReadOnlyList<ProjectStatus> Statuses)
 
     public ProjectPriority? Except { get; init; }
 
+    // Every query sees one kind; a maintenance job never shows in a project
+    // view or count (maintenance.md section 4).
+    public ProjectKind Kind { get; init; } = ProjectKind.Project;
+
+    // Only the jobs of one repeating series.
+    public string? SeriesId { get; init; }
+
+    // Only the jobs that follow this Readings series.
+    public string? MeterId { get; init; }
+
     public bool Matches(ProjectStatus status, ProjectPriority priority) =>
         (Statuses.Count == 0 || Statuses.Contains(status))
         && (Only is null || priority == Only)
         && (Except is null || priority != Except);
+
+    public bool Matches(Project project) =>
+        Matches(project.Status, project.Priority)
+        && project.Kind == Kind
+        && (
+            SeriesId is null
+            || string.Equals(
+                project.Maintenance?.SeriesId,
+                SeriesId,
+                StringComparison.Ordinal
+            )
+        )
+        && (
+            MeterId is null
+            || string.Equals(
+                project.Maintenance?.MeterId,
+                MeterId,
+                StringComparison.Ordinal
+            )
+        );
 }
 
 // What ordering needs from a project, so a store can read only these (Cosmos
@@ -95,6 +128,9 @@ public sealed record ProjectRow(
 )
 {
     public DateTimeOffset CompletedAt => CompletedDate ?? UpdatedAt;
+
+    // Read only for DueAsc (a store's page read leaves it out).
+    public DateTimeOffset? DueDate { get; init; }
 }
 
 // Where a page ended; the next page starts strictly after it. Rank is the
@@ -211,6 +247,16 @@ public static class ProjectSections
             ),
             ProjectOrder.CompletedDesc => new(0, row.CompletedAt, row.Id),
             ProjectOrder.OpenFirst => OpenFirstPosition(row),
+            ProjectOrder.DueAsc => new(
+                0,
+                new DateTimeOffset(
+                    row.DueDate is { } due
+                        ? DateTime.MaxValue.Ticks - due.UtcTicks
+                        : 0,
+                    TimeSpan.Zero
+                ),
+                row.Id
+            ),
             _ => throw new ArgumentOutOfRangeException(
                 nameof(order),
                 order,

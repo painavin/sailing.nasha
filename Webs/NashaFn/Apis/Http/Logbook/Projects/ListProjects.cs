@@ -45,6 +45,8 @@ public sealed class ListProjects(PrincipalReader reader, LogbookApi logbookApi)
             View = request.Query[LogbookRoutes.ViewParameter],
             Cursor = request.Query[LogbookRoutes.CursorParameter],
             Limit = request.Query[LogbookRoutes.LimitParameter],
+            Kind = request.Query[LogbookRoutes.KindParameter],
+            Series = request.Query[LogbookRoutes.SeriesParameter],
         };
         return LogbookHttp.ToHttp(
             await logbookApi.ListProjectsAsync(

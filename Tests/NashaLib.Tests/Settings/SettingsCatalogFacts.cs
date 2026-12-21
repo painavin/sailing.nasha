@@ -215,6 +215,8 @@ public sealed class SettingsCatalogFacts
             typeof(LogbookApi),
         [LogbookOptions.SectionName + ":OpenSectionLimit"] = typeof(LogbookApi),
         [LogbookOptions.SectionName + ":MaxPageSize"] = typeof(LogbookApi),
+        [LogbookOptions.MaintenanceSectionName + ":RemindDays"] =
+            typeof(LogbookApi),
         [LogbookOptions.SectionName + ":LatestNotes"] = typeof(LogbookApi),
         [ReadingsOptions.SectionName + ":RetainDays"] =
             typeof(ReadingsRecorder),

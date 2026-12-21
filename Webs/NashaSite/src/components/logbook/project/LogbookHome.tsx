@@ -28,6 +28,7 @@ import {
   useLayoutEffect,
   useRef,
   useState,
+  useSyncExternalStore,
   type MouseEvent,
 } from 'react';
 import {
@@ -44,11 +45,21 @@ import type {
   LogbookApi,
   Overview,
   Pane,
+  ProjectKind,
   ProjectSummary,
   ProjectView,
   Settings,
 } from '../data/logbook-api';
 import { mergePane, toNumber } from '../data/logbook-api';
+import {
+  JOBS_HREF,
+  PROJECT_SCOPE,
+  dueByMeterText,
+  jobOf,
+  scopeFromSearch,
+  wordsFor,
+  type ListScope,
+} from '../data/kind';
 import {
   clearSettingsCache,
   invalidateSnapshot,
@@ -70,6 +81,7 @@ import {
   defaultDirection,
   doneCount,
   formatMoney,
+  isOpen,
   loadedAnnouncement,
   makeContext,
   moneyTotals,
@@ -98,7 +110,15 @@ import {
   type SortKey,
   type TileId,
 } from '../data/model';
-import { Bar, PriorityTag, StatusChip, TimingTag, Who } from './Parts';
+import {
+  Bar,
+  PriorityTag,
+  StatusChip,
+  TimingTag,
+  Who,
+  jobTiming,
+} from './Parts';
+import { AddReadingButton } from './AddReadingButton';
 import { ProjectFormDialog } from './ProjectForm';
 import { SearchBox, SearchNote } from './LogbookSearch';
 import { useLogbookSearch } from './use-logbook-search';
@@ -149,8 +169,72 @@ interface PendingFocus {
   fallbackHeading: boolean;
 }
 
+const noSubscription = () => () => undefined;
+
+// The Projects and Maintenance buttons: one page, a kind input. Each kind (and
+// each series) is its own mount, so nothing of one is drawn for the other.
 export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
   const [api] = useState<LogbookApi>(() => injected ?? logbookApi());
+  const search = useSyncExternalStore(
+    noSubscription,
+    () => window.location.search,
+    () => null,
+  );
+  const [chosen, setChosen] = useState<ListScope | null>(null);
+  const scope = chosen ?? (search === null ? null : scopeFromSearch(search));
+  if (scope === null) {
+    return <LoadingShell />;
+  }
+  return (
+    <ScopedHome
+      key={`${scope.kind}:${scope.series ?? ''}`}
+      api={api}
+      scope={scope}
+      onKind={(kind) => {
+        const next: ListScope =
+          kind === 'Maintenance' ? { kind, series: null } : PROJECT_SCOPE;
+        window.history.replaceState(
+          window.history.state,
+          '',
+          kind === 'Maintenance' ? JOBS_HREF : '/logbook/',
+        );
+        setChosen(next);
+      }}
+    />
+  );
+}
+
+function LoadingShell() {
+  return (
+    <div className="lb-root lb-wrap">
+      <SlowNotice />
+      <ListHeading
+        settings={null}
+        state={DEFAULT_LIST_STATE}
+        now={new Date()}
+        timeZone={boatTimeZoneOf(null)}
+        count={0}
+        onWho={() => undefined}
+      />
+      <p role="status" className="lb-muted">
+        Loading the logbook…
+      </p>
+    </div>
+  );
+}
+
+function ScopedHome({
+  api,
+  scope,
+  onKind,
+}: {
+  api: LogbookApi;
+  scope: ListScope;
+  onKind: (kind: ProjectKind) => void;
+}) {
+  const { kind, series } = scope;
+  // Jobs and a series list are not remembered between visits.
+  const snapshots = kind === 'Project';
   const [requests] = useState(createRequestSequence);
   const [paneRequests] = useState(createRequestSequence);
   const [moreRequests] = useState(createRequestSequence);
@@ -158,7 +242,6 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
   const [state, setState] = useState<ListState>(DEFAULT_LIST_STATE);
   const [now, setNow] = useState(() => new Date());
   const [creating, setCreating] = useState(false);
-  const [section, setSection] = useState<LogbookSection>('projects');
   const [paneFetch, setPaneFetch] = useState<PaneFetch>(FETCH_IDLE);
   const [more, setMore] = useState<MoreStatus>(IDLE);
   const [announcement, setAnnouncement] = useState('');
@@ -200,6 +283,13 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
   useEffect(() => {
     current.current = state;
   }, [state]);
+
+  // A series is listed whole (view All) unless a tile narrows it.
+  const viewFor = useCallback(
+    (picked: Pick<ListState, 'tile'>): ProjectView =>
+      series !== null && picked.tile === null ? 'All' : viewOf(picked),
+    [series],
+  );
 
   // Puts a newer answer in place of the one on screen. A person who has since
   // chosen another view, or loaded more, keeps their list: only the counts and
@@ -245,13 +335,15 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
       // the rest.
       const view = quietStart
         ? shownView.current
-        : viewOf(parseView(window.location.search));
+        : viewFor(parseView(window.location.search));
       shownView.current = view;
       const target = Math.max(wanted.current, loadedBefore);
       void (async () => {
         const cached = cachedSettings();
         const limit = restoreLimit(target);
         const asked = await api.overview(view, {
+          kind,
+          series,
           ...(cached === null ? {} : { settings: cached }),
           ...(limit === undefined ? {} : { limit }),
         });
@@ -282,7 +374,7 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
         let data = first.data;
         let incomplete = false;
         if (target > data.pane.items.length && data.pane.nextCursor !== null) {
-          const more = await api.loadUpTo(data.pane, target);
+          const more = await api.loadUpTo(data.pane, target, { kind, series });
           if (more.ok) {
             data = { ...data, pane: more.data };
           } else {
@@ -293,7 +385,7 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
           return;
         }
         signInWorked();
-        rememberAnswer(view, data);
+        rememberAnswer(snapshots ? view : null, data);
         const onScreen = shown.current;
         setNow(new Date());
         live.current = true;
@@ -320,7 +412,7 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
         setPhase({ kind: 'ready', overview: data });
       })();
     },
-    [api, requests, applyQuietly],
+    [api, requests, applyQuietly, kind, series, snapshots, viewFor],
   );
 
   // Draws what was remembered the moment the page is up, then asks for the real
@@ -329,7 +421,7 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
   // copy (the server decides anyway; this only avoids a flash).
   useLayoutEffect(() => {
     const storage = browserStorage();
-    const view = viewOf(parseView(window.location.search));
+    const view = viewFor(parseView(window.location.search));
     // Before draw(): a drawn snapshot makes the fetch quiet, and a quiet fetch
     // asks for the view shown.
     shownView.current = view;
@@ -337,7 +429,9 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
     wanted.current =
       saved?.search === window.location.search ? saved.loaded : 0;
     const draw = () => {
-      const snapshot = readSnapshot(storage, Date.now(), view);
+      const snapshot = snapshots
+        ? readSnapshot(storage, Date.now(), view)
+        : null;
       if (snapshot !== null && !live.current) {
         shown.current = snapshot;
         pane.current = snapshot.pane;
@@ -346,7 +440,9 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
       }
     };
     let timer: number | undefined;
-    const remembered = readSnapshot(storage, Date.now(), view);
+    const remembered = snapshots
+      ? readSnapshot(storage, Date.now(), view)
+      : null;
     const checked = document.documentElement.hasAttribute(
       ROLES_CHECKED_ATTRIBUTE,
     );
@@ -372,7 +468,7 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
       document.removeEventListener(TABS_CHANGED_EVENT, onChecked);
       window.clearTimeout(timer);
     };
-  }, [fetchOverview]);
+  }, [fetchOverview, snapshots, viewFor]);
 
   // A page restored from the back/forward cache is exactly as it was left:
   // check the person is still signed in, then bring the list up to date in
@@ -385,7 +481,7 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
       }
       const storage = browserStorage();
       const signedInBefore = readRolesCache(storage, Date.now()) !== null;
-      const stale = !snapshotPresent(storage);
+      const stale = snapshots && !snapshotPresent(storage);
       const scrollY = window.scrollY;
       if (!signedInBefore || stale) {
         wanted.current = pane.current?.items.length ?? 0;
@@ -404,7 +500,7 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
     return () => {
       window.removeEventListener('pageshow', onPageShow);
     };
-  }, [fetchOverview]);
+  }, [fetchOverview, snapshots]);
 
   const load = () => {
     setPhase({ kind: 'loading' });
@@ -423,7 +519,7 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
       setPaneFetch({ kind: 'loading' });
       setMore(IDLE);
       setAnnouncement('');
-      void api.loadPane({ view }).then(async (result) => {
+      void api.loadPane({ view, kind, series }).then(async (result) => {
         if (!result.ok) {
           const failure = await readFailure(result);
           if (isLatest()) {
@@ -445,18 +541,18 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
         );
       });
     },
-    [api, paneRequests],
+    [api, paneRequests, kind, series],
   );
 
   const changeState = useCallback(
     (next: ListState) => {
       setState(next);
-      const view = viewOf(next);
+      const view = viewFor(next);
       if (view !== shownView.current) {
         showView(view);
       }
     },
-    [showView],
+    [showView, viewFor],
   );
 
   // One more page. A button press also moves focus to the first new row; the
@@ -472,49 +568,55 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
       setMore({ loading: true, failure: null });
       const isLatest = moreRequests.start();
       const startedIn = generation.current;
-      void api.loadPane({ view: before.view, cursor }).then(async (result) => {
-        if (startedIn !== generation.current) {
-          return;
-        }
-        loadingMore.current = false;
-        if (!isLatest()) {
-          return;
-        }
-        if (!result.ok) {
-          const failure = await readFailure(result);
-          setMore({ loading: false, failure });
-          return;
-        }
-        const merged = mergePane(before, result.data);
-        const added = merged.items
-          .slice(before.items.length)
-          .map((item) => item.project.id);
-        if (via === 'button') {
-          pending.current = {
-            scrollY: null,
-            projectIds: added,
-            fallbackHeading: true,
-          };
-        }
-        paneEdits.current += 1;
-        setAnnouncement(
-          loadedAnnouncement(before, merged, viewLabel(current.current)),
-        );
-        setMore(IDLE);
-        setPhase((previous) =>
-          previous.kind === 'ready'
-            ? {
-                kind: 'ready',
-                overview: {
-                  ...previous.overview,
-                  pane: mergePane(previous.overview.pane, result.data),
-                },
-              }
-            : previous,
-        );
-      });
+      void api
+        .loadPane({ view: before.view, kind, series, cursor })
+        .then(async (result) => {
+          if (startedIn !== generation.current) {
+            return;
+          }
+          loadingMore.current = false;
+          if (!isLatest()) {
+            return;
+          }
+          if (!result.ok) {
+            const failure = await readFailure(result);
+            setMore({ loading: false, failure });
+            return;
+          }
+          const merged = mergePane(before, result.data);
+          const added = merged.items
+            .slice(before.items.length)
+            .map((item) => item.project.id);
+          if (via === 'button') {
+            pending.current = {
+              scrollY: null,
+              projectIds: added,
+              fallbackHeading: true,
+            };
+          }
+          paneEdits.current += 1;
+          setAnnouncement(
+            loadedAnnouncement(
+              before,
+              merged,
+              viewLabel(current.current, kind),
+            ),
+          );
+          setMore(IDLE);
+          setPhase((previous) =>
+            previous.kind === 'ready'
+              ? {
+                  kind: 'ready',
+                  overview: {
+                    ...previous.overview,
+                    pane: mergePane(previous.overview.pane, result.data),
+                  },
+                }
+              : previous,
+          );
+        });
     },
-    [api, moreRequests],
+    [api, moreRequests, kind, series],
   );
 
   // Runs after the loaded rows are in the page.
@@ -547,7 +649,7 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
     if (phase.kind !== 'ready') {
       return;
     }
-    const search = serializeListState(state);
+    const search = serializeListState(state, scope);
     if (search !== window.location.search) {
       window.history.replaceState(
         window.history.state,
@@ -555,7 +657,7 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
         `${window.location.pathname}${search}`,
       );
     }
-  }, [phase, state]);
+  }, [phase, state, scope]);
 
   // Coming back from a project: the list is already as long as it was (one
   // request, or the snapshot), so scroll to where it was and focus that
@@ -583,7 +685,7 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
 
   const remember = (projectId: string) => {
     // The list as loaded so far, so Back draws it all at once.
-    if (shown.current !== null) {
+    if (shown.current !== null && snapshots) {
       writeSnapshot(
         browserStorage(),
         Date.now(),
@@ -602,26 +704,6 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
     );
   };
 
-  if (section === 'maintenance') {
-    return (
-      <div className="lb-root lb-wrap">
-        <ListHeading
-          settings={null}
-          state={state}
-          now={now}
-          timeZone={boatTimeZoneOf(null)}
-          count={0}
-          onWho={() => undefined}
-          section={section}
-          onSection={setSection}
-        />
-        <div className="lb-panel lb-pad">
-          <p role="status">Maintenance: coming soon.</p>
-        </div>
-      </div>
-    );
-  }
-
   if (phase.kind !== 'ready') {
     return (
       <div className="lb-root lb-wrap">
@@ -633,8 +715,8 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
           timeZone={boatTimeZoneOf(null)}
           count={0}
           onWho={() => undefined}
-          section={section}
-          onSection={setSection}
+          kind={kind}
+          onKind={onKind}
         />
         {phase.kind === 'loading' ? (
           <p role="status" className="lb-muted">
@@ -663,8 +745,9 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
         fetch={paneFetch}
         more={more}
         announcement={announcement}
-        section={section}
-        onSection={setSection}
+        kind={kind}
+        series={series}
+        onKind={onKind}
         onState={changeState}
         onMore={loadMore}
         onRetry={() => {
@@ -681,6 +764,7 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
           settings={settings}
           timeZone={timeZone}
           project={null}
+          kind={kind}
           onSaved={(project) => {
             window.location.assign(projectHref(project.id));
           }}
@@ -697,33 +781,34 @@ export default function LogbookHome({ api: injected }: { api?: LogbookApi }) {
   );
 }
 
-export type LogbookSection = 'projects' | 'maintenance';
-
-const SECTIONS: readonly { id: LogbookSection; label: string }[] = [
-  { id: 'projects', label: 'Projects' },
-  { id: 'maintenance', label: 'Maintenance' },
+const SECTIONS: readonly { id: ProjectKind; label: string }[] = [
+  { id: 'Project', label: 'Projects' },
+  { id: 'Maintenance', label: 'Maintenance' },
 ];
 
 interface HeadingProps {
-  section?: LogbookSection;
-  onSection?: (section: LogbookSection) => void;
+  kind?: ProjectKind;
+  onKind?: (kind: ProjectKind) => void;
   settings: Settings | null;
   state: ListState;
   now: Date;
   timeZone: string;
   count: number;
   onWho: (who: string | null) => void;
+  // A reading was added from the Maintenance page.
+  onReading?: () => void;
 }
 
 function ListHeading({
-  section = 'projects',
-  onSection = () => undefined,
+  kind = 'Project',
+  onKind = () => undefined,
   settings,
   state,
   now,
   timeZone,
   count,
   onWho,
+  onReading,
 }: HeadingProps) {
   const people = settings === null ? [] : assigneesOf(settings);
   const options = [{ key: null, name: 'Everyone' }, ...people];
@@ -739,20 +824,26 @@ function ListHeading({
                 type="radio"
                 name="lb-section"
                 value={entry.id}
-                checked={section === entry.id}
+                checked={kind === entry.id}
                 onChange={() => {
-                  onSection(entry.id);
+                  onKind(entry.id);
                 }}
               />
               {entry.label}
             </label>
           ))}
         </fieldset>
+        {kind === 'Maintenance' && settings?.canEdit === true && (
+          <AddReadingButton
+            timeZone={timeZone}
+            {...(onReading === undefined ? {} : { onSaved: onReading })}
+          />
+        )}
       </div>
       {settings !== null && (
         <div className="lb-head-right">
           <p className="lb-date">
-            {todayLine(now, timeZone)} · {plural(count, 'project')}
+            {todayLine(now, timeZone)} · {plural(count, wordsFor(kind).one)}
           </p>
           <fieldset
             className={
@@ -793,8 +884,10 @@ export function todayLine(now: Date, timeZone: string): string {
 }
 
 interface ViewProps {
-  section?: LogbookSection;
-  onSection?: (section: LogbookSection) => void;
+  kind?: ProjectKind;
+  // One series of jobs is listed, not the kind's usual views.
+  series?: string | null;
+  onKind?: (kind: ProjectKind) => void;
   overview: Overview;
   state: ListState;
   now: Date;
@@ -817,8 +910,9 @@ interface ViewProps {
 // What the landing page draws; money only when settings say so (canSeeMoney,
 // security section 1).
 export function ProjectsView({
-  section = 'projects',
-  onSection = () => undefined,
+  kind = 'Project',
+  series = null,
+  onKind = () => undefined,
   overview,
   state,
   now,
@@ -834,21 +928,26 @@ export function ProjectsView({
   searchApi,
 }: ViewProps) {
   const { settings, pane, dashboard } = overview;
-  const search = useLogbookSearch(searchApi, state.tile);
+  const search = useLogbookSearch(searchApi, state.tile, kind);
+  const words = wordsFor(kind);
+  const jobs = kind === 'Maintenance';
   const searching = search.state.kind !== 'idle';
   const found = search.state.kind === 'done' ? search.state.hits : null;
   const ctx = makeContext(now, timeZone, state.who);
-  const money = settings.canSeeMoney;
+  const money = settings.canSeeMoney && !jobs;
   const idle = fetch.kind === 'idle';
   const list = idle ? visibleInPane(pane, state, ctx) : [];
   const person = assigneeName(settings, state.who);
-  const tileLabel = TILES.find((tile) => tile.id === state.tile)?.label ?? null;
+  const tileLabel =
+    TILES.find((tile) => tile.id === state.tile) === undefined
+      ? null
+      : viewLabel(state, kind);
   const filtering = person !== null || tileLabel !== null;
   const shown = person === null ? pane.total : list.length;
   const filterAnnouncement =
     filtering && idle
       ? [
-          `Showing ${plural(shown, 'project')}`,
+          `Showing ${plural(shown, words.one)}`,
           person === null ? null : `assigned to, or with tasks for, ${person}`,
           tileLabel,
         ]
@@ -864,21 +963,28 @@ export function ProjectsView({
   return (
     <>
       <ListHeading
-        section={section}
-        onSection={onSection}
+        kind={kind}
+        onKind={onKind}
         settings={settings}
         state={state}
         now={now}
         timeZone={timeZone}
         count={pane.total}
         onWho={setWho}
+        {...(onRetry === undefined ? {} : { onReading: onRetry })}
       />
-      <Tiles overview={overview} state={state} onState={onState} />
+      <Tiles overview={overview} state={state} kind={kind} onState={onState} />
+      {series !== null && (
+        <p className="lb-filter-note">
+          Showing one series of jobs, every time it came due.{' '}
+          <a href={JOBS_HREF}>Show all jobs</a>
+        </p>
+      )}
       <div className="lb-split">
         <section className="lb-panel lb-list" aria-labelledby={LIST_HEADING_ID}>
           <div className="lb-panel-head">
             <h2 id={LIST_HEADING_ID} tabIndex={-1}>
-              All projects
+              {words.all}
             </h2>
             {!searching && (
               <label className="lb-ctl lb-sort-phone">
@@ -894,7 +1000,7 @@ export function ProjectsView({
                   }}
                 >
                   <option value="">Default order</option>
-                  {sortOptions(money).map((option) => (
+                  {sortOptions(money, kind).map((option) => (
                     <option key={option.key} value={option.key}>
                       {option.label}
                     </option>
@@ -913,14 +1019,16 @@ export function ProjectsView({
                 Back to default order
               </button>
             )}
-            {searchApi !== undefined && <SearchBox search={search} />}
+            {searchApi !== undefined && (
+              <SearchBox search={search} kind={kind} />
+            )}
             {settings.canEdit && (
               <button
                 type="button"
                 className="lb-btn lb-small"
                 onClick={onCreate}
               >
-                <Icon name="plus" /> New project
+                <Icon name="plus" /> {words.add}
               </button>
             )}
           </div>
@@ -938,7 +1046,8 @@ export function ProjectsView({
                   : `Showing ${String(list.length)} of the ${String(pane.items.length)} loaded`}
               {person !== null && (
                 <>
-                  {' · '}Projects assigned to, or with tasks for,{' '}
+                  {' · '}
+                  {jobs ? 'Jobs' : 'Projects'} assigned to, or with tasks for,{' '}
                   <strong>{person}</strong>
                 </>
               )}
@@ -978,11 +1087,12 @@ export function ProjectsView({
               />
             </div>
           )}
-          {searching && <SearchNote state={search.state} />}
+          {searching && <SearchNote state={search.state} kind={kind} />}
           {found !== null && found.items.length > 0 && (
             <ProjectTable
               list={found.items}
               settings={settings}
+              kind={kind}
               ctx={ctx}
               now={now}
               state={state}
@@ -997,18 +1107,21 @@ export function ProjectsView({
             <ProjectTable
               list={list}
               settings={settings}
+              kind={kind}
               ctx={ctx}
               now={now}
               state={state}
               person={person}
               empty={
                 fetch.kind === 'loading'
-                  ? 'Loading projects…'
+                  ? `Loading ${words.many}…`
                   : fetch.kind === 'failed'
-                    ? 'The projects could not be loaded.'
+                    ? `The ${words.many} could not be loaded.`
                     : pane.total === 0
-                      ? 'No projects match.'
-                      : 'No loaded projects match.'
+                      ? jobs && state.tile === null && series === null
+                        ? `No jobs yet.${settings.canEdit ? ' Use “Add a job” to add the first.' : ''}`
+                        : `No ${words.many} match.`
+                      : `No loaded ${words.many} match.`
               }
               onState={onState}
               {...(onOpen === undefined ? {} : { onOpen })}
@@ -1020,7 +1133,8 @@ export function ProjectsView({
             onMore !== undefined && (
               <MoreControl
                 pane={pane}
-                label={viewLabel(state)}
+                label={viewLabel(state, kind)}
+                noun={words.many}
                 status={more}
                 auto={person === null}
                 onMore={onMore}
@@ -1030,6 +1144,7 @@ export function ProjectsView({
         <Pane
           recent={recentlyUpdated(dashboard, pane, state.who)}
           totals={money ? moneyTotals(dashboard) : null}
+          kind={kind}
           ctx={ctx}
           now={now}
           {...(onOpen === undefined ? {} : { onOpen })}
@@ -1042,6 +1157,7 @@ export function ProjectsView({
 interface MoreProps {
   pane: Pane;
   label: string;
+  noun: string;
   status: MoreStatus;
   // Load as the end of the list scrolls into view. Off while Tasks for narrows
   // the list, so a short filtered list doesn't keep loading page after page.
@@ -1052,7 +1168,7 @@ interface MoreProps {
 // A visible Load more button (keyboard and screen readers), plus an unseen
 // marker that loads the next page when scrolled into view. Neither moves focus
 // unless the person pressed the button.
-function MoreControl({ pane, label, status, auto, onMore }: MoreProps) {
+function MoreControl({ pane, label, noun, status, auto, onMore }: MoreProps) {
   const marker = useRef<HTMLDivElement>(null);
   const loaded = pane.items.length;
   const failed = status.failure !== null;
@@ -1094,7 +1210,10 @@ function MoreControl({ pane, label, status, auto, onMore }: MoreProps) {
         }}
       >
         {status.loading ? 'Loading…' : 'Load more'}
-        <span className="sr-only"> projects in {label}</span>
+        <span className="sr-only">
+          {' '}
+          {noun} in {label}
+        </span>
       </button>
       {status.failure !== null && (
         <FailureNote
@@ -1110,6 +1229,7 @@ function MoreControl({ pane, label, status, auto, onMore }: MoreProps) {
 }
 
 interface TilesProps {
+  kind: ProjectKind;
   overview: Overview;
   state: ListState;
   onState: (state: ListState) => void;
@@ -1117,8 +1237,8 @@ interface TilesProps {
 
 // The counts are the whole vessel's, from the dashboard, never from the rows
 // loaded.
-function Tiles({ overview, state, onState }: TilesProps) {
-  const counts = tileCounts(overview.dashboard);
+function Tiles({ overview, state, kind, onState }: TilesProps) {
+  const counts = tileCounts(overview.dashboard, kind);
   const toggle = (id: TileId) => {
     onState({ ...state, tile: state.tile === id ? null : id });
   };
@@ -1157,6 +1277,7 @@ function Tiles({ overview, state, onState }: TilesProps) {
 interface TableProps {
   list: readonly ProjectSummary[];
   settings: Settings;
+  kind: ProjectKind;
   ctx: Context;
   now: Date;
   state: ListState;
@@ -1172,6 +1293,7 @@ interface TableProps {
 function ProjectTable({
   list,
   settings,
+  kind,
   ctx,
   now,
   state,
@@ -1181,17 +1303,22 @@ function ProjectTable({
   onState,
   onOpen,
 }: TableProps) {
-  const money = settings.canSeeMoney;
+  const jobs = kind === 'Maintenance';
+  const money = settings.canSeeMoney && !jobs;
   const columns: { key: SortKey | 'notes'; label: string; cls: string }[] = [
-    { key: 'title', label: 'Project', cls: 'title' },
+    { key: 'title', label: jobs ? 'Job' : 'Project', cls: 'title' },
     { key: 'status', label: 'Status', cls: 'status' },
     { key: 'priority', label: 'Priority', cls: 'prio' },
     { key: 'tasks', label: 'Tasks', cls: 'tasks' },
-    {
-      key: 'next',
-      label: person === null ? 'Next task' : `Next task (${person})`,
-      cls: 'next',
-    },
+    ...(jobs
+      ? []
+      : [
+          {
+            key: 'next' as const,
+            label: person === null ? 'Next task' : `Next task (${person})`,
+            cls: 'next',
+          },
+        ]),
     { key: 'due', label: 'Due', cls: 'due' },
     { key: 'notes', label: 'Notes', cls: 'notes' },
     { key: 'updated', label: 'Updated', cls: 'updated' },
@@ -1260,6 +1387,7 @@ function ProjectTable({
         )}
         {list.map((summary) => {
           const { project, tasks } = summary;
+          const job = jobs ? jobOf(project) : null;
           const next = nextTask(summary, ctx);
           const projectMoney = money ? project.money : null;
           const hasBudget =
@@ -1302,7 +1430,7 @@ function ProjectTable({
                 )}
               </td>
               <td className="lb-c-status">
-                <StatusChip status={project.status} />
+                <StatusChip status={project.status} kind={kind} />
               </td>
               <td className="lb-c-prio">
                 <PriorityTag priority={project.priority} />
@@ -1321,45 +1449,56 @@ function ProjectTable({
                   />
                 </span>
               </td>
-              <td className="lb-c-next">
-                {next?.dueDate ? (
-                  <span className="lb-next">
-                    <span>
-                      <span className="lb-phone-only">Next task </span>
-                      <span className="lb-num">
-                        {formatDay(next.dueDate, ctx.timeZone, now)}
+              {!jobs && (
+                <td className="lb-c-next">
+                  {next?.dueDate ? (
+                    <span className="lb-next">
+                      <span>
+                        <span className="lb-phone-only">Next task </span>
+                        <span className="lb-num">
+                          {formatDay(next.dueDate, ctx.timeZone, now)}
+                        </span>
                       </span>
+                      <TimingTag
+                        timing={taskTiming(
+                          next,
+                          project,
+                          ctx.today,
+                          ctx.timeZone,
+                        )}
+                      />
                     </span>
-                    <TimingTag
-                      timing={taskTiming(
-                        next,
-                        project,
-                        ctx.today,
-                        ctx.timeZone,
-                      )}
-                    />
-                  </span>
-                ) : (
-                  <span className="lb-muted">
-                    —<span className="sr-only">nothing due</span>
-                  </span>
-                )}
-              </td>
+                  ) : (
+                    <span className="lb-muted">
+                      —<span className="sr-only">nothing due</span>
+                    </span>
+                  )}
+                </td>
+              )}
               <td className="lb-c-due">
                 {project.dueDate === null ? (
                   <span className="lb-muted">No due date</span>
                 ) : (
                   <span className="lb-next">
                     <span>
-                      <span className="lb-phone-only">Project due </span>
+                      <span className="lb-phone-only">
+                        {jobs ? 'Job' : 'Project'} due{' '}
+                      </span>
                       <span className="lb-num">
                         {formatDay(project.dueDate, ctx.timeZone, now)}
                       </span>
                     </span>
                     <TimingTag
-                      timing={projectTiming(project, ctx.today, ctx.timeZone)}
+                      timing={
+                        job === null
+                          ? projectTiming(project, ctx.today, ctx.timeZone)
+                          : jobTiming(job, isOpen(project))
+                      }
                     />
                   </span>
+                )}
+                {job !== null && dueByMeterText(job) !== null && (
+                  <span className="lb-cat">{dueByMeterText(job)}</span>
                 )}
               </td>
               <td className="lb-c-notes">
@@ -1413,6 +1552,7 @@ function ProjectTable({
 }
 
 interface PaneProps {
+  kind: ProjectKind;
   recent: readonly RecentProject[];
   // Null when the settings hide money (Crew): the panel isn't drawn at all.
   totals: readonly MoneyTotals[] | null;
@@ -1421,7 +1561,7 @@ interface PaneProps {
   onOpen?: (projectId: string) => void;
 }
 
-function Pane({ recent, totals, ctx, now, onOpen }: PaneProps) {
+function Pane({ kind, recent, totals, ctx, now, onOpen }: PaneProps) {
   return (
     <div className="lb-pane">
       {totals !== null && (
@@ -1482,7 +1622,7 @@ function Pane({ recent, totals, ctx, now, onOpen }: PaneProps) {
                 {project.title}
               </a>
               <span className="lb-meta">
-                <StatusChip status={project.status} />
+                <StatusChip status={project.status} kind={kind} />
                 <span>{agoText(lastActivity, ctx.timeZone, now)}</span>
               </span>
               {project.status === 'Blocked' && (

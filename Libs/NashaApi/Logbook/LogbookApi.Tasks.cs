@@ -68,6 +68,26 @@ public sealed partial class LogbookApi
         }
 
         ProjectTask task = built.Value;
+        Result<Versioned<Project>> owner = await store.GetProjectAsync(
+            task.VesselId,
+            task.ProjectId,
+            cancellationToken
+        );
+        if (owner.IsFailure)
+        {
+            return owner.Error;
+        }
+
+        Result tasksFit = await CheckRepeatedTasksAsync(
+            owner.Value.Value,
+            addingOne: true,
+            cancellationToken
+        );
+        if (tasksFit.IsFailure)
+        {
+            return tasksFit.Error;
+        }
+
         Result<Versioned<ProjectTask>> created = await store.CreateTaskAsync(
             task,
             cancellationToken

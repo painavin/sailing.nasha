@@ -32,6 +32,7 @@ using Microsoft.Azure.Cosmos;
 using Microsoft.Extensions.Options;
 using NashaApi.Apis;
 using NashaLib.Common;
+using NashaLib.Logbook;
 using NashaLib.Readings;
 using NashaWeb.Helpers;
 using Xunit;
@@ -259,15 +260,16 @@ public sealed class ReadingsDocumentFacts
                 )
             )
         )!;
-        var routes = config["routes"]!
-            .AsArray()
-            .Select(route =>
-                (
-                    Route: (string)route!["route"]!,
-                    Cache: (string?)route["headers"]?["Cache-Control"]
+        System.Collections.Generic.List<(string Route, string? Cache)> routes =
+            config["routes"]!
+                .AsArray()
+                .Select(route =>
+                    (
+                        Route: (string)route!["route"]!,
+                        Cache: (string?)route["headers"]?["Cache-Control"]
+                    )
                 )
-            )
-            .ToList();
+                .ToList();
 
         int readingsIdx = routes.FindIndex(route =>
             route.Route == "/api/readings"
@@ -397,11 +399,11 @@ public sealed class ReadingsDocumentFacts
     }
 
     [Fact]
-    public void TheRegistrationGivesTheNotUsedAnswerAndTheReader()
+    public void TheRegistrationGivesTheLogbooksUsageAnswerAndTheReader()
     {
         using ApiHarness harness = new();
 
-        Assert.IsType<NotUsedReadingsUsage>(harness.Get<IReadingsUsage>());
+        Assert.IsType<LogbookReadingsUsage>(harness.Get<IReadingsUsage>());
         Assert.IsType<ReadingsReader>(harness.Get<IReadingsReader>());
         Assert.NotNull(harness.Get<ReadingsFeed>());
     }

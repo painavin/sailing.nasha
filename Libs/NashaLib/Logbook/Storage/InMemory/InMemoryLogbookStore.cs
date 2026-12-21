@@ -234,13 +234,17 @@ public sealed class InMemoryLogbookStore : ILogbookStore
 
     public Task<LogbookSearchData> ReadSearchDataAsync(
         string vesselId,
+        ProjectKind kind,
         CancellationToken cancellationToken
     )
     {
         lock (_gate)
         {
             List<Versioned<Project>> projects = _projects
-                .Where(entry => entry.Key.VesselId == vesselId)
+                .Where(entry =>
+                    entry.Key.VesselId == vesselId
+                    && entry.Value.Value.Kind == kind
+                )
                 .Select(entry => entry.Value)
                 .OrderBy(project => project.Value.Id, StringComparer.Ordinal)
                 .ToList();
@@ -383,6 +387,76 @@ public sealed class InMemoryLogbookStore : ILogbookStore
             Versioned<Project> stored = new(project, NextETag());
             _projects[key] = stored;
             return Task.FromResult(Result.Success(stored));
+        }
+    }
+
+    public Task<Result<ProjectWithNext>> ReplaceProjectWithNextAsync(
+        Project project,
+        string ifMatch,
+        NextJobPlan next,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentNullException.ThrowIfNull(next);
+
+        lock (_gate)
+        {
+            (string VesselId, string Id) key = (project.VesselId, project.Id);
+            (string VesselId, string Id) nextKey = (
+                next.Job.VesselId,
+                next.Job.Id
+            );
+            if (!_projects.TryGetValue(key, out Versioned<Project>? current))
+            {
+                return Task.FromResult(
+                    Result.Failure<ProjectWithNext>(ProjectNotFound(project.Id))
+                );
+            }
+
+            if (current.ETag != ifMatch)
+            {
+                return Task.FromResult(
+                    Result.Failure<ProjectWithNext>(Changed())
+                );
+            }
+
+            if (next.Tasks.Count > MaintenanceLimits.MaxRepeatedTasks)
+            {
+                return Task.FromResult(
+                    Result.Failure<ProjectWithNext>(
+                        LogbookStoreErrors.TooMany(
+                            "tasks to repeat",
+                            MaintenanceLimits.MaxRepeatedTasks
+                        )
+                    )
+                );
+            }
+
+            if (_projects.ContainsKey(nextKey))
+            {
+                return Task.FromResult(
+                    Result.Failure<ProjectWithNext>(
+                        LogbookStoreErrors.AlreadyExists("Project", next.Job.Id)
+                    )
+                );
+            }
+
+            Versioned<Project> stored = new(project, NextETag());
+            Versioned<Project> created = new(next.Job, NextETag());
+            _projects[key] = stored;
+            _projects[nextKey] = created;
+            foreach (ProjectTask task in next.Tasks)
+            {
+                _tasks[(task.VesselId, task.ProjectId, task.Id)] = new(
+                    task,
+                    NextETag()
+                );
+            }
+
+            return Task.FromResult(
+                Result.Success(new ProjectWithNext(stored, created))
+            );
         }
     }
 
@@ -817,10 +891,7 @@ public sealed class InMemoryLogbookStore : ILogbookStore
         _projects
             .Where(entry =>
                 entry.Key.VesselId == vesselId
-                && filter.Matches(
-                    entry.Value.Value.Status,
-                    entry.Value.Value.Priority
-                )
+                && filter.Matches(entry.Value.Value)
             )
             .Select(entry => entry.Value);
 

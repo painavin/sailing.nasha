@@ -33,11 +33,11 @@ public class DocumentReadingsStore : IReadingsStore
 {
     public const int MaxAttempts = 3;
 
-    private readonly IReadingDocuments documents;
+    private readonly IReadingDocuments _documents;
 
     internal DocumentReadingsStore(IReadingDocuments documents)
     {
-        this.documents = documents
+        _documents = documents
             ?? throw new ArgumentNullException(nameof(documents));
     }
 
@@ -46,10 +46,11 @@ public class DocumentReadingsStore : IReadingsStore
         CancellationToken cancellationToken
     )
     {
-        IReadOnlyList<StoredReadingDocument> found = await documents.QueryAsync(
-            new ReadingDocQuery(vesselId, ReadingQueryKind.Series),
-            cancellationToken
-        );
+        IReadOnlyList<StoredReadingDocument> found =
+            await _documents.QueryAsync(
+                new ReadingDocQuery(vesselId, ReadingQueryKind.Series),
+                cancellationToken
+            );
         return
         [
             .. found
@@ -64,7 +65,7 @@ public class DocumentReadingsStore : IReadingsStore
         string seriesId,
         CancellationToken cancellationToken
     ) =>
-        await documents.ReadAsync(
+        await _documents.ReadAsync(
             vesselId,
             ReadingIds.ForSeries(seriesId),
             cancellationToken
@@ -80,7 +81,7 @@ public class DocumentReadingsStore : IReadingsStore
     {
         ArgumentNullException.ThrowIfNull(series);
 
-        ReadingWriteStatus status = await documents.CreateAsync(
+        ReadingWriteStatus status = await _documents.CreateAsync(
             series.VesselId,
             ReadingDocumentMapping.ToDocument(series),
             cancellationToken
@@ -102,7 +103,7 @@ public class DocumentReadingsStore : IReadingsStore
         string id = ReadingIds.ForSeries(seriesId);
         for (int attempt = 0; attempt < MaxAttempts; attempt++)
         {
-            StoredReadingDocument? stored = await documents.ReadAsync(
+            StoredReadingDocument? stored = await _documents.ReadAsync(
                 vesselId,
                 id,
                 cancellationToken
@@ -121,7 +122,7 @@ public class DocumentReadingsStore : IReadingsStore
                 return changed;
             }
 
-            ReadingWriteStatus status = await documents.ReplaceAsync(
+            ReadingWriteStatus status = await _documents.ReplaceAsync(
                 vesselId,
                 ReadingDocumentMapping.ToDocument(changed.Value),
                 stored.Version,
@@ -149,7 +150,7 @@ public class DocumentReadingsStore : IReadingsStore
     {
         ArgumentNullException.ThrowIfNull(reading);
 
-        return await documents.CreateAsync(
+        return await _documents.CreateAsync(
                 reading.VesselId,
                 ReadingDocumentMapping.ToDocument(reading, ttlSeconds),
                 cancellationToken
@@ -167,7 +168,7 @@ public class DocumentReadingsStore : IReadingsStore
         string hourId = ReadingIds.ForHour(point.SeriesId, point.At);
         for (int attempt = 0; attempt < MaxAttempts; attempt++)
         {
-            StoredReadingDocument? stored = await documents.ReadAsync(
+            StoredReadingDocument? stored = await _documents.ReadAsync(
                 point.VesselId,
                 hourId,
                 cancellationToken
@@ -175,7 +176,7 @@ public class DocumentReadingsStore : IReadingsStore
             ReadingWriteStatus status;
             if (stored is null)
             {
-                status = await documents.CreateAsync(
+                status = await _documents.CreateAsync(
                     point.VesselId,
                     ReadingDocumentMapping.ToHourDocument(point, ttlSeconds),
                     cancellationToken
@@ -189,7 +190,7 @@ public class DocumentReadingsStore : IReadingsStore
                     return false;
                 }
 
-                status = await documents.ReplaceAsync(
+                status = await _documents.ReplaceAsync(
                     point.VesselId,
                     hour,
                     stored.Version,
@@ -222,7 +223,7 @@ public class DocumentReadingsStore : IReadingsStore
         );
         for (int attempt = 0; attempt < MaxAttempts; attempt++)
         {
-            StoredReadingDocument? stored = await documents.ReadAsync(
+            StoredReadingDocument? stored = await _documents.ReadAsync(
                 vesselId,
                 isPoint ? ReadingIds.ForHour(pointSeries, pointAt) : readingId,
                 cancellationToken
@@ -245,7 +246,7 @@ public class DocumentReadingsStore : IReadingsStore
                 body["value"] = value;
             }
 
-            ReadingWriteStatus status = await documents.ReplaceAsync(
+            ReadingWriteStatus status = await _documents.ReplaceAsync(
                 vesselId,
                 body,
                 stored.Version,
@@ -295,18 +296,19 @@ public class DocumentReadingsStore : IReadingsStore
             afterId = id;
         }
 
-        IReadOnlyList<StoredReadingDocument> found = await documents.QueryAsync(
-            new ReadingDocQuery(query.VesselId, ReadingQueryKind.Readings)
-            {
-                SeriesId = query.SeriesId,
-                From = query.From,
-                To = query.To,
-                AfterAt = afterAt,
-                AfterId = afterId,
-                Limit = limit + 1,
-            },
-            cancellationToken
-        );
+        IReadOnlyList<StoredReadingDocument> found =
+            await _documents.QueryAsync(
+                new ReadingDocQuery(query.VesselId, ReadingQueryKind.Readings)
+                {
+                    SeriesId = query.SeriesId,
+                    From = query.From,
+                    To = query.To,
+                    AfterAt = afterAt,
+                    AfterId = afterId,
+                    Limit = limit + 1,
+                },
+                cancellationToken
+            );
         List<Reading> items =
         [
             .. found
@@ -351,16 +353,17 @@ public class DocumentReadingsStore : IReadingsStore
             to = cap;
         }
 
-        IReadOnlyList<StoredReadingDocument> hours = await documents.QueryAsync(
-            new ReadingDocQuery(query.VesselId, ReadingQueryKind.Readings)
-            {
-                SeriesId = query.SeriesId,
-                From = query.From?.AddHours(-1),
-                To = to,
-                Limit = limit + 1,
-            },
-            cancellationToken
-        );
+        IReadOnlyList<StoredReadingDocument> hours =
+            await _documents.QueryAsync(
+                new ReadingDocQuery(query.VesselId, ReadingQueryKind.Readings)
+                {
+                    SeriesId = query.SeriesId,
+                    From = query.From?.AddHours(-1),
+                    To = to,
+                    Limit = limit + 1,
+                },
+                cancellationToken
+            );
         List<Reading> points =
         [
             .. hours
@@ -389,7 +392,7 @@ public class DocumentReadingsStore : IReadingsStore
     )
     {
         if (
-            await documents.ReadAsync(
+            await _documents.ReadAsync(
                 vesselId,
                 ReadingIds.ForSeries(seriesId),
                 cancellationToken
@@ -403,7 +406,7 @@ public class DocumentReadingsStore : IReadingsStore
         while (true)
         {
             IReadOnlyList<StoredReadingDocument> ids =
-                await documents.QueryAsync(
+                await _documents.QueryAsync(
                     new ReadingDocQuery(vesselId, ReadingQueryKind.ReadingIds)
                     {
                         SeriesId = seriesId,
@@ -416,7 +419,7 @@ public class DocumentReadingsStore : IReadingsStore
                 break;
             }
 
-            await documents.DeleteBatchAsync(
+            await _documents.DeleteBatchAsync(
                 vesselId,
                 [
                     .. ids.Select(stored =>
@@ -430,7 +433,7 @@ public class DocumentReadingsStore : IReadingsStore
         }
 
         // The series last: until then it can be asked again.
-        await documents.DeleteAsync(
+        await _documents.DeleteAsync(
             vesselId,
             ReadingIds.ForSeries(seriesId),
             cancellationToken
@@ -442,7 +445,7 @@ public class DocumentReadingsStore : IReadingsStore
         string vesselId,
         CancellationToken cancellationToken
     ) =>
-        await documents.ReadAsync(
+        await _documents.ReadAsync(
             vesselId,
             ReadingDocumentMapping.MetaId,
             cancellationToken
@@ -461,7 +464,7 @@ public class DocumentReadingsStore : IReadingsStore
 
         for (int attempt = 0; attempt < MaxAttempts; attempt++)
         {
-            StoredReadingDocument? stored = await documents.ReadAsync(
+            StoredReadingDocument? stored = await _documents.ReadAsync(
                 vesselId,
                 ReadingDocumentMapping.MetaId,
                 cancellationToken
@@ -477,12 +480,12 @@ public class DocumentReadingsStore : IReadingsStore
 
             JsonObject document = ReadingDocumentMapping.ToDocument(changed);
             ReadingWriteStatus status = stored is null
-                ? await documents.CreateAsync(
+                ? await _documents.CreateAsync(
                     vesselId,
                     document,
                     cancellationToken
                 )
-                : await documents.ReplaceAsync(
+                : await _documents.ReplaceAsync(
                     vesselId,
                     document,
                     stored.Version,

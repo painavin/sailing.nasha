@@ -158,8 +158,6 @@ public sealed class RunLockArchitectureFacts
             "Nasha:Cameras:PublicResolution",
             "Nasha:Cameras:SnapshotMinutes",
             "Nasha:Cameras:YouTubeLive",
-            "Nasha:Maintenance:DueBy",
-            "Nasha:Maintenance:RemindDays",
             "Nasha:Map:TimelapseOverlays",
             "Nasha:Tracking:FastStoreDays",
             "Nasha:Tracking:PollMinutes"
@@ -185,7 +183,8 @@ public sealed class RunLockArchitectureFacts
             "Nasha:Logbook:LatestNotes",
             "Nasha:Logbook:MaxPageSize",
             "Nasha:Logbook:OpenSectionLimit",
-            "Nasha:Logbook:PlannedPageSize"
+            "Nasha:Logbook:PlannedPageSize",
+            "Nasha:Maintenance:RemindDays"
         );
         Allow(
             "Photos and files; no run reads them.",

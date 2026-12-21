@@ -20,6 +20,7 @@
  *
  */
 using System.Collections.Generic;
+using System.Linq;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Options;
@@ -127,5 +128,28 @@ public class LogbookOptionsFacts
                     ["Nasha:Logbook:BoatTimeZone"] = zone,
                 }
             )
+        );
+
+    private static ValidateOptionsResult Validate(LogbookOptions options) =>
+        new LogbookOptionsValidator().Validate(null, options);
+
+    [Fact]
+    public void TheDefaultRemindDaysAreValid()
+    {
+        LogbookOptions options = Bind(new Dictionary<string, string?>());
+
+        Assert.Equal(14, options.RemindDays);
+        Assert.True(Validate(options).Succeeded);
+    }
+
+    [Theory]
+    [InlineData(1, true)]
+    [InlineData(LogbookOptions.MaxRemindDays, true)]
+    [InlineData(0, false)]
+    [InlineData(LogbookOptions.MaxRemindDays + 1, false)]
+    public void RemindDaysAreFromOneToTheMaximum(int days, bool valid) =>
+        Assert.Equal(
+            valid,
+            Validate(new LogbookOptions { RemindDays = days }).Succeeded
         );
 }

@@ -155,6 +155,88 @@ internal sealed class SqliteLogbookDocuments : ILogbookDocuments
             );
     }
 
+    public async Task<BatchWrite> ReplaceAndCreateAsync(
+        string vesselId,
+        JsonObject replacement,
+        string ifMatch,
+        IReadOnlyList<JsonObject> creations,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(replacement);
+        ArgumentNullException.ThrowIfNull(ifMatch);
+        ArgumentNullException.ThrowIfNull(creations);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(
+            creations.Count + 1,
+            ILogbookDocuments.MaxBatchOperations
+        );
+
+        await using SqliteConnection connection = await _database.OpenAsync(
+            cancellationToken
+        );
+        // IMMEDIATE takes the write lock now, so the checks and the writes
+        // can't be split by another writer.
+        await ExecuteAsync(connection, "BEGIN IMMEDIATE", cancellationToken);
+        try
+        {
+            string replacedETag = NewETag();
+            await using SqliteCommand update = connection.CreateCommand();
+            update.CommandText = """
+                UPDATE documents SET type = @type, project_id = @project, etag = @etag, updated_at = @at, body = @body
+                WHERE vessel_id = @vessel AND id = @id AND etag = @ifMatch
+                """;
+            AddDocumentParameters(update, vesselId, replacement, replacedETag);
+            update.Parameters.AddWithValue("@ifMatch", ifMatch);
+            if (await update.ExecuteNonQueryAsync(cancellationToken) != 1)
+            {
+                DocumentWrite why = await WhyNotWrittenAsync(
+                    connection,
+                    vesselId,
+                    IdOf(replacement),
+                    cancellationToken
+                );
+                await ExecuteAsync(
+                    connection,
+                    "ROLLBACK",
+                    CancellationToken.None
+                );
+                return new BatchWrite(why.Status);
+            }
+
+            List<string> etags = [replacedETag];
+            foreach (JsonObject creation in creations)
+            {
+                string etag = NewETag();
+                await using SqliteCommand insert = connection.CreateCommand();
+                insert.CommandText = """
+                    INSERT INTO documents (vessel_id, id, type, project_id, etag, updated_at, body)
+                    VALUES (@vessel, @id, @type, @project, @etag, @at, @body)
+                    ON CONFLICT (vessel_id, id) DO NOTHING
+                    """;
+                AddDocumentParameters(insert, vesselId, creation, etag);
+                if (await insert.ExecuteNonQueryAsync(cancellationToken) != 1)
+                {
+                    await ExecuteAsync(
+                        connection,
+                        "ROLLBACK",
+                        CancellationToken.None
+                    );
+                    return new BatchWrite(DocumentStatus.AlreadyExists);
+                }
+
+                etags.Add(etag);
+            }
+
+            await ExecuteAsync(connection, "COMMIT", cancellationToken);
+            return new BatchWrite(DocumentStatus.Ok, etags);
+        }
+        catch
+        {
+            await TryRollbackAsync(connection);
+            throw;
+        }
+    }
+
     public async Task<DocumentWrite> DeleteBatchAsync(
         string vesselId,
         IReadOnlyList<string> ids,
@@ -518,9 +600,11 @@ internal sealed class SqliteLogbookDocuments : ILogbookDocuments
 
     private static bool MatchesFilter(JsonObject body, ProjectFilter? filter) =>
         filter is null
-        || filter.Matches(
-            Enum.Parse<ProjectStatus>((string)body["status"]!),
-            Enum.Parse<ProjectPriority>((string)body["priority"]!)
+        || (
+            filter.Matches(
+                Enum.Parse<ProjectStatus>((string)body["status"]!),
+                Enum.Parse<ProjectPriority>((string)body["priority"]!)
+            ) && CosmosDocumentMapping.MatchesKindAndSeries(body, filter)
         );
 
     // As Cosmos does: system properties are added on the way out, never stored

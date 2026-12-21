@@ -46,6 +46,7 @@ public sealed class GetLogbookDashboard(
             await logbookApi.GetDashboardAsync(
                 principal,
                 vesselId,
+                request.Query[LogbookRoutes.KindParameter],
                 cancellationToken
             ),
             principal

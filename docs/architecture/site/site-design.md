@@ -1,7 +1,7 @@
 # SV Nasha — Site design
 
 > Feature: [Brand and themes](../../features.md#brand-and-themes), [Tabs and header](../../features.md#tabs-and-header), [Landing page and Our Story](../../features.md#landing-page-and-our-story).
-> Last updated: 2026-12-21 (the logbook Projects and Maintenance buttons; the Boat page card and the Locker pages) (§8 the tab bar arrows and reduced motion; earlier: the logbook search box, Where we are one view, header account from /.auth/me)
+> Last updated: 2026-12-21 (the logbook Maintenance view; the logbook Projects and Maintenance buttons; the Boat page card and the Locker pages) (§8 the tab bar arrows and reduced motion; earlier: the logbook search box, Where we are one view, header account from /.auth/me)
 
 The look of the public site: brand tokens, type, the light and dark themes, the interim brand assets, the header with its tabs and account menu, and the tab pages.
 It follows page 4 of Shannon's PDF (never pages 6 and 7) and light and dark on every page ([brand and themes](../../features.md#brand-and-themes)).
@@ -335,8 +335,16 @@ Nothing imports from `docs/site-design/prototypes/`.
 
 | Route | Island | What it shows |
 |---|---|---|
-| `/logbook/` | `LogbookHome.tsx` | Seven count tiles, the **Tasks for** switch, **All projects** (one sortable list), a side pane with **Money** above **Recently updated**, and, above them, the **Projects** and **Maintenance** buttons beside the **Tasks for** switch (Maintenance says it is coming soon) (details in the list below the table) |
+| `/logbook/` | `LogbookHome.tsx` | Seven count tiles, the **Tasks for** switch, **All projects** (one sortable list), a side pane with **Money** above **Recently updated**, and, above them, the **Projects** and **Maintenance** buttons beside the **Tasks for** switch (Maintenance shows the same page for jobs, see "The Maintenance view" below) (details in the list below the table) |
 | `/logbook/project/?id=<id>` | `ProjectPage.tsx` | One project: status and priority, the **Blocked because** box, the four dates (created, started, finished, due) with overdue flags, tasks, Money for Editor and Owner, and the notes log |
+
+**The Maintenance view** ([maintenance](../logbook/maintenance.md#7-the-site)) is the same page with a kind: `LogbookHome` reads `?kind=maintenance` (and `series=<id>`) and mounts one `ScopedHome` per kind, so nothing of one kind is drawn for the other. Jobs are not kept in the remembered list snapshot.
+
+- **Wording** is one helper, `data/kind.ts` (`wordsFor`, `statusLabel`): Cancelled reads "Skipped", "All projects" reads "All jobs", the button reads "Add a job". The stored names do not change.
+- **Calls** carry the kind (`kindQuery()` in `data/logbook-api.ts`: `kind=Maintenance`, and `series` for one series, sent only for jobs, so project requests are unchanged); the generated query types are swapped in once the server stream's regeneration lands.
+- **Rows** show the due date with an Overdue or Due soon chip (the server's `maintenance.overdue` and `dueSoon`) and "Due at 4370.5, 70.5 to go" for a meter job; there is no budget column and no Next task column. The Overdue card counts the overdue jobs.
+- **The job form** is `ProjectFormDialog` with the repeat rule (`repeatDays`, `remindDays`) and, when the Owner has listed meters, the meter, `repeatUsage`, `remindUsage` and `dueReading` in place of the budget. Completing a job is the same edit: Status Complete, Date done (today by default) and, for a meter job, the reading box (`doneReading`).
+- **A job's page** shows the repeat rule, the meter and its current reading, the chip, and "Earlier jobs in this series" (the list with `series`, view All).
 
 The `/logbook/` page shows:
 

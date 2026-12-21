@@ -101,7 +101,7 @@ public static class ReadingsServices
 
         services.TryAddSingleton<IReadingsReader, ReadingsReader>();
 
-        // Phase 3 replaces this with the logbook's own answer.
+        // The logbook registers its own answer first and wins.
         services.TryAddSingleton<IReadingsUsage, NotUsedReadingsUsage>();
         services.TryAddSingleton<ReadingsWriter>();
         services.TryAddSingleton<ReadingsRecorder>();

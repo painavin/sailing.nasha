@@ -68,6 +68,9 @@ describe('matchedText', () => {
     );
     expect(matchedText(['Task'])).toBe('its tasks');
     expect(matchedText([])).toBe('');
+    expect(matchedText(['Project', 'Note'], 'Maintenance')).toBe(
+      'the job and its notes',
+    );
   });
 });
 

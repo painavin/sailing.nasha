@@ -42,7 +42,10 @@ public sealed class SearchLogbook(PrincipalReader reader, LogbookApi logbookApi)
         SearchLogbookQuery query = new(
             vesselId,
             request.Query[LogbookRoutes.QueryParameter]
-        );
+        )
+        {
+            Kind = request.Query[LogbookRoutes.KindParameter],
+        };
         return LogbookHttp.ToHttp(
             await logbookApi.SearchAsync(principal, query, cancellationToken),
             principal

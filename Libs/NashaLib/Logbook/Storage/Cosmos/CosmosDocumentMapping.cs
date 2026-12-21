@@ -177,6 +177,38 @@ internal static class CosmosDocumentMapping
 
     public static string ProjectIdOf(JsonObject row) => Text(row, "projectId");
 
+    // A filter sees one kind (no kind stored: Project) and, if it names one,
+    // one series; no filter sees everything. The in-memory queries of the
+    // SQLite store and the test fake use it, as Cosmos's text does.
+    public static bool MatchesKindAndSeries(
+        JsonObject body,
+        ProjectFilter? filter
+    )
+    {
+        ArgumentNullException.ThrowIfNull(body);
+
+        if (filter is null)
+        {
+            return true;
+        }
+
+        ProjectKind kind =
+            body["kind"] is JsonValue value
+            && value.TryGetValue(out string? name)
+            && Enum.TryParse(name, out ProjectKind parsed)
+                ? parsed
+                : ProjectKind.Project;
+        return kind == filter.Kind
+            && (
+                filter.SeriesId is null
+                || (string?)body["maintenance"]?["seriesId"] == filter.SeriesId
+            )
+            && (
+                filter.MeterId is null
+                || (string?)body["maintenance"]?["meterId"] == filter.MeterId
+            );
+    }
+
     // From the NoteTallies projection: the attachments' kind and money flag are
     // all it needs.
     public static IReadOnlyList<NoteAttachment> AttachmentsOf(JsonObject row)

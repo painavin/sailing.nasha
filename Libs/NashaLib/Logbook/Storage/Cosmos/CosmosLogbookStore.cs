@@ -370,13 +370,17 @@ internal sealed class CosmosLogbookStore : ILogbookStore
     // of them: matching is in memory (LogbookSearch).
     public async Task<LogbookSearchData> ReadSearchDataAsync(
         string vesselId,
+        ProjectKind kind,
         CancellationToken cancellationToken
     )
     {
         Task<IReadOnlyList<StoredDocument>> projectsRead =
             _documents.QueryAsync(
                 vesselId,
-                new LogbookQuery(LogbookQueryKind.Projects),
+                new LogbookQuery(LogbookQueryKind.Projects)
+                {
+                    Filter = ProjectFilter.Any with { Kind = kind },
+                },
                 cancellationToken
             );
         Task<IReadOnlyList<StoredDocument>> tasksRead = _documents.QueryAsync(
@@ -592,6 +596,86 @@ internal sealed class CosmosLogbookStore : ILogbookStore
                     : LogbookStoreErrors.Changed();
             default:
                 throw Unexpected(replaced, "replace project");
+        }
+    }
+
+    public async Task<Result<ProjectWithNext>> ReplaceProjectWithNextAsync(
+        Project project,
+        string ifMatch,
+        NextJobPlan next,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(project);
+        ArgumentNullException.ThrowIfNull(next);
+
+        if (!IsUsable(ifMatch))
+        {
+            return LogbookStoreErrors.Changed();
+        }
+
+        if (!CosmosDocumentMapping.IsValidId(project.Id))
+        {
+            return LogbookStoreErrors.ProjectNotFound(project.Id);
+        }
+
+        if (
+            !CosmosDocumentMapping.IsValidId(next.Job.Id)
+            || next.Tasks.Any(task => !CosmosDocumentMapping.IsValidId(task.Id))
+        )
+        {
+            return InvalidId("Project", next.Job.Id);
+        }
+
+        if (next.Tasks.Count > MaintenanceLimits.MaxRepeatedTasks)
+        {
+            return LogbookStoreErrors.TooMany(
+                "tasks to repeat",
+                MaintenanceLimits.MaxRepeatedTasks
+            );
+        }
+
+        BatchWrite written = await _documents.ReplaceAndCreateAsync(
+            project.VesselId,
+            CosmosDocumentMapping.ToDocument(project),
+            ifMatch,
+            [
+                CosmosDocumentMapping.ToDocument(next.Job),
+                .. next.Tasks.Select(CosmosDocumentMapping.ToDocument),
+            ],
+            cancellationToken
+        );
+        switch (written.Status)
+        {
+            case DocumentStatus.Ok:
+                IReadOnlyList<string> etags = written.ETags
+                    ?? throw Unexpected(
+                        new DocumentWrite(written.Status),
+                        "replace project with next"
+                    );
+                return new ProjectWithNext(
+                    new Versioned<Project>(project, etags[0]),
+                    new Versioned<Project>(next.Job, etags[1])
+                );
+            case DocumentStatus.AlreadyExists:
+                return LogbookStoreErrors.AlreadyExists("Project", next.Job.Id);
+            case DocumentStatus.NotFound:
+                return LogbookStoreErrors.ProjectNotFound(project.Id);
+            case DocumentStatus.PreconditionFailed:
+                // As ReplaceProjectAsync: a project being deleted is gone.
+                StoredDocument? current = await ReadLiveProjectAsync(
+                    project.VesselId,
+                    project.Id,
+                    cancellationToken
+                );
+                return current is null
+                    ? LogbookStoreErrors.ProjectNotFound(project.Id)
+                    : LogbookStoreErrors.Changed();
+            default:
+                throw Unexpected(
+                    new DocumentWrite(written.Status),
+                    "replace project with next"
+                );
         }
     }
 

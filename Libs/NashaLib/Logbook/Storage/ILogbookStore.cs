@@ -35,6 +35,12 @@ namespace NashaLib.Logbook;
 // ETag is opaque to callers: Cosmos's _etag in Azure, a counter in memory.
 public sealed record Versioned<T>(T Value, string ETag);
 
+// The job as written and the job created from it, in one write.
+public sealed record ProjectWithNext(
+    Versioned<Project> Project,
+    Versioned<Project> Next
+);
+
 // A page of projects: Total counts every project matching the filter, Next is
 // where the following page starts (null on the last page).
 public sealed record ProjectPage(
@@ -146,8 +152,9 @@ public sealed record LogbookSearchData(
 
 public interface ILogbookStore
 {
-    // Every project, by id. Used by tests and the one-off import; the pages use
-    // the paged and counted reads below.
+    // Every project of every kind, by id. Used by tests and the one-off
+    // import; the pages use the filtered, paged and counted reads below, which
+    // see only the kind the filter names (Project by default).
     Task<IReadOnlyList<Versioned<Project>>> ListProjectsAsync(
         string vesselId,
         CancellationToken cancellationToken
@@ -201,12 +208,13 @@ public interface ILogbookStore
         CancellationToken cancellationToken
     );
 
-    // Everything search reads in one go: the live projects, every task, and
-    // each note's text, attachments and cost, for the vessel. Tasks and notes
-    // of a project being deleted are left out. The caller's match rule
-    // (LogbookSearch) decides what is used.
+    // Everything search reads in one go: the live projects of one kind, every
+    // task, and each note's text, attachments and cost, for the vessel. Tasks
+    // and notes of a project being deleted are left out. The caller's match
+    // rule (LogbookSearch) decides what is used.
     Task<LogbookSearchData> ReadSearchDataAsync(
         string vesselId,
+        ProjectKind kind,
         CancellationToken cancellationToken
     );
 
@@ -235,6 +243,17 @@ public interface ILogbookStore
     Task<Result<Versioned<Project>>> ReplaceProjectAsync(
         Project project,
         string ifMatch,
+        CancellationToken cancellationToken
+    );
+
+    // Replaces a job that was completed or skipped and creates its next job
+    // and the next job's tasks in the same write: all or nothing. NotFound if
+    // gone, Conflict if the stored ETag isn't ifMatch (nothing is created),
+    // Validation if the next job's id exists or the tasks are too many.
+    Task<Result<ProjectWithNext>> ReplaceProjectWithNextAsync(
+        Project project,
+        string ifMatch,
+        NextJobPlan next,
         CancellationToken cancellationToken
     );
 

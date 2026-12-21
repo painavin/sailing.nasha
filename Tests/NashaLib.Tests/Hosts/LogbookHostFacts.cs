@@ -242,6 +242,62 @@ public class LogbookHostFacts
         Assert.Equal(HttpStatusCode.Unauthorized, anonymous.StatusCode);
     }
 
+    [Fact]
+    public async Task NashaWebPassesKindAndSeriesOnAndRefusesABadKind()
+    {
+        await using WebApplication app = await StartAsync();
+        using HttpClient editor = ClientFor(app, "editor");
+        using HttpClient crew = ClientFor(app, "crew");
+        using HttpResponseMessage createdResponse =
+            await editor.PostAsJsonAsync(
+                Projects,
+                Request("Port engine oil") with
+                {
+                    Kind = ProjectKind.Maintenance,
+                    Maintenance = new MaintenanceRequest { RepeatDays = 90 },
+                },
+                _web
+            );
+        ProjectResponse job = (
+            await createdResponse.Content.ReadFromJsonAsync<ProjectResponse>(
+                _web
+            )
+        )!;
+        await CreateAsync(editor);
+
+        ProjectPaneResponse jobs = (
+            await crew.GetFromJsonAsync<ProjectListResponse>(
+                $"{Projects}?view=all&kind=maintenance"
+                    + $"&series={job.Maintenance!.SeriesId}",
+                _web
+            )
+        )!.Pane!;
+        ProjectPaneResponse projects = (
+            await crew.GetFromJsonAsync<ProjectListResponse>(
+                $"{Projects}?view=all",
+                _web
+            )
+        )!.Pane!;
+        using HttpResponseMessage badKind = await crew.GetAsync(
+            $"{Projects}?kind=nope"
+        );
+        using HttpResponseMessage badDashboard = await crew.GetAsync(
+            "/api/vessels/nasha/logbook/dashboard?kind=nope"
+        );
+        using HttpResponseMessage jobDashboard = await crew.GetAsync(
+            "/api/vessels/nasha/logbook/dashboard?kind=Maintenance"
+        );
+
+        Assert.Equal(job.Id, Assert.Single(jobs.Items).Project.Id);
+        Assert.Equal(1, projects.Total);
+        Assert.DoesNotContain(projects.Items, item =>
+            item.Project.Id == job.Id
+        );
+        Assert.Equal(HttpStatusCode.BadRequest, badKind.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, badDashboard.StatusCode);
+        Assert.Equal(HttpStatusCode.OK, jobDashboard.StatusCode);
+    }
+
     // NashaWeb passes `view` on, so the single pane's tiles and load more work
     // end to end.
     [Fact]

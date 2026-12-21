@@ -1,6 +1,6 @@
 # SV Nasha: features
 
-> Last updated: 2026-12-21 (the float plan overdue alarm dropped; Share links dropped; Sailing with us and the float plan and emergency page become Locker guides; crew onboarding simplified; a Boat devices section; the Ship's log and the Recipes feature are dropped: a recipe is a plain post; the Documents library is dropped; the Locker; earlier: 2026-12-20; the escalation rules for a real alarm; a Reprocess deletes a stored document with no readable start and end, and judges one with a single readable time by that time; the Reprocess is a Process from the oldest GPS fix that never overwrites what the Owner set). The one list of what we build and why.
+> Last updated: 2026-12-21 (the maintenance alarm is dropped; the float plan overdue alarm dropped; Share links dropped; Sailing with us and the float plan and emergency page become Locker guides; crew onboarding simplified; a Boat devices section; the Ship's log and the Recipes feature are dropped: a recipe is a plain post; the Documents library is dropped; the Locker; earlier: 2026-12-20; the escalation rules for a real alarm; a Reprocess deletes a stored document with no readable start and end, and judges one with a single readable time by that time; the Reprocess is a Process from the oldest GPS fix that never overwrites what the Owner set). The one list of what we build and why.
 > Replaces the requirements list and the decision log, which are history in git.
 > Flow: **feature** (this document: what we build and why) -> **architecture document** (how it is built, under [`docs/architecture/`](architecture/)) -> **code and tests**, which cite the architecture document and section in the `Reference` block of their file header.
 > Reopen nothing recorded in a Why line without Navin. A change goes in as a dated note on the feature, never as a silent edit; a reversed choice keeps the old reasoning under a "Was:" line.
@@ -471,14 +471,14 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 
 ### Maintenance and safety expiry
 
-- **Status:** Planned (2026-12-15). Only settings catalog entries exist.
+- **Status:** Built (2026-12-21), on the integration branch, not yet in `main`: jobs, repeat rules, meters that are counter series of [Readings](#readings), the next job on completion, overdue and due soon, the Maintenance view and its Add reading button. Not built: the equipment link ([maintenance](architecture/logbook/maintenance.md#9-not-built)).
 - **Who sees it:** Crew read; Editor and Owner edit.
 - **What:**
-  - **Maintenance log:** quick entries with date, equipment, engine hours, **parts used**, **vendor**, cost, note and photos; lighter than a project.
-  - **Schedules:** a task is due by date, by engine hours, or whichever comes first; twin engines mean everything is tracked **per engine, port and starboard**. **Engine hours come in automatically** from Signal K (see [Signal K data](#signal-k-data-and-charts)); manual entry is also allowed.
-  - **Starting template** (intervals from the manufacturers' manuals, not defaults): engine oil and filters, impellers, fuel filters; saildrive oil and rubber seal; saildrive and hull anodes; standing rigging inspection and replacement; watermaker membrane; bottom paint and haul-out; hull cleaning, needed far more often in warm water such as Florida's.
+  - **Maintenance jobs:** each time something comes due is a job, a project of the kind Maintenance, shown on the logbook's Maintenance page with the same cards, list and search as projects (Cancelled reads "Skipped"). A job records the date done, the meter's reading when done, a note (parts used and the vendor go in the note), cost and photos; completing a job creates the next one.
+  - **Schedules:** a job is due by date, by a **meter**, or whichever comes first. A meter is a counter series of [Readings](#readings) ("Port engine hours", "Starboard engine hours", "Generator hours", "Nautical miles"), so nothing is specific to engines and twin engines are two items. Its reading now is the series' latest, typed on the site (the Add reading button on the Maintenance page) or, later, pushed from Signal K (see [Signal K data](#signal-k-data-and-charts)); a series that a job follows cannot be deleted.
+  - **What to track** (a list to add by hand with "Add a job"; intervals from the manufacturers' manuals, never defaults): engine oil and filters, impellers, fuel filters; saildrive oil and rubber seal; saildrive and hull anodes; standing rigging inspection and replacement; watermaker membrane; bottom paint and haul-out; hull cleaning, needed far more often in warm water such as Florida's.
   - **Safety gear and paperwork expiry:** life raft service; EPIRB registration and battery; flares; fire extinguishers; re-arming kits for inflatable life jackets; first aid kit; Coast Guard documentation renewal; state registration (Florida while she's there, otherwise Washington; check each state's rules for documented vessels); insurance renewal, including the insurer's hurricane-season conditions.
-    - Due or overdue items appear on the dashboard and trigger notifications.
+    - Due or overdue jobs show on the Maintenance page; no notification is sent (Navin looks at maintenance himself).
   - **Lagoon 42 inspection template**, from what other owners reported (for example Blue Buddha's refit write-ups), things to check, not assumed problems:
     - standing rigging swages, including the diamond stays (corrosion and cracks under the swage).
     - dinghy davits (stainless corroding from the inside and cracking).
@@ -489,8 +489,8 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
     - engine mounts.
     - whether shower and sink drains share a manifold with the bilge.
     - charging of both starter batteries.
-- **Why:** Manufacturer intervals only; never invented defaults.
-- **Design:** none yet.
+- **Why:** Manufacturer intervals only; never invented defaults. A meter is a Readings counter series, not a name in a settings list (2026-12-21): the names would drift from the readings and a rename would break them; a job keeps its own `doneReading` as history.
+- **Design:** [maintenance](architecture/logbook/maintenance.md) (draft for review, 2026-12-21).
 - **Code:**
 
   ```text
@@ -701,7 +701,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 - **What:**
   - **Alarm types** (thresholds configurable): **Location:** anchor drag (the boat's own watch is the first alarm and the server's independent check the second) and boat moved outside its marina area (theft).
     - **Bilge:** pump running more often than set, high water; **Power:** shore power lost, batteries low; **Conditions:** wind above a set speed, heel above a set angle, fridge or freezer temperature.
-    - **Engine room:** smoke, CO or heat (supplementary; they **never** replace the alarms on board); **Link:** boat gone silent; **Records:** maintenance or expiry due.
+    - **Engine room:** smoke, CO or heat (supplementary; they **never** replace the alarms on board); **Link:** boat gone silent.
   - **Context-aware to cut false alarms:** for example, if shower or sink water drains into the bilge, compare bilge-pump runs with use of the freshwater pump. **Monitor each battery separately:** the house bank and both starter batteries.
   - **Every alarm has:** a severity level; hysteresis or a gap before it can clear; acknowledgement; **escalation** (if not acknowledged within X minutes, alert the next person: Navin, then Shannon, then a third contact); quiet hours for low-priority alarms; a full history.
   - Alarms raised on the boat, carried as Signal K `notifications.*`, are sent on to the phones.
@@ -790,10 +790,10 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 
 ### Readings
 
-- **Status:** Built, phase 2 (2026-12-21), on `main`: counters, gauges and events, the On board today tiles, the dialogs and the correction. Not built: the check-in wiring (there is no check-in handler yet), charts, derived counters, a poller, and the maintenance link (phase 3) ([readings](architecture/readings/readings.md#11-not-built)).
+- **Status:** Built, phases 2 and 3 (2026-12-21): counters, gauges and events, the On board today tiles, the dialogs and the correction (phase 2, on `main`), and the maintenance link (phase 3, on the maintenance integration branch, not yet in `main`). Not built: the check-in wiring (there is no check-in handler yet), charts, derived counters, a poller ([readings](architecture/readings/readings.md#11-not-built)).
 - **Who sees it:** each series has an **audience** the Owner chooses (Public, Crew, Lookout, Editor or Owner, in that order, each seeing what the one before sees); a new series is for Crew. The public sees the Public series only, as tiles; Crew and above also see the feed and the history. Editor and Owner add readings and correct the latest (an Editor a manual one); the Owner makes, edits and deletes series.
 - **What:**
-  - **Series of readings kept with their history:** counters (engine hours, fridge compressor cycles, watermaker hours), gauges (a temperature, wind, current) and events (the bilge pump ran for 40 seconds). Any feature may read a series; the logbook's maintenance jobs will follow a counter (phase 3). Nothing yet is done with the data except to record it and show it.
+  - **Series of readings kept with their history:** counters (engine hours, fridge compressor cycles, watermaker hours), gauges (a temperature, wind, current) and events (the bilge pump ran for 40 seconds). Any feature may read a series; the logbook's maintenance jobs follow a counter (phase 3). Nothing yet is done with the data except to record it and show it.
   - **The stats page's "On board today" card** shows a **tile** for each series, grouped under a heading for each **category** (Engines, Power, Water, Fuel, Refrigeration, Other): the value and unit (an event: the last run and how many runs in the last 24 hours), its source and age, with a warning in words and an icon for a manual series not read for a long time. An Editor and the Owner get two small icons on each tile: add a reading (opens the dialog with that series chosen) and correct the latest value in place. The Owner has one "Add a meter" button, and a menu on each tile to edit or delete it.
   - **Three sources, one way in:** typed on the site, polled (not built), or pushed by the boat's gateway through the check-in, matched to a series by its Signal K path with a scale to our unit.
   - **History is kept 90 days** by Cosmos's own expiry; the latest value of a series never expires.

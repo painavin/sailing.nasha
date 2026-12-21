@@ -7,7 +7,7 @@
 Every setting of the site and its default value. The catalog is the only source of defaults; link here (for example `settings-reference.md#nasha-public-holdbacknm`) instead of restating one.
 An anchor is the key in lower case with every character that is not a letter or a digit replaced by `-`.
 
-**100 settings:** 54 wired, 32 coming soon, 14 shown only (facts and links).
+**99 settings:** 55 wired, 30 coming soon, 14 shown only (facts and links).
 
 ## Contents
 
@@ -16,14 +16,14 @@ An anchor is the key in lower case with every character that is not a letter or 
 | [General](#area-general) | 4 | 3 |
 | [Public and privacy](#area-public) | 12 | 3 |
 | [Map and tracking](#area-map) | 23 | 20 |
-| [Projects](#area-projects) | 8 | 6 |
+| [Projects](#area-projects) | 7 | 7 |
 | [Media](#area-media) | 7 | 7 |
 | [People and access](#area-people) | 5 | 0 |
 | [Alerts and devices](#area-alerts) | 19 | 4 |
 | [Advanced](#area-advanced) | 13 | 11 |
 | [About](#area-about) | 9 | 0 |
 
-Fixed constants that are not settings: [157 listed below](#constants-not-settings).
+Fixed constants that are not settings: [165 listed below](#constants-not-settings).
 
 ## Kinds
 
@@ -181,8 +181,7 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 
 | Setting | Key | Kind | Default | Range or choices | Unit | Status | Who may edit | What it does | Used by | Notes | Design |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| <a id="nasha-maintenance-dueby"></a>A task is due | `Nasha:Maintenance:DueBy` | Value | Whichever first | Date, Engine hours, Whichever first | - | Coming soon | Owner | By date, by engine hours, or whichever comes first. Tracked per engine. | none yet | provisional default | features.md#maintenance-and-safety-expiry |
-| <a id="nasha-maintenance-reminddays"></a>Remind me before a task is due | `Nasha:Maintenance:RemindDays` | Value | 14 days | 1 to 90 | days | Coming soon | Owner | How far ahead the Records alert fires. | none yet | provisional default | features.md#maintenance-and-safety-expiry; notify/alarms.md section 4 Records |
+| <a id="nasha-maintenance-reminddays"></a>Remind me before a job is due, by default | `Nasha:Maintenance:RemindDays` | Value | 14 days | 1 to 90 | days | Wired | Owner | How many days before its due date a maintenance job shows as due soon, when the job doesn't say. | LogbookApi | - | logbook/maintenance.md section 8 |
 
 <a id="area-media"></a>
 
@@ -363,7 +362,7 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 
 These limits are **fixed in the code and are not settings**: the settings page does not show them, an owner cannot change them, and changing one is a code change. They are listed here so they can be tracked. Each value is read from the constant itself, so this list cannot drift. To list a new one, put `[FixedLimit(...)]` on the constant and run `NashaApp settings docs`.
 
-**157 constants.**
+**165 constants.**
 
 ### Privacy and public output
 
@@ -500,6 +499,14 @@ These limits are **fixed in the code and are not settings**: the settings page d
 | `LogbookLimits.MaxTaskNotesLength` | 4000 characters | Longest task notes |
 | `LogbookLimits.MaxTasksPerProject` | 100 tasks | Most tasks one project can hold |
 | `LogbookLimits.MaxTitleLength` | 200 characters | Longest project title |
+| `MaintenanceLimits.MaxReading` | 10000000 units | Largest meter reading on a job |
+| `MaintenanceLimits.MaxRemindDays` | 365 days | Most remind-me days |
+| `MaintenanceLimits.MaxRepeatDays` | 3650 days | Most days a job repeats |
+| `MaintenanceLimits.MaxRepeatedTasks` | 98 tasks | Most tasks a repeating job can have |
+| `MaintenanceLimits.MaxUsage` | 1000000 units | Largest repeat or remind-me usage |
+| `MaintenanceLimits.MinRemindDays` | 1 days | Fewest remind-me days |
+| `MaintenanceLimits.MinRepeatDays` | 1 days | Fewest days a job repeats |
+| `MaintenanceLimits.MinUsage` | 1 units | Smallest repeat or remind-me usage |
 | `MediaFiles.MaxFileNameLength` | 255 characters | Longest attachment file name |
 | `ReadingLimits.MaxEventLengthSeconds` | 86400 seconds | Longest run of an event series |
 | `ReadingLimits.MaxNameLength` | 60 characters | Longest name of a readings series |

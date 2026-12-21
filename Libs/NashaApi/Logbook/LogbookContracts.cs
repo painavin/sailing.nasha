@@ -57,6 +57,12 @@ public static class LogbookRoutes
 
     public const string ViewParameter = "view";
 
+    // Project (the default) or Maintenance; on the projects list, the
+    // dashboard and the search. Series is the projects list's alone.
+    public const string KindParameter = "kind";
+
+    public const string SeriesParameter = "series";
+
     public const string Project = "vessels/{vesselId}/projects/{projectId}";
 
     public const string Tasks = "vessels/{vesselId}/projects/{projectId}/tasks";
@@ -117,6 +123,58 @@ public sealed record ProjectResponse(
 {
     // Present (true) only when the owner has left; the name is still theirs.
     public bool? AssignedToFormer { get; init; }
+
+    public ProjectKind Kind { get; init; } = ProjectKind.Project;
+
+    // Only for a Maintenance project.
+    public MaintenanceResponse? Maintenance { get; init; }
+}
+
+// A job's repeat rule and readings. Overdue, DueSoon and CurrentReading are
+// worked out on read and never accepted; CurrentReading is the meter's reading
+// now, or null.
+public sealed record MaintenanceResponse(string SeriesId)
+{
+    public int? RepeatDays { get; init; }
+
+    public int? RemindDays { get; init; }
+
+    // The id of a counter series of Readings.
+    public string? MeterId { get; init; }
+
+    public decimal? RepeatUsage { get; init; }
+
+    public decimal? RemindUsage { get; init; }
+
+    public decimal? DueReading { get; init; }
+
+    public decimal? DoneReading { get; init; }
+
+    public bool Overdue { get; init; }
+
+    public bool DueSoon { get; init; }
+
+    public decimal? CurrentReading { get; init; }
+}
+
+// The repeat rule and readings a request may carry; the series id and the
+// computed fields are the server's.
+public sealed record MaintenanceRequest
+{
+    public int? RepeatDays { get; init; }
+
+    public int? RemindDays { get; init; }
+
+    // The id of a counter series of Readings.
+    public string? MeterId { get; init; }
+
+    public decimal? RepeatUsage { get; init; }
+
+    public decimal? RemindUsage { get; init; }
+
+    public decimal? DueReading { get; init; }
+
+    public decimal? DoneReading { get; init; }
 }
 
 // AssignedTo is an opaque person key, never an object id; AssignedToName is
@@ -205,6 +263,12 @@ public sealed record ListProjectsQuery(string VesselId)
     public string? Cursor { get; init; }
 
     public string? Limit { get; init; }
+
+    // Project (the default) or Maintenance, and the id of one repeating
+    // series; raw strings, parsed by LogbookApi.
+    public string? Kind { get; init; }
+
+    public string? Series { get; init; }
 }
 
 // One project that matched, drawn as the projects list draws it (Money null
@@ -226,7 +290,11 @@ public sealed record LogbookSearchResponse(
 
 // Q is the raw query string, parsed by LogbookApi so both hosts answer a bad
 // one the same way.
-public sealed record SearchLogbookQuery(string VesselId, string? Q);
+public sealed record SearchLogbookQuery(string VesselId, string? Q)
+{
+    // Project (the default) or Maintenance, a raw string.
+    public string? Kind { get; init; }
+}
 
 // IsMoney attachments are left out for anyone who can't read the Money area. A
 // file is read through its own route.
@@ -310,7 +378,14 @@ public sealed record ProjectRequest(
     DateTimeOffset? DueDate,
     ProjectMoney? Money,
     string? AssignedTo = null
-);
+)
+{
+    // Create only: Project when absent. A change on update is a 400.
+    public ProjectKind? Kind { get; init; }
+
+    // Only for a Maintenance project.
+    public MaintenanceRequest? Maintenance { get; init; }
+}
 
 // AssignedTo is a person key from the settings' assignees, or empty for no one.
 public sealed record ProjectTaskRequest(
@@ -459,7 +534,11 @@ public sealed record LogbookSettingsResponse(
     string BoatTimeZone,
     MediaLimitsResponse Media,
     LogbookAssigneeResponse? CurrentAssignee = null
-);
+)
+{
+    // The default of a job's "remind me before" days.
+    public int MaintenanceRemindDays { get; init; } = 14;
+}
 
 public sealed record ProjectRef(string VesselId, string ProjectId);
 

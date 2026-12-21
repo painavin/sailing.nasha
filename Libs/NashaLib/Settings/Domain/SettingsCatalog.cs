@@ -88,6 +88,7 @@ public static class SettingsCatalog
         LogbookOptions.SectionName + ":CompletedPageSize",
         LogbookOptions.SectionName + ":OpenSectionLimit",
         LogbookOptions.SectionName + ":MaxPageSize",
+        LogbookOptions.MaintenanceSectionName + ":RemindDays",
         MediaOptions.SectionName + ":UploadUrlMinutes",
         MediaOptions.SectionName + ":ReadUrlMinutes",
         MediaOptions.SectionName + ":BlockSizeBytes",
@@ -157,6 +158,7 @@ public static class SettingsCatalog
         [LogbookOptions.SectionName + ":CompletedPageSize"] = "LogbookApi",
         [LogbookOptions.SectionName + ":OpenSectionLimit"] = "LogbookApi",
         [LogbookOptions.SectionName + ":MaxPageSize"] = "LogbookApi",
+        [LogbookOptions.MaintenanceSectionName + ":RemindDays"] = "LogbookApi",
         [LogbookOptions.SectionName + ":LatestNotes"] = "LogbookApi",
         [ReadingsOptions.SectionName + ":RetainDays"] = "ReadingsRecorder",
         [ReadingsOptions.SectionName + ":LatestIntervalSeconds"] =
@@ -824,27 +826,18 @@ public static class SettingsCatalog
                 "LogbookOptions.MaxPageSize",
                 provisional: false
             ),
-            Choice(
-                "Nasha:Maintenance:DueBy",
-                Projects,
-                "Maintenance",
-                "A task is due",
-                "By date, by engine hours, or whichever comes first. Tracked per engine.",
-                ["Date", "Engine hours", "Whichever first"],
-                "Whichever first",
-                "features.md#maintenance-and-safety-expiry"
-            ),
             Duration(
-                "Nasha:Maintenance:RemindDays",
+                LogbookOptions.MaintenanceSectionName + ":RemindDays",
                 Projects,
                 "Maintenance",
-                "Remind me before a task is due",
-                "How far ahead the Records alert fires.",
-                14,
+                "Remind me before a job is due, by default",
+                "How many days before its due date a maintenance job shows as due soon, when the job doesn't say.",
+                LogbookOptions.DefaultRemindDays,
                 "days",
                 1,
-                90,
-                "features.md#maintenance-and-safety-expiry; notify/alarms.md section 4 Records"
+                LogbookOptions.MaxRemindDays,
+                "logbook/maintenance.md section 8",
+                provisional: false
             ),
             // ---- Media
             Duration(

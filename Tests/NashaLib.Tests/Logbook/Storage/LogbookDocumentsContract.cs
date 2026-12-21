@@ -248,6 +248,165 @@ public abstract class LogbookDocumentsContract : IDisposable
     }
 
     [Fact]
+    public async Task ReplaceAndCreateWritesBothAndGivesBothETags()
+    {
+        DocumentWrite created = await Documents.CreateAsync(
+            Vessel,
+            Project("p1"),
+            _none
+        );
+
+        BatchWrite batch = await Documents.ReplaceAndCreateAsync(
+            Vessel,
+            Project("p1", status: "Complete"),
+            created.ETag!,
+            [Project("p2")],
+            _none
+        );
+
+        Assert.Equal(DocumentStatus.Ok, batch.Status);
+        Assert.Equal(2, batch.ETags!.Count);
+        Assert.Equal(
+            "Complete",
+            (string?)
+                (await Documents.ReadAsync(Vessel, "project:p1", _none))!.Body[
+                    "status"
+                ]
+        );
+        Assert.NotNull(await Documents.ReadAsync(Vessel, "project:p2", _none));
+    }
+
+    [Fact]
+    public async Task ReplaceAndCreateWithAStaleETagWritesNeither()
+    {
+        DocumentWrite created = await Documents.CreateAsync(
+            Vessel,
+            Project("p1"),
+            _none
+        );
+
+        BatchWrite batch = await Documents.ReplaceAndCreateAsync(
+            Vessel,
+            Project("p1", status: "Complete"),
+            "\"stale\"",
+            [Project("p2")],
+            _none
+        );
+
+        Assert.Equal(DocumentStatus.PreconditionFailed, batch.Status);
+        Assert.Equal(
+            "Planned",
+            (string?)
+                (await Documents.ReadAsync(Vessel, "project:p1", _none))!.Body[
+                    "status"
+                ]
+        );
+        Assert.Null(await Documents.ReadAsync(Vessel, "project:p2", _none));
+        Assert.NotNull(created.ETag);
+    }
+
+    [Fact]
+    public async Task ReplaceAndCreateOfATakenIdWritesNeither()
+    {
+        DocumentWrite first = await Documents.CreateAsync(
+            Vessel,
+            Project("p1"),
+            _none
+        );
+        await Documents.CreateAsync(Vessel, Project("p2"), _none);
+
+        BatchWrite batch = await Documents.ReplaceAndCreateAsync(
+            Vessel,
+            Project("p1", status: "Complete"),
+            first.ETag!,
+            [Project("p2")],
+            _none
+        );
+
+        Assert.Equal(DocumentStatus.AlreadyExists, batch.Status);
+        Assert.Equal(
+            "Planned",
+            (string?)
+                (await Documents.ReadAsync(Vessel, "project:p1", _none))!.Body[
+                    "status"
+                ]
+        );
+    }
+
+    [Fact]
+    public async Task ReplaceAndCreateOfAMissingDocumentIsNotFoundAndCreatesNothing()
+    {
+        BatchWrite batch = await Documents.ReplaceAndCreateAsync(
+            Vessel,
+            Project("p1", status: "Complete"),
+            "\"x\"",
+            [Project("p2")],
+            _none
+        );
+
+        Assert.Equal(DocumentStatus.NotFound, batch.Status);
+        Assert.Null(await Documents.ReadAsync(Vessel, "project:p2", _none));
+    }
+
+    [Fact]
+    public async Task AProjectWithNoKindIsAProjectAndAJobIsOnlyInItsOwnKind()
+    {
+        JsonObject job = Project("j1");
+        job["kind"] = "Maintenance";
+        job["maintenance"] = new JsonObject { ["seriesId"] = "s1" };
+        JsonObject otherJob = Project("j2");
+        otherJob["kind"] = "Maintenance";
+        otherJob["maintenance"] = new JsonObject { ["seriesId"] = "s2" };
+        await AddAsync(Vessel, Project("p1"), job, otherJob);
+
+        Assert.Equal(
+            ["project:p1"],
+            await IdsAsync(
+                new LogbookQuery(LogbookQueryKind.Projects)
+                {
+                    Filter = ProjectFilter.Any,
+                }
+            )
+        );
+        LogbookQuery jobs = new(LogbookQueryKind.Projects)
+        {
+            Filter = ProjectFilter.Any with { Kind = ProjectKind.Maintenance },
+        };
+        Assert.Equal(["project:j1", "project:j2"], await IdsAsync(jobs));
+        Assert.Equal(2, await Documents.CountAsync(Vessel, jobs, _none));
+        Assert.Equal(
+            ["project:j2"],
+            await IdsAsync(
+                new LogbookQuery(LogbookQueryKind.Projects)
+                {
+                    Filter = ProjectFilter.Any with
+                    {
+                        Kind = ProjectKind.Maintenance,
+                        SeriesId = "s2",
+                    },
+                }
+            )
+        );
+        otherJob["maintenance"]!["meterId"] = "m-aaaaaaaa";
+        await Documents.ReplaceAsync(
+            Vessel,
+            otherJob,
+            (await Documents.ReadAsync(Vessel, "project:j2", _none))!.ETag,
+            _none
+        );
+        LogbookQuery followers = new(LogbookQueryKind.Projects)
+        {
+            Filter = ProjectFilter.Any with
+            {
+                Kind = ProjectKind.Maintenance,
+                MeterId = "m-aaaaaaaa",
+            },
+        };
+        Assert.Equal(["project:j2"], await IdsAsync(followers));
+        Assert.Equal(1, await Documents.CountAsync(Vessel, followers, _none));
+    }
+
+    [Fact]
     public async Task ReplacingAMissingDocumentIsNotFound() =>
         Assert.Equal(
             DocumentStatus.NotFound,

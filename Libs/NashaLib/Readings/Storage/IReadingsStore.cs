@@ -21,6 +21,7 @@
  */
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using NashaLib.Common;
@@ -132,9 +133,23 @@ public interface IReadingsStore
     );
 }
 
+// A series as the logbook sees it: enough to offer, check and read a meter.
+public sealed record SeriesSummary(
+    string Id,
+    string Name,
+    string Unit,
+    SeriesKind Kind,
+    LatestReading? Latest
+);
+
 // What the logbook and the stats page may ask of Readings.
 public interface IReadingsReader
 {
+    Task<IReadOnlyList<SeriesSummary>> ListSeriesAsync(
+        string vesselId,
+        CancellationToken cancellationToken
+    );
+
     Task<LatestReading?> GetLatestAsync(
         string vesselId,
         string seriesId,
@@ -153,7 +168,7 @@ public interface IReadingsUsage
     );
 }
 
-// The answer until the logbook follows series (phase 3 replaces it).
+// The answer when nothing follows a series; the logbook replaces it.
 public sealed class NotUsedReadingsUsage : IReadingsUsage
 {
     public Task<int> CountUsersAsync(
@@ -165,6 +180,22 @@ public sealed class NotUsedReadingsUsage : IReadingsUsage
 
 public sealed class ReadingsReader(IReadingsStore store) : IReadingsReader
 {
+    public async Task<IReadOnlyList<SeriesSummary>> ListSeriesAsync(
+        string vesselId,
+        CancellationToken cancellationToken
+    ) =>
+        [
+            .. (
+                await store.ListSeriesAsync(vesselId, cancellationToken)
+            ).Select(series => new SeriesSummary(
+                series.Id,
+                series.Name,
+                series.Unit,
+                series.Kind,
+                series.Latest
+            )),
+        ];
+
     public async Task<LatestReading?> GetLatestAsync(
         string vesselId,
         string seriesId,

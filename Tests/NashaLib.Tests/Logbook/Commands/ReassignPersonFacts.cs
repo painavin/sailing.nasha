@@ -1337,6 +1337,21 @@ public abstract class ReassignPersonContract
             CancellationToken cancellationToken
         ) => inner.DeleteAsync(vesselId, id, ifMatch, cancellationToken);
 
+        public Task<BatchWrite> ReplaceAndCreateAsync(
+            string vesselId,
+            JsonObject replacement,
+            string ifMatch,
+            IReadOnlyList<JsonObject> creations,
+            CancellationToken cancellationToken
+        ) =>
+            inner.ReplaceAndCreateAsync(
+                vesselId,
+                replacement,
+                ifMatch,
+                creations,
+                cancellationToken
+            );
+
         public Task<DocumentWrite> DeleteBatchAsync(
             string vesselId,
             IReadOnlyList<string> ids,

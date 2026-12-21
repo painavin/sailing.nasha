@@ -31,6 +31,7 @@ import {
   type Note,
   type Pane,
   type Project,
+  type ProjectKind,
   type ProjectPriority,
   type ProjectStatus,
   type ProjectSummary,
@@ -39,6 +40,13 @@ import {
   type TaskSummary,
   type TaskStatus,
 } from './logbook-api';
+import {
+  PROJECT_SCOPE,
+  scopeParams,
+  statusLabel,
+  wordsFor,
+  type ListScope,
+} from './kind';
 import {
   BOAT_TIME_ZONE_FALLBACK,
   boatDay,
@@ -225,8 +233,19 @@ export const SORT_OPTIONS: readonly SortOption[] = [
 ];
 
 // Sorting by money is offered only to those who may see it.
-export function sortOptions(canSeeMoney: boolean): SortOption[] {
-  return SORT_OPTIONS.filter((option) => canSeeMoney || option.money !== true);
+// A job has no budget and no "next task" column.
+export function sortOptions(
+  canSeeMoney: boolean,
+  kind: ProjectKind = 'Project',
+): SortOption[] {
+  const jobs = kind === 'Maintenance';
+  return SORT_OPTIONS.filter(
+    (option) =>
+      !(option.money === true && (!canSeeMoney || jobs)) &&
+      !(option.key === 'next' && jobs),
+  ).map((option) =>
+    jobs && option.key === 'title' ? { ...option, label: 'Job' } : option,
+  );
 }
 
 function sortOption(key: SortKey): SortOption {
@@ -305,8 +324,11 @@ export function parseListState(search: string, settings: Settings): ListState {
 
 // Only what differs from the default goes in the URL, so the plain address
 // stays plain.
-export function serializeListState(state: ListState): string {
-  const query = new URLSearchParams();
+export function serializeListState(
+  state: ListState,
+  scope: ListScope = PROJECT_SCOPE,
+): string {
+  const query = scopeParams(scope);
   if (state.who !== null) {
     query.set('who', state.who);
   }
@@ -412,8 +434,15 @@ export function viewOf(state: Pick<ListState, 'tile'>): ProjectView {
 }
 
 // What the pane is called in announcements.
-export function viewLabel(state: Pick<ListState, 'tile'>): string {
-  return TILES.find((item) => item.id === state.tile)?.label ?? 'Open projects';
+export function viewLabel(
+  state: Pick<ListState, 'tile'>,
+  kind: ProjectKind = 'Project',
+): string {
+  const tile = TILES.find((item) => item.id === state.tile);
+  if (tile === undefined) {
+    return `Open ${wordsFor(kind).many}`;
+  }
+  return tile.id === 'cancelled' ? statusLabel('Cancelled', kind) : tile.label;
 }
 
 // "10 of 87 shown" under a pane that has more to load; the total is the
@@ -521,11 +550,36 @@ export interface TileCount {
 // Counts for the whole vessel, whoever Tasks for names: the server can't narrow
 // them to a person. A tile's count is the total of the list it picks, except
 // Overdue tasks, which counts tasks (the list holds their projects).
-export function tileCounts(dashboard: Dashboard): TileCount[] {
+export function tileCounts(
+  dashboard: Dashboard,
+  kind: ProjectKind = 'Project',
+): TileCount[] {
+  const words = wordsFor(kind);
   return TILES.map((tile) => {
     const total = toNumber(
       dashboard.panels.find((panel) => panel.panel === tile.panel)?.total,
     );
+    // For jobs the Overdue panel lists the overdue jobs themselves.
+    if (kind === 'Maintenance' && tile.id === 'overdue') {
+      return {
+        id: tile.id,
+        label: words.overdue,
+        count: total,
+        sub: '',
+        alert: true,
+        muted: false,
+      };
+    }
+    if (kind === 'Maintenance' && tile.id === 'cancelled') {
+      return {
+        id: tile.id,
+        label: statusLabel('Cancelled', kind),
+        count: total,
+        sub: '',
+        alert: false,
+        muted: true,
+      };
+    }
     return tile.id === 'overdue'
       ? {
           id: tile.id,

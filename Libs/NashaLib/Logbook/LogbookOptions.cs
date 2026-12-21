@@ -77,6 +77,18 @@ public sealed class LogbookOptions
 
     public List<string> AssignableRoles { get; set; } = [];
 
+    // The two maintenance settings sit in their own section and bind here by
+    // name (RemindDays).
+    public const string MaintenanceSectionName =
+        NashaOptions.SectionName + ":Maintenance";
+
+    public const int DefaultRemindDays = 14;
+
+    public const int MaxRemindDays = 90;
+
+    // The "remind me before" days of a job that sets none.
+    public int RemindDays { get; set; } = DefaultRemindDays;
+
     // A stored list keeps "Imported", so projects from the sheet import stay
     // valid whatever the owner removes.
     public IReadOnlyList<string> EffectiveCategories =>
@@ -222,6 +234,13 @@ public sealed class LogbookOptionsValidator : IValidateOptions<LogbookOptions>
             LogbookOptions.MaxLatestNotes,
             LogbookOptions.MinLatestNotes
         );
+
+        if (options.RemindDays is < 1 or > LogbookOptions.MaxRemindDays)
+        {
+            failures.Add(
+                $"{LogbookOptions.MaintenanceSectionName}:RemindDays must be from 1 to {LogbookOptions.MaxRemindDays}."
+            );
+        }
 
         return failures.Count == 0
             ? ValidateOptionsResult.Success

@@ -79,6 +79,7 @@ public static class LogbookEndpoints
                 LogbookRoutes.Dashboard,
                 async (
                     string vesselId,
+                    [FromQuery] string? kind,
                     HttpContext http,
                     PrincipalReader reader,
                     LogbookApi logbookApi,
@@ -90,6 +91,7 @@ public static class LogbookEndpoints
                         await logbookApi.GetDashboardAsync(
                             principal,
                             vesselId,
+                            kind,
                             cancellationToken
                         ),
                         principal
@@ -104,6 +106,7 @@ public static class LogbookEndpoints
                 async (
                     string vesselId,
                     [FromQuery] string? q,
+                    [FromQuery] string? kind,
                     HttpContext http,
                     PrincipalReader reader,
                     LogbookApi logbookApi,
@@ -114,7 +117,7 @@ public static class LogbookEndpoints
                     return ToHttp(
                         await logbookApi.SearchAsync(
                             principal,
-                            new SearchLogbookQuery(vesselId, q),
+                            new SearchLogbookQuery(vesselId, q) { Kind = kind },
                             cancellationToken
                         ),
                         principal
@@ -133,6 +136,8 @@ public static class LogbookEndpoints
                     [FromQuery] string? view,
                     [FromQuery] string? cursor,
                     [FromQuery] string? limit,
+                    [FromQuery] string? kind,
+                    [FromQuery] string? series,
                     HttpContext http,
                     PrincipalReader reader,
                     LogbookApi logbookApi,
@@ -146,6 +151,8 @@ public static class LogbookEndpoints
                         View = view,
                         Cursor = cursor,
                         Limit = limit,
+                        Kind = kind,
+                        Series = series,
                     };
                     return ToHttp(
                         await logbookApi.ListProjectsAsync(

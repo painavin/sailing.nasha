@@ -30,6 +30,13 @@
 - The `float-plan` and `emergency-information` sheets are guides like the others. The Lookout reads only what the audience rules give them, so choose an audience the person who needs the sheet can read when you write it.
 - **Waits on:** Navin.
 
+### 188. Maintenance: built and hooked up to Readings (Navin, 2026-12-21)
+
+- The design [maintenance](../architecture/logbook/maintenance.md) is built on `agent/maintenance-integration` (two commits on `main`'s tip `2e91317b`, not merged), including phase 3: a job's meter is a Readings counter series, the Meters setting is gone, the Maintenance page has an Add reading button. Passed: 6985 xUnit, 1511 site unit, 512 dist, 522 e2e (serverless). `scripts/check.sh` and gitleaks did not run whole.
+- Navin agreed (2026-12-21): the next job is made only when an open job moves to Complete or Cancelled; a job with more than 98 tasks cannot be completed or skipped; the save response does not carry the next job's id; only the Overdue view is ordered by due date.
+- Open: (a) the design says a thing the caller may not read is 404, but the logbook (new job calls included) answers 401 or 403 for roles and 404 only for an unknown vessel; Navin decides whether the doc or the code changes; (b) rows have no "last done" date and a series list's tile counts are the kind's totals; (c) the Cosmos transactional-batch path was never run against real Cosmos; (d) the Add reading dialog on the Maintenance page offers every series, not only counters; (e) a task added while a job is completed is missed by the copy onto the next job; (f) no independent review of the maintenance role and Money code has run since phase 3.
+- **Waits on:** Navin: (a), your look at the demo (http://localhost:7185), the word to merge into `main`.
+
 ### 189. Readings: phase 2 built, review, then hook up maintenance (Navin, 2026-12-21)
 
 - The design [readings](../architecture/readings/readings.md) is built on `agent/readings` (from `main`, six commits, not merged): the area with counters, gauges and events, the three stores, five routes, the audience per series (Public, Crew, Lookout, Editor, Owner; a new series starts as Crew), only Editor and Owner add readings, the "On board today" tiles by category on the stats page, the Bicep container. The sample power block and `boat-data.md` are removed. Passed: 6729 xUnit, 1486 site unit, 512 dist, 506 e2e (serverless).
@@ -44,8 +51,11 @@
 
 ### 191. Role order Public, Crew, Lookout, Editor, Owner, site-wide (Navin, 2026-12-21)
 
-- Shared code and docs say Crew and Lookout do not include each other: `Libs/NashaLib/Common/Domain/Roles.cs` (`RoleRules.Satisfies`), `Areas.cs`, `RoleGuard.RequireRole`, `Libs/NashaApi/Common/Auth/RoleGuard.cs` (`RequireLocationAccess`), `docs/architecture/common/security.md` and the role lists in `docs/features.md`; `security.md` has no Readings row. Readings has its own ordered comparison (`SeriesAudiences`).
-- **Waits on:** Navin: launching the agent for the fix.
+- Built on `agent/role-order` (from `main`, two commits, not merged): one shared rule in `Roles.cs` with levels, used by the guards, posts, Readings, people and the site (`site-tabs.ts`); `/logbook*` in `staticwebapp.config.json` now allows `lookout`. Passed: 6737 xUnit, 1499 site unit, 530 dist, 507 e2e (serverless).
+- What the Lookout gains: exactly what Crew has. It now reads the whole logbook (settings, dashboard, projects, notes, attachments, search, people), the Logbook page and tab, and posts and guides with audience Crew. Still refused: logbook writes, Money, settings, Admin, user management, boat commands. Nothing changed for Public, Crew, Editor or Owner.
+- Navin decides: (a) the widening in full, including that a Lookout now sees location data in logbook note photos (the exception chosen on 2026-12-10); (b) the Entra `lookout` role description still says "Sees the position during passages" (`docs/architecture/people/people.md`, `Infra/entra/Rename-ShoreContactRole.ps1`): reword in the Entra admin center and decide whether the script changes.
+- Left alone: the gps-fix-serving table still has identical Lookout and Crew columns.
+- **Waits on:** Navin: (a) and (b); the word for a review agent over the role code before any deploy; the word to merge.
 
 ## Future todo
 

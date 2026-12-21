@@ -80,7 +80,11 @@ public sealed partial class LogbookApi
                     Page: store.QueryProjectsAsync(
                         query.VesselId,
                         new ProjectPageRequest(
-                            ProjectSections.FilterOf(section),
+                            ProjectSections.FilterOf(section) with
+                            {
+                                Kind = plan.Kind,
+                                SeriesId = plan.Series,
+                            },
                             ProjectSections.OrderOf(section),
                             plan.Limit ?? Settings.PageSizeFor(section)
                         )
@@ -115,6 +119,11 @@ public sealed partial class LogbookApi
         Task<IReadOnlyDictionary<string, NoteTally>> talliesRead =
             store.TallyNotesAsync(query.VesselId, shown, cancellationToken);
         Task<LogbookPeople> peopleRead = PeopleAsync(cancellationToken);
+        MaintenanceContext? context = await MaintenanceContextAsync(
+            query.VesselId,
+            plan.Kind == ProjectKind.Maintenance,
+            cancellationToken
+        );
         IReadOnlyDictionary<
             string,
             IReadOnlyList<Versioned<ProjectTask>>
@@ -126,7 +135,14 @@ public sealed partial class LogbookApi
                 entry.Section,
                 [
                     .. entry.Page.Items.Select(project =>
-                        ToListItem(project, tasks, tallies, people, canSeeMoney)
+                        ToListItem(
+                            project,
+                            tasks,
+                            tallies,
+                            people,
+                            canSeeMoney,
+                            context
+                        )
                     ),
                 ],
                 entry.Page.Total,
@@ -148,27 +164,43 @@ public sealed partial class LogbookApi
         CancellationToken cancellationToken
     )
     {
-        ProjectOrder order = ProjectViews.OrderOf(view);
+        ProjectOrder order =
+            plan.Kind == ProjectKind.Maintenance && view == ProjectView.Overdue
+                ? ProjectOrder.DueAsc
+                : ProjectViews.OrderOf(view);
         int limit = plan.Limit
             ?? (
                 plan.After is null
                     ? await FirstPageSizeAsync(
                         vesselId,
                         view,
+                        plan,
                         cancellationToken
                     )
                     : Settings.PageSizeFor(view)
             );
+        MaintenanceContext? context = await MaintenanceContextAsync(
+            vesselId,
+            plan.Kind == ProjectKind.Maintenance,
+            cancellationToken
+        );
         ProjectPage page;
         if (view == ProjectView.Overdue)
         {
-            BoatCalendar calendar = new(
-                TimeZoneInfo.FindSystemTimeZoneById(Settings.BoatTimeZone),
-                timeProvider.GetUtcNow()
-            );
-            List<Versioned<Project>> overdue = (
-                await OverdueAsync(vesselId, calendar, cancellationToken)
-            ).Projects;
+            List<Versioned<Project>> overdue = context is not null
+                ? await OverdueJobsAsync(
+                    vesselId,
+                    plan.Series,
+                    context,
+                    cancellationToken
+                )
+                : (
+                    await OverdueAsync(
+                        vesselId,
+                        BoatCalendarNow(),
+                        cancellationToken
+                    )
+                ).Projects;
             ProjectSlice slice = ProjectSections.Page(
                 overdue.Select(project => new ProjectRow(
                     project.Value.Id,
@@ -176,7 +208,10 @@ public sealed partial class LogbookApi
                     project.Value.Priority,
                     project.Value.Stamp.UpdatedAt,
                     project.Value.CompletedDate
-                )),
+                )
+                {
+                    DueDate = project.Value.DueDate,
+                }),
                 order,
                 plan.After,
                 limit
@@ -196,7 +231,11 @@ public sealed partial class LogbookApi
             page = await store.QueryProjectsAsync(
                 vesselId,
                 new ProjectPageRequest(
-                    ProjectViews.FilterOf(view),
+                    ProjectViews.FilterOf(view) with
+                    {
+                        Kind = plan.Kind,
+                        SeriesId = plan.Series,
+                    },
                     order,
                     limit
                 )
@@ -227,7 +266,14 @@ public sealed partial class LogbookApi
                 view,
                 [
                     .. page.Items.Select(project =>
-                        ToListItem(project, tasks, tallies, people, canSeeMoney)
+                        ToListItem(
+                            project,
+                            tasks,
+                            tallies,
+                            people,
+                            canSeeMoney,
+                            context
+                        )
                     ),
                 ],
                 page.Total,
@@ -244,6 +290,7 @@ public sealed partial class LogbookApi
     private async Task<int> FirstPageSizeAsync(
         string vesselId,
         ProjectView view,
+        ListPlan plan,
         CancellationToken cancellationToken
     )
     {
@@ -264,7 +311,11 @@ public sealed partial class LogbookApi
         {
             leading += await store.CountProjectsAsync(
                 vesselId,
-                ProjectSections.FilterOf(section),
+                ProjectSections.FilterOf(section) with
+                {
+                    Kind = plan.Kind,
+                    SeriesId = plan.Series,
+                },
                 cancellationToken
             );
         }
@@ -280,9 +331,70 @@ public sealed partial class LogbookApi
         ProjectView? View,
         ProjectPosition? After,
         int? Limit
-    );
+    )
+    {
+        public ProjectKind Kind { get; init; } = ProjectKind.Project;
 
+        public string? Series { get; init; }
+    }
+
+    // The kind is Project when absent; a series is an id, so anything else is
+    // a 400 rather than an empty list.
     private Result<ListPlan> ParseListQuery(ListProjectsQuery query)
+    {
+        Result<ProjectKind> kind = ParseKind(query.Kind);
+        if (kind.IsFailure)
+        {
+            return kind.Error;
+        }
+
+        if (!string.IsNullOrEmpty(query.Series) && !IsId(query.Series))
+        {
+            return Error.Validation(
+                LogbookRoutes.SeriesParameter,
+                "The series isn't valid."
+            );
+        }
+
+        Result<ListPlan> parsed = ParseSectionOrView(query);
+        return parsed.IsFailure
+            ? parsed
+            : parsed.Value with
+            {
+                Kind = kind.Value,
+                Series = string.IsNullOrEmpty(query.Series)
+                    ? null
+                    : query.Series,
+            };
+    }
+
+    // Project when absent; the names, not their numbers.
+    private static Result<ProjectKind> ParseKind(string? raw)
+    {
+        if (string.IsNullOrEmpty(raw))
+        {
+            return ProjectKind.Project;
+        }
+
+        return
+            Enum.GetValues<ProjectKind>()
+                .Cast<ProjectKind?>()
+                .FirstOrDefault(candidate =>
+                    string.Equals(
+                        candidate.ToString(),
+                        raw,
+                        StringComparison.OrdinalIgnoreCase
+                    )
+                )
+                is { } kind
+            ? kind
+            : Error.Validation(
+                LogbookRoutes.KindParameter,
+                $"The kind must be one of: {string.Join(", ", Enum.GetValues<ProjectKind>())}."
+            );
+    }
+
+    private Result<ListPlan> ParseSectionOrView(ListProjectsQuery query)
     {
         bool hasSection = !string.IsNullOrEmpty(query.Section);
         bool hasView = !string.IsNullOrEmpty(query.View);
@@ -407,7 +519,8 @@ public sealed partial class LogbookApi
         > tasks,
         IReadOnlyDictionary<string, NoteTally> tallies,
         LogbookPeople people,
-        bool canSeeMoney
+        bool canSeeMoney,
+        MaintenanceContext? maintenance = null
     )
     {
         IReadOnlyList<Versioned<ProjectTask>> projectTasks = tasks.TryGetValue(
@@ -427,7 +540,8 @@ public sealed partial class LogbookApi
                 project,
                 canSeeMoney,
                 people,
-                canSeeMoney ? tally.Cost : null
+                canSeeMoney ? tally.Cost : null,
+                maintenance
             ),
             [
                 .. projectTasks
@@ -494,6 +608,11 @@ public sealed partial class LogbookApi
 
         LogbookPeople people = await PeopleAsync(cancellationToken);
         bool canSeeMoney = AreaRules.CanRead(roles, Area.Money);
+        MaintenanceContext? context = await MaintenanceContextAsync(
+            project.VesselId,
+            stored.Value.Value.Kind == ProjectKind.Maintenance,
+            cancellationToken
+        );
         return new ProjectDetailResponse(
             ToResponse(
                 stored.Value,
@@ -504,7 +623,8 @@ public sealed partial class LogbookApi
                     project.ProjectId,
                     canSeeMoney,
                     cancellationToken
-                )
+                ),
+                context
             ),
             [.. tasks.Value.Select(task => ToResponse(task, people))],
             [
@@ -559,7 +679,14 @@ public sealed partial class LogbookApi
             null,
             null,
             new AuditStamp(actor, now, actor, now)
-        );
+        )
+        {
+            Kind = request.Kind ?? ProjectKind.Project,
+            Maintenance =
+                request.Kind == ProjectKind.Maintenance
+                    ? new MaintenanceInfo(LogbookIds.NewId())
+                    : null,
+        };
         Result<Project> built = BuildProject(
             Apply(blank, request, AreaRules.CanEdit(roles, Area.Money)),
             request,
@@ -572,6 +699,11 @@ public sealed partial class LogbookApi
         }
 
         Project project = built.Value;
+        Result meter = await CheckMeterAsync(project, cancellationToken);
+        if (meter.IsFailure)
+        {
+            return meter.Error;
+        }
 
         Result<Versioned<Project>> created = await store.CreateProjectAsync(
             project,
@@ -597,7 +729,12 @@ public sealed partial class LogbookApi
             created.Value,
             AreaRules.CanRead(roles, Area.Money),
             people,
-            null
+            null,
+            await MaintenanceContextAsync(
+                project.VesselId,
+                project.Kind == ProjectKind.Maintenance,
+                cancellationToken
+            )
         );
     }
 
@@ -646,10 +783,30 @@ public sealed partial class LogbookApi
             return Changed();
         }
 
+        Project before = stored.Value.Value;
+        if (command.Request.Kind is { } asked && asked != before.Kind)
+        {
+            return Error.Validation(
+                LogbookRoutes.KindParameter,
+                "A project's kind can't be changed."
+            );
+        }
+
+        // An update names the job's rule; leaving it out would wipe it.
+        if (
+            before.Kind == ProjectKind.Maintenance
+            && command.Request.Maintenance is null
+        )
+        {
+            return Error.Validation(
+                "maintenance",
+                "A maintenance job's update must carry its maintenance fields."
+            );
+        }
+
         LogbookPeople people = await PeopleAsync(cancellationToken);
         DateTimeOffset now = timeProvider.GetUtcNow();
         string actor = Actor(principal);
-        Project before = stored.Value.Value;
         Project applied = Apply(
             before,
             command.Request,
@@ -670,31 +827,104 @@ public sealed partial class LogbookApi
         }
 
         Project project = built.Value;
-
-        Result<Versioned<Project>> replaced = await store.ReplaceProjectAsync(
-            project,
-            command.IfMatch,
-            cancellationToken
-        );
-        if (replaced.IsFailure)
+        Result meter = await CheckMeterAsync(project, cancellationToken);
+        if (meter.IsFailure)
         {
-            return replaced.Error;
+            return meter.Error;
         }
 
-        await AppendAuditAsync(
-            new AuditEntry(
-                now,
-                actor,
-                project.VesselId,
-                AuditActions.ProjectUpdate,
-                ProjectTarget,
-                project.Id,
-                ProjectChanges(before, project)
-            )
+        Result tasksFit = await CheckRepeatedTasksAsync(
+            project,
+            addingOne: false,
+            cancellationToken
         );
+        if (tasksFit.IsFailure)
+        {
+            return tasksFit.Error;
+        }
+
+        // Completing or skipping a job writes it and its next job together,
+        // under the job's ETag, so a retry can't create two.
+        Result<NextJobPlan?> planned = await PlanNextJobAsync(
+            before,
+            project,
+            now,
+            cancellationToken
+        );
+        if (planned.IsFailure)
+        {
+            return planned.Error;
+        }
+
+        Versioned<Project> written;
+        if (planned.Value is { } next)
+        {
+            Result<ProjectWithNext> pair =
+                await store.ReplaceProjectWithNextAsync(
+                    project,
+                    command.IfMatch,
+                    next,
+                    cancellationToken
+                );
+            if (pair.IsFailure)
+            {
+                return pair.Error;
+            }
+
+            written = pair.Value.Project;
+            await AppendAuditAsync(
+                new AuditEntry(
+                    now,
+                    actor,
+                    project.VesselId,
+                    AuditActions.ProjectUpdate,
+                    ProjectTarget,
+                    project.Id,
+                    ProjectChanges(before, project)
+                )
+            );
+            await AppendAuditAsync(
+                new AuditEntry(
+                    now,
+                    actor,
+                    project.VesselId,
+                    AuditActions.ProjectCreate,
+                    ProjectTarget,
+                    next.Job.Id,
+                    ProjectChanges(null, next.Job)
+                )
+            );
+        }
+        else
+        {
+            Result<Versioned<Project>> replaced =
+                await store.ReplaceProjectAsync(
+                    project,
+                    command.IfMatch,
+                    cancellationToken
+                );
+            if (replaced.IsFailure)
+            {
+                return replaced.Error;
+            }
+
+            written = replaced.Value;
+            await AppendAuditAsync(
+                new AuditEntry(
+                    now,
+                    actor,
+                    project.VesselId,
+                    AuditActions.ProjectUpdate,
+                    ProjectTarget,
+                    project.Id,
+                    ProjectChanges(before, project)
+                )
+            );
+        }
+
         bool canSeeMoney = AreaRules.CanRead(roles, Area.Money);
         return ToResponse(
-            replaced.Value,
+            written,
             canSeeMoney,
             people,
             await SpentAsync(
@@ -702,8 +932,88 @@ public sealed partial class LogbookApi
                 project.Id,
                 canSeeMoney,
                 cancellationToken
+            ),
+            await MaintenanceContextAsync(
+                project.VesselId,
+                project.Kind == ProjectKind.Maintenance,
+                cancellationToken
             )
         );
+    }
+
+    // A repeating job copies its tasks onto the next job in one batch, so it
+    // may hold at most MaxRepeatedTasks of them.
+    private async Task<Result> CheckRepeatedTasksAsync(
+        Project project,
+        bool addingOne,
+        CancellationToken cancellationToken
+    )
+    {
+        if (
+            project.Maintenance is not { } info
+            || (info.RepeatDays is null && info.RepeatUsage is null)
+        )
+        {
+            return Result.Success();
+        }
+
+        Result<IReadOnlyList<Versioned<ProjectTask>>> tasks =
+            await store.ListTasksAsync(
+                project.VesselId,
+                project.Id,
+                cancellationToken
+            );
+        if (tasks.IsFailure)
+        {
+            return tasks.Error;
+        }
+
+        int count = tasks.Value.Count + (addingOne ? 1 : 0);
+        return count > MaintenanceLimits.MaxRepeatedTasks
+            ? Error.Validation(
+                "tasks",
+                $"A job that repeats can have at most {MaintenanceLimits.MaxRepeatedTasks} tasks."
+            )
+            : Result.Success();
+    }
+
+    // Null unless the job has just been completed or skipped and repeats.
+    private async Task<Result<NextJobPlan?>> PlanNextJobAsync(
+        Project before,
+        Project after,
+        DateTimeOffset now,
+        CancellationToken cancellationToken
+    )
+    {
+        if (!MaintenanceRules.IsTransition(before, after))
+        {
+            return Result.Success<NextJobPlan?>(null);
+        }
+
+        Result<IReadOnlyList<Versioned<ProjectTask>>> tasks =
+            await store.ListTasksAsync(
+                after.VesselId,
+                after.Id,
+                cancellationToken
+            );
+        if (tasks.IsFailure)
+        {
+            return tasks.Error;
+        }
+
+        NextJobPlan? next = MaintenanceRules.NextJob(
+            after,
+            [.. tasks.Value.Select(task => task.Value)],
+            LogbookIds.NewId,
+            now,
+            BoatCalendarNow().Zone
+        );
+        return next?.Tasks.Count > MaintenanceLimits.MaxRepeatedTasks
+            ? Error.Validation(
+                "tasks",
+                $"A job that repeats can have at most {MaintenanceLimits.MaxRepeatedTasks} tasks."
+            )
+            : Result.Success(next);
     }
 
     // The store removes the project's tasks and notes with it.

@@ -1,7 +1,7 @@
 # Readings: the boat's counters, gauges and events, kept with their history
 
 > Feature: [Readings](../../features.md#readings).
-> Last updated: 2026-12-21. **Phase 2 built, on `main`:** the area, the three stores (memory, SQLite, Cosmos `readings`), the one writer, the five routes, counters, gauges and events, the "On board today" tiles on the stats page, the Add reading and Add a meter dialogs and the correction icon. **Not built:** the check-in wiring (there is no check-in handler in the code yet; `ReadingsFeed` is the one call it makes), charts, derived counters, a poller, and phase 3 (the maintenance jobs follow a series).
+> Last updated: 2026-12-21. **Phase 2 built, on `main`:** the area, the three stores (memory, SQLite, Cosmos `readings`), the one writer, the five routes, counters, gauges and events, the "On board today" tiles on the stats page, the Add reading and Add a meter dialogs and the correction icon. **Not built:** the check-in wiring (there is no check-in handler in the code yet; `ReadingsFeed` is the one call it makes), charts, derived counters, a poller, (phase 3, the maintenance jobs following a counter series, is built on the maintenance branch: see [maintenance](../logbook/maintenance.md)).
 > The boat's own values arrive through the [boat check-in](../boat/boat-checkin.md), the stats page and the logbook read them, and nothing else decides what a reading means.
 
 ## 1. The design in short
@@ -103,7 +103,7 @@ The levels are **Public** (anonymous and guest), **Crew**, **Lookout**, **Editor
 - **A series above the caller's level is simply absent** from the list and is 404 on its history, on every read. The check runs on the server for each request; hiding a tile in the page is not access control.
 - **The Owner decides the audience.** Whether a value that could be matched to a place (a depth, a local wind) is public is the Owner's choice; no automatic check is made. No series ever carries a position.
 - **Simulated vessels** follow the logbook's rule: a write on a `sim` vessel needs an Editor.
-- **A series that is in use cannot be deleted.** Before deleting, Readings asks the logbook through one small interface (`IReadingsUsage`: how many jobs follow this series?). Until phase 3 the registered answer is "none" (`NotUsedReadingsUsage`); phase 3 replaces it. If any job does follow it, the delete is refused (409, "used by N maintenance jobs"). Nothing is stored for this check. When the series is not in use, its documents are deleted with it: every reading, hour and run document of the series (a query by `seriesId`, in batches of 100 in the vessel's partition), then the series document last. If the call is cut short, the leftover documents are unreachable and expire by their own time-to-live.
+- **A series that is in use cannot be deleted.** Before deleting, Readings asks the logbook through one small interface (`IReadingsUsage`: how many jobs follow this series?). The logbook registers its own answer (`LogbookReadingsUsage`: one count of the jobs, of any status, that follow the series); `NotUsedReadingsUsage` is only the default when nothing else is registered. If any job does follow it, the delete is refused (409, "used by N maintenance jobs"). Nothing is stored for this check. When the series is not in use, its documents are deleted with it: every reading, hour and run document of the series (a query by `seriesId`, in batches of 100 in the vessel's partition), then the series document last. If the call is cut short, the leftover documents are unreachable and expire by their own time-to-live.
 - **Every write is audited** (`reading.add`, `reading.correct`, `series.save`, `series.remove`, and `reading.boat.lower` for a boat reading below the latest): the names of the fields, and for a correction the old and the new value (`value.old=`, `value.new=`), never the whole document.
 
 ## 5. The API
@@ -206,13 +206,12 @@ This document owns these numbers. The constants are in `ReadingsOptions.cs` (`Re
 |---|---|---|
 | 1 | The design. | Done. |
 | 2 | **Built on `main`:** the area, the stores (Cosmos, SQLite, memory), the writer, the five routes, counters, gauges and events, the audience and category, the feed entry points (`ReadingsFeed`), the On board today tiles, the Add reading and Add a meter dialogs and the correction icon, the `readings` container and its time-to-live in Bicep. | Navin deploys the Bicep after a what-if. The check-in is not built, so the feed is not wired. |
-| 3 | **Maintenance hooks up.** A job's `meter` becomes a series id (`meterId`); the form picks a counter series; the job's current reading is the series' latest; a job saves with a series id and the save checks that the series exists (400, no such meter); the logbook answers `IReadingsUsage` for the delete check; the `Nasha:Maintenance:Meters` setting goes; the job's own `doneReading` stays as its history and as the base of the next due reading. The Add reading button on the logbook's Maintenance page comes with this phase. | Needs the maintenance branch merged. |
+| 3 | **Maintenance hooks up.** A job's `meter` becomes a series id (`meterId`); the form picks a counter series; the job's current reading is the series' latest; a job saves with a series id and the save checks that the series exists (400, no such meter); the logbook answers `IReadingsUsage` for the delete check; the `Nasha:Maintenance:Meters` setting goes; the job's own `doneReading` stays as its history and as the base of the next due reading. The Add reading button on the logbook's Maintenance page comes with this phase. | **Built on the maintenance branch.** The logbook reads series through `IReadingsReader` (`ListSeriesAsync`: id, name, unit, kind and latest of each series); a job's `meterId` must be a counter series. |
 | Later | Charts with notes pinned to points in time, derived counters, a poller, the Owner's choice of which paths are recorded and on which page ([Signal K data and charts](../../features.md#signal-k-data-and-charts)). | Needs a short trial of the write cost and the gateway's one-minute summaries first. |
 
 ## 11. Not built
 
 - Charts; a counter derived from events; the poller; the check-in wiring (the handler does not exist); an edit or delete of an older reading than the latest; an export; a "rate of use" estimate; alerts of any kind on a reading.
-- The logbook's use of a series (phase 3), and the Add reading button on its Maintenance page.
 
 ## 12. Code layout and tests
 

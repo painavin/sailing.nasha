@@ -66,6 +66,7 @@ public sealed class SettingsWiringFacts
             process.Monitor<LogbookOptions>(),
             fixture.Clock,
             fixture.Limiter,
+            fixture.Readings,
             fixture.Logger
         );
 

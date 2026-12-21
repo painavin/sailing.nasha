@@ -41,6 +41,7 @@ export type NoteLinkBody = Schemas['NoteLinkRequest'];
 export type ProjectStatus = Schemas['ProjectStatus'];
 export type ProjectPriority = Schemas['ProjectPriority'];
 export type TaskStatus = Schemas['ProjectTaskStatus'];
+export type ProjectKind = Schemas['ProjectKind'];
 
 export type LogbookClient = Client<paths>;
 
@@ -112,6 +113,10 @@ export interface Overview {
 }
 
 export interface OverviewOptions {
+  // Projects (the default) or Maintenance jobs.
+  kind?: ProjectKind;
+  // One series of jobs.
+  series?: string | null;
   // Settings the page already holds (logbook-cache.ts), so they aren't fetched
   // again.
   settings?: Settings;
@@ -122,12 +127,26 @@ export interface OverviewOptions {
 // One page of a view: the cursor the last answer sent, and optionally how many.
 export interface ViewQuery {
   view: ProjectView;
+  kind?: ProjectKind;
+  series?: string | null;
   cursor?: string | null;
   limit?: number;
 }
 
 // int32 and double fields arrive typed as `number | string` (OpenAPI 3.1 from
 // .NET).
+// `kind` and `series` are sent only for jobs, so every project request stays
+// as it was.
+export function kindQuery(
+  kind: ProjectKind | undefined,
+  series?: string | null,
+): { kind?: ProjectKind; series?: string } {
+  return {
+    ...(kind === 'Maintenance' ? { kind } : {}),
+    ...(kind === 'Maintenance' && series ? { series } : {}),
+  };
+}
+
 export function toNumber(value: number | string | null | undefined): number {
   if (value === null || value === undefined) {
     return 0;
@@ -325,37 +344,39 @@ export function createLogbookApi(
       ),
 
     // One page of one view, from the cursor when there is one.
-    listView: (query: ViewQuery) =>
-      settle(() =>
+    listView: (query: ViewQuery) => {
+      const asked = {
+        view: query.view,
+        ...(query.cursor ? { cursor: query.cursor } : {}),
+        ...(query.limit === undefined ? {} : { limit: String(query.limit) }),
+        ...kindQuery(query.kind, query.series),
+      };
+      return settle(() =>
         client.GET('/api/vessels/{vesselId}/projects', {
-          params: {
-            path: vessel,
-            query: {
-              view: query.view,
-              ...(query.cursor ? { cursor: query.cursor } : {}),
-              ...(query.limit === undefined
-                ? {}
-                : { limit: String(query.limit) }),
-            },
-          },
+          params: { path: vessel, query: asked },
         }),
-      ),
+      );
+    },
 
     // Projects whose project, task and note text holds every word; Crew, Editor
     // and Owner.
-    search: (q: string) =>
-      settle(() =>
+    search: (q: string, kind?: ProjectKind) => {
+      const asked = { q, ...kindQuery(kind) };
+      return settle(() =>
         client.GET('/api/vessels/{vesselId}/logbook/search', {
-          params: { path: vessel, query: { q } },
+          params: { path: vessel, query: asked },
         }),
-      ),
+      );
+    },
 
-    dashboard: () =>
-      settle(() =>
+    dashboard: (kind?: ProjectKind) => {
+      const asked = kindQuery(kind);
+      return settle(() =>
         client.GET('/api/vessels/{vesselId}/logbook/dashboard', {
-          params: { path: vessel },
+          params: { path: vessel, query: asked },
         }),
-      ),
+      );
+    },
 
     // One page of a view as a Pane: the first page, or the next one to merge
     // in.
@@ -380,10 +401,15 @@ export function createLogbookApi(
 
     // Load more until `target` projects are in, for coming back to where the
     // list was.
-    loadUpTo: async (pane: Pane, target: number): Promise<ApiResult<Pane>> => {
+    loadUpTo: async (
+      pane: Pane,
+      target: number,
+      scope: Pick<ViewQuery, 'kind' | 'series'> = {},
+    ): Promise<ApiResult<Pane>> => {
       let current = pane;
       while (current.items.length < target && current.nextCursor !== null) {
         const more = await api.loadPane({
+          ...scope,
           view: current.view,
           cursor: current.nextCursor,
           limit: target - current.items.length,
@@ -639,11 +665,15 @@ export function createLogbookApi(
               ok: true,
               data: options.settings,
             });
-      const paneAsked = api.loadPane(
-        options.limit === undefined ? { view } : { view, limit: options.limit },
-      );
+      const { kind, series } = options;
+      const paneAsked = api.loadPane({
+        view,
+        ...(kind === undefined ? {} : { kind }),
+        ...(series === undefined ? {} : { series }),
+        ...(options.limit === undefined ? {} : { limit: options.limit }),
+      });
       const dashboardAsked = Promise.race([settingsAsked, paneAsked]).then(() =>
-        api.dashboard(),
+        api.dashboard(kind),
       );
       const [settings, pane, dashboard] = await Promise.all([
         settingsAsked,

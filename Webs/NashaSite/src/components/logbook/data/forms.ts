@@ -27,6 +27,7 @@ import type {
   ApiFailure,
   Note,
   Project,
+  ProjectKind,
   ProjectRequest,
   Settings,
   Task,
@@ -34,6 +35,7 @@ import type {
 } from './logbook-api';
 import { toNumber } from './logbook-api';
 import { withReference } from '../../../lib/trace-reference';
+import { jobOf } from './kind';
 import { assigneesOf } from './model';
 import { fromDateInput, toDateInput } from './time';
 
@@ -46,6 +48,15 @@ export const LIMITS = {
   taskName: 200,
   taskNotes: 4000,
   noteText: 4000,
+} as const;
+
+// A job's limits, owned by maintenance section 8; the server checks again.
+export const JOB_LIMITS = {
+  repeatDays: { min: 1, max: 3650 },
+  remindDays: { min: 1, max: 365 },
+  repeatUsage: { min: 1, max: 1000000 },
+  remindUsage: { min: 1, max: 1000000 },
+  reading: { min: 0, max: 10000000 },
 } as const;
 
 // The API's default (ProjectMoney.currency); a project keeps the currency it
@@ -212,6 +223,14 @@ export interface ProjectForm {
   dueDate: string;
   assignedTo: string;
   budget: string;
+  // A job's repeat rule and readings, as typed; empty for a project.
+  repeatDays: string;
+  remindDays: string;
+  meterId: string;
+  repeatUsage: string;
+  remindUsage: string;
+  dueReading: string;
+  doneReading: string;
 }
 
 export const PROJECT_FIELDS: readonly FieldSpec[] = [
@@ -226,7 +245,28 @@ export const PROJECT_FIELDS: readonly FieldSpec[] = [
   { name: 'dueDate', pattern: /\bdue\s*date\b|\bdue\b/i },
   { name: 'assignedTo', pattern: /assign/i },
   { name: 'budget', pattern: /\bbudget\b/i },
+  { name: 'repeatDays', pattern: /repeat\s*days/i },
+  { name: 'remindDays', pattern: /remind\s*days/i },
+  { name: 'meterId', pattern: /\bmeter\b/i },
+  { name: 'repeatUsage', pattern: /repeat\s*usage/i },
+  { name: 'remindUsage', pattern: /remind\s*usage/i },
+  { name: 'dueReading', pattern: /due\s*reading/i },
+  { name: 'doneReading', pattern: /done\s*reading|\breading\b/i },
 ];
+
+const NO_JOB = {
+  repeatDays: '',
+  remindDays: '',
+  meterId: '',
+  repeatUsage: '',
+  remindUsage: '',
+  dueReading: '',
+  doneReading: '',
+};
+
+function numberText(value: number | null): string {
+  return value === null ? '' : String(value);
+}
 
 export function emptyProjectForm(settings: Settings): ProjectForm {
   return {
@@ -243,6 +283,7 @@ export function emptyProjectForm(settings: Settings): ProjectForm {
     // be assigned.
     assignedTo: settings.currentAssignee?.key ?? '',
     budget: '',
+    ...NO_JOB,
   };
 }
 
@@ -267,7 +308,23 @@ export function projectFormFrom(
     // The stored value, never the signed-in person: editing doesn't assign.
     assignedTo: project.assignedTo ?? '',
     budget: moneyText(project.money?.budget),
+    ...jobFieldsOf(project),
   };
+}
+
+function jobFieldsOf(project: Project): typeof NO_JOB {
+  const job = jobOf(project);
+  return job === null
+    ? NO_JOB
+    : {
+        repeatDays: numberText(job.repeatDays),
+        remindDays: numberText(job.remindDays),
+        meterId: job.meterId ?? '',
+        repeatUsage: numberText(job.repeatUsage),
+        remindUsage: numberText(job.remindUsage),
+        dueReading: numberText(job.dueReading),
+        doneReading: numberText(job.doneReading),
+      };
 }
 
 function tooLong(value: string, limit: number): boolean {
@@ -291,12 +348,98 @@ export interface AssigneeCheck {
   unchanged: string | null;
 }
 
+// Empty is fine; otherwise a number within the limits (whole when asked, with
+// at most `decimals` places when given).
+function badNumber(
+  text: string,
+  limits: { min: number; max: number },
+  whole: boolean,
+  decimals?: number,
+): boolean {
+  const trimmed = text.trim();
+  if (trimmed === '') {
+    return false;
+  }
+  const value = Number(trimmed);
+  return (
+    !Number.isFinite(value) ||
+    value < limits.min ||
+    value > limits.max ||
+    (whole && !Number.isInteger(value)) ||
+    (decimals !== undefined &&
+      (/e/i.test(trimmed) || (trimmed.split('.')[1] ?? '').length > decimals))
+  );
+}
+
+const JOB_NUMBER_CHECKS: readonly {
+  key: 'repeatDays' | 'remindDays' | 'repeatUsage' | 'remindUsage';
+  limits: { min: number; max: number };
+  whole: boolean;
+  text: string;
+}[] = [
+  {
+    key: 'repeatDays',
+    limits: JOB_LIMITS.repeatDays,
+    whole: true,
+    text: 'a whole number of days, 1 to 3650',
+  },
+  {
+    key: 'remindDays',
+    limits: JOB_LIMITS.remindDays,
+    whole: true,
+    text: 'a whole number of days, 1 to 365',
+  },
+  {
+    key: 'repeatUsage',
+    limits: JOB_LIMITS.repeatUsage,
+    whole: true,
+    text: 'a whole number, 1 to 1000000',
+  },
+  {
+    key: 'remindUsage',
+    limits: JOB_LIMITS.remindUsage,
+    whole: true,
+    text: 'a whole number, 1 to 1000000',
+  },
+];
+
+function validateJob(
+  form: ProjectForm,
+  errors: FieldErrors<keyof ProjectForm>,
+): void {
+  for (const check of JOB_NUMBER_CHECKS) {
+    if (badNumber(form[check.key], check.limits, check.whole)) {
+      errors[check.key] = `Enter ${check.text}, or leave it empty.`;
+    }
+  }
+  for (const key of ['dueReading', 'doneReading'] as const) {
+    if (badNumber(form[key], JOB_LIMITS.reading, false, 2)) {
+      errors[key] =
+        'Enter a reading from 0 to 10000000 with at most 2 decimals, or leave it empty.';
+    }
+  }
+  if (form.repeatUsage.trim() !== '' && form.meterId === '') {
+    errors.meterId = 'Choose the meter this job repeats by.';
+  }
+  if (
+    form.status === 'Complete' &&
+    form.repeatUsage.trim() !== '' &&
+    form.doneReading.trim() === ''
+  ) {
+    errors.doneReading = 'Enter the meter reading when the job was done.';
+  }
+}
+
 export function validateProject(
   form: ProjectForm,
   canSeeMoney: boolean,
   assignees: AssigneeCheck | null = null,
+  kind: ProjectKind = 'Project',
 ): FieldErrors<keyof ProjectForm> {
   const errors: FieldErrors<keyof ProjectForm> = {};
+  if (kind === 'Maintenance') {
+    validateJob(form, errors);
+  }
   if (form.title.trim() === '') {
     errors.title = 'Give the project a title.';
   } else if (tooLong(form.title, LIMITS.title)) {
@@ -377,6 +520,13 @@ export interface ProjectRequestOptions {
   canSeeMoney: boolean;
   // The project as loaded, when editing; null when creating.
   original: Project | null;
+  // Maintenance sends the repeat rule, and `kind` on create.
+  kind?: ProjectKind;
+}
+
+function numberOrNull(text: string): number | null {
+  const trimmed = text.trim();
+  return trimmed === '' ? null : Number(trimmed);
 }
 
 // Money is sent only by those who may edit it: the API refuses it from anyone
@@ -385,7 +535,7 @@ export function projectRequestFrom(
   form: ProjectForm,
   options: ProjectRequestOptions,
 ): ProjectRequest {
-  const { timeZone, canSeeMoney, original } = options;
+  const { timeZone, canSeeMoney, original, kind = 'Project' } = options;
   const budget = amountOrNull(form.budget);
   const currency = original?.money?.currency ?? DEFAULT_CURRENCY;
   return {
@@ -405,6 +555,23 @@ export function projectRequestFrom(
     dueDate: dateFrom(form.dueDate, original?.dueDate ?? null, timeZone),
     money: canSeeMoney ? { budget, currency } : null,
     assignedTo: form.assignedTo === '' ? null : form.assignedTo,
+    ...(kind === 'Maintenance'
+      ? {
+          ...(original === null ? { kind } : {}),
+          maintenance: {
+            repeatDays: numberOrNull(form.repeatDays),
+            remindDays: numberOrNull(form.remindDays),
+            meterId: textOrNull(form.meterId),
+            repeatUsage: numberOrNull(form.repeatUsage),
+            remindUsage: numberOrNull(form.remindUsage),
+            dueReading: numberOrNull(form.dueReading),
+            doneReading:
+              form.status === 'Complete'
+                ? numberOrNull(form.doneReading)
+                : null,
+          },
+        }
+      : {}),
   };
 }
 

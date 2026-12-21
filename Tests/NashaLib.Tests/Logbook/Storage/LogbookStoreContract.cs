@@ -33,7 +33,7 @@ using Xunit;
 
 namespace NashaLib.Tests;
 
-public abstract class LogbookStoreContract : IAsyncLifetime
+public abstract partial class LogbookStoreContract : IAsyncLifetime
 {
     private ILogbookStore? _store;
 
@@ -2031,7 +2031,11 @@ public abstract class LogbookStoreContract : IAsyncLifetime
         );
         await store.CreateNoteAsync(NewNote(other), None);
 
-        LogbookSearchData data = await store.ReadSearchDataAsync(Real, None);
+        LogbookSearchData data = await store.ReadSearchDataAsync(
+            Real,
+            ProjectKind.Project,
+            None
+        );
 
         Assert.Equal(project.Id, Assert.Single(data.Projects).Value.Id);
         Assert.Equal(
@@ -2045,7 +2049,13 @@ public abstract class LogbookStoreContract : IAsyncLifetime
         Assert.DoesNotContain(other.Id, data.Tasks.Keys);
         Assert.DoesNotContain(other.Id, data.Notes.Keys);
         Assert.DoesNotContain(
-            (await store.ReadSearchDataAsync(Vessels.Sim, None)).Projects,
+            (
+                await store.ReadSearchDataAsync(
+                    Vessels.Sim,
+                    ProjectKind.Project,
+                    None
+                )
+            ).Projects,
             found => found.Value.Id == project.Id
         );
     }
@@ -2066,7 +2076,11 @@ public abstract class LogbookStoreContract : IAsyncLifetime
             None
         );
 
-        LogbookSearchData data = await store.ReadSearchDataAsync(Real, None);
+        LogbookSearchData data = await store.ReadSearchDataAsync(
+            Real,
+            ProjectKind.Project,
+            None
+        );
 
         Assert.Empty(data.Projects);
         Assert.Empty(data.Tasks);
@@ -2120,11 +2134,15 @@ public abstract class LogbookStoreContract : IAsyncLifetime
         );
 
         IReadOnlyList<LogbookSearchHit> oil = LogbookSearch.Match(
-            (await store.ReadSearchDataAsync(Real, None)).ToSearchable(),
+            (
+                await store.ReadSearchDataAsync(Real, ProjectKind.Project, None)
+            ).ToSearchable(),
             ["oil"]
         );
         IReadOnlyList<LogbookSearchHit> engineOil = LogbookSearch.Match(
-            (await store.ReadSearchDataAsync(Real, None)).ToSearchable(),
+            (
+                await store.ReadSearchDataAsync(Real, ProjectKind.Project, None)
+            ).ToSearchable(),
             ["engine", "oil"]
         );
 

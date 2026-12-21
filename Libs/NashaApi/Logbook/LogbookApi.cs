@@ -39,6 +39,7 @@ using NashaApi.Helpers;
 using NashaLib.Common;
 using NashaLib.Logbook;
 using NashaLib.People;
+using NashaLib.Readings;
 using NashaLib.Settings;
 
 namespace NashaApi.Apis;
@@ -55,6 +56,7 @@ public sealed partial class LogbookApi(
     IOptionsMonitor<LogbookOptions> options,
     TimeProvider timeProvider,
     IRateLimiter rateLimiter,
+    IReadingsReader readings,
     ILogger<LogbookApi> logger
 )
 {
@@ -227,7 +229,38 @@ public sealed partial class LogbookApi(
             CompletedDate = request.CompletedDate?.ToUniversalTime(),
             DueDate = request.DueDate?.ToUniversalTime(),
             Money = canEditMoney ? request.Money : baseline.Money,
+            Maintenance = MaintenanceOf(baseline, request),
         };
+
+    // The kind is the baseline's and never changes; the series id is the
+    // baseline's too (the server's, never the request's).
+    private static MaintenanceInfo? MaintenanceOf(
+        Project baseline,
+        ProjectRequest request
+    )
+    {
+        if (
+            request.Maintenance is null
+            && baseline.Kind != ProjectKind.Maintenance
+        )
+        {
+            return null;
+        }
+
+        MaintenanceRequest asked = request.Maintenance ?? new();
+        return new MaintenanceInfo(
+            baseline.Maintenance?.SeriesId ?? LogbookIds.NewId()
+        )
+        {
+            RepeatDays = asked.RepeatDays,
+            RemindDays = asked.RemindDays,
+            MeterId = EmptyToNull(asked.MeterId),
+            RepeatUsage = asked.RepeatUsage,
+            RemindUsage = asked.RemindUsage,
+            DueReading = asked.DueReading,
+            DoneReading = asked.DoneReading,
+        };
+    }
 
     private static ProjectTask Apply(
         ProjectTask baseline,
@@ -283,9 +316,40 @@ public sealed partial class LogbookApi(
         };
         Result merged = MergeErrors(
             assignee,
-            LogbookRules.ValidateProject(project, Settings)
+            Combine(
+                LogbookRules.ValidateProject(project, Settings),
+                MaintenanceRules.Validate(project, BoatCalendarNow())
+            )
         );
         return merged.IsSuccess ? project : merged.Error;
+    }
+
+    private BoatCalendar BoatCalendarNow() =>
+        new(
+            TimeZoneInfo.FindSystemTimeZoneById(Settings.BoatTimeZone),
+            timeProvider.GetUtcNow()
+        );
+
+    // Both lists of field errors, a field's messages together.
+    private static Result Combine(Result first, Result second)
+    {
+        if (first.IsSuccess || second.IsSuccess)
+        {
+            return first.IsSuccess ? second : first;
+        }
+
+        Dictionary<string, string[]> fields = new(
+            first.Error.FieldErrors!,
+            StringComparer.Ordinal
+        );
+        foreach ((string field, string[] messages) in second.Error.FieldErrors!)
+        {
+            fields[field] = fields.TryGetValue(field, out string[]? earlier)
+                ? [.. earlier, .. messages]
+                : messages;
+        }
+
+        return Error.Validation(fields);
     }
 
     private static Result MergeErrors(Result<string?> assignee, Result valid)
@@ -377,6 +441,10 @@ public sealed partial class LogbookApi(
             IfChanged("dueDate", before?.DueDate, after.DueDate),
             IfChanged("money", before?.Money, after.Money),
             IfChanged("assignedTo", before?.AssignedTo, after.AssignedTo),
+            after.Kind == ProjectKind.Maintenance && before is null
+                ? "kind"
+                : null,
+            IfChanged("maintenance", before?.Maintenance, after.Maintenance),
         ]);
 
     private static List<string> TaskChanges(
@@ -397,6 +465,120 @@ public sealed partial class LogbookApi(
     private static List<string> Present(string?[] fields) =>
         [.. fields.OfType<string>()];
 
+    // What a maintenance job's computed fields are worked out from; read once
+    // per request, and only for the Maintenance kind.
+    private sealed record MaintenanceContext(
+        BoatCalendar Calendar,
+        IReadOnlyDictionary<string, decimal> Readings,
+        int DefaultRemindDays
+    );
+
+    private async Task<MaintenanceContext?> MaintenanceContextAsync(
+        string vesselId,
+        bool needed,
+        CancellationToken cancellationToken
+    ) =>
+        needed
+            ? new MaintenanceContext(
+                BoatCalendarNow(),
+                await CounterReadingsAsync(vesselId, cancellationToken),
+                Settings.RemindDays
+            )
+            : null;
+
+    // The latest value of each counter series that has one, by series id.
+    private async Task<
+        IReadOnlyDictionary<string, decimal>
+    > CounterReadingsAsync(
+        string vesselId,
+        CancellationToken cancellationToken
+    ) =>
+        (await readings.ListSeriesAsync(vesselId, cancellationToken))
+            .Where(series =>
+                series.Kind == SeriesKind.Counter && series.Latest is not null
+            )
+            .ToDictionary(
+                series => series.Id,
+                series => (decimal)series.Latest!.Value,
+                StringComparer.Ordinal
+            );
+
+    // The meter must be a counter series of Readings that exists now.
+    private async Task<Result> CheckMeterAsync(
+        Project project,
+        CancellationToken cancellationToken
+    )
+    {
+        if (project.Maintenance?.MeterId is not { } meterId)
+        {
+            return Result.Success();
+        }
+
+        IReadOnlyList<SeriesSummary> series = await readings.ListSeriesAsync(
+            project.VesselId,
+            cancellationToken
+        );
+        return series.Any(found =>
+            found.Id == meterId && found.Kind == SeriesKind.Counter
+        )
+            ? Result.Success()
+            : Error.Validation(
+                "maintenance.meterId",
+                "Choose a meter that exists and counts (a counter)."
+            );
+    }
+
+    private static decimal? ReadingOf(
+        Project project,
+        MaintenanceContext? context
+    )
+    {
+        if (
+            context is not null
+            && project.Maintenance?.MeterId is { } meter
+            && context.Readings.TryGetValue(meter, out decimal reading)
+        )
+        {
+            return reading;
+        }
+
+        return null;
+    }
+
+    private static MaintenanceResponse? ToResponse(
+        Project project,
+        MaintenanceContext? context
+    )
+    {
+        if (project.Maintenance is not { } info)
+        {
+            return null;
+        }
+
+        decimal? reading = ReadingOf(project, context);
+        MaintenanceState state = context is null
+            ? new MaintenanceState(false, false)
+            : MaintenanceRules.StateOf(
+                project,
+                reading,
+                context.Calendar,
+                context.DefaultRemindDays
+            );
+        return new MaintenanceResponse(info.SeriesId)
+        {
+            RepeatDays = info.RepeatDays,
+            RemindDays = info.RemindDays,
+            MeterId = info.MeterId,
+            RepeatUsage = info.RepeatUsage,
+            RemindUsage = info.RemindUsage,
+            DueReading = info.DueReading,
+            DoneReading = info.DoneReading,
+            Overdue = state.Overdue,
+            DueSoon = state.DueSoon,
+            CurrentReading = reading,
+        };
+    }
+
     // Money is null for anyone who can't read the Money area, whatever is
     // stored. The dashboard reads no directory, so with no `people` a project
     // carries its owner's key and no name. `spent` is the sum of the notes'
@@ -405,7 +587,8 @@ public sealed partial class LogbookApi(
         Versioned<Project> stored,
         bool canSeeMoney,
         LogbookPeople? people,
-        decimal? spent
+        decimal? spent,
+        MaintenanceContext? maintenance = null
     )
     {
         Project project = stored.Value;
@@ -448,6 +631,8 @@ public sealed partial class LogbookApi(
             AssignedToFormer = people is null
                 ? null
                 : LogbookRules.FormerFlag(project.AssignedTo, people),
+            Kind = project.Kind,
+            Maintenance = ToResponse(project, maintenance),
         };
     }
 

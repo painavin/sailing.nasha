@@ -104,6 +104,13 @@ public sealed record Project(
     // The project's owner as an object id, like a task's; null in older
     // documents and for no one.
     public string? AssignedTo { get; init; }
+
+    // Project (the default, and what an older document is read as) or
+    // Maintenance (maintenance.md); fixed at create.
+    public ProjectKind Kind { get; init; } = ProjectKind.Project;
+
+    // Only for a Maintenance project.
+    public MaintenanceInfo? Maintenance { get; init; }
 }
 
 // AssignedTo is an assignee key from LogbookOptions, never a person's name or

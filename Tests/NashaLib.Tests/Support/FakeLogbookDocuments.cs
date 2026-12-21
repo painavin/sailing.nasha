@@ -205,6 +205,59 @@ internal sealed class FakeLogbookDocuments : ILogbookDocuments
         }
     }
 
+    public Task<BatchWrite> ReplaceAndCreateAsync(
+        string vesselId,
+        JsonObject replacement,
+        string ifMatch,
+        IReadOnlyList<JsonObject> creations,
+        CancellationToken cancellationToken
+    )
+    {
+        Called(cancellationToken);
+        lock (_gate)
+        {
+            if (creations.Count + 1 > ILogbookDocuments.MaxBatchOperations)
+            {
+                throw new InvalidOperationException(
+                    $"A batch of {creations.Count + 1} operations is over Cosmos's limit."
+                );
+            }
+
+            (string VesselId, string Id) key = (vesselId, IdOf(replacement));
+            if (!_documents.TryGetValue(key, out StoredDocument? current))
+            {
+                return Task.FromResult(new BatchWrite(DocumentStatus.NotFound));
+            }
+
+            if (current.ETag != ifMatch)
+            {
+                return Task.FromResult(
+                    new BatchWrite(DocumentStatus.PreconditionFailed)
+                );
+            }
+
+            if (
+                creations.Any(creation =>
+                    _documents.ContainsKey((vesselId, IdOf(creation)))
+                )
+            )
+            {
+                return Task.FromResult(
+                    new BatchWrite(DocumentStatus.AlreadyExists)
+                );
+            }
+
+            BatchSizes.Add(creations.Count + 1);
+            List<string> etags = [Store(key, replacement).ETag!];
+            foreach (JsonObject creation in creations)
+            {
+                etags.Add(Store((vesselId, IdOf(creation)), creation).ETag!);
+            }
+
+            return Task.FromResult(new BatchWrite(DocumentStatus.Ok, etags));
+        }
+    }
+
     public Task<DocumentWrite> DeleteBatchAsync(
         string vesselId,
         IReadOnlyList<string> ids,
@@ -458,11 +511,15 @@ internal sealed class FakeLogbookDocuments : ILogbookDocuments
         NashaLib.Logbook.ProjectFilter? filter
     ) =>
         filter is null
-        || filter.Matches(
-            Enum.Parse<NashaLib.Logbook.ProjectStatus>((string)body["status"]!),
-            Enum.Parse<NashaLib.Logbook.ProjectPriority>(
-                (string)body["priority"]!
-            )
+        || (
+            filter.Matches(
+                Enum.Parse<NashaLib.Logbook.ProjectStatus>(
+                    (string)body["status"]!
+                ),
+                Enum.Parse<NashaLib.Logbook.ProjectPriority>(
+                    (string)body["priority"]!
+                )
+            ) && CosmosDocumentMapping.MatchesKindAndSeries(body, filter)
         );
 
     private static JsonNode? Clone(JsonNode? node) => node?.DeepClone();

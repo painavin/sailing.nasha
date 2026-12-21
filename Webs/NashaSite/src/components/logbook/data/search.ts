@@ -25,8 +25,10 @@ import {
   type ApiResult,
   type LogbookApi,
   type ProjectSummary,
+  type ProjectKind,
   type ProjectView,
 } from './logbook-api';
+import { wordsFor } from './kind';
 import { TILES, type TileId } from './model';
 
 export type SearchSource = Schemas['LogbookSearchSource'];
@@ -49,11 +51,16 @@ const SOURCE_TEXT: Record<SearchSource, string> = {
 
 // "the project, its tasks and its notes", in that order whatever order the
 // server sent.
-export function matchedText(sources: readonly SearchSource[]): string {
+export function matchedText(
+  sources: readonly SearchSource[],
+  kind: ProjectKind = 'Project',
+): string {
   const order: SearchSource[] = ['Project', 'Task', 'Note'];
   const parts = order
     .filter((source) => sources.includes(source))
-    .map((s) => SOURCE_TEXT[s]);
+    .map((s) =>
+      s === 'Project' && kind === 'Maintenance' ? 'the job' : SOURCE_TEXT[s],
+    );
   if (parts.length < 2) {
     return parts.join('');
   }
@@ -71,13 +78,16 @@ export interface SearchHits {
   fetched: number;
 }
 
-export function hitsOf(response: Schemas['LogbookSearchResponse']): SearchHits {
+export function hitsOf(
+  response: Schemas['LogbookSearchResponse'],
+  kind: ProjectKind = 'Project',
+): SearchHits {
   return {
     items: summariesOf(response.results.map((result) => result.item)),
     matches: new Map(
       response.results.map((result) => [
         result.item.project.id,
-        matchedText(result.matchedIn),
+        matchedText(result.matchedIn, kind),
       ]),
     ),
     total: toNumber(response.total),
@@ -93,17 +103,24 @@ export interface SearchScope {
   name: string;
 }
 
-export function scopeOf(tile: TileId | null): SearchScope | null {
+export function scopeOf(
+  tile: TileId | null,
+  kind: ProjectKind = 'Project',
+): SearchScope | null {
   const found = TILES.find((item) => item.id === tile);
   if (found === undefined) {
     return null;
   }
+  const jobs = kind === 'Maintenance';
+  const label = jobs && found.id === 'cancelled' ? 'Skipped' : found.label;
   return {
     view: found.view,
     name:
       found.id === 'overdue'
-        ? 'projects with overdue tasks'
-        : `${found.label} projects`,
+        ? jobs
+          ? 'overdue jobs'
+          : 'projects with overdue tasks'
+        : `${label} ${wordsFor(kind).many}`,
   };
 }
 
@@ -131,11 +148,12 @@ export function narrow(
 export async function viewMemberIds(
   api: Pick<LogbookApi, 'loadPane'>,
   view: ProjectView,
+  kind: ProjectKind = 'Project',
 ): Promise<ApiResult<Set<string>>> {
   const ids = new Set<string>();
   let cursor: string | null = null;
   do {
-    const page = await api.loadPane({ view, cursor, limit: MEMBER_PAGE });
+    const page = await api.loadPane({ view, kind, cursor, limit: MEMBER_PAGE });
     if (!page.ok) {
       return page;
     }
@@ -163,21 +181,22 @@ export function resultsLine(
   hits: SearchHits,
   query: string,
   scope: SearchScope | null = null,
+  kind: ProjectKind = 'Project',
 ): string {
+  const many = wordsFor(kind).many;
   const count = hits.items.length;
-  const where = scope === null ? 'all projects' : `the ${scope.name}`;
+  const where = scope === null ? `all ${many}` : `the ${scope.name}`;
   const quoted = `“${query}”`;
   if (count === 0) {
-    const none =
-      scope === null ? 'No projects match' : `No ${scope.name} match`;
+    const none = scope === null ? `No ${many} match` : `No ${scope.name} match`;
     return hits.truncated
       ? `${none} ${quoted} in the first ${String(hits.fetched)} found. Add more words to narrow the search.`
       : `${none} ${quoted}.`;
   }
   if (hits.truncated) {
     return scope === null
-      ? `Showing the first ${String(count)} of ${String(hits.total)} projects that match ${quoted}. Add more words to narrow them down.`
-      : `Showing ${String(count)} of ${where} that match ${quoted}, from the first ${String(hits.fetched)} of ${String(hits.total)} matches in all projects. Add more words to narrow them down.`;
+      ? `Showing the first ${String(count)} of ${String(hits.total)} ${many} that match ${quoted}. Add more words to narrow them down.`
+      : `Showing ${String(count)} of ${where} that match ${quoted}, from the first ${String(hits.fetched)} of ${String(hits.total)} matches in all ${many}. Add more words to narrow them down.`;
   }
   return `${String(count)} of ${where} match ${quoted}.`;
 }

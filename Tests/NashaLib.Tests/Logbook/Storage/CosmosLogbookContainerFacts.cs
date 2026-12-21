@@ -259,6 +259,91 @@ public class CosmosLogbookContainerFacts
     }
 
     [Fact]
+    public void AProjectFilterAlsoReadsAnOlderDocumentWithNoKind()
+    {
+        QueryDefinition query = CosmosLogbookContainer.BuildQuery(
+            new LogbookQuery(LogbookQueryKind.ProjectRows)
+            {
+                Filter = ProjectFilter.Any,
+            }
+        );
+
+        Assert.Contains(
+            "(NOT IS_DEFINED(c.kind) OR c.kind = @kind)",
+            query.QueryText,
+            StringComparison.Ordinal
+        );
+        Assert.Contains(query.GetQueryParameters(), parameter =>
+            parameter.Name == "@kind" && (string)parameter.Value == "Project"
+        );
+    }
+
+    [Fact]
+    public void AMaintenanceFilterNamesTheKindAndTheSeriesAsParameters()
+    {
+        QueryDefinition query = CosmosLogbookContainer.BuildQuery(
+            new LogbookQuery(LogbookQueryKind.ProjectRows)
+            {
+                Filter = ProjectFilter.Any with
+                {
+                    Kind = ProjectKind.Maintenance,
+                    SeriesId = "s1",
+                },
+            }
+        );
+
+        Assert.Contains(" AND c.kind = @kind", query.QueryText);
+        Assert.DoesNotContain("IS_DEFINED(c.kind)", query.QueryText);
+        Assert.Contains(
+            " AND c.maintenance.seriesId = @series",
+            query.QueryText,
+            StringComparison.Ordinal
+        );
+        Assert.Contains(query.GetQueryParameters(), parameter =>
+            parameter.Name == "@kind"
+            && (string)parameter.Value == "Maintenance"
+        );
+        Assert.Contains(query.GetQueryParameters(), parameter =>
+            parameter.Name == "@series" && (string)parameter.Value == "s1"
+        );
+    }
+
+    [Fact]
+    public void AMeterFilterNamesTheMeterAsAParameter()
+    {
+        QueryDefinition query = CosmosLogbookContainer.BuildQuery(
+            new LogbookQuery(LogbookQueryKind.Projects)
+            {
+                Filter = ProjectFilter.Any with
+                {
+                    Kind = ProjectKind.Maintenance,
+                    MeterId = "m-aaaaaaaa",
+                },
+            }
+        );
+
+        Assert.Contains(
+            " AND c.maintenance.meterId = @meter",
+            query.QueryText,
+            StringComparison.Ordinal
+        );
+        Assert.Contains(query.GetQueryParameters(), parameter =>
+            parameter.Name == "@meter"
+            && (string)parameter.Value == "m-aaaaaaaa"
+        );
+    }
+
+    [Fact]
+    public void NoFilterReadsEveryKind()
+    {
+        QueryDefinition query = CosmosLogbookContainer.BuildQuery(
+            new LogbookQuery(LogbookQueryKind.Projects)
+        );
+
+        Assert.DoesNotContain("c.kind", query.QueryText);
+    }
+
+    [Fact]
     public void AStatusFilterMatchesOnlyTheNamedStatuses()
     {
         QueryDefinition query = CosmosLogbookContainer.BuildQuery(
@@ -327,7 +412,7 @@ public class CosmosLogbookContainerFacts
             rows.GetQueryParameters()
                 .Select(parameter => parameter.Name)
                 .ToHashSet()
-                .SetEquals(["@type", "@s0", "@s1", "@only"])
+                .SetEquals(["@type", "@kind", "@s0", "@s1", "@only"])
         );
         Assert.DoesNotContain(
             "OR 1=1",

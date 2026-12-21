@@ -70,7 +70,10 @@ public sealed partial class LogbookApi
             Settings.BoatTimeZone,
             MediaLimitsNow(),
             CurrentAssignee(principal, people)
-        );
+        )
+        {
+            MaintenanceRemindDays = Settings.RemindDays,
+        };
     }
 
     private MediaLimitsResponse MediaLimitsNow()
@@ -114,9 +117,17 @@ public sealed partial class LogbookApi
 
     // Every number comes from a count and every panel from one paged read,
     // never from listing the projects.
+    public Task<Result<DashboardResponse>> GetDashboardAsync(
+        NashaPrincipal principal,
+        string vesselId,
+        CancellationToken cancellationToken
+    ) => GetDashboardAsync(principal, vesselId, null, cancellationToken);
+
+    // kind is the raw query string: Project (the default) or Maintenance.
     public async Task<Result<DashboardResponse>> GetDashboardAsync(
         NashaPrincipal principal,
         string vesselId,
+        string? kind,
         CancellationToken cancellationToken
     )
     {
@@ -130,19 +141,34 @@ public sealed partial class LogbookApi
             return access.Error;
         }
 
+        Result<ProjectKind> parsedKind = ParseKind(kind);
+        if (parsedKind.IsFailure)
+        {
+            return parsedKind.Error;
+        }
+
+        ProjectKind projectKind = parsedKind.Value;
+        bool isJobs = projectKind == ProjectKind.Maintenance;
         bool canSeeMoney = AreaRules.CanRead(access.Value, Area.Money);
-        BoatCalendar calendar = new(
-            TimeZoneInfo.FindSystemTimeZoneById(Settings.BoatTimeZone),
-            timeProvider.GetUtcNow()
+        BoatCalendar calendar = BoatCalendarNow();
+        MaintenanceContext? context = await MaintenanceContextAsync(
+            vesselId,
+            isJobs,
+            cancellationToken
         );
         // The panels, the overdue list and the open list are independent reads:
         // run together (one round trip, not ~25 in a row).
         Task<(List<Versioned<Project>> Projects, int TaskCount)> overdueRead =
-            OverdueAsync(vesselId, calendar, cancellationToken);
+            context is null
+                ? OverdueAsync(vesselId, calendar, cancellationToken)
+                : OverdueJobCountsAsync(vesselId, context, cancellationToken);
         Task<IReadOnlyList<Versioned<Project>>>? openRead = canSeeMoney
             ? store.ListProjectsAsync(
                 vesselId,
-                ProjectFilter.Open,
+                ProjectFilter.Open with
+                {
+                    Kind = projectKind,
+                },
                 cancellationToken
             )
             : null;
@@ -157,7 +183,10 @@ public sealed partial class LogbookApi
                             // Cancelled is a count only (Limit 0), the same COUNT the
                             // Cancelled view's total is.
                             new ProjectPageRequest(
-                                ProjectSections.FilterOf(panel),
+                                ProjectSections.FilterOf(panel) with
+                                {
+                                    Kind = projectKind,
+                                },
                                 ProjectSections.OrderOf(panel),
                                 panel == DashboardPanel.Cancelled
                                     ? 0
@@ -230,7 +259,8 @@ public sealed partial class LogbookApi
                             project,
                             canSeeMoney,
                             null,
-                            SpentOf(tallies, project.Value.Id)
+                            SpentOf(tallies, project.Value.Id),
+                            context
                         )
                     ),
                 ]
@@ -279,7 +309,10 @@ public sealed partial class LogbookApi
                 cancellationToken
             )
         )
-            .Where(project => LogbookRules.IsOpen(project.Value.Status))
+            .Where(project =>
+                project.Value.Kind == ProjectKind.Project
+                && LogbookRules.IsOpen(project.Value.Status)
+            )
             .OrderByDescending(project => project.Value.Priority)
             .ThenByDescending(project => project.Value.Stamp.UpdatedAt)
             .ThenByDescending(
@@ -289,6 +322,58 @@ public sealed partial class LogbookApi
             .ToList();
         return (open, open.Sum(project => perProject[project.Value.Id]));
     }
+
+    // The Maintenance Overdue panel counts jobs, not tasks.
+    private async Task<(
+        List<Versioned<Project>> Projects,
+        int TaskCount
+    )> OverdueJobCountsAsync(
+        string vesselId,
+        MaintenanceContext context,
+        CancellationToken cancellationToken
+    )
+    {
+        List<Versioned<Project>> jobs = await OverdueJobsAsync(
+            vesselId,
+            null,
+            context,
+            cancellationToken
+        );
+        return (jobs, jobs.Count);
+    }
+
+    // Open jobs past their due day or at their due reading, the oldest due
+    // date first (a job with only a reading last), the id breaking ties.
+    private async Task<List<Versioned<Project>>> OverdueJobsAsync(
+        string vesselId,
+        string? seriesId,
+        MaintenanceContext context,
+        CancellationToken cancellationToken
+    ) =>
+        (
+            await store.ListProjectsAsync(
+                vesselId,
+                ProjectFilter.Open with
+                {
+                    Kind = ProjectKind.Maintenance,
+                    SeriesId = seriesId,
+                },
+                cancellationToken
+            )
+        )
+            .Where(job =>
+                MaintenanceRules
+                    .StateOf(
+                        job.Value,
+                        ReadingOf(job.Value, context),
+                        context.Calendar,
+                        context.DefaultRemindDays
+                    )
+                    .Overdue
+            )
+            .OrderBy(job => job.Value.DueDate ?? DateTimeOffset.MaxValue)
+            .ThenBy(job => job.Value.Id, StringComparer.Ordinal)
+            .ToList();
 
     // Prototype D's money tile: open projects only, summed per currency.
     // A project with notes' costs but no budget still counts, in the default

@@ -20,6 +20,8 @@
 import { useRef, useState, type SubmitEvent } from 'react';
 import { ConfirmDialog, FailureNote, Modal } from './Dialogs';
 import { Field, focusFirstError } from './Field';
+import { NoMetersHint } from './AddReadingButton';
+import { meterLine, useMeters, type MeterState } from './use-meters';
 import {
   PROJECT_FIELDS,
   emptyProjectForm,
@@ -34,11 +36,13 @@ import {
   toNumber,
   type LogbookApi,
   type Project,
+  type ProjectKind,
   type Settings,
 } from '../data/logbook-api';
+import { kindOf, statusLabel, wordsFor } from '../data/kind';
+import { todayOnBoat } from '../data/time';
 import {
   PRIORITY_LABELS,
-  STATUS_LABELS,
   assigneesOf,
   formatMoney,
   projectAssigneeName,
@@ -50,9 +54,13 @@ interface Props {
   settings: Settings;
   timeZone: string;
   project: Project | null;
+  // What a new one is; an existing one keeps the kind it has.
+  kind?: ProjectKind;
   onSaved: (project: Project) => void;
   onClose: () => void;
   onReload: () => void;
+  // The meters to choose from; asked from Readings when not given.
+  meters?: MeterState;
 }
 
 export function ProjectFormDialog({
@@ -60,11 +68,16 @@ export function ProjectFormDialog({
   settings,
   timeZone,
   project,
+  kind: newKind = 'Project',
   onSaved,
   onClose,
   onReload,
+  meters,
 }: Props) {
-  const draftKey = `project:${project?.id ?? 'new'}`;
+  const kind = project === null ? newKind : kindOf(project);
+  const job = kind === 'Maintenance';
+  const words = wordsFor(kind);
+  const draftKey = `${job ? 'job' : 'project'}:${project?.id ?? 'new'}`;
   // A save refused by an ended sign-in kept the form; it comes back here after
   // signing in.
   const [form, setForm] = useState<ProjectForm>(() => {
@@ -101,10 +114,12 @@ export function ProjectFormDialog({
 
   const submit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const found = validateProject(form, money, {
-      settings,
-      unchanged: project?.assignedTo ?? null,
-    });
+    const found = validateProject(
+      form,
+      money,
+      { settings, unchanged: project?.assignedTo ?? null },
+      kind,
+    );
     setErrors(found);
     setFailure(null);
     if (Object.keys(found).length > 0) {
@@ -118,6 +133,7 @@ export function ProjectFormDialog({
       timeZone,
       canSeeMoney: money,
       original: project,
+      kind,
     });
     const result =
       project === null
@@ -154,7 +170,13 @@ export function ProjectFormDialog({
 
   return (
     <Modal
-      title={project === null ? 'New project' : 'Edit project'}
+      title={
+        project === null
+          ? job
+            ? 'New job'
+            : 'New project'
+          : `Edit ${words.one}`
+      }
       onClose={onClose}
       className="lb-form-dialog"
     >
@@ -218,12 +240,23 @@ export function ProjectFormDialog({
               <select
                 {...input('status', describedBy, invalid)}
                 onChange={(event) => {
-                  set('status', event.target.value as ProjectForm['status']);
+                  const status = event.target.value as ProjectForm['status'];
+                  setForm((current) => ({
+                    ...current,
+                    status,
+                    // Completing a job is dated today unless a date is set.
+                    completedDate:
+                      job &&
+                      status === 'Complete' &&
+                      current.completedDate === ''
+                        ? todayOnBoat(new Date(), timeZone)
+                        : current.completedDate,
+                  }));
                 }}
               >
                 {settings.projectStatuses.map((status) => (
                   <option key={status} value={status}>
-                    {STATUS_LABELS[status]}
+                    {statusLabel(status, kind)}
                   </option>
                 ))}
               </select>
@@ -253,7 +286,7 @@ export function ProjectFormDialog({
               </select>
             )}
           </Field>
-          {money && (
+          {money && !job && (
             <Field id="pf-budget" label="Budget (USD)" error={errors.budget}>
               {(describedBy, invalid) => (
                 <input
@@ -269,7 +302,7 @@ export function ProjectFormDialog({
             </Field>
           )}
         </div>
-        {money && project !== null && (
+        {money && !job && project !== null && (
           <p className="lb-help" id="pf-spent">
             Spent so far:{' '}
             {formatMoney(
@@ -284,7 +317,7 @@ export function ProjectFormDialog({
           <Field
             id="pf-blockedReason"
             label="Blocked because"
-            help="Required while the project is Blocked: waiting for parts, a rigger, the weather…"
+            help={`Required while the ${words.one} is Blocked: waiting for parts, a rigger, the weather…`}
             error={errors.blockedReason}
           >
             {(describedBy, invalid) => (
@@ -318,8 +351,8 @@ export function ProjectFormDialog({
           {(
             [
               ['startDate', 'Started'],
-              ['dueDate', 'Due (optional)'],
-              ['completedDate', 'Finished'],
+              ['dueDate', job ? 'Due' : 'Due (optional)'],
+              ['completedDate', job ? 'Date done' : 'Finished'],
             ] as const
           ).map(([key, label]) => (
             <Field key={key} id={`pf-${key}`} label={label} error={errors[key]}>
@@ -339,13 +372,23 @@ export function ProjectFormDialog({
           Dates are the boat’s local dates. The created date is set
           automatically.
         </p>
+        {job && (
+          <JobFields
+            form={form}
+            errors={errors}
+            settings={settings}
+            input={input}
+            set={set}
+            {...(meters === undefined ? {} : { meters })}
+          />
+        )}
         <FailureNote failure={failure} onReload={onReload} />
         <div className="lb-actions">
           <button type="submit" className="lb-btn lb-primary" disabled={busy}>
             {busy
               ? 'Saving…'
               : project === null
-                ? 'Create project'
+                ? `Create ${words.one}`
                 : 'Save changes'}
           </button>
           <button
@@ -361,6 +404,155 @@ export function ProjectFormDialog({
         </div>
       </form>
     </Modal>
+  );
+}
+
+interface JobFieldsProps {
+  form: ProjectForm;
+  errors: FieldErrors<keyof ProjectForm>;
+  settings: Settings;
+  input: (
+    key: keyof ProjectForm,
+    describedBy: string | undefined,
+    invalid: boolean,
+  ) => Record<string, unknown>;
+  set: <K extends keyof ProjectForm>(key: K, value: ProjectForm[K]) => void;
+  meters?: MeterState;
+}
+
+const MAINTENANCE_FIELD_HELP =
+  'Leave a rule empty and the job does not repeat. Completing or skipping a job adds the next one.';
+
+// The repeat rule and the meter, in place of the budget.
+function JobFields({
+  form,
+  errors,
+  settings,
+  input,
+  set,
+  meters: given,
+}: JobFieldsProps) {
+  const fetched = useMeters(given === undefined);
+  const state = given ?? fetched;
+  const [loadedAt] = useState(() => Date.now());
+  const meters = state.phase === 'ready' ? state.series : [];
+  const chosen = meters.find((row) => row.id === form.meterId);
+  const showMeter = meters.length > 0 || form.meterId !== '';
+  const noMeters = state.phase === 'ready' && !showMeter;
+  const remind = settings.maintenanceRemindDays;
+  const numeric = (
+    key: 'repeatDays' | 'remindDays' | 'repeatUsage' | 'remindUsage',
+    label: string,
+    help?: string,
+  ) => (
+    <Field
+      id={`pf-${key}`}
+      label={label}
+      error={errors[key]}
+      {...(help === undefined ? {} : { help })}
+    >
+      {(describedBy, invalid) => (
+        <input
+          type="text"
+          inputMode="decimal"
+          autoComplete="off"
+          {...input(key, describedBy, invalid)}
+          onChange={(event) => {
+            set(key, event.target.value);
+          }}
+        />
+      )}
+    </Field>
+  );
+  return (
+    <div role="group" aria-label="Repeat rule" className="lb-form">
+      <p className="lb-help">{MAINTENANCE_FIELD_HELP}</p>
+      <div className="lb-form-row">
+        {numeric('repeatDays', 'Repeat every (days)')}
+        {numeric(
+          'remindDays',
+          'Remind me before (days)',
+          remind === undefined
+            ? undefined
+            : `Empty uses the default, ${String(remind)} days.`,
+        )}
+      </div>
+      {noMeters && (
+        <p className="lb-help" data-no-meters>
+          <NoMetersHint />
+        </p>
+      )}
+      {showMeter && (
+        <>
+          <div className="lb-form-row">
+            <Field
+              id="pf-meterId"
+              label="Meter"
+              error={errors.meterId}
+              {...(chosen === undefined
+                ? {}
+                : { help: meterLine(chosen, loadedAt) })}
+            >
+              {(describedBy, invalid) => (
+                <select
+                  {...input('meterId', describedBy, invalid)}
+                  onChange={(event) => {
+                    set('meterId', event.target.value);
+                  }}
+                >
+                  <option value="">No meter</option>
+                  {meters.map((meter) => (
+                    <option key={meter.id} value={meter.id}>
+                      {meter.name} ({meter.unit})
+                    </option>
+                  ))}
+                </select>
+              )}
+            </Field>
+            <Field
+              id="pf-dueReading"
+              label="Due at reading"
+              error={errors.dueReading}
+            >
+              {(describedBy, invalid) => (
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  {...input('dueReading', describedBy, invalid)}
+                  onChange={(event) => {
+                    set('dueReading', event.target.value);
+                  }}
+                />
+              )}
+            </Field>
+          </div>
+          <div className="lb-form-row">
+            {numeric('repeatUsage', 'Repeat every (units)')}
+            {numeric('remindUsage', 'Remind me before (units)')}
+          </div>
+          {form.status === 'Complete' && form.meterId !== '' && (
+            <Field
+              id="pf-doneReading"
+              label="Meter reading when done"
+              error={errors.doneReading}
+            >
+              {(describedBy, invalid) => (
+                <input
+                  type="text"
+                  inputMode="decimal"
+                  autoComplete="off"
+                  {...input('doneReading', describedBy, invalid)}
+                  onChange={(event) => {
+                    set('doneReading', event.target.value);
+                  }}
+                />
+              )}
+            </Field>
+          )}
+        </>
+      )}
+    </div>
   );
 }
 
@@ -393,9 +585,9 @@ export function DeleteProjectDialog({
   };
   return (
     <ConfirmDialog
-      title="Delete project"
+      title={`Delete ${wordsFor(kindOf(project)).one}`}
       body={`Delete “${project.title}” with all its tasks and notes? This can’t be undone.`}
-      confirmLabel="Delete project"
+      confirmLabel={`Delete ${wordsFor(kindOf(project)).one}`}
       busy={busy}
       failure={failure}
       onConfirm={() => void confirm()}

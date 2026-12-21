@@ -760,6 +760,89 @@ public class LogbookFnTriggerFacts
         AssertNoStore(crewContext);
     }
 
+    [Fact]
+    public async Task TheTriggersReadKindAndSeriesFromTheQueryString()
+    {
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        ProjectResponse job = (
+            await fixture.Api.CreateProjectAsync(
+                F.Editor,
+                new CreateProjectCommand(
+                    Vessels.Nasha,
+                    F.ProjectRequest() with
+                    {
+                        Title = "Port engine oil",
+                        Kind = ProjectKind.Maintenance,
+                        Maintenance = new MaintenanceRequest
+                        {
+                            RepeatDays = 90,
+                        },
+                    }
+                ),
+                CancellationToken.None
+            )
+        ).Value;
+
+        ProjectPaneResponse jobs = await ReadPaneAsync(
+            fixture,
+            seed,
+            $"?view=all&kind=Maintenance&series={job.Maintenance!.SeriesId}"
+        );
+        ProjectPaneResponse otherSeries = await ReadPaneAsync(
+            fixture,
+            seed,
+            "?view=all&kind=Maintenance&series=aaaaaaaa000040008000000000000009"
+        );
+        ProjectPaneResponse projects = await ReadPaneAsync(
+            fixture,
+            seed,
+            "?view=all"
+        );
+        (int badList, HttpContext _) = await RunAsync(
+            fixture,
+            seed,
+            new TriggerCall("ListProjects", LogbookCaller.Crew)
+            {
+                Query = "?kind=nope",
+            }
+        );
+        (int badSearch, HttpContext _) = await RunAsync(
+            fixture,
+            seed,
+            new TriggerCall("SearchLogbook", LogbookCaller.Crew)
+            {
+                Query = "?q=oil&kind=nope",
+            }
+        );
+        (int badDashboard, HttpContext _) = await RunAsync(
+            fixture,
+            seed,
+            new TriggerCall("GetLogbookDashboard", LogbookCaller.Crew)
+            {
+                Query = "?kind=nope",
+            }
+        );
+        (int jobSearch, HttpContext _) = await RunAsync(
+            fixture,
+            seed,
+            new TriggerCall("SearchLogbook", LogbookCaller.Crew)
+            {
+                Query = "?q=oil&kind=Maintenance",
+            }
+        );
+
+        Assert.Equal(job.Id, Assert.Single(jobs.Items).Project.Id);
+        Assert.Empty(otherSeries.Items);
+        Assert.DoesNotContain(projects.Items, item =>
+            item.Project.Id == job.Id
+        );
+        Assert.Equal(
+            (400, 400, 400, 200),
+            (badList, badSearch, badDashboard, jobSearch)
+        );
+    }
+
     private static async Task<ProjectPaneResponse> ReadPaneAsync(
         F fixture,
         LogbookSeed seed,

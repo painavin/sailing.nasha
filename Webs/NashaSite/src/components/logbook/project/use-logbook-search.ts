@@ -21,7 +21,7 @@
 // the person types, so a slow typist never meets the limit of 20 searches a
 // minute; choosing another tile re-applies the same words.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { ApiFailure, LogbookApi } from '../data/logbook-api';
+import type { ApiFailure, LogbookApi, ProjectKind } from '../data/logbook-api';
 import { createRequestSequence, type TileId } from '../data/model';
 import { readFailure } from '../data/session';
 import {
@@ -65,6 +65,7 @@ async function failedState(
 export function useLogbookSearch(
   api: SearchApi | undefined,
   tile: TileId | null,
+  kind: ProjectKind = 'Project',
 ): LogbookSearch {
   const [text, setText] = useState('');
   const [state, setState] = useState<SearchState>(IDLE);
@@ -99,7 +100,7 @@ export function useLogbookSearch(
         return;
       }
       const chosen = currentTile.current;
-      const scope = scopeOf(chosen);
+      const scope = scopeOf(chosen, kind);
       if (scope === null || chosen === null) {
         setState({
           kind: 'done',
@@ -112,7 +113,7 @@ export function useLogbookSearch(
       let ids = members.current.get(chosen);
       if (ids === undefined) {
         setState({ kind: 'loading', query: found.query });
-        const loaded = await viewMemberIds(api, scope.view);
+        const loaded = await viewMemberIds(api, scope.view, kind);
         if (!isLatest() || (!loaded.ok && loaded.aborted === true)) {
           return;
         }
@@ -133,7 +134,7 @@ export function useLogbookSearch(
         scope,
       });
     },
-    [api],
+    [api, kind],
   );
 
   const submit = useCallback(() => {
@@ -146,7 +147,7 @@ export function useLogbookSearch(
     }
     setState({ kind: 'loading', query });
     void (async () => {
-      const result = await api.search(query);
+      const result = await api.search(query, kind);
       if (!isLatest() || (!result.ok && result.aborted === true)) {
         return;
       }
@@ -158,11 +159,11 @@ export function useLogbookSearch(
         }
         return;
       }
-      raw.current = { query, hits: hitsOf(result.data) };
+      raw.current = { query, hits: hitsOf(result.data, kind) };
       members.current = new Map();
       await apply(isLatest);
     })();
-  }, [api, apply, requests, text]);
+  }, [api, apply, kind, requests, text]);
 
   // Another tile (or none): the same words, a new scope.
   const previous = useRef(tile);

@@ -402,6 +402,21 @@ public class PeopleStoreFacts
             CancellationToken cancellationToken
         ) => _inner.DeleteAsync(vesselId, id, ifMatch, cancellationToken);
 
+        public Task<BatchWrite> ReplaceAndCreateAsync(
+            string vesselId,
+            System.Text.Json.Nodes.JsonObject replacement,
+            string ifMatch,
+            IReadOnlyList<System.Text.Json.Nodes.JsonObject> creations,
+            CancellationToken cancellationToken
+        ) =>
+            _inner.ReplaceAndCreateAsync(
+                vesselId,
+                replacement,
+                ifMatch,
+                creations,
+                cancellationToken
+            );
+
         public Task<DocumentWrite> DeleteBatchAsync(
             string vesselId,
             IReadOnlyList<string> ids,

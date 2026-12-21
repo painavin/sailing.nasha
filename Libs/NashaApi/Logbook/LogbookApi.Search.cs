@@ -56,6 +56,12 @@ public sealed partial class LogbookApi
             return words.Error;
         }
 
+        Result<ProjectKind> kind = ParseKind(query.Kind);
+        if (kind.IsFailure)
+        {
+            return kind.Error;
+        }
+
         if (
             !rateLimiter.TryAcquire(
                 RateLimitPolicies.LogbookSearch,
@@ -73,22 +79,42 @@ public sealed partial class LogbookApi
         bool canSeeMoney = AreaRules.CanRead(access.Value, Area.Money);
         LogbookSearchData data = await store.ReadSearchDataAsync(
             query.VesselId,
+            kind.Value,
             cancellationToken
         );
-        IReadOnlyList<LogbookSearchHit> matches = LogbookSearch.Match(
-            data.ToSearchable(),
-            words.Value
-        );
-        List<LogbookSearchHit> shown =
-        [
-            .. matches.Take(LogbookSearch.MaxResults),
-        ];
         Dictionary<string, Versioned<Project>> projects =
             data.Projects.ToDictionary(
                 project => project.Value.Id,
                 StringComparer.Ordinal
             );
+        IReadOnlyList<LogbookSearchHit> matches = LogbookSearch.Match(
+            data.ToSearchable(),
+            words.Value
+        );
 
+        // Jobs read as a timeline of services: the date the work was done
+        // (the due date for one not done yet), newest first.
+        if (kind.Value == ProjectKind.Maintenance)
+        {
+            matches =
+            [
+                .. matches
+                    .OrderByDescending(match =>
+                        projects[match.ProjectId].Value.CompletedDate
+                        ?? projects[match.ProjectId].Value.DueDate
+                        ?? DateTimeOffset.MinValue
+                    )
+                    .ThenByDescending(
+                        match => match.ProjectId,
+                        StringComparer.Ordinal
+                    ),
+            ];
+        }
+
+        List<LogbookSearchHit> shown =
+        [
+            .. matches.Take(LogbookSearch.MaxResults),
+        ];
         // The list's item, built from what the read already holds; a cost is
         // passed on only to a Money reader.
         Dictionary<string, NoteTally> tallies = shown.ToDictionary(
@@ -110,6 +136,11 @@ public sealed partial class LogbookApi
             StringComparer.Ordinal
         );
         LogbookPeople people = await PeopleAsync(cancellationToken);
+        MaintenanceContext? context = await MaintenanceContextAsync(
+            query.VesselId,
+            kind.Value == ProjectKind.Maintenance,
+            cancellationToken
+        );
         bool truncated = matches.Count > shown.Count;
         LogSearched(logger, words.Value.Count, matches.Count, truncated);
         return new LogbookSearchResponse(
@@ -120,7 +151,8 @@ public sealed partial class LogbookApi
                         data.Tasks,
                         tallies,
                         people,
-                        canSeeMoney
+                        canSeeMoney,
+                        context
                     ),
                     match.MatchedIn
                 )),

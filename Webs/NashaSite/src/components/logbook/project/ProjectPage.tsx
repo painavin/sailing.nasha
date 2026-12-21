@@ -33,6 +33,8 @@ import {
 } from 'react';
 import { browserStorage } from '../../../lib/roles-cache';
 import { FailureNote } from './Dialogs';
+import { meterLine, useMeters } from './use-meters';
+import type { SeriesRow } from '../../readings/readings-api';
 import type { FailureView } from '../data/forms';
 import { Icon } from './Icons';
 import { SlowNotice } from './SlowNotice';
@@ -49,13 +51,22 @@ import type {
 import { lastActivity, toNumber } from '../data/logbook-api';
 import { clearSettingsCache } from '../data/logbook-cache';
 import {
+  backHrefFor,
+  dueByMeterText,
+  jobOf,
+  kindOf,
+  readingText,
+  repeatText,
+  seriesHref,
+  wordsFor,
+} from '../data/kind';
+import {
   LIST_RETURN_KEY,
   assigneeTone,
   boatTimeZoneOf,
   createRequestSequence,
   doneCount,
   formatMoney,
-  listHref,
   parseListReturn,
   projectAssigneeName,
   projectTiming,
@@ -69,6 +80,7 @@ import {
   PriorityTag,
   StatusChip,
   TaskIcon,
+  jobTiming,
   TaskStatusTag,
   TimingTag,
   Who,
@@ -193,7 +205,9 @@ export default function ProjectPage({ api: injected }: { api?: LogbookApi }) {
     search === null
       ? null
       : (new URLSearchParams(search).get('id') ?? '').trim();
-  const backHref = listHref(parseListReturn(savedList));
+  const savedSearch = parseListReturn(savedList)?.search ?? null;
+  const projectsHref = backHrefFor(savedSearch, 'Project');
+  const jobsHref = backHrefFor(savedSearch, 'Maintenance');
   const [phase, setPhase] = useState<Phase>({ kind: 'loading' });
   const [allNotes, setAllNotes] = useState<Note[] | null>(null);
   const [loadingOlder, setLoadingOlder] = useState(false);
@@ -210,6 +224,8 @@ export default function ProjectPage({ api: injected }: { api?: LogbookApi }) {
   const headingRef = useRef<HTMLHeadingElement>(null);
   const focusAfterLoad = useRef<FocusTarget>('heading');
   const allNotesShown = useRef(false);
+  // Said once the page has reloaded after a change.
+  const afterLoad = useRef('');
 
   const fetchPage = useCallback(
     (id: string, withAllNotes: boolean) => {
@@ -292,6 +308,10 @@ export default function ProjectPage({ api: injected }: { api?: LogbookApi }) {
     const target = focusAfterLoad.current;
     focusAfterLoad.current = null;
     focusTarget(target, headingRef.current);
+    if (afterLoad.current !== '') {
+      setAnnouncement(afterLoad.current);
+      afterLoad.current = '';
+    }
   }, [phase]);
 
   const reload = (focus: FocusTarget = null) => {
@@ -400,6 +420,13 @@ export default function ProjectPage({ api: injected }: { api?: LogbookApi }) {
   };
 
   const missing = projectId === '';
+  const backHref =
+    phase.kind === 'ready' && phase.detail.project.kind === 'Maintenance'
+      ? jobsHref
+      : projectsHref;
+  const meters = useMeters(
+    phase.kind === 'ready' && phase.detail.project.kind === 'Maintenance',
+  );
   if (phase.kind !== 'ready') {
     const view: Phase = missing
       ? {
@@ -455,7 +482,8 @@ export default function ProjectPage({ api: injected }: { api?: LogbookApi }) {
     <div className="lb-root lb-wrap">
       <SlowNotice />
       <a className="lb-back" href={backHref} onClick={goBack}>
-        <Icon name="back" /> All projects
+        <Icon name="back" />{' '}
+        {kindOf(project) === 'Maintenance' ? 'All jobs' : 'All projects'}
       </a>
       <p className="sr-only" role="status">
         {reloading ? 'Updating the project…' : ''}
@@ -463,6 +491,7 @@ export default function ProjectPage({ api: injected }: { api?: LogbookApi }) {
       <ProjectView
         settings={settings}
         detail={detail}
+        meters={meters.phase === 'ready' ? meters.series : []}
         timeZone={timeZone}
         now={now}
         busy={reloading}
@@ -521,7 +550,15 @@ export default function ProjectPage({ api: injected }: { api?: LogbookApi }) {
           settings={settings}
           timeZone={timeZone}
           project={project}
-          onSaved={() => {
+          onSaved={(saved) => {
+            const rule = jobOf(saved);
+            const repeats =
+              rule?.repeatDays != null || rule?.repeatUsage != null;
+            const closed =
+              saved.status === 'Complete' || saved.status === 'Cancelled';
+            if (closed && repeats && project.status !== saved.status) {
+              afterLoad.current = 'The next job was added to the series.';
+            }
             reload('heading');
           }}
           onClose={() => {
@@ -589,6 +626,8 @@ export default function ProjectPage({ api: injected }: { api?: LogbookApi }) {
 interface ViewProps {
   settings: Settings;
   detail: ProjectDetail;
+  // The counter series of Readings, to name a job's meter.
+  meters?: readonly SeriesRow[];
   timeZone: string;
   now: Date;
   // A reload is on its way: edits wait for it, so nobody edits what is about to
@@ -638,6 +677,13 @@ export function ProjectView(props: ViewProps) {
   const today = todayOnBoat(now, timeZone);
   const done = doneCount(detail.tasks);
   const canEdit = settings.canEdit;
+  const kind = kindOf(project);
+  const words = wordsFor(kind);
+  const job = jobOf(project);
+  const timing = jobTiming(
+    job,
+    project.status !== 'Complete' && project.status !== 'Cancelled',
+  );
 
   return (
     <article aria-labelledby="lb-d-title">
@@ -652,8 +698,9 @@ export function ProjectView(props: ViewProps) {
           {project.title}
         </h1>
         <div className="lb-chips">
-          <StatusChip status={project.status} />
+          <StatusChip status={project.status} kind={kind} />
           <PriorityTag priority={project.priority} />
+          <TimingTag timing={timing} />
         </div>
         <p className="lb-assigned">
           <span className="lb-muted">Assigned to</span>{' '}
@@ -683,7 +730,7 @@ export function ProjectView(props: ViewProps) {
               disabled={busy}
               onClick={onEditProject}
             >
-              <Icon name="pencil" /> Edit project
+              <Icon name="pencil" /> Edit {words.one}
             </button>
             <button
               type="button"
@@ -691,7 +738,7 @@ export function ProjectView(props: ViewProps) {
               disabled={busy}
               onClick={onDeleteProject}
             >
-              <Icon name="trash" /> Delete project
+              <Icon name="trash" /> Delete {words.one}
             </button>
           </div>
         )}
@@ -803,9 +850,13 @@ export function ProjectView(props: ViewProps) {
           </section>
           {notes}
         </div>
-        <aside className="lb-daside" aria-label="Project details">
+        <aside
+          className="lb-daside"
+          aria-label={job === null ? 'Project details' : 'Job details'}
+        >
           <ProjectFacts
             project={project}
+            meters={props.meters ?? []}
             settings={settings}
             done={done}
             taskCount={detail.tasks.length}
@@ -822,6 +873,7 @@ export function ProjectView(props: ViewProps) {
 
 interface FactsProps {
   project: Project;
+  meters: readonly SeriesRow[];
   settings: Settings;
   done: number;
   taskCount: number;
@@ -833,6 +885,7 @@ interface FactsProps {
 
 function ProjectFacts({
   project,
+  meters,
   settings,
   done,
   taskCount,
@@ -844,6 +897,11 @@ function ProjectFacts({
   // The API sends money only to Editor and Owner; the page checks canSeeMoney
   // too.
   const money = settings.canSeeMoney ? project.money : null;
+  const job = jobOf(project);
+  const open = project.status !== 'Complete' && project.status !== 'Cancelled';
+  const rule = job === null ? null : repeatText(job);
+  const byMeter = job === null ? null : dueByMeterText(job);
+  const meter = meters.find((row) => row.id === job?.meterId) ?? null;
   return (
     <section className="lb-panel" aria-labelledby="lb-d-facts">
       <h2 id="lb-d-facts" className="lb-panel-title">
@@ -865,11 +923,49 @@ function ProjectFacts({
             ) : (
               <>
                 {formatDay(project.dueDate, timeZone, now)}{' '}
-                <TimingTag timing={projectTiming(project, today, timeZone)} />
+                <TimingTag
+                  timing={
+                    job === null
+                      ? projectTiming(project, today, timeZone)
+                      : jobTiming(job, open)
+                  }
+                />
               </>
+            )}
+            {byMeter !== null && (
+              <span className="lb-help lb-block">{byMeter}</span>
             )}
           </dd>
         </div>
+        {job !== null && (
+          <>
+            <div>
+              <dt>Repeats</dt>
+              <dd>
+                {rule ?? <span className="lb-muted">Does not repeat</span>}
+                {meter !== null && (
+                  <span className="lb-help lb-block" data-job-meter>
+                    Meter: {meterLine(meter, now.getTime())}
+                  </span>
+                )}
+              </dd>
+            </div>
+            {job.doneReading !== null && (
+              <div>
+                <dt>Reading when done</dt>
+                <dd>{readingText(job.doneReading)}</dd>
+              </div>
+            )}
+            <div>
+              <dt>Series</dt>
+              <dd>
+                <a href={seriesHref(job.seriesId)}>
+                  Earlier jobs in this series
+                </a>
+              </dd>
+            </div>
+          </>
+        )}
         <div>
           <dt>Started</dt>
           <dd>
@@ -881,7 +977,7 @@ function ProjectFacts({
           </dd>
         </div>
         <div>
-          <dt>Finished</dt>
+          <dt>{job === null ? 'Finished' : 'Date done'}</dt>
           <dd>
             {project.completedDate === null ? (
               <span className="lb-muted">Not yet</span>
@@ -901,12 +997,18 @@ function ProjectFacts({
           <dd>{agoText(lastActivity, timeZone, now)}</dd>
         </div>
       </dl>
-      {money !== null && <MoneyBox money={money} />}
+      {money !== null && <MoneyBox money={money} job={job !== null} />}
     </section>
   );
 }
 
-function MoneyBox({ money }: { money: NonNullable<Project['money']> }) {
+function MoneyBox({
+  money,
+  job,
+}: {
+  money: NonNullable<Project['money']>;
+  job: boolean;
+}) {
   const budget = toNumber(money.budget);
   const cost = toNumber(money.spent);
   const currency = money.currency;
@@ -916,21 +1018,25 @@ function MoneyBox({ money }: { money: NonNullable<Project['money']> }) {
         <Icon name="lock" /> Money{' '}
         <span className="sr-only">(Editor and Owner only)</span>
       </h3>
-      <div className="lb-row">
-        <span>Budget</span>
-        <span>
-          {money.budget === null ? 'Not set' : formatMoney(budget, currency)}
-        </span>
-      </div>
+      {!job && (
+        <div className="lb-row">
+          <span>Budget</span>
+          <span>
+            {money.budget === null ? 'Not set' : formatMoney(budget, currency)}
+          </span>
+        </div>
+      )}
       <div className="lb-row">
         <span>Spent so far</span>
         <span>{formatMoney(cost, currency)}</span>
       </div>
-      <div className="lb-row">
-        <strong>Remaining</strong>
-        <strong>{formatMoney(budget - cost, currency)}</strong>
-      </div>
-      {budget > 0 && (
+      {!job && (
+        <div className="lb-row">
+          <strong>Remaining</strong>
+          <strong>{formatMoney(budget - cost, currency)}</strong>
+        </div>
+      )}
+      {!job && budget > 0 && (
         <Bar
           percent={(cost / budget) * 100}
           label={`${String(Math.round((cost / budget) * 100))}% spent`}

@@ -1,7 +1,7 @@
 # Logbook API
 
 > Feature: [Projects, tasks and notes](../../features.md#projects-tasks-and-notes), [Logbook dashboard and search](../../features.md#logbook-dashboard-and-search).
-> Last updated: 2026-12-21 (the ship's log is dropped). Earlier: 2026-12-19. Split out of `architecture.md` section 8 on 2026-12-15; the people part is in [people](../people/people.md) and the note attachments are in [photos-and-attachments](photos-and-attachments.md).
+> Last updated: 2026-12-21 (the project kind `Maintenance`: routes, lists, search and dashboard take a `kind`; a job's meter is a Readings counter; see [maintenance](maintenance.md)). Earlier: 2026-12-21 (the ship's log is dropped), 2026-12-19. Split out of `architecture.md` section 8 on 2026-12-15; the people part is in [people](../people/people.md) and the note attachments are in [photos-and-attachments](photos-and-attachments.md).
 
 ## 1. Overview and code
 
@@ -30,8 +30,8 @@ Tests: `Tests/NashaLib.Tests/Logbook/` and `Hosts/`, including:
 | Method | Route | Who | Returns |
 |---|---|---|---|
 | GET | `vessels/{vesselId}/logbook/settings` | Logbook readers | categories, assignees, `currentAssignee` (the caller as an assignee, or null), the status and priority lists, `canEdit` / `canSeeMoney` for drawing the page, `boatTimeZone`, and `media` (`maxPhotoBytes`, `maxPdfBytes`, `photoLongEdgePx`: the three `Nasha:Media` settings the attach form shrinks and checks against, open item #73) |
-| GET | `vessels/{vesselId}/logbook/dashboard` | Logbook readers | The dashboard as prototype D draws it: a count (from a `COUNT` query) and the first projects for each panel, `overdueTaskCount`, the recently updated list, and `money` totals for Money readers |
-| GET | `vessels/{vesselId}/logbook/search?q=` | Logbook readers | Search: every project whose projects, tasks and notes hold all the words of `q` ([Search](#7-search)): `results` (each the projects list's item plus `matchedIn`), `total` and `truncated`; `no-store`; 400 for an empty or too long query, 429 when repeated too fast |
+| GET | `vessels/{vesselId}/logbook/dashboard?kind=` | Logbook readers | The dashboard as prototype D draws it (for the `kind`, `Project` by default or `Maintenance`; for jobs the Overdue panel counts overdue jobs, [maintenance](maintenance.md#6-the-due-rules)): a count (from a `COUNT` query) and the first projects for each panel, `overdueTaskCount`, the recently updated list, and `money` totals for Money readers |
+| GET | `vessels/{vesselId}/logbook/search?q=&kind=` | Logbook readers | Search (of the `kind`; jobs are ordered by the date done, newest first): every project whose projects, tasks and notes hold all the words of `q` ([Search](#7-search)): `results` (each the projects list's item plus `matchedIn`), `total` and `truncated`; `no-store`; 400 for an empty or too long query, 429 when repeated too fast |
 | GET | `public-files/token?container=&folder=` (not under `vessels/`) | anyone, signed in or not (the public pages need it) | `{ baseUrl, token, expiresAt, files, selected }`, `no-store` (see the route notes below) |
 | GET | `tracking/segments?from=&until=&cursor=` (optional `vessel`) | Crew, Lookout, Editor, Owner | Legs and Stays overlapping the range, or with no range the whole log newest first, 40 at a time by `cursor` (the Where we are page), with metrics (nm, knots) and each Leg's simplified GeoJSON track; private, exact positions, never anonymous. See [GPS fix serving §3](../tracking/gps-fix-serving.md#3-the-crew-segments-api), [GPS fix serving §3](../tracking/gps-fix-serving.md#3-the-crew-segments-api) |
 | GET | `tracking/latest` (optional `vessel`) | Crew, Lookout, Editor, Owner | The newest valid GPS fix (time and position) for the Where we are Live card; 404 when none; exact position. See [map component](../site/where-we-are.md#latest-gps-fix-crew-lookout-editor-owner) |
@@ -51,10 +51,10 @@ Tests: `Tests/NashaLib.Tests/Logbook/` and `Hosts/`, including:
 | POST | `alerts/test` | Owner | Body `{confirm: true}` (the role is checked before the body is read; the body is capped): sends the test alarm to everyone on the alert list and answers the running test; no confirm 400; one already running 409; inside the cool-down 429; nobody with a working Pushover subscription 400. [Alarm delivery](../notify/alarm-delivery.md) |
 | GET | `alerts/test` | Owner | The running test (advanced first, reading Pushover's receipts) or the last one, and older results: names, states, times and words only, never a key, an email or a receipt; `no-store` |
 | GET | `settings/people` | Editor, Owner | Query `role`, `q`, `take` (1 to 50), `after`: the counts for every role and a page of names (no email, id or time) for the settings page's people list; `no-store`. [Admin settings guide, people list](../settings/settings.md#the-people-list-summary-groups-search-paging) |
-| GET | `vessels/{vesselId}/projects` | Logbook readers | `?view=` returns **one pane**: a page of the view's projects (each with its task summaries and its note, photo and document counts), the view's accurate `total` and a `nextCursor`; `?view=&cursor=&limit=` loads more. Without `view` it returns the five exclusive **sections** (below), or one with `?section=` |
-| POST | `vessels/{vesselId}/projects` | Editor, Owner | the created project |
+| GET | `vessels/{vesselId}/projects` | Logbook readers | `?kind=` (`Project` by default, or `Maintenance`) and `?series=` (one maintenance series) narrow every read below ([maintenance](maintenance.md#5-the-api)); a bad `kind` or `series` is a 400. `?view=` returns **one pane**: a page of the view's projects (each with its task summaries and its note, photo and document counts), the view's accurate `total` and a `nextCursor`; `?view=&cursor=&limit=` loads more. Without `view` it returns the five exclusive **sections** (below), or one with `?section=` |
+| POST | `vessels/{vesselId}/projects` | Editor, Owner | the created project; the body may carry `kind` (create only) and `maintenance` |
 | GET | `vessels/{vesselId}/projects/{projectId}` | Logbook readers | the project, its tasks, its newest notes (`latestNotes`) and `notesTotal` |
-| PUT | `vessels/{vesselId}/projects/{projectId}` | Editor, Owner; `If-Match` required | the updated project |
+| PUT | `vessels/{vesselId}/projects/{projectId}` | Editor, Owner; `If-Match` required | the updated project; a change of `kind` is a 400, and a maintenance job moved from open to Complete or Cancelled creates its next job in the same write ([maintenance](maintenance.md#5-the-api)) |
 | DELETE | `vessels/{vesselId}/projects/{projectId}` | Editor, Owner; `If-Match` required | 204; its tasks and notes go with it |
 | POST | `vessels/{vesselId}/projects/{projectId}/tasks` | Editor, Owner | the created task |
 | PUT | `vessels/{vesselId}/projects/{projectId}/tasks/{taskId}` | Editor, Owner; `If-Match` required | the updated task |
@@ -156,6 +156,7 @@ Tests: `Tests/NashaLib.Tests/Logbook/` and `Hosts/`, including:
 
 ## 5. Project notes, what a project spent, note authors
 
+- A maintenance job is a project like any other for its notes, costs and spent totals ([maintenance](maintenance.md#3-what-changes-in-the-records)); nothing here changes for it.
 - **Project notes** are a log of dated entries, not one text field (`ProjectNote` in `Projects.cs`).
   - Each note has its text (blank is allowed when it has at least one attachment of any kind), `recordedAt` (set by the server when the note is created, UTC, never changed), its author and its attachments, and the log is shown newest first (`recordedAt`, then id, descending).
   - `PUT` changes the text and the cost (a null `cost` clears it); `recordedAt`, the author and the attachments stay as stored, and `updatedAt` shows it was edited.
@@ -176,6 +177,7 @@ Tests: `Tests/NashaLib.Tests/Logbook/` and `Hosts/`, including:
 
 ## 6. Project statuses, lists, views and paging
 
+- **Kinds.** A project has a `kind`, `Project` (the default, and what a document without one is read as) or `Maintenance` ([maintenance](maintenance.md)). Every store query takes it from `ProjectFilter.Kind`, so a job is in no project view, panel, count, total, search or money total, and a project is in no maintenance one (`LogbookStoreContract`, the leak test both ways). `ListProjectsAsync(vesselId)` with no filter is the one read of every kind; the pages never use it. A job with open tasks past their due date is not in the project Overdue count: the overdue tasks are read for every kind and the project ones kept.
 - **Project statuses:** `Planned`, `Active`, `Blocked`, `Complete`, `Cancelled`, stored and sent as names (the enum's numbers are never stored; 3, the retired `Testing`, is left unused).
   - `Active` was `InProgress` and `Testing` was retired: testing is a task, and the project's creator completes it when the testing task is done.
   - The compatibility window is gone: the stores read a stored status strictly, so a document still holding `InProgress`, `Testing` or any unknown name fails loudly on read, and a status filter matches exactly the names it lists.
@@ -303,6 +305,8 @@ Tests: `Tests/NashaLib.Tests/Logbook/` and `Hosts/`, including:
 | `Cancelled` | status `Cancelled`; a **count only** (`Projects` is empty, the panel is read with `Limit` 0), and Cancelled projects stay out of every other panel, the overdue count and the money totals | none |
 
 `overdueTaskCount` counts the overdue tasks themselves (the tile reads "N overdue tasks in M projects").
+
+For `kind=Maintenance` the same panels are read for jobs, `OverdueTasks` holds the overdue **jobs** (open, due day passed or meter at its due reading; oldest due first) and `overdueTaskCount` is their number ([maintenance](maintenance.md#6-the-due-rules)).
 
 **`money`** is prototype D's money tile: for open projects with money or note costs, per currency, the summed `budget` and `spent` and the `projectCount`.
 It is `null` for anyone who can't read the Money area, like every other money field.

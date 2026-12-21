@@ -63,6 +63,9 @@ public static class NashaLibServices
         services
             .AddOptions<LogbookOptions>()
             .Bind(configuration.GetSection(LogbookOptions.SectionName))
+            .Bind(
+                configuration.GetSection(LogbookOptions.MaintenanceSectionName)
+            )
             .ValidateOnStart();
         services.TryAddEnumerable(
             ServiceDescriptor.Singleton<
@@ -239,6 +242,9 @@ public static class NashaLibServices
         services.TryAddSingleton<IProcessRequests, ManualProcessRequests>();
         services.AddSettingsBackedOptions<LogbookOptions>(
             LogbookOptions.SectionName
+        );
+        services.AddSettingsBackedOptions<LogbookOptions>(
+            LogbookOptions.MaintenanceSectionName
         );
         services.AddSettingsBackedOptions<MediaOptions>(
             MediaOptions.SectionName

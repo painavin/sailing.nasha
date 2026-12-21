@@ -1222,6 +1222,7 @@ public class LogbookMediaFacts
             new TestOptionsMonitor<LogbookOptions>(fixture.Settings),
             fixture.Clock,
             fixture.Limiter,
+            fixture.Readings,
             fixture.Logger
         );
 
