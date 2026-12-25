@@ -5,6 +5,7 @@
  *
  * Reference
  *
+ *      docs/architecture/export/export-and-backups.md section 11
  *      docs/architecture/settings/settings.md section 11
  *      docs/architecture/tech-stack.md section 8
  *
@@ -31,6 +32,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Options;
 using Microsoft.Extensions.Time.Testing;
 using NashaLib.Common;
+using NashaLib.Export;
 using NashaLib.Notify;
 using NashaLib.Settings;
 using NashaLib.Tracking;
@@ -65,6 +67,103 @@ public sealed class SettingsFileFacts
             FailOn(entry)
                 ? throw new InvalidOperationException("audit store down")
                 : inner.AppendAsync(entry, cancellationToken);
+    }
+
+    // What "import settings" asks of the part (the verb itself is stream A's
+    // and B's): the plan, then the apply when asked.
+    private sealed class SettingsImportRequest(string path)
+    {
+        public string Path { get; } = path;
+
+        public bool Apply { get; init; }
+    }
+
+    private sealed class SettingsImportRun(
+        SettingsTransfer transfer,
+        FakeConsole console,
+        IOptions<NashaOptions> nasha,
+        IOptions<ProductionGuardOptions> guard
+    )
+    {
+        public async Task<Result> RunAsync(
+            SettingsImportRequest request,
+            CancellationToken cancellationToken
+        )
+        {
+            SettingsImporter importer = new(transfer);
+            ImportContext context = new()
+            {
+                Folder = request.Path,
+                Manifest = new ArchiveManifest(
+                    ArchiveFormat.Format,
+                    ArchiveFormat.Version,
+                    ArchiveFormat.DefaultVessel,
+                    "test",
+                    DateTimeOffset.UnixEpoch,
+                    DateTimeOffset.UnixEpoch,
+                    new Dictionary<string, ManifestContainer>(),
+                    new ManifestFiles(0, 0, ArchiveFormat.FilesIndexFile, ""),
+                    null,
+                    new Dictionary<string, ManifestFile>(),
+                    []
+                ),
+                TargetVesselId = ArchiveFormat.DefaultVessel,
+                Environment = nasha.Value.Environment,
+                Clock = TimeProvider.System,
+                Actor = request.Apply
+                    ? SettingsCommands.ActorFor(nasha.Value, guard.Value)
+                    : "dry-run",
+                Out = console.Out,
+                Apply = request.Apply,
+                OnlyPart = ArchivePartNames.Settings,
+            };
+            Result<PartImportPlan> plan = await importer.PlanAsync(
+                context,
+                cancellationToken
+            );
+            if (plan.IsFailure || !request.Apply)
+            {
+                return plan.IsFailure ? plan.Error : Result.Success();
+            }
+
+            Result<PartImportOutcome> applied = await importer.ApplyAsync(
+                context,
+                cancellationToken
+            );
+            return applied.IsFailure ? applied.Error : Result.Success();
+        }
+    }
+
+    private sealed class SettingsExportRun(
+        SettingsTransfer transfer,
+        FakeConsole console,
+        IOptions<NashaOptions> nasha
+    )
+    {
+        public async Task<Result> RunAsync(
+            string path,
+            bool template,
+            CancellationToken cancellationToken
+        ) =>
+            await new SettingsExporter(transfer).ExportAsync(
+                new ExportContext
+                {
+                    Folder = path,
+                    VesselId = ArchiveFormat.DefaultVessel,
+                    Environment = nasha.Value.Environment,
+                    Clock = TimeProvider.System,
+                    Actor = "test",
+                    Out = console.Out,
+                    OnlyPart = ArchivePartNames.Settings,
+                    Template = template,
+                },
+                new ArchiveManifestBuilder(
+                    ArchiveFormat.DefaultVessel,
+                    "test",
+                    DateTimeOffset.UnixEpoch
+                ),
+                cancellationToken
+            );
     }
 
     private sealed class Rig
@@ -136,10 +235,10 @@ public sealed class SettingsFileFacts
 
         public IOptions<ProductionGuardOptions> Guard { get; }
 
-        public SettingsImportCommand ImportCommand =>
+        public SettingsImportRun ImportCommand =>
             new(Transfer, Console, NashaOptions, Guard);
 
-        public SettingsExportCommand ExportCommand =>
+        public SettingsExportRun ExportCommand =>
             new(Transfer, Console, NashaOptions);
 
         public async Task SaveAsync(string key, JsonNode value)
@@ -1610,7 +1709,31 @@ public sealed class SettingsFileFacts
     [InlineData("settings export --template")]
     [InlineData("settings import --file x.json")]
     [InlineData("settings import --file x.json --apply")]
-    public async Task EveryVerbOnProdNeedsTheOwnerSignInEvenForARead(
+    public void TheOldSettingsFileVerbsAreRefusedAsUnknownCommands(
+        string commandLine
+    )
+    {
+        NashaCli cli = new(_ =>
+            throw new InvalidOperationException("not built in this test")
+        );
+        ParseResult parsed = cli.RootCommand.Parse(
+            commandLine.Split(' ', StringSplitOptions.RemoveEmptyEntries)
+        );
+
+        Assert.NotEmpty(parsed.Errors);
+        Assert.IsNotType<GuardedVerbAction>(
+            parsed.CommandResult.Command.Action
+        );
+    }
+
+    [Theory]
+    [InlineData("export")]
+    [InlineData("export settings")]
+    [InlineData("export documents")]
+    [InlineData("import settings x.json")]
+    [InlineData("import settings x.json --apply")]
+    [InlineData("import x --apply --overwrite")]
+    public async Task EveryExportAndImportVerbOnProdNeedsTheOwnerSignIn(
         string commandLine
     )
     {

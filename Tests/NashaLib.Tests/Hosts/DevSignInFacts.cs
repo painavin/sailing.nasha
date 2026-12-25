@@ -827,4 +827,206 @@ public class DevSignInFacts
             );
         });
     }
+
+    // ---- The email parameter (export design section 5.2)
+
+    private static async Task<string> SignInAsEmailAsync(
+        HttpClient client,
+        string user,
+        string email
+    )
+    {
+        using HttpResponseMessage response = await client.GetAsync(
+            $"/.auth/login/dev?user={user}&email={Uri.EscapeDataString(email)}"
+        );
+        Assert.Equal(HttpStatusCode.Redirect, response.StatusCode);
+        return string.Join(
+            "; ",
+            response
+                .Headers.GetValues("Set-Cookie")
+                .Select(cookie => cookie.Split(';')[0])
+                .Where(cookie => !cookie.EndsWith('='))
+        );
+    }
+
+    [Fact]
+    public async Task AnEmailSignsInAsTheRolesUserWithAnIdentityDerivedFromIt()
+    {
+        await using WebApplication app = await StartAsync("Local");
+        using HttpClient client = ClientFor(app);
+        string expected = DevSignIn
+            .ObjectIdFromEmail("anna@example.org")
+            .ToString("D");
+
+        JsonElement principal = await AuthMeAsync(
+            client,
+            await SignInAsEmailAsync(client, "crew", "Anna@Example.org")
+        );
+        JsonElement again = await AuthMeAsync(
+            client,
+            await SignInAsEmailAsync(client, "crew", "anna@example.org")
+        );
+
+        Assert.Equal("anna@example.org", ClaimOf(principal, "email"));
+        Assert.Equal(expected, ClaimOf(principal, "oid"));
+        Assert.Equal("crew", ClaimOf(principal, "roles"));
+        Assert.Equal(expected, ClaimOf(again, "oid"));
+        Assert.Equal(
+            expected,
+            principal.GetProperty("userDetails").GetString()
+        );
+        PortalPerson person = await PersonAsync(app, expected);
+        Assert.Equal(["crew"], person.Roles);
+        Assert.Equal("anna@example.org", person.Email);
+    }
+
+    [Fact]
+    public async Task TheApiSeesTheDerivedPersonSignedIn()
+    {
+        await using WebApplication app = await StartAsync("Local");
+        using HttpClient client = ClientFor(app);
+
+        MeResponse me = await MeAsync(
+            client,
+            await SignInAsEmailAsync(client, "editor", "ben@example.org")
+        );
+
+        Assert.True(me.SignedIn);
+        Assert.Equal(["editor"], me.Roles);
+    }
+
+    [Fact]
+    public void TheDerivedIdentityIsStableDistinctAndNotASampleOne()
+    {
+        Guid anna = DevSignIn.ObjectIdFromEmail("anna@example.org");
+        Guid ben = DevSignIn.ObjectIdFromEmail("ben@example.org");
+
+        Assert.Equal(anna, DevSignIn.ObjectIdFromEmail("anna@example.org"));
+        Assert.NotEqual(anna, ben);
+        Assert.DoesNotContain(DevSignIn.Users, user =>
+            user.ObjectId == anna || user.ObjectId == ben
+        );
+        // Shaped like a name-based (version 5) id.
+        Assert.Equal('5', anna.ToString("D")[14]);
+    }
+
+    [Theory]
+    [InlineData(null, null, true)]
+    [InlineData("", null, true)]
+    [InlineData("   ", null, true)]
+    [InlineData(" Anna@Example.ORG ", "anna@example.org", true)]
+    [InlineData("a.b+c@sub.example.org", "a.b+c@sub.example.org", true)]
+    [InlineData("anna", null, false)]
+    [InlineData("anna@example", null, false)]
+    [InlineData("anna@@example.org", null, false)]
+    [InlineData("a b@example.org", null, false)]
+    [InlineData("Anna <a@example.org>", null, false)]
+    [InlineData("a@example.org;b@example.org", null, false)]
+    [InlineData("a@example.org\nSet-Cookie: x=1", null, false)]
+    public void AnEmailIsAPlainAddressInLowerCase(
+        string? raw,
+        string? expected,
+        bool valid
+    )
+    {
+        Assert.Equal(
+            valid,
+            DevSignIn.TryNormalizeEmail(
+                raw,
+                out string? email,
+                out string? error
+            )
+        );
+        Assert.Equal(expected, email);
+        Assert.Equal(valid, error is null);
+    }
+
+    [Fact]
+    public void TheEmailLengthLimitIsTwoHundredFiftyFourCharacters()
+    {
+        string atLimit = new string('a', 254 - 12) + "@example.org";
+        string over = "a" + atLimit;
+
+        Assert.True(DevSignIn.TryNormalizeEmail(atLimit, out _, out _));
+        Assert.False(DevSignIn.TryNormalizeEmail(over, out _, out _));
+    }
+
+    [Theory]
+    [InlineData("anna")]
+    [InlineData("a@b")]
+    [InlineData("a@example.org,b@example.org")]
+    public async Task AnInvalidEmailIsRefusedAndSetsNoCookie(string email)
+    {
+        await using WebApplication app = await StartAsync("Local");
+        using HttpClient client = ClientFor(app);
+
+        using HttpResponseMessage response = await client.GetAsync(
+            $"/.auth/login/dev?user=crew&email={Uri.EscapeDataString(email)}"
+        );
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.False(response.Headers.Contains("Set-Cookie"));
+        Assert.Contains(
+            "email",
+            await response.Content.ReadAsStringAsync(),
+            StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
+    public async Task SigningInAgainWithoutAnEmailRestoresTheSampleUser()
+    {
+        await using WebApplication app = await StartAsync("Local");
+        using HttpClient client = ClientFor(app);
+        await AuthMeAsync(
+            client,
+            await SignInAsEmailAsync(client, "crew", "anna@example.org")
+        );
+
+        JsonElement principal = await AuthMeAsync(
+            client,
+            await SignInAsync(client, "crew")
+        );
+
+        Assert.Equal("crew@dev.invalid", ClaimOf(principal, "email"));
+        Assert.Equal(
+            "00000000-0000-4000-8000-00000000d003",
+            ClaimOf(principal, "oid")
+        );
+    }
+
+    [Theory]
+    [InlineData("Test")]
+    public async Task TheEmailParameterIsRefusedOutsideLocal(string environment)
+    {
+        await using WebApplication app = await StartAsync(environment);
+        using HttpClient client = ClientFor(app);
+
+        using HttpResponseMessage login = await client.GetAsync(
+            "/.auth/login/dev?user=owner&email=anna%40example.org"
+        );
+        MeResponse me = await MeAsync(
+            client,
+            cookie: "nasha_dev_user=owner; nasha_dev_email=anna%40example.org"
+        );
+
+        Assert.Equal(HttpStatusCode.NotFound, login.StatusCode);
+        Assert.False(login.Headers.Contains("Set-Cookie"));
+        Assert.False(me.SignedIn);
+    }
+
+    [Fact]
+    public async Task SigningOutClearsTheEmailCookie()
+    {
+        await using WebApplication app = await StartAsync("Local");
+        using HttpClient client = ClientFor(app);
+
+        using HttpResponseMessage response = await client.GetAsync(
+            "/.auth/logout"
+        );
+
+        Assert.Contains(response.Headers.GetValues("Set-Cookie"), cookie =>
+            cookie.StartsWith("nasha_dev_email=;", StringComparison.Ordinal)
+        );
+    }
 }

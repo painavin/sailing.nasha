@@ -6,12 +6,14 @@
  * Reference
  *
  *      docs/architecture/people/people.md section 5
+ *      docs/architecture/export/export-and-backups.md section 5.2
  *
  * Abstract
  *
  *      Development-only sign-in for NashaWeb:
  *      /.auth/login/dev?user=owner|editor|crew|lookout|public sets a cookie,
- *      and API requests then carry an x-ms-client-principal header shaped like
+ *      with an optional name= and email= (an object id derived from the
+ *      email, to test mapping people), and API requests then carry an x-ms-client-principal header shaped like
  *      Static Web Apps'. Registered only when Nasha:Environment is Local
  *      (design rule 2). The sample users carry their roles the way Entra app
  *      roles arrive, through the real roles function code.
@@ -25,6 +27,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -49,7 +52,10 @@ internal sealed record DevUser(
     Role? Role
 )
 {
-    public string Email => $"{Name}@dev.invalid";
+    // Set by the email= parameter; the object id is then derived from it.
+    public string? EmailOverride { get; init; }
+
+    public string Email => EmailOverride ?? $"{Name}@dev.invalid";
 }
 
 // Serialised as {"typ","val"}, the claim shape Static Web Apps uses.
@@ -74,7 +80,11 @@ internal static partial class DevSignIn
 
     public const string NameCookieName = "nasha_dev_name";
 
+    public const string EmailCookieName = "nasha_dev_email";
+
     public const int MaxNameLength = 60;
+
+    public const int MaxEmailLength = 254;
 
     public static readonly IReadOnlyList<DevUser> Users =
     [
@@ -146,6 +156,7 @@ internal static partial class DevSignIn
                 HttpContext context,
                 string? user,
                 string? name,
+                string? email,
                 string? post_login_redirect_uri
             ) =>
             {
@@ -183,6 +194,17 @@ internal static partial class DevSignIn
                     return Results.BadRequest(nameError);
                 }
 
+                if (
+                    !TryNormalizeEmail(
+                        email,
+                        out string? normalizedEmail,
+                        out string? emailError
+                    )
+                )
+                {
+                    return Results.BadRequest(emailError);
+                }
+
                 CookieOptions cookieOptions = new()
                 {
                     HttpOnly = true,
@@ -213,6 +235,25 @@ internal static partial class DevSignIn
                     );
                 }
 
+                if (normalizedEmail is null)
+                {
+                    if (context.Request.Cookies.ContainsKey(EmailCookieName))
+                    {
+                        context.Response.Cookies.Delete(
+                            EmailCookieName,
+                            new CookieOptions { Path = "/" }
+                        );
+                    }
+                }
+                else
+                {
+                    context.Response.Cookies.Append(
+                        EmailCookieName,
+                        Uri.EscapeDataString(normalizedEmail),
+                        cookieOptions
+                    );
+                }
+
                 return Results.LocalRedirect(
                     SafeReturnPath(post_login_redirect_uri, "/account/")
                 );
@@ -229,6 +270,10 @@ internal static partial class DevSignIn
                 );
                 context.Response.Cookies.Delete(
                     NameCookieName,
+                    new CookieOptions { Path = "/" }
+                );
+                context.Response.Cookies.Delete(
+                    EmailCookieName,
                     new CookieOptions { Path = "/" }
                 );
                 return Results.LocalRedirect(
@@ -350,8 +395,68 @@ internal static partial class DevSignIn
                     DisplayName = displayName,
                 }
                 : found;
+        if (
+            request.Cookies.TryGetValue(EmailCookieName, out string? email)
+            && TryNormalizeEmail(
+                Uri.UnescapeDataString(email),
+                out string? normalized,
+                out _
+            )
+            && normalized is not null
+        )
+        {
+            user = user with
+            {
+                EmailOverride = normalized,
+                ObjectId = ObjectIdFromEmail(normalized),
+            };
+        }
+
         return true;
     }
+
+    // Null (missing or whitespace only) is fine. A plain address only, in
+    // lower case as the people list stores it.
+    internal static bool TryNormalizeEmail(
+        string? raw,
+        out string? email,
+        out string? error
+    )
+    {
+        email = null;
+        error = null;
+        string? trimmed = raw?.Trim();
+        if (string.IsNullOrEmpty(trimmed))
+        {
+            return true;
+        }
+
+        if (trimmed.Length > MaxEmailLength || !PlainEmail().IsMatch(trimmed))
+        {
+            error =
+                $"The email must be a plain address of up to {MaxEmailLength} characters.";
+            return false;
+        }
+
+        email = trimmed.ToLowerInvariant();
+        return true;
+    }
+
+    // The same email is the same person on every sign-in; no real Entra
+    // account has these ids (name-based, version 5 shape).
+    internal static Guid ObjectIdFromEmail(string normalizedEmail)
+    {
+        byte[] hash = SHA256.HashData(
+            Encoding.UTF8.GetBytes("nasha-dev-sign-in:" + normalizedEmail)
+        );
+        byte[] bytes = hash[..16];
+        bytes[6] = (byte)((bytes[6] & 0x0F) | 0x50);
+        bytes[8] = (byte)((bytes[8] & 0x3F) | 0x80);
+        return new Guid(bytes, bigEndian: true);
+    }
+
+    [GeneratedRegex(@"^[A-Za-z0-9._%+\-]+@[A-Za-z0-9.\-]+\.[A-Za-z]{2,}\z")]
+    private static partial Regex PlainEmail();
 
     // Null name (missing or whitespace only) is fine. Only letters, space,
     // hyphen, apostrophe and full stop pass, so no claim separator, quote,
@@ -494,6 +599,13 @@ internal static partial class DevSignIn
             .Append(MaxNameLength)
             .Append(
                 " letters, spaces, hyphens, apostrophes or full stops. Blank keeps the sample name.</small></p>\n"
+            );
+        html.Append(
+                "<p><label for=\"email\">Email (optional, to test mapping people)</label>\n<input type=\"text\" id=\"email\" name=\"email\" maxlength=\""
+            )
+            .Append(MaxEmailLength)
+            .Append(
+                "\" autocomplete=\"off\" aria-describedby=\"email-hint\">\n<small id=\"email-hint\">A plain address. The same email is always the same person. Blank keeps the sample user.</small></p>\n"
             );
         html.Append(
                 "<input type=\"hidden\" name=\"post_login_redirect_uri\" value=\""

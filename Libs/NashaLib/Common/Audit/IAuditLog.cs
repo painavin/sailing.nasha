@@ -104,6 +104,11 @@ public static class AuditLimits
 
 public static class AuditActions
 {
+    // A whole-archive or one-part export or import run from the CLI.
+    public const string ExportRun = "export.run";
+
+    public const string ImportRun = "import.run";
+
     public const string ProjectCreate = "project.create";
 
     public const string ProjectUpdate = "project.update";

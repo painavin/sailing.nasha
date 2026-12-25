@@ -26,6 +26,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
+using NashaLib.Export;
 using NashaLib.Logbook;
 using NashaLib.People;
 using NashaLib.Settings;
@@ -175,6 +176,14 @@ public sealed class NashaCli
         root.Subcommands.Add(UsersCommands.Build(this));
         root.Subcommands.Add(TrackingCommands.Build(this));
         root.Subcommands.Add(SettingsCommands.Build(this));
+        root.Subcommands.Add(ExportCommands.Build(this));
+        ImportCommands.AddTo(
+            root.Subcommands.Single(command =>
+                command.Name == ImportProjectsCommand.Name
+            ),
+            this
+        );
+        root.Subcommands.Add(ArchiveVerifyCommands.Build(this));
         return root;
     }
 }

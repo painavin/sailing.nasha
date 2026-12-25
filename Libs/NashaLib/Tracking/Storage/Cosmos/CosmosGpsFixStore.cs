@@ -32,7 +32,7 @@ using NashaLib.Settings;
 
 namespace NashaLib.Tracking;
 
-internal sealed class CosmosGpsFixStore : IGpsFixStore
+internal sealed class CosmosGpsFixStore : IGpsFixStore, IGpsFixReplacer
 {
     // Limits and their reasons: position-data.
     [FixedLimit(
@@ -380,6 +380,35 @@ internal sealed class CosmosGpsFixStore : IGpsFixStore
         }
 
         return deleted;
+    }
+
+    // One upsert per GPS fix: the stored one is never missing in between.
+    public async Task<Result> ReplaceAsync(
+        IReadOnlyList<GpsFix> gpsFixes,
+        CancellationToken cancellationToken
+    )
+    {
+        if (GpsFixStoreChecks.CheckBatch(gpsFixes) is { } error)
+        {
+            return error;
+        }
+
+        foreach (GpsFix gpsFix in gpsFixes)
+        {
+            GpsFixDocument document = GpsFixDocument.From(gpsFix);
+            GpsFixItemStatus status = await WithRetryAsync(
+                () => _container.UpsertAsync(document, cancellationToken),
+                cancellationToken
+            );
+            if (status != GpsFixItemStatus.Ok)
+            {
+                throw new InvalidOperationException(
+                    $"Replacing GPS fix {document.Id} was refused ({status})."
+                );
+            }
+        }
+
+        return Result.Success();
     }
 
     // A 429 is waited out for the service's own RetryAfter (capped); past the

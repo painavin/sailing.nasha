@@ -103,7 +103,7 @@ Each document is named for the feature it belongs to in [features](../features.m
 | [common/observability](common/observability.md) | Monitoring and diagnostics | Trace references, timing, outside availability test, queries |
 | [common/rate-limiting](common/rate-limiting.md) | Public passages, Monitoring | Limits on public and signed-in calls |
 | [common/time-and-dates](common/time-and-dates.md) | Time and dates | UTC storage, the boat's time zone |
-| [common/export-and-backups](common/export-and-backups.md) | Export and backups | Exports and off-Azure copies |
+| [export/export-and-backups](export/export-and-backups.md) | Export and backups | Exports and off-Azure copies |
 | [people/people](people/people.md) | People administration, sign-in | People list, `NashaApp users`, sign-in and roles delivery |
 | [boat/boat-checkin](boat/boat-checkin.md) | Boat check-in | The check-in contract, token checks and renewal, device credentials |
 | [boat/vessels](boat/vessels.md) | Vessels and sale | Vessel records, the simulator, the sale |

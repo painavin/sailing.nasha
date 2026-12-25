@@ -128,6 +128,17 @@ public interface IGpsFixStore
     );
 }
 
+// Only the import uses it (--overwrite); ingest stays write-once through
+// IGpsFixStore.WriteAsync.
+public interface IGpsFixReplacer
+{
+    // Writes each GPS fix, replacing a stored one with the same id.
+    Task<Result> ReplaceAsync(
+        IReadOnlyList<GpsFix> gpsFixes,
+        CancellationToken cancellationToken
+    );
+}
+
 internal static class GpsFixStoreChecks
 {
     // A bad GPS fix is a bug in the caller, so the whole batch is refused and

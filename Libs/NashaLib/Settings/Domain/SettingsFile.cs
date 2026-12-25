@@ -11,7 +11,7 @@
  *
  *      The settings export file: one JSON document, areas then sections then
  *      keys in the order of the generated reference. Building and strict
- *      parsing are pure; the verbs do the file I/O. The file holds real values
+ *      parsing are pure; the settings part (Export/Settings) does the file I/O. The file holds real values
  *      (zones, recipients), so nothing here ever prints one.
  *
  * Author

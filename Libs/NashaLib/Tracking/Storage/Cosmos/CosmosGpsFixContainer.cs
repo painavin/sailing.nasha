@@ -72,6 +72,13 @@ internal interface IGpsFixContainer
         CancellationToken cancellationToken
     );
 
+    // One atomic request that creates the document or replaces the stored
+    // one (the import's --overwrite).
+    Task<GpsFixItemResult> UpsertAsync(
+        GpsFixDocument document,
+        CancellationToken cancellationToken
+    );
+
     Task<GpsFixItemResult> DeleteAsync(
         string vesselId,
         string day,
@@ -135,6 +142,29 @@ internal sealed class CosmosGpsFixContainer : IGpsFixContainer
             writable: false
         );
         using ResponseMessage response = await _container.CreateItemStreamAsync(
+            content,
+            PartitionKeyOf(document.VesselId, document.Day),
+            new ItemRequestOptions { EnableContentResponseOnWrite = false },
+            cancellationToken
+        );
+        return ToResult(response);
+    }
+
+    public async Task<GpsFixItemResult> UpsertAsync(
+        GpsFixDocument document,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(document);
+
+        using MemoryStream content = new(
+            JsonSerializer.SerializeToUtf8Bytes(
+                document,
+                GpsFixDocument.JsonOptions
+            ),
+            writable: false
+        );
+        using ResponseMessage response = await _container.UpsertItemStreamAsync(
             content,
             PartitionKeyOf(document.VesselId, document.Day),
             new ItemRequestOptions { EnableContentResponseOnWrite = false },

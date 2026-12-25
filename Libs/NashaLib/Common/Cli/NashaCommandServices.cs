@@ -20,6 +20,7 @@
 using System;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using NashaLib.Export;
 using NashaLib.Logbook;
 using NashaLib.People;
 using NashaLib.People.Sources.Entra;
@@ -64,9 +65,7 @@ public static class NashaCommandServices
         services.AddTransient<ProcessCommand>();
         services.AddTransient<SettingsCommand>();
         services.AddTransient<SettingsDocsCommand>();
-        services.AddTransient<SettingsTransfer>();
-        services.AddTransient<SettingsExportCommand>();
-        services.AddTransient<SettingsImportCommand>();
+        services.AddNashaExport();
 
         // The users verbs: the seams are replaced by fakes in tests.
         services.AddOptions<EntraOptions>();

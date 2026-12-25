@@ -95,6 +95,7 @@ This covers alarms, the watchdog, escalation, anchor watch, commands to the boat
 - Track multi-step work with a todo list, and mark each item done as soon as it's finished.
 - **Committing and pushing is Navin's call.** Build and verify, then hand over; stage and show files, and commit only when he says; one approval covers only the work named. **For now, commit directly to `main`** (Navin's choice).
 - Updating the docs is the last step of every feature.
+- **Scripts for Navin to run are committed in the repo** (Navin, 2026-12-21): `scripts/` for the project's own tools used again and again (check, publish, run-local, deploy-infra), `Tests/Scripts/` for one-off operations and checks. Never in `.nasha-data/` (git-ignored: imported data and throwaway files in `.nasha-data/tmp`). PowerShell, no multi-line bash blocks, read-only or preview by default, a typed `yes` before a change; the guide that needs the script points to it.
 - **Commit messages say only what the commit changes** (Navin, 2026-12-21): a short subject, and a few lines only when needed. Never refer to open items, closed items, review items or item numbers (`#173`); describe the work instead. No essays.
 
 ## Definition of done

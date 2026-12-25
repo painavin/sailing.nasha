@@ -35,6 +35,9 @@ param egressAlertGb int = 20
 // Storage Blob Data Contributor.
 var blobDataContributorRoleId = 'ba92f5b4-2d11-453d-a403-e96b0029c9fe'
 
+// Storage Blob Data Reader.
+var blobDataReaderRoleId = '2a2b9908-6ea1-4ae2-8e65-a410df84e7d1'
+
 resource account 'Microsoft.Storage/storageAccounts@2026-09-01' = {
   name: name
   location: location
@@ -264,6 +267,41 @@ resource egressAlert 'Microsoft.Insights/metricAlerts@2018-03-01' = if (!empty(a
 resource ownerAuditRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!empty(ownerPrincipalId)) {
   scope: auditContainer
   name: guid(auditContainer.id, ownerPrincipalId, blobDataContributorRoleId)
+  properties: {
+    principalId: ownerPrincipalId
+    principalType: 'User'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', blobDataContributorRoleId)
+  }
+}
+
+// The export (docs/architecture/export/export-and-backups.md section 13) reads
+// media, raw and site, and lists the account's containers to find any the
+// export catalog does not know; listing needs the account scope.
+resource ownerExportReaderRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!empty(ownerPrincipalId)) {
+  scope: account
+  name: guid(account.id, ownerPrincipalId, blobDataReaderRoleId)
+  properties: {
+    principalId: ownerPrincipalId
+    principalType: 'User'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', blobDataReaderRoleId)
+  }
+}
+
+// The import restores files into media and raw (export-and-backups.md section
+// 13): Contributor on those two containers only, not the account.
+resource ownerMediaRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!empty(ownerPrincipalId)) {
+  scope: mediaContainer
+  name: guid(mediaContainer.id, ownerPrincipalId, blobDataContributorRoleId)
+  properties: {
+    principalId: ownerPrincipalId
+    principalType: 'User'
+    roleDefinitionId: subscriptionResourceId('Microsoft.Authorization/roleDefinitions', blobDataContributorRoleId)
+  }
+}
+
+resource ownerRawRole 'Microsoft.Authorization/roleAssignments@2022-04-01' = if (!empty(ownerPrincipalId)) {
+  scope: rawContainer
+  name: guid(rawContainer.id, ownerPrincipalId, blobDataContributorRoleId)
   properties: {
     principalId: ownerPrincipalId
     principalType: 'User'

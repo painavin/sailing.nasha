@@ -1,6 +1,6 @@
 # Runbook: deploying and publishing SV Nasha
 
-> Last updated: 2026-12-20 (the .nasha-data paths follow its folder layout; earlier 2026-12-19: linked-auth note; earlier: 2026-12-10; §4.2 the basemap container, role, egress alert and upload; 2026-12-09: §4 storage settings come before the API that needs them, §4.1 the media container and CORS, locking the audit log, and the outside health check, deferred).
+> Last updated: 2026-12-25 (§3 the Owner's Reader role for the export; §5.6 the verbs are `export settings` and `import settings`; earlier: 2026-12-21 (§4 the deploy script `scripts/deploy-infra.ps1`; earlier: 2026-12-20 (the .nasha-data paths follow its folder layout; earlier 2026-12-19: linked-auth note; earlier: 2026-12-10; §4.2 the basemap container, role, egress alert and upload; 2026-12-09: §4 storage settings come before the API that needs them, §4.1 the media container and CORS, locking the audit log, and the outside health check, deferred).
 > How to operate the Azure infrastructure: routine Bicep deploys, rebuilding from nothing, rolling back and recovering.
 > Day-to-day publishing of the site and the API (CI's `publish-site`, `publish-fn` and `verify-live`, `scripts/publish.sh`, the sandbox domains) is in [dev-setup §5a](dev-setup.md#5a-publishing-the-site-and-the-api) and isn't repeated here.
 > Names come and [tech-stack §6](../architecture/tech-stack.md#6-azure-layout); CI/CD from [tech-stack §7](../architecture/tech-stack.md#7-cicd-and-code-quality).
@@ -49,6 +49,8 @@ With `NASHA_OWNER_OBJECT_ID` set:
 
 - Bicep grants Cosmos DB Built-in Data Contributor on the `nasha` database (`/dbs/nasha`, not the account).
 - Bicep also grants Storage Blob Data Contributor on the `audit` container (not the account), `principalType` User, so `NashaApp import projects --env prod` works.
+- Bicep also grants the Owner Storage Blob Data Reader on the storage account (`ownerExportReaderRole` in `Infra/modules/storage.bicep`), so `NashaApp export --env prod` can read `media`, `raw` and `site` and list the containers. Run the `what-if` and confirm before deploying ([export design section 13](../architecture/export/export-and-backups.md#13-azure-changes-to-confirm)).
+- Bicep also grants the Owner Storage Blob Data Contributor on the `media` and `raw` containers (`ownerMediaRole`, `ownerRawRole`), so `NashaApp import --env prod --apply` can restore files; the import reads the Owner's permissions on those containers (ARM, no test blob) before it writes any document.
 - This closes the gap where both were made by hand.
 - The id differs per tenant.
 
@@ -87,20 +89,29 @@ The first deploy with the variable set should show exactly 2 Creates (the Cosmos
 
 Every switch in `main.bicep` defaults to the state that's deployed now, so a plain deploy of an unchanged `main` should show **no real changes**.
 
+In PowerShell, from the project root (it sets the §3 variables for that window, runs the `what-if` and saves it in `.nasha-data/tmp/whatif.txt`; Navin reads it and approves):
+
+```powershell
+az login                                     # Navin's account
+scripts/deploy-infra.ps1                     # 1. preview only: changes nothing
+scripts/deploy-infra.ps1 -Create             # 2. only after approval: asks for a typed "yes", then deploys
+```
+
+The same steps by hand (bash), for reference:
+
 ```bash
 cd ~/projects/sailing.nasha
-az login                                     # Navin's account
+az login
 # §3: export the variables
-
-# 1. Preview. Navin reads this and approves.
 az deployment sub what-if --subscription sub-free --location eastus2 --name svnasha-site \
   --template-file Infra/main.bicep --parameters Infra/main.prod.bicepparam
-
-# 2. Only after approval.
 az deployment sub create --subscription sub-free --location eastus2 --name svnasha-site \
   --template-file Infra/main.bicep --parameters Infra/main.prod.bicepparam
+```
 
-# 3. Every time: production still refuses a forged identity (tests 7 and 8 of the sign-in, [people §5](../architecture/people/people.md#5-sign-in-and-how-roles-reach-the-api)).
+After either, every time: production still refuses a forged identity (tests 7 and 8 of the sign-in, [people §5](../architecture/people/people.md#5-sign-in-and-how-roles-reach-the-api)).
+
+```bash
 scripts/check.sh live
 ```
 
@@ -392,22 +403,22 @@ What the site needs on the new host:
 
 ### 5.6 Configure the site for first use, or restore the settings
 
-Uses `NashaApp settings export` and `import` ([admin settings §11](../architecture/settings/settings.md#11-export-and-import)). **Nothing is applied without `--apply`.** The file holds personal data (privacy zones, emails): keep it in `.nasha-data/` at the repository root (git-ignored), and never commit or share it (any `--file` path is accepted).
+Uses `NashaApp export settings` and `import settings` ([admin settings §11](../architecture/settings/settings.md#11-export-and-import), [export and backups §11](../architecture/export/export-and-backups.md#11-settings-export-and-import-built-refactored-into-the-archive)). **Nothing is applied without `--apply`.** The file holds personal data (privacy zones, emails): keep it in `.nasha-data/` at the repository root (git-ignored), and never commit or share it (any `--out` path is accepted).
 
 1. **Get a file to edit.** For a new site, a template of the defaults; to restore or tidy, the current values:
    ```bash
-   dotnet run --project Apps/NashaApp -- settings export --template --file .nasha-data/settings/settings-template.json
-   dotnet run --project Apps/NashaApp -- settings export --env prod --file .nasha-data/settings/settings-prod.json   # type prod; your Azure sign-in is checked too
+   dotnet run --project Apps/NashaApp -- export settings --template --out .nasha-data/settings/settings-template.json
+   dotnet run --project Apps/NashaApp -- export settings --env prod --out .nasha-data/settings/settings-prod.json   # type prod; your Azure sign-in is checked too
    ```
 2. **Edit it.** Change only the `value` of the settings you want; delete the entries you don't care about, or keep them (an unchanged value writes nothing).
 3. **Dry run on prod** (type `prod`; your Azure sign-in is checked; prints a diff, writes nothing, marks the lines that loosen an alarm or privacy setting). If the file came from another environment (`exportedFrom`), it warns:
    ```bash
-   dotnet run --project Apps/NashaApp -- settings import --env prod --file .nasha-data/settings/settings-prod.json
+   dotnet run --project Apps/NashaApp -- import settings .nasha-data/settings/settings-prod.json --env prod
    ```
 4. **Read the diff.** Correct any "invalid" line first: one invalid entry refuses the whole file. An import writes only the keys the file names; there is no reset-everything option.
 5. **Apply** (type `prod`; your Azure sign-in is checked):
    ```bash
-   dotnet run --project Apps/NashaApp -- settings import --env prod --file .nasha-data/settings/settings-prod.json --apply
+   dotnet run --project Apps/NashaApp -- import settings .nasha-data/settings/settings-prod.json --env prod --apply
    ```
 6. **Check**: run the dry run again; it should say `0 changed`.
 

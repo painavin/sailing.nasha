@@ -23,7 +23,7 @@ using NashaLib.Common;
 
 namespace NashaLib.Tracking;
 
-internal sealed class InMemoryGpsFixStore : IGpsFixStore
+internal sealed class InMemoryGpsFixStore : IGpsFixStore, IGpsFixReplacer
 {
     private readonly object _gate = new();
 
@@ -194,5 +194,29 @@ internal sealed class InMemoryGpsFixStore : IGpsFixStore
 
             return Task.FromResult<Result<int>>(keys.Count);
         }
+    }
+
+    public Task<Result> ReplaceAsync(
+        IReadOnlyList<GpsFix> gpsFixes,
+        CancellationToken cancellationToken
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (GpsFixStoreChecks.CheckBatch(gpsFixes) is { } error)
+        {
+            return Task.FromResult<Result>(error);
+        }
+
+        lock (_gate)
+        {
+            foreach (GpsFix gpsFix in gpsFixes)
+            {
+                _gpsFixes[(gpsFix.VesselId, gpsFix.Day, gpsFix.Id)] =
+                    gpsFix with
+                    { };
+            }
+        }
+
+        return Task.FromResult(Result.Success());
     }
 }

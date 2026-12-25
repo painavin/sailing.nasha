@@ -1,7 +1,7 @@
 # Admin settings: how the settings system works
 
 > Feature: [Owner settings](../../features.md#owner-settings).
-> Last updated: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; earlier: the float plan overdue alarm is dropped; earlier: 2026-12-20 (the .nasha-data paths follow its folder layout; earlier 2026-12-19: a save of a setting a run reads takes the run lock; the run lease setting is gone; the alert list check shared by the page, `settings set` and import; the visitor analytics setting removed; 2026-12-16 the settings search described; 2026-12-11: section 11 export and import; section 9 the Who is alerted card). This is the guide: how the settings store, API and page work. Every setting and its default is in the generated [settings reference](../../guides/settings-reference.md).
+> Last updated: 2026-12-25 (section 11: the file verbs are now `export settings` and `import settings`, owned by the [export design](../export/export-and-backups.md#11-settings-export-and-import-built-refactored-into-the-archive)); earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; earlier: the float plan overdue alarm is dropped; earlier: 2026-12-20 (the .nasha-data paths follow its folder layout; earlier 2026-12-19: a save of a setting a run reads takes the run lock; the run lease setting is gone; the alert list check shared by the page, `settings set` and import; the visitor analytics setting removed; 2026-12-16 the settings search described; 2026-12-11: section 11 export and import; section 9 the Who is alerted card). This is the guide: how the settings store, API and page work. Every setting and its default is in the generated [settings reference](../../guides/settings-reference.md).
 
 ## 1. What it is
 
@@ -326,16 +326,16 @@ Settings the site holds its own copy of (for example the contact form address) s
 
 ## 11. Export and import
 
-Two CLI verbs move every setting that can be changed in and out of one JSON file, so a new site can be configured from a file and a lost configuration can be restored. They cover the settings that are wired, of kind Value and not read-only; facts, actions, links, "coming soon" rows and read-only rows are skipped, and the export says how many. Code: [`SettingsFile.cs`](../../../Libs/NashaLib/Settings/Domain/SettingsFile.cs) (format), [`SettingsTransfer.cs`](../../../Libs/NashaLib/Settings/SettingsTransfer.cs) (plan and apply), [`SettingsFileCommands.cs`](../../../Libs/NashaLib/Settings/Commands/SettingsFileCommands.cs) (the verbs).
+Every setting that can be changed moves in and out of one JSON file, so a new site can be configured from a file and a lost configuration can be restored. They cover the settings that are wired, of kind Value and not read-only; facts, actions, links, "coming soon" rows and read-only rows are skipped, and the export says how many. This section owns the **file format** and the import rules; the **verbs** (`NashaApp export settings`, `NashaApp import settings <file>`, and the same step inside a whole-archive `export` and `import`) are owned by the [export and backups design, section 11](../export/export-and-backups.md#11-settings-export-and-import-built-refactored-into-the-archive). The old `settings export` and `settings import` verbs no longer exist. Code: [`SettingsFile.cs`](../../../Libs/NashaLib/Settings/Domain/SettingsFile.cs) (format), [`SettingsTransfer.cs`](../../../Libs/NashaLib/Export/Settings/SettingsTransfer.cs) (plan and apply), [`SettingsExporter.cs`](../../../Libs/NashaLib/Export/Settings/SettingsExporter.cs) and [`SettingsImporter.cs`](../../../Libs/NashaLib/Export/Settings/SettingsImporter.cs) (the part).
 
 ```bash
-NashaApp settings export [--file <path>] [--template] [--env local|prod]
-NashaApp settings import --file <path> [--apply] [--env local|prod]
+NashaApp export settings [--out <path>] [--template] [--env local|prod]
+NashaApp import settings <path> [--apply] [--env local|prod]
 ```
 
 - **export** writes the current effective values (the stored value, or the default when nothing is stored).
   - `--template` writes the catalog defaults instead and reads no stored value. The default path is `<repo root>/.nasha-data/settings/settings-<env>.json`.
-  - On prod it needs the typed `prod` **and** the owner sign-in check, like an apply, because the file holds real zones and emails (`settings list` still needs only the typed word). Any `--file` path is accepted.
+  - On prod it needs the typed `prod` **and** the owner sign-in check, like an apply, because the file holds real zones and emails (`settings list` still needs only the typed word). Any `--out` path is accepted.
 - **import** is a **dry run unless `--apply`**: it prints a diff and writes nothing.
   - On prod, the dry run and `--apply` both need the typed `prod` and the owner sign-in check. **Environment check:** the file's `exportedFrom` must match `--env`; if it differs the dry run prints a warning (and `--apply` still goes ahead: it is the confirmation).
   - A file with no `exportedFrom` (the short form) is not checked. The audit actor is the owner's object id on prod and `local:<user>` elsewhere.
@@ -392,7 +392,7 @@ Dry run: nothing was written. Add --apply to save these changes. Lines marked "l
 
 ### The file holds personal data
 
-An export holds real locations (privacy zones) and email addresses. The verbs accept any `--file` path; the default is `<repo root>/.nasha-data/` (git-ignored), and the export says to keep the file there or outside the repository. A new export file is created owner-only (mode 0600) where the system supports it. Never commit it, paste it, or put it in a ticket.
+An export holds real locations (privacy zones) and email addresses. The verbs accept any path; the default is `<repo root>/.nasha-data/` (git-ignored), and the export says to keep the file there or outside the repository. A new export file is created owner-only (mode 0600) where the system supports it. Never commit it, paste it, or put it in a ticket.
 
 Writes are not locked against the process runner; the order above is the mitigation. Not done yet (open item 53): the short 0644 window on an existing export, a bounded read of special files, marking invitation emails sensitive, and one audit marker per import.
 

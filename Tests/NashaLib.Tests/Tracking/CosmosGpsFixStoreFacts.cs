@@ -161,6 +161,28 @@ public class CosmosGpsFixStoreFacts
             }
         }
 
+        public List<GpsFixDocument> Upserted { get; } = [];
+
+        public Task<GpsFixItemResult> UpsertAsync(
+            GpsFixDocument document,
+            CancellationToken cancellationToken
+        )
+        {
+            lock (this)
+            {
+                Attempts++;
+                if (Responses.TryDequeue(out GpsFixItemResult scripted))
+                {
+                    return Task.FromResult(scripted);
+                }
+
+                Upserted.Add(document);
+                return Task.FromResult(
+                    new GpsFixItemResult(GpsFixItemStatus.Ok)
+                );
+            }
+        }
+
         public Task<GpsFixItemResult> DeleteAsync(
             string vesselId,
             string day,
@@ -234,6 +256,60 @@ public class CosmosGpsFixStoreFacts
         FakeGpsFixContainer container = new();
         InstantTimeProvider time = new();
         return (new CosmosGpsFixStore(container, time), container, time);
+    }
+
+    [Fact]
+    public async Task ReplaceUpsertsEachGpsFixAndNeverDeletes()
+    {
+        (
+            CosmosGpsFixStore store,
+            FakeGpsFixContainer container,
+            InstantTimeProvider _
+        ) = Create();
+
+        Result result = await store.ReplaceAsync(
+            [MakeGpsFix("a", _noon), MakeGpsFix("b", _noon.AddSeconds(1))],
+            None
+        );
+
+        Assert.True(result.IsSuccess);
+        Assert.Equal(2, container.Upserted.Count);
+        Assert.Empty(container.Deleted);
+        Assert.Empty(container.Created);
+    }
+
+    [Fact]
+    public async Task ReplaceWaitsOutAThrottleAndNeverDeletesWhenItStops()
+    {
+        (
+            CosmosGpsFixStore store,
+            FakeGpsFixContainer container,
+            InstantTimeProvider time
+        ) = Create();
+        container.Responses.Enqueue(
+            new GpsFixItemResult(
+                GpsFixItemStatus.Throttled,
+                TimeSpan.FromSeconds(1)
+            )
+        );
+
+        Result ok = await store.ReplaceAsync([MakeGpsFix("a", _noon)], None);
+
+        Assert.True(ok.IsSuccess);
+        Assert.Single(time.Waits);
+        Assert.Single(container.Upserted);
+
+        for (int attemptIdx = 0; attemptIdx < 20; attemptIdx++)
+        {
+            container.Responses.Enqueue(
+                new GpsFixItemResult(GpsFixItemStatus.Throttled)
+            );
+        }
+
+        await Assert.ThrowsAnyAsync<Exception>(() =>
+            store.ReplaceAsync([MakeGpsFix("b", _noon.AddSeconds(1))], None)
+        );
+        Assert.Empty(container.Deleted);
     }
 
     [Fact]

@@ -3,9 +3,9 @@
  *
  *      SettingsCommands.cs
  *
- *      The "settings" verbs: list, get, set and reset the owner's settings, and
- *      export or import them as a file (SettingsFileCommands). Reads are free;
- *      set and reset are a dry run unless --apply, and on Prod they pass the
+ *      The "settings" verbs: list, get, set and reset the owner's settings.
+ *      (Moving them as a file is "export settings" and "import settings".)
+ *      Reads are free; set and reset are a dry run unless --apply, and on Prod they pass the
  *      production guard like every writing verb. A dry run prints the setting's
  *      ETag; --apply needs it back as --if-match, so the CLI checks it exactly
  *      as the API does. The audit actor is the owner's object id on Prod and
@@ -165,8 +165,6 @@ internal static class SettingsCommands
             get,
             set,
             reset,
-            SettingsFileCommands.BuildExport(cli),
-            SettingsFileCommands.BuildImport(cli),
             SettingsDocsCommands.Build(cli),
         };
     }

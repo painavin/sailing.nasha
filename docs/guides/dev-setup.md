@@ -1,6 +1,6 @@
 # Developer setup: a Mac from scratch to a local run
 
-> Last updated: 2026-12-21 (the Stats page description; earlier: 2026-12-20, scripts moved to Tests/Scripts; earlier: 2026-12-17; CSharpier owns C# layout; §5b boat registrations and settings; earlier: 2026-12-11; §4 the serverless end-to-end harness, default API stubs and `spec-impact.sh`; earlier: 2026-12-09; §3 trying uploads from the site; §3 photos and PDFs locally, Local data in SQLite and the PowerShell equivalents; §3 Test storage settings and §4 the live Cosmos store facts).
+> Last updated: 2026-12-25 (the dev sign-in `email` parameter; the export, import and verify verbs); earlier: 2026-12-21 (the Stats page description; earlier: 2026-12-20, scripts moved to Tests/Scripts; earlier: 2026-12-17; CSharpier owns C# layout; §5b boat registrations and settings; earlier: 2026-12-11; §4 the serverless end-to-end harness, default API stubs and `spec-impact.sh`; earlier: 2026-12-09; §3 trying uploads from the site; §3 photos and PDFs locally, Local data in SQLite and the PowerShell equivalents; §3 Test storage settings and §4 the live Cosmos store facts).
 > Goes with [tech-stack.md](../architecture/tech-stack.md), which owns the tool choices and versions (§8), the repo layout and ports (§2), and CI (§7). Project rules are in [CLAUDE.md](../../.claude/CLAUDE.md).
 
 This guide gets a Mac from nothing to a running NashaWeb, site dev server and NashaFn, and explains the CI checks.
@@ -99,6 +99,7 @@ NashaWeb runs **no timers**; to run a scheduled job once, use `NashaApp job run 
 - Each sample user carries its role the way an Entra app role arrives (a `roles` claim through the real roles function code), only when `Nasha__Environment=Local`; for `Test` the route doesn't exist.
 - Add `&name=Navin` (`?user=owner&name=Navin`) to sign in as that sample user under your own display name: it reaches the roles function as the `name` claim, so the people list and the "Tasks for" switch show it; the role, object id and email stay the sample user's.
 - The name is 1 to 60 letters (any script), spaces, hyphens, apostrophes or full stops, anything else is a 400, and signing in without `name` restores the sample name.
+- Add `&email=anna@example.org` to sign in as that sample user's **role** under that email, with an object id derived from the email (the same email is always the same person, and none is a sample id). It exists to test the people mapping of an import into Local ([export and backups §5.2](../architecture/export/export-and-backups.md#52-testing-the-mapping-in-local)): `/.auth/login/dev?user=crew&email=anna@example.org&name=Anna`. A plain address of up to 254 characters, stored in lower case; anything else is a 400; signing in without `email` restores the sample user; `Test` and `Prod` have no route at all.
 - `/.auth/logout` signs out (and honours a same-site `post_logout_redirect_uri`).
 - The real sign-in is described in [people §5](../architecture/people/people.md#5-sign-in-and-how-roles-reach-the-api); how its tenant is set up is in the [people, rebuilding the sign-in tenant](../architecture/people/people.md#rebuilding-the-sign-in-tenant).
 - (`pnpm dev` forwards only `/api`, so sign in on port 7180.)
@@ -112,6 +113,10 @@ NashaWeb runs **no timers**; to run a scheduled job once, use `NashaApp job run 
 VS Code: the **NashaWeb** launch configuration ([`.vscode/launch.json`](../../.vscode/launch.json)) builds, sets `Nasha__Environment=Local` and starts the debugger. The `run NashaWeb` task does the same without the debugger.
 
 **Basemap (map tiles, fonts, sprites):** NashaWeb serves them from `.nasha-data/basemap` (under the repository root) at `/basemap/...`; get them with `scripts/basemap-extract.ps1` and `scripts/basemap-fetch-assets.ps1`, which are for local development only ([basemap guide](../architecture/mapping/basemap-and-places.md)).
+
+### Export, import and verify
+
+`NashaApp export [<part>]`, `NashaApp import [<part>] <path>` and `NashaApp verify <folder>` write, restore and check an archive of what the boat creates or receives (parts: `documents`, `files`, `settings`, `people`; `people` is export only). An import is a dry run unless `--apply`. The design, the options and the flows are in [export and backups](../architecture/export/export-and-backups.md#5-the-commands); the settings file alone is `export settings --out <file>` and `import settings <file>` (these replace the old `settings export` and `settings import`). Archives go under `.nasha-data/exports/` (git-ignored) and hold personal data. Against production, run them through `scripts/nasha-prod.ps1 export` (or `import <folder>`, `import <folder> --apply`): it sets the four production values the CLI needs ([deploy §4.3](deploy.md)) for that run, adds `--env prod` and removes them afterwards.
 
 ### Local data in SQLite
 

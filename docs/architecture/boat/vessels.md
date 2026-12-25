@@ -13,7 +13,7 @@ Code: `Libs/NashaLib/Common/Domain/Vessels.cs`.
 
 ## 2. Boat and personal content
 
-Containers group records by owner on a sale: boat records (maintenance, equipment, documents, logs) go with the boat, personal content (blog, journal, recipes, crew, photos of the cats) stays with Navin and Shannon. The audit log goes over only as an export that replaces every person's object id with an alias or role; its original blobs are never handed over ([storage, blob storage](../common/storage.md#2-blob-storage-svnashastorage-keys-disabled-entra-only)). See the sale package in [export-and-backups](../common/export-and-backups.md).
+Containers group records by owner on a sale: boat records (maintenance, equipment, documents, logs) go with the boat, personal content (blog, journal, recipes, crew, photos of the cats) stays with Navin and Shannon. The audit log goes over only as an export that replaces every person's object id with an alias or role; its original blobs are never handed over ([storage, blob storage](../common/storage.md#2-blob-storage-svnashastorage-keys-disabled-entra-only)). See the sale package in [export-and-backups](../export/export-and-backups.md).
 
 ## 3. Environments
 

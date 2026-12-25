@@ -28,7 +28,7 @@ using NashaLib.Common;
 
 namespace NashaLib.Tracking;
 
-internal sealed class SqliteGpsFixStore : IGpsFixStore
+internal sealed class SqliteGpsFixStore : IGpsFixStore, IGpsFixReplacer
 {
     private readonly SqliteDatabase _database;
 
@@ -236,5 +236,42 @@ internal sealed class SqliteGpsFixStore : IGpsFixStore
         command.CommandText = "DELETE FROM gps_fixes WHERE vessel_id = @vessel";
         command.Parameters.AddWithValue("@vessel", vesselId);
         return await command.ExecuteNonQueryAsync(cancellationToken);
+    }
+
+    public async Task<Result> ReplaceAsync(
+        IReadOnlyList<GpsFix> gpsFixes,
+        CancellationToken cancellationToken
+    )
+    {
+        if (GpsFixStoreChecks.CheckBatch(gpsFixes) is { } error)
+        {
+            return error;
+        }
+
+        await using SqliteConnection connection = await _database.OpenAsync(
+            cancellationToken
+        );
+        await using SqliteTransaction transaction = (SqliteTransaction)
+            await connection.BeginTransactionAsync(cancellationToken);
+        foreach (GpsFix gpsFix in gpsFixes)
+        {
+            GpsFixDocument document = GpsFixDocument.From(gpsFix);
+            await using SqliteCommand command = connection.CreateCommand();
+            command.Transaction = transaction;
+            command.CommandText = """
+                INSERT OR REPLACE INTO gps_fixes (vessel_id, day, id, source, time_ms, body)
+                VALUES (@vessel, @day, @id, @source, @time, @body)
+                """;
+            command.Parameters.AddWithValue("@vessel", document.VesselId);
+            command.Parameters.AddWithValue("@day", document.Day);
+            command.Parameters.AddWithValue("@id", document.Id);
+            command.Parameters.AddWithValue("@source", document.Source);
+            command.Parameters.AddWithValue("@time", document.Time);
+            command.Parameters.AddWithValue("@body", document.ToJson());
+            await command.ExecuteNonQueryAsync(cancellationToken);
+        }
+
+        await transaction.CommitAsync(cancellationToken);
+        return Result.Success();
     }
 }

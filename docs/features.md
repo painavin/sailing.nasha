@@ -1,6 +1,6 @@
 # SV Nasha: features
 
-> Last updated: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; earlier: the maintenance alarm is dropped; the float plan overdue alarm dropped; Share links dropped; Sailing with us and the float plan and emergency page become Locker guides; crew onboarding simplified; a Boat devices section; the Ship's log and the Recipes feature are dropped: a recipe is a plain post; the Documents library is dropped; the Locker; earlier: 2026-12-20; the escalation rules for a real alarm; a Reprocess deletes a stored document with no readable start and end, and judges one with a single readable time by that time; the Reprocess is a Process from the oldest GPS fix that never overwrites what the Owner set). The one list of what we build and why.
+> Last updated: 2026-12-25 (Export and backups: the data export, verify and import are built, not yet run live; the settings verbs are `export settings` and `import settings`; the settings verbs are `export settings` and `import settings`); earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; earlier: the maintenance alarm is dropped; the float plan overdue alarm dropped; Share links dropped; Sailing with us and the float plan and emergency page become Locker guides; crew onboarding simplified; a Boat devices section; the Ship's log and the Recipes feature are dropped: a recipe is a plain post; the Documents library is dropped; the Locker; earlier: 2026-12-20; the escalation rules for a real alarm; a Reprocess deletes a stored document with no readable start and end, and judges one with a single readable time by that time; the Reprocess is a Process from the oldest GPS fix that never overwrites what the Owner set). The one list of what we build and why.
 > Replaces the requirements list and the decision log, which are history in git.
 > Flow: **feature** (this document: what we build and why) -> **architecture document** (how it is built, under [`docs/architecture/`](architecture/)) -> **code and tests**, which cite the architecture document and section in the `Reference` block of their file header.
 > Reopen nothing recorded in a Why line without Navin. A change goes in as a dated note on the feature, never as a silent edit; a reversed choice keeps the old reasoning under a "Was:" line.
@@ -858,18 +858,25 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 
 ### Export and backups
 
-- **Status:** Partial (2026-12-15). Built: settings export and import; Cosmos backup in Bicep. Not built: the data export, printable documents, the off-Azure copy.
+- **Status:** Partial (2026-12-25). Built: the settings export and import (now the settings part, `NashaApp export settings` and `import settings`); the readable people formats (JSON, GPX per Leg, journal Markdown); Cosmos backup in Bicep. Built, not yet run against real Cosmos or Blob (2026-12-25): the data export, verify and import by CLI (an archive folder of documents, files and people formats; everything including personal content by default; a dry-run import). Not built and not designed: printable documents, the automatic off-Azure copy (Navin: where it goes is decided later).
 - **Who sees it:** Owner.
-- **What:** **Export everything**, data and files, in open formats: JSON, CSV, **GPX for tracks**, and the original files.
+- **What:** **Export everything**, data and files, in open formats: JSON, **GPX for tracks**, and the original files.
   - **Printable documents:** a **season logbook** (PDF) and a **history package for a sale** (a PDF summary plus attachments) for a buyer or surveyor. **Automatic backups** of the database and files from the start; restoring is tested.
-  - **Backups outside Azure:** a regular automatic export to storage the Owner controls, so the boat's history never depends on one cloud account. Settings can be exported to and imported from a JSON file by the CLI; import is a dry run with a diff that validates everything first and writes only the keys in the file.
-- **Why:** Settings import (2026-12-11): a new site or a restore needs dozens of settings set in one reviewed step; refusing the whole file on one error means a typo never half-applies; alarm and privacy settings are never reset as a side effect.
+  - **Backups outside Azure:** a regular automatic export to storage the Owner controls, so the boat's history never depends on one cloud account. Settings can be exported to and imported from a JSON file by the CLI (`export settings`, `import settings`); import is a dry run with a diff that validates everything first and writes only the keys in the file.
+- **Why:** No CSV (2026-12-25, Navin): JSON is the one data format of an export; rejected CSV files (a second format to keep in step with the documents). GPX stays for tracks because it is the open format map programs read.
+  - Settings import (2026-12-11): a new site or a restore needs dozens of settings set in one reviewed step; refusing the whole file on one error means a typo never half-applies; alarm and privacy settings are never reset as a side effect.
   - Rejected: a file of defaults in the repository (it would drift from the catalog), an import with no dry run, skipping bad entries, a guard refusing a path inside the repository (Navin: "we do not want to plan for user stupidity"), a `--replace` that resets absent settings.
-- **Design:** [export-and-backups](architecture/common/export-and-backups.md).
+- **Design:** [export-and-backups](architecture/export/export-and-backups.md).
 - **Code:**
 
   ```text
-  Libs/NashaLib/Settings/SettingsTransfer.cs
+  Libs/NashaLib/Export/Settings/SettingsTransfer.cs
+  Libs/NashaLib/Export/Settings/SettingsExporter.cs
+  Libs/NashaLib/Export/People/PeopleExporter.cs
+  Libs/NashaLib/Export/Commands/ExportCommands.cs
+  Libs/NashaLib/Export/Commands/ImportCommands.cs
+  Libs/NashaLib/Export/Commands/ArchiveVerifyCommands.cs
+  Libs/NashaLib/Export/Import/ArchiveImportRunner.cs
   Infra/modules/cosmos.bicep
   ```
 

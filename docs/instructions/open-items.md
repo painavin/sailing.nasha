@@ -19,12 +19,6 @@
 ## Open
 
 
-### 189. Readings and maintenance: deploy and live check (Navin, 2026-12-21)
-
-- The `readings` Cosmos container is in the Bicep. Navin runs the what-if and deploys it before any deploy of this code: without it `GET /api/readings` and any job save or read naming a meter fail.
-- The Cosmos paths of Readings (batches, expiry, the composite index) and of maintenance (the transactional batch for a completion and its next job) have only run through fakes and query-text tests, never against real Cosmos; run them once after the deploy.
-- **Waits on:** Navin: the what-if and deploy; then a live check.
-
 ### 190. Boat check-in ingest wired to Readings (Navin, 2026-12-21)
 
 - There is no `/api/boat/checkin` handler yet (only the token validator and a trial echo endpoint). When it is built it must call `ReadingsFeed.ApplyAsync`, `ApplyPointsAsync` and `ApplyRunsAsync` and return `GetRecordedPathsAsync` with `recordedPathsVersion`. The device gateway on the boat is built against that contract.
@@ -51,3 +45,4 @@ Ideas that are not wanted now, one line each. Move one back to Open (with its de
 | 175 | Locker sections: a Section dropdown in the post editor (shown for the kind Guide), an optional `section` field on a guide, an ordered list of section names in Settings (for example Core tools, Checklists and guides, Skills videos, Case studies), a heading per section on `/locker/`, cards A to Z inside a section, guides with no or an unknown section under "More" ([locker](../architecture/site/locker.md)) |
 | 187 | Add a DOM test library (jsdom or `@tiptap/html`) so the editor and reader blocks can be tested for what they draw; the unit tests run in `node` with no DOM today |
 | 193 | Maintenance polish (was #188): a "last done" date on each row and tile counts per series on a series list (today they are the kind's totals); the Add reading dialog on the Maintenance page offering counters only (today it offers every series); 404 instead of 401 or 403 for roles on the new job calls (the code and doc agree on the logbook's current rule) |
+| 196 | Export and import leftovers: the people part holds everything in memory, import is not rate-limited, `import people-map` could print who a map retires, and eight nits (people-map file mode, the `check.sh` archive check misses `-unfinished` and `--out` in the repo, blob upload without a condition, blob "same" ignores content type, problem-list off-by-one and duplicate ids, Local export skips `.tmp` blobs, `export.run` target is free text, three doc wording points); a live Cosmos and Blob run is the proof | 
