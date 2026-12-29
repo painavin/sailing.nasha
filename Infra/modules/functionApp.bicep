@@ -44,6 +44,24 @@ var boatSettings = empty(boatTenantId) ? [] : concat(
   })
 )
 
+// AI assistant connector (docs/architecture/common/mcp-connector.md section 3):
+// IDs, not secrets. An empty tenant adds no settings, so every call is refused.
+param mcpTenantId string = ''
+param mcpAudience string = ''
+param mcpPublicBaseUrl string = ''
+param mcpInstance string = ''
+param mcpAuthorizationInstance string = ''
+param mcpAllowedClients string = ''
+
+var mcpSettings = empty(mcpTenantId) ? [] : [
+  { name: 'Nasha__Mcp__TenantId', value: mcpTenantId }
+  { name: 'Nasha__Mcp__Audience', value: mcpAudience }
+  { name: 'Nasha__Mcp__PublicBaseUrl', value: mcpPublicBaseUrl }
+  { name: 'Nasha__Mcp__Instance', value: mcpInstance }
+  { name: 'Nasha__Mcp__AuthorizationInstance', value: mcpAuthorizationInstance }
+  { name: 'Nasha__Mcp__AllowedClients', value: mcpAllowedClients }
+]
+
 // Design: docs/architecture/tech-stack.md section 6: one instance per function
 // group.
 param maximumInstanceCount int = 1
@@ -98,7 +116,8 @@ resource site 'Microsoft.Web/sites@2025-03-01' = {
           // its production retries (Azure.Identity 1.16+).
           { name: 'AZURE_TOKEN_CREDENTIALS', value: 'ManagedIdentityCredential' }
         ],
-        boatSettings
+        boatSettings,
+        mcpSettings
       )
     }
     // Flex takes the runtime from here; FUNCTIONS_WORKER_RUNTIME is not allowed

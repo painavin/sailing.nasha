@@ -38,6 +38,27 @@ param boatApiClientId string = ''
 @description('Client IDs of the device registrations allowed to check in; removing one revokes that device.')
 param boatDeviceClientIds array = []
 
+// AI assistant connector (docs/architecture/common/mcp-connector.md section 3):
+// the svnasha tenant and its svnasha-web server app. Empty leaves svnasha-fn refusing
+// every connector call.
+@description('Entra tenant (svnasha) the connector tokens come from; empty until the connector is switched on.')
+param mcpTenantId string = ''
+
+@description('Client ID of the svnasha-web registration (the connector server app).')
+param mcpAudience string = ''
+
+@description('Public origin of the site the connector is reached through, such as https://www.svnasha.com.')
+param mcpPublicBaseUrl string = ''
+
+@description('Host of the issuer and signing keys, of the form https://<tenant id>.ciamlogin.com/.')
+param mcpInstance string = ''
+
+@description('Host clients sign in on, such as https://svnasha.ciamlogin.com/; empty means mcpInstance.')
+param mcpAuthorizationInstance string = ''
+
+@description('Comma separated client IDs allowed to call the connector; empty allows any client.')
+param mcpAllowedClients string = ''
+
 @description('Off if Cost Management budgets turn out not to be available on this subscription offer.')
 param deployBudget bool = true
 
@@ -180,6 +201,12 @@ module functionApp 'modules/functionApp.bicep' = {
     boatTenantId: boatTenantId
     boatApiClientId: boatApiClientId
     boatDeviceClientIds: boatDeviceClientIds
+    mcpTenantId: mcpTenantId
+    mcpAudience: mcpAudience
+    mcpPublicBaseUrl: mcpPublicBaseUrl
+    mcpInstance: mcpInstance
+    mcpAuthorizationInstance: mcpAuthorizationInstance
+    mcpAllowedClients: mcpAllowedClients
   }
 }
 
@@ -216,11 +243,15 @@ param apexValidationToken string = ''
 @description('Stage 1 of the apex: register sailingnasha.com on the static web app. Run as its own deployment (it waits for validation).')
 param registerApex bool = false
 
+@description('Entra domain verification TXT value (MS=ms...) for sailingnasha.com, from NASHA_ENTRA_DOMAIN_TXT by the bicepparam file. Empty adds nothing. Removing it un-verifies the domain.')
+param entraDomainTxt string = ''
+
 var apexLive = environment == 'prod' && !empty(apexValidationToken)
 
 // The zone's single @ TXT record set; every apex TXT value joins this list.
 var apexTxtValues = concat(
   apexLive ? [apexValidationToken] : [],
+  environment == 'prod' && !empty(entraDomainTxt) ? [entraDomainTxt] : [],
   // The email domain's verification value and SPF (Phase 2).
   deployPhase2 ? (email.?outputs.apexTxtValues ?? []) : []
 )
@@ -236,7 +267,7 @@ module apexDomain 'modules/staticSiteApexDomain.bicep' = if (environment == 'pro
 
 // The condition must be known before deployment starts, so it can't test
 // apexTxtValues itself.
-module apexTxt 'modules/dnsApexTxt.bicep' = if (environment == 'prod' && (apexLive || deployPhase2)) {
+module apexTxt 'modules/dnsApexTxt.bicep' = if (environment == 'prod' && (apexLive || deployPhase2 || !empty(entraDomainTxt))) {
   name: 'dns-apex-txt'
   scope: resourceGroup(dnsSubscriptionId, dnsResourceGroup)
   params: {

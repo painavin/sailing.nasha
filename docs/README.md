@@ -1,6 +1,6 @@
 # SV Nasha documentation
 
-> Last updated: 2026-12-25
+> Last updated: 2026-12-29 (the AI assistant connector: Public served, tools gated by role, audited); earlier: 2026-12-25
 
 This is the table of contents for every project document. **Add new documents here** when you create them.
 
@@ -21,6 +21,8 @@ The Captain's Locker (2026-12-21, branch `agent/locker-guides`, not merged): the
 Maintenance (2026-12-21, built): a job is a project of a second kind, with repeat rules by days and by a meter, the next job written in one write with the completed one, overdue and due soon, the Maintenance page with the same cards, list and search as projects, and an Add reading button; a job's meter is a counter series of Readings and follows that series' audience, and a series has at most one open job ([maintenance](architecture/logbook/maintenance.md)).
 
 Processing (2026-12-19, review R-002, R-009, C-001 and C-002): the run lock is a 60 second lease that the run renews after every successful operation (no timer, no setting), a lost lease stops the run, and the hide, the Stay kind and a run-read setting save take the same lock ([processing](architecture/tracking/gps-fix-processing.md));  a Reprocess is the ordinary chunked Process started at the oldest GPS fix, writing with `RefreshDerived`: it refreshes what a run derives and never overwrites the Owner's hide, Stay kind or place, and removes the stale ids once, at the end, so a failure, a host death or a late hide never empties the store, publishes a hidden Leg or loses an Owner choice ([matrix](architecture/tracking/reprocess-failure-matrix.md)); a run pins its end to the newest GPS fix time and goes to the end (no time budget); hide, Stay kind and the settings a run reads are refused while a run holds the lock ([processing](architecture/tracking/gps-fix-processing.md)). On 2026-12-20 a Reprocess also deletes a stored document with no readable span (review R-010 fixed; a hidden one is counted in the loss warning).
+
+AI assistant connector (2026-12-29, built on branch `agent/mcp-ping`, not merged, not deployed; moved to the `svnasha` tenant with `svnasha-web` as its server, serving the Public caller and gating every tool by the caller's roles, with a `whoami` tool and an audit entry per call, on branch `agent/mcp-role-gating`): the official C# MCP SDK serves `whoami` and two ping tools (`ping`, `ping_crew`) on NashaFn (an HTTP trigger) and NashaWeb (`MapMcp`), with Entra bearer checks and the one scope `mcp.access`; no real data ([connector](architecture/common/mcp-connector.md)).
 
 Export and import (2026-12-25, built on branch `agent/export-integration`, not merged): `NashaApp export [part]`, `verify <folder>` and `import [part] <path>` (dry run unless `--apply`, `--overwrite` replaces differing documents, files and GPS fixes, `--as-vessel`, `--person-map`, `import people-map`) over the parts documents, files, settings and people (export only), on Local (SQLite or memory) and prod (Cosmos and Blob, Owner sign-in, the Reader role in `storage.bicep` is not deployed). The old `settings export` and `settings import` verbs are now `export settings` and `import settings`; the dev sign-in takes `email` on Local. Proved by unit tests, fakes and a Local SQLite round trip; **not run against real Cosmos or Blob**. Design: [export and backups](architecture/export/export-and-backups.md).
 
@@ -76,6 +78,7 @@ Update this section at the end of each working session: one short paragraph, not
 | [Public site values](architecture/site/public-site-values.md) | The one anonymous read `GET /api/public/site`, its caches and how to add a value |
 | [Rate limiting](architecture/common/rate-limiting.md) | The one shared rate limiter and how the caller's address is read |
 | [Observability](architecture/common/observability.md) | Trace references, timing, health, timeouts, the outside availability test, spending alerts, diagnosing a failure and reading timing (Kusto queries) |
+| [AI assistant connector](architecture/common/mcp-connector.md) | The MCP server on the official C# SDK: stateless HTTP on NashaFn and NashaWeb, the tools and the role gate, the Entra registrations, the one scope `mcp.access`, the token check; first version, not deployed |
 | [Time and dates](architecture/common/time-and-dates.md) | Epoch milliseconds stored, ISO on the wire, the boat's time zone |
 | [Vessels](architecture/boat/vessels.md) | Vessel ids, boat and personal content, environments, the simulator |
 | [Export and backups](architecture/export/export-and-backups.md) | Backups; the data export, verify and import by CLI (the archive, the commands, the human formats, privacy; built, not yet run against real Cosmos or Blob); printable documents and the off-Azure copy (planned) |

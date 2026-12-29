@@ -1,6 +1,6 @@
 # SV Nasha: features
 
-> Last updated: 2026-12-25 (Export and backups: the data export, verify and import are built, not yet run live; the settings verbs are `export settings` and `import settings`; the settings verbs are `export settings` and `import settings`); earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; earlier: the maintenance alarm is dropped; the float plan overdue alarm dropped; Share links dropped; Sailing with us and the float plan and emergency page become Locker guides; crew onboarding simplified; a Boat devices section; the Ship's log and the Recipes feature are dropped: a recipe is a plain post; the Documents library is dropped; the Locker; earlier: 2026-12-20; the escalation rules for a real alarm; a Reprocess deletes a stored document with no readable start and end, and judges one with a single readable time by that time; the Reprocess is a Process from the oldest GPS fix that never overwrites what the Owner set). The one list of what we build and why.
+> Last updated: 2026-12-29 (the AI assistant connector serves Public and gates each tool by role; earlier: the AI assistant connector entry; earlier: 2026-12-25, Export and backups: the data export, verify and import are built, not yet run live; the settings verbs are `export settings` and `import settings`; the settings verbs are `export settings` and `import settings`); earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; earlier: the maintenance alarm is dropped; the float plan overdue alarm dropped; Share links dropped; Sailing with us and the float plan and emergency page become Locker guides; crew onboarding simplified; a Boat devices section; the Ship's log and the Recipes feature are dropped: a recipe is a plain post; the Documents library is dropped; the Locker; earlier: 2026-12-20; the escalation rules for a real alarm; a Reprocess deletes a stored document with no readable start and end, and judges one with a single readable time by that time; the Reprocess is a Process from the oldest GPS fix that never overwrites what the Owner set). The one list of what we build and why.
 > Replaces the requirements list and the decision log, which are history in git.
 > Flow: **feature** (this document: what we build and why) -> **architecture document** (how it is built, under [`docs/architecture/`](architecture/)) -> **code and tests**, which cite the architecture document and section in the `Reference` block of their file header.
 > Reopen nothing recorded in a Why line without Navin. A change goes in as a dated note on the feature, never as a silent edit; a reversed choice keeps the old reasoning under a "Was:" line.
@@ -36,7 +36,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 - [Alarms](#alarms): alarm delivery, alarm rules and escalation
 - [Boat devices](#boat-devices): NMEA 2000 connection, device gateway, boat check-in, Signal K data and charts, readings, remote commands and boat state, cameras
 - [Platform and ways of working](#platform-and-ways-of-working): audit log, export and backups, vessels and sale, owner settings, monitoring and diagnostics, time and dates, domain and email, accessibility and speed, hosting and cost, ways of working
-- [Planned later](#planned-later): AI assistant connector, other later phases
+- [Planned later](#planned-later): AI assistant connector (first version built), other later phases
 - [Open questions](#open-questions)
 
 ---
@@ -1045,15 +1045,17 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 
 ### AI assistant connector
 
-- **Status:** Planned (2026-12-15).
-- **Who sees it:** the Owner connects assistants.
-- **What:** An **MCP server** so assistants such as Claude can read the boat's data, logs and maintenance records (summaries, explaining alarms, flagging unusual readings overnight, logging boatyard invoices from photos).
+- **Status:** First version built (2026-12-29): three ping tools and no real data; not deployed. The rest is planned.
+- **Who sees it:** any site user may connect (the public, that is a signed-in person with no role, and every role); each tool is gated by its roles (Navin, 2026-12-29).
+- **What:** An **MCP server** so assistants such as Claude can read the boat's data, logs and maintenance records (summaries, explaining alarms, flagging unusual readings overnight, logging boatyard invoices from photos). Lives in the `svnasha` tenant with `svnasha-web` as its server, so the site roles ride on its tokens; a token with no role is the Public caller. `tools/list` shows only the tools the caller's roles allow, a refused call looks like an unknown tool, and each call is audited. Built so far: `whoami`, `ping` and `ping_crew` (needs Crew), on NashaFn and NashaWeb; the role is the only gate, the registration has the one scope `mcp.access`.
   - Safety rules: **read-only by default**, each kind of change switched on separately per connected app.
     - assistants can **never send commands to the boat**; they can **never** turn off or weaken safety alarms (anchor, geofence, gone silent, bilge), change who receives alerts, or change visibility to Public.
     - changes are rate-limited, recorded in the audit log and can be undone; access can be revoked and expires if unused.
 - **Why:** The same Entra token mechanism that serves the boat serves this connector ([boat check-in](#boat-check-in)).
-- **Design:** none yet.
-- **Code:** none.
+  - The official C# MCP SDK (2026-12-29, Navin). Rejected: the Azure Functions MCP extension: its tools cannot see the caller's claims (only the raw request headers), it cannot run in NashaWeb, and its built-in sign-in is in preview. Rejected: the SDK's `MapMcp` inside NashaFn: it needs a placeholder function per route, leaves a failed invocation per call and answered 500 once authorization was on; an HTTP trigger that hands the request to the SDK's public transport works.
+  - The connector's server is `svnasha-web` in the `svnasha` tenant (2026-12-29, Navin): one source of roles, no second assignment per person; assignment is not required, so a person with no role connects as Public and the roles gate each tool, not the sign-in (2026-12-29, Navin; was: a token with no site role was refused). Was: a separate `svnasha-mcp-server` registration in the old tenant, assignment required.
+- **Design:** [AI assistant connector](architecture/common/mcp-connector.md).
+- **Code:** `Libs/NashaApi/Mcp/`, `Webs/NashaFn/Apis/Http/Mcp/`, `Apps/NashaWeb/Apis/McpEndpoints.cs`.
 
 ### Other later phases
 

@@ -25,6 +25,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using NashaApi;
+using NashaApi.Mcp;
 using NashaLib.Common;
 
 namespace NashaFn;
@@ -67,6 +68,8 @@ internal static class Program
             builder.Configuration,
             ServiceIdentity.FromAssembly(typeof(Program).Assembly)
         );
+
+        builder.Services.AddNashaMcp(builder.Configuration);
 
         builder.Build().Run();
     }

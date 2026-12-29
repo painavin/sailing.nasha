@@ -254,6 +254,10 @@ public static class AuditActions
 
     public const string AlertPushoverTokenChangeFailed =
         "alerts.pushover.token.change-failed";
+
+    // A connector tool call, allowed or refused: the actor is the token's
+    // object id; the fields name the role, the scope and the outcome.
+    public const string McpToolCall = "mcp.tool-call";
 }
 
 public interface IAuditLog

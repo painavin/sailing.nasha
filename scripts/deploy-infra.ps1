@@ -32,7 +32,7 @@ if (-not $env:NASHA_ALERT_EMAIL) {
 
 # Optional values that earlier deploys may have set. When one is empty the
 # deploy writes an empty value, so read the what-if for these.
-$optional = 'NASHA_DMARC_RUA', 'NASHA_BOAT_TENANT_ID', 'NASHA_BOAT_API_CLIENT_ID', 'NASHA_BOAT_DEVICE_CLIENT_IDS'
+$optional = 'NASHA_DMARC_RUA', 'NASHA_BOAT_TENANT_ID', 'NASHA_BOAT_API_CLIENT_ID', 'NASHA_BOAT_DEVICE_CLIENT_IDS', 'NASHA_MCP_TENANT_ID', 'NASHA_MCP_AUDIENCE', 'NASHA_MCP_PUBLIC_BASE_URL', 'NASHA_MCP_INSTANCE', 'NASHA_MCP_AUTHORIZATION_INSTANCE', 'NASHA_MCP_ALLOWED_CLIENTS', 'NASHA_ENTRA_DOMAIN_TXT'
 foreach ($name in $optional) {
   if (-not [Environment]::GetEnvironmentVariable($name)) {
     Write-Host "Not set: $name (empty is written if the template reads it)" -ForegroundColor Yellow

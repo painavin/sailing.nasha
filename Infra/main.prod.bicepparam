@@ -21,6 +21,17 @@ param boatTenantId = readEnvironmentVariable('NASHA_BOAT_TENANT_ID', '')
 param boatApiClientId = readEnvironmentVariable('NASHA_BOAT_API_CLIENT_ID', '')
 param boatDeviceClientIds = filter(split(readEnvironmentVariable('NASHA_BOAT_DEVICE_CLIENT_IDS', ''), ','), clientId => !empty(clientId))
 
+// AI assistant connector (docs/architecture/common/mcp-connector.md section 3): the svnasha tenant and the svnasha-web app (docs/guides/deploy.md section 3).
+param mcpTenantId = readEnvironmentVariable('NASHA_MCP_TENANT_ID', '')
+param mcpAudience = readEnvironmentVariable('NASHA_MCP_AUDIENCE', '')
+param mcpPublicBaseUrl = readEnvironmentVariable('NASHA_MCP_PUBLIC_BASE_URL', '')
+param mcpInstance = readEnvironmentVariable('NASHA_MCP_INSTANCE', '')
+param mcpAuthorizationInstance = readEnvironmentVariable('NASHA_MCP_AUTHORIZATION_INSTANCE', '')
+param mcpAllowedClients = readEnvironmentVariable('NASHA_MCP_ALLOWED_CLIENTS', '')
+
+// Entra domain verification of sailingnasha.com (the MCP server's identifier URI): the MS=ms... value, joined to the apex TXT list. Keep it exported on every deploy.
+param entraDomainTxt = readEnvironmentVariable('NASHA_ENTRA_DOMAIN_TXT', '')
+
 // ---- Phase 2 ----
 param dmarcReportAddress = readEnvironmentVariable('NASHA_DMARC_RUA', '')
 // ---- end Phase 2 ----

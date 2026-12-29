@@ -75,6 +75,8 @@ public sealed class RunLockArchitectureFacts
             ["BoatTrialApi"] = "A trial echo; no segment.",
             ["ContentRoutes"] = "Journal posts and their media; no segment.",
             ["ReadingsRoutes"] = "Readings series and values; no segment.",
+            ["McpHttpHandler"] =
+                "The assistant connector: MCP calls; the ping tools change nothing.",
             ["ClientLogApi"] = "The browser's error log; no segment.",
             ["LogbookRoutes"] = "Projects, tasks, notes and attachments.",
             ["RolesApi"] = "Asks for the caller's roles; writes nothing.",

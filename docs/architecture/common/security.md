@@ -1,7 +1,7 @@
 # Security model
 
 > Feature: [Roles and area access](../../features.md#roles-and-area-access), [Sign-in and account](../../features.md#sign-in-and-account), [Audit log](../../features.md#audit-log), [Hosting and cost](../../features.md#hosting-and-cost).
-> Last updated: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; earlier: the Lookout's pages no longer name float plans; the Documents and Crew documents areas are gone; earlier: 2026-12-20; the cross-site check, section 6, with the cookie and header checks made on production on 2026-12-20; earlier 2026-12-15: moved here from the architecture overview: roles and area visibility, Azure access, deploys, local development and environments).
+> Last updated: 2026-12-29 (the connector serves Public and every role, each tool gated by its roles; earlier: the connector needs a site role and an allowed client; a row for the AI assistant connector; earlier: 2026-12-21, the role order Public, Crew, Lookout, Editor, Owner; earlier: the Lookout's pages no longer name float plans; the Documents and Crew documents areas are gone; earlier: 2026-12-20; the cross-site check, section 6, with the cookie and header checks made on production on 2026-12-20; earlier 2026-12-15: moved here from the architecture overview: roles and area visibility, Azure access, deploys, local development and environments).
 > The cross-cutting security rules. Sign-in and how roles reach the API are in [people](../people/people.md#5-sign-in-and-how-roles-reach-the-api); the boat token is in [boat check-in](../boat/boat-checkin.md); the stores are in [storage](storage.md).
 
 ## 1. Roles and visibility by area and role
@@ -76,6 +76,7 @@ A test environment can be added later without template changes.
 |---|---|
 | Sign-in, the roles function, platform facts, the identity key | [people §5](../people/people.md#5-sign-in-and-how-roles-reach-the-api) |
 | Boat device credentials and token checks | [boat check-in](../boat/boat-checkin.md) |
+| AI assistant connector sign-in, scopes, per-tool role gate (Public and every role may connect), audit and token checks | [AI assistant connector](mcp-connector.md) |
 | The audit log container and its retention | [storage §2](storage.md#2-blob-storage-svnashastorage-keys-disabled-entra-only) |
 | Location privacy rules | [GPS fix privacy](../tracking/gps-fix-privacy.md) |
 | Security headers, the content security policy | [site plumbing](../site/site-plumbing.md) |

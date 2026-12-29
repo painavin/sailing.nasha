@@ -22,6 +22,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NashaApi;
 using NashaApi.Helpers;
+using NashaApi.Mcp;
 using NashaLib.Common;
 using NashaLib.Mapping.Basemap;
 using NashaWeb.Apis;
@@ -111,6 +112,11 @@ internal static class Program
             builder.Services.AddHostedService<NashaApi.Apis.LocalProcessWorker>();
         }
 
+        // The connector's tools, the same ones NashaFn serves.
+        builder
+            .Services.AddNashaMcp(builder.Configuration)
+            .WithHttpTransport(options => options.Stateless = true);
+
         builder.Services.AddNashaOpenApi();
         builder.Services.AddNashaBasemap(builder.Configuration);
 
@@ -151,8 +157,10 @@ internal static class Program
         // binds its request.
         app.UseApiNoStore();
         app.UseLogbookAccess();
+        app.UseNashaMcp();
         app.UseSite(SiteFiles.ResolveSiteRoot(options.SiteRoot));
         app.MapNashaApis(isLocal);
+        app.MapNashaMcp();
         app.MapBasemap();
         app.MapSiteFiles();
         if (splitterAnalyzer)
