@@ -49,6 +49,13 @@
 - `CrossSiteCheck` trusts `Sec-Fetch-Site: same-origin` first, so both domains work in modern browsers. Only a request without that header falls back to comparing `Origin` with `SiteOptions.PublicUrl` or the request host; after #206 a header-less request from `sailingnasha.com` is refused (a test now says so), as `svnasha.com` already was.
 - **Waits on:** Navin: accept as is, or have the fallback accept a second host from a setting.
 
+### 208. Email sender and the site's own domain settings move to svnasha.com (Navin, 2026-12-30)
+
+- Built on `agent/svnasha-primary` (commit `9a3fc7a5`, not staged): `svnasha.com` email domain beside the old one, then the sender `donotreply@svnasha.com`, then the old domain removed; Bicep, `scripts/deploy-infra.ps1 -EmailStage a|b|c|d`, three scripts in `Tests/Scripts/` (`check-email-domains.ps1` read-only, `set-alert-sender.ps1`, `remove-legacy-email-domain.ps1`, both preview then typed `yes`), and the docs rewritten. Ran: `az bicep build` clean, build 0 warnings, CSharpier clean, NashaLib.Tests 7510 passed. Not run: any what-if or deploy, the PowerShell scripts (syntax only), site tests, `scripts/check.sh`.
+- Navin's steps, in order (full commands in `docs/guides/deploy.md` section 5.3): read the `svnasha.com` apex TXT with `Tests/Scripts/check-email-domains.ps1` first; copy any value that is not the site token (an `MS=ms...` Entra value) into `extraApexOtherTxtValues` in `Infra/main.prod.bicepparam` or stage a removes it; keep `NASHA_DMARC_RUA` exported for stage a; then stages a, b (wait for Domain, SPF, DKIM and DKIM2 to verify), c, d.
+- Oddities: (1) the Entra redirect and logout URIs are registered by hand, no Bicep or script: Navin compares the Authentication page of `svnasha-web` with the full list in `people.md` (login and logout callbacks on both domains, both hosts each) and adds what is missing; the single front-channel logout URL is documented as `https://www.svnasha.com/.auth/logout/entra/callback`. (2) `NASHA_ENTRA_DOMAIN_TXT` is unresolved: Bicep writes it into the `sailingnasha.com` apex TXT, but the connector's identifier URI is on `svnasha.com`: read both zones' apex TXT first (this is also in #201). (3) We send only the alarm email and its test email ourselves; sign-in codes come from Entra and budget and alert mails from Azure Monitor.
+- **Waits on:** Navin: review, then "stage it into main"; then he runs the stages.
+
 ## Future todo
 
 Ideas that are not wanted now, one line each. Move one back to Open (with its details) when Navin asks for it.
@@ -74,3 +81,5 @@ Ideas that are not wanted now, one line each. Move one back to Open (with its de
 | 202 | Connector rate limit (Functions host concurrency settings; per-caller needs API Management) and audit volume if read calls grow |
 | 203 | Try the connector with a signed-in account that has no role (`whoami` shows no roles; lists show Public only) |
 | 204 | Connect Claude Code to the Nasha connector: add a `http://localhost` redirect URI to `svnasha-mcp-client` (`Tests/Scripts/create-connector-client.ps1`), then `claude mcp add --transport http nasha https://www.svnasha.com/api/mcp` and sign in through `/mcp` (unverified that Entra accepts any localhost port) |
+| 209 | Put the alert mail sender and the Azure email endpoint into the Function App's Bicep settings (`Nasha__AlertMail__Sender` is set by hand today, by `Tests/Scripts/set-alert-sender.ps1`) |
+| 210 | Rename the Bicep parameters and modules still called `extra...` (`extraDomainName`, `extraApexValidationToken`, `registerExtraApex`, `extraApexTxt`) now that `svnasha.com` is the main domain |

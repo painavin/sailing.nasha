@@ -1,7 +1,7 @@
 # People
 
 > Feature: [People administration](../../features.md#people-administration), [Roles and area access](../../features.md#roles-and-area-access), [Sign-in and account](../../features.md#sign-in-and-account).
-> Last updated: 2026-12-30 (docs review: the site's address `www.svnasha.com`, closed item numbers removed, links and statuses corrected). Earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; earlier: 2026-12-15. The people part of the logbook API (moved from `architecture.md` section 8), plus how people are administered. Roles themselves are Entra app roles: [people, security model](../people/people.md#5-sign-in-and-how-roles-reach-the-api). Operations: [section 4](#4-operations-the-owners-step-by-step))
+> Last updated: 2026-12-30 (the registration lists the callbacks of both domains; docs review: the site's address `www.svnasha.com`, closed item numbers removed, links and statuses corrected). Earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; earlier: 2026-12-15. The people part of the logbook API (moved from `architecture.md` section 8), plus how people are administered. Roles themselves are Entra app roles: [people, security model](../people/people.md#5-sign-in-and-how-roles-reach-the-api). Operations: [section 4](#4-operations-the-owners-step-by-step))
 
 ## 1. The people list and person keys
 
@@ -335,7 +335,7 @@ Run by the main session after Navin approves each change; nothing here is in Bic
 
 | # | Where | What |
 |---|---|---|
-| 1 | `svnasha` tenant | app registration **`svnasha-web`** with four app roles (`owner`, `editor`, `crew`, `lookout`, users only): web redirect `https://www.sailingnasha.com/.auth/login/entra/callback`, logout `.../.auth/logout/entra/callback`, ID tokens on, Graph `openid profile email` with admin consent, optional ID-token claim `email`; its service principal (**Assignment required** was on until the Guest role was built) |
+| 1 | `svnasha` tenant | app registration **`svnasha-web`** with four app roles (`owner`, `editor`, `crew`, `lookout`, users only): web redirects: the login callback `/.auth/login/entra/callback` and the logout callback `/.auth/logout/entra/callback` of `www.svnasha.com`, `svnasha.com`, `www.sailingnasha.com` and `sailingnasha.com`, and the front-channel logout URL `https://www.svnasha.com/.auth/logout/entra/callback`, ID tokens on, Graph `openid profile email` with admin consent, optional ID-token claim `email`; its service principal (**Assignment required** was on until the Guest role was built) |
 | 2 | `svnasha` tenant | one **client secret** on `svnasha-web`, 180 days (ends 2027-06-05) |
 | 3 | `svnasha` tenant | user flow **`svnasha-signin`**: email one-time code, **sign-up turned off**, collects email and display name; `svnasha-web` linked to it |
 | 4 | `svnasha-swa` | application settings **`ENTRA_CLIENT_ID`** and **`ENTRA_CLIENT_SECRET`** |
@@ -355,8 +355,16 @@ Run by the main session after Navin approves each change; nothing here is in Bic
    ```sh
    app=$(az rest --method POST --url https://graph.microsoft.com/v1.0/applications --body '{
      "displayName": "svnasha-web", "signInAudience": "AzureADMyOrg",
-     "web": { "redirectUris": ["https://www.sailingnasha.com/.auth/login/entra/callback"],
-              "logoutUrl": "https://www.sailingnasha.com/.auth/logout/entra/callback",
+     "web": { "redirectUris": [
+                "https://www.svnasha.com/.auth/login/entra/callback",
+                "https://svnasha.com/.auth/login/entra/callback",
+                "https://www.sailingnasha.com/.auth/login/entra/callback",
+                "https://sailingnasha.com/.auth/login/entra/callback",
+                "https://www.svnasha.com/.auth/logout/entra/callback",
+                "https://svnasha.com/.auth/logout/entra/callback",
+                "https://www.sailingnasha.com/.auth/logout/entra/callback",
+                "https://sailingnasha.com/.auth/logout/entra/callback"],
+              "logoutUrl": "https://www.svnasha.com/.auth/logout/entra/callback",
               "implicitGrantSettings": { "enableIdTokenIssuance": true } },
      "appRoles": [
        { "id": "a346b43d-0c57-41db-9ee0-91efa8323c5b", "value": "owner", "displayName": "Owner", "description": "Manages users, roles and boat devices.", "allowedMemberTypes": ["User"], "isEnabled": true },
@@ -443,7 +451,7 @@ A Global Administrator skips any assignment check, so test with a separate accou
 
 - **Platform facts (found while building the sign-in, Microsoft Learn 2026-12-07; the claim shape was seen live 2026-12-08):**
   - A Static Web Apps custom OpenID Connect provider needs the Standard plan, **disables every preconfigured provider**, and takes the client id and secret as application-setting **names** (`ENTRA_CLIENT_ID`, `ENTRA_CLIENT_SECRET` on `svnasha-swa`).
-    The callback is `https://www.sailingnasha.com/.auth/login/entra/callback`; the metadata URL is `https://svnasha.ciamlogin.com/e467d860-84b4-4c5f-8319-1ca3e6f20db2/v2.0/.well-known/openid-configuration` (the tenant id is public).
+    The callback is `/.auth/login/entra/callback` on whichever host the visitor used (`www.svnasha.com` first; each host's callback is a redirect URI of `svnasha-web`); the metadata URL is `https://svnasha.ciamlogin.com/e467d860-84b4-4c5f-8319-1ca3e6f20db2/v2.0/.well-known/openid-configuration` (the tenant id is public).
   - The **roles function** (`auth.rolesSource: "/api/GetRoles"`, a preview feature) is POSTed `{identityProvider, userId, userDetails, claims[{typ,val}], accessToken}` after each sign-in and must answer `200 {"roles":[...]}`.
     - Once configured it can't be called from outside (`www` answers 404, the function app 401), and invitation roles are ignored. Limits: 25 roles by invitation, unlimited this way; the config file allows 50 distinct roles and 20 KB.
   - **The claims reach only the roles function and `/.auth/me`:** the `x-ms-client-principal` header sent to the API carries `identityProvider`, `userId`, `userDetails` and `userRoles`, so NashaApi can't read `amr` or any other claim per request.

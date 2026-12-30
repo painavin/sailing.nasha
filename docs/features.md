@@ -1,6 +1,6 @@
 # SV Nasha: features
 
-> Last updated: 2026-12-30 (the site's address is `www.svnasha.com`; statuses of built features corrected; the AI assistant connector moves to Platform; earlier: the connector read tools; 2026-12-29, the connector serves Public and gates each tool by role; 2026-12-25, Export and backups built, the settings verbs are `export settings` and `import settings`; 2026-12-21, the role order Public, Crew, Lookout, Editor, Owner, the Locker, the dropped Documents library, Share links and Ship's log; 2026-12-20, escalation rules and Reprocess). The one list of what we build and why.
+> Last updated: 2026-12-30 (the domain and email story is svnasha.com first; the site's address is `www.svnasha.com`; statuses of built features corrected; the AI assistant connector moves to Platform; earlier: the connector read tools; 2026-12-29, the connector serves Public and gates each tool by role; 2026-12-25, Export and backups built, the settings verbs are `export settings` and `import settings`; 2026-12-21, the role order Public, Crew, Lookout, Editor, Owner, the Locker, the dropped Documents library, Share links and Ship's log; 2026-12-20, escalation rules and Reprocess). The one list of what we build and why.
 > Replaces the requirements list and the decision log, which are history in git.
 > Flow: **feature** (this document: what we build and why) -> **architecture document** (how it is built, under [`docs/architecture/`](architecture/)) -> **code and tests**, which cite the architecture document and section in the `Reference` block of their file header.
 > Reopen nothing recorded in a Why line without Navin. A change goes in as a dated note on the feature, never as a silent edit; a reversed choice keeps the old reasoning under a "Was:" line.
@@ -48,7 +48,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 - **Status:** Partial (2026-12-15). Built: the landing page, Our Story, the name's story, the meanings, photos, the Crew section, the stats bar. Not built: a background video; the "Sailing with us" button opens the Locker guide `sailing-with-us`, which Navin still has to write.
 - **Who sees it:** Public.
 - **What:**
-  - A **beautiful** landing page, the boat's public face. The name is shown as "SV Nasha" (2026-12-30, Navin: **SV** stands for **Sailing Vessel**, and the site's address is `www.svnasha.com`). It tells the name's story: **Na**vin + **Sha**nnon.
+  - A **beautiful** landing page, the boat's public face. The name is shown as "SV Nasha" (**SV** stands for **Sailing Vessel**), and the site's address is `www.svnasha.com`. It tells the name's story: **Na**vin + **Sha**nnon.
   - It shows what "Nasha" means in several languages, in this order and in their native scripts, each as a **full sentence** about the word (no outer quotation marks):
     - (1) Russian, Ukrainian, Bulgarian (наша) and Serbian, Croatian, Slovak (naša): the feminine possessive "our / ours".
     - (2) Hindi and Sanskrit (नशा), shown once and labelled "Hindi and Sanskrit": a deep, intoxicating passion; spell it नशा, never नाश, which means "destruction"; there is no Urdu word and no Nastaliq font.
@@ -965,12 +965,12 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 
 - **Status:** Partial (2026-12-15). Built: the domains, DNS, HTTPS, sending domain. Not built: a mailbox, the contact form.
 - **Who sees it:** Public.
-- **What:** **The site's address is `www.svnasha.com`** (2026-12-30, Navin; **SV** stands for **Sailing Vessel**). Was: `www.sailingnasha.com`, with `svnasha.com` as a second host. **Domain: `sailingnasha.com`**, still ours and still serving the site, registered through Azure (an App Service Domain) in `sub-paid`, with its DNS in **Azure DNS** so the records are managed as code.
+- **What:** **The site's address is `www.svnasha.com`** (**SV** stands for **Sailing Vessel**). **Domain: `svnasha.com`**, registered through Azure (an App Service Domain) in `sub-paid`, with its DNS in **Azure DNS** so the records are managed as code. `sailingnasha.com`, also ours, is a second name that serves the same site.
   - Keep **auto-renew on** and alert well before it expires: its renewal bills to the same subscription, so a billing problem could also let the domain lapse.
-  - HTTPS on the main domain and `www`; email sending set up for the domain (SPF, DKIM, DMARC) so mail from the site is not marked as spam; subdomains if needed (for example `api.` or `boat.` for check-ins).
-  - `svnasha.com` serves the same site from the same static web app, with no redirect; the canonical host is `www.svnasha.com`. **Mailbox at sailingnasha.com** (Microsoft 365, Google Workspace or forwarding), for example `crew@` or `hello@`, comes later.
+  - HTTPS on the main domain and `www`; email sending set up for `svnasha.com` (SPF, DKIM, DMARC) so mail from the site is not marked as spam; subdomains if needed (for example `api.` or `boat.` for check-ins).
+  - `sailingnasha.com` serves the same site from the same static web app, with no redirect; the canonical host is `www.svnasha.com`. **Mailbox at svnasha.com** (Microsoft 365, Google Workspace or forwarding), for example `crew@` or `hello@`, comes later.
   - Until then **site emails are sent from a no-reply address** and replies and contact go through a **contact form** that forwards to Navin's existing email; the sending DNS records are set up so adding a mailbox later does not break them.
-- **Why:** The domain is in `sub-paid` because Navin already owns it and there is no email on it yet (2026-12-07): sending only at launch, mailbox later. A second host (2026-12-15): both names are the boat's and visitors who type either get the site without a hop; rejected a redirect (not wanted) and a second static web app.
+- **Why:** The domains are in `sub-paid` because Navin already owns them and there is no mailbox yet: sending only at launch, mailbox later (2026-12-07). Two names (2026-12-15): both are the boat's and visitors who type either get the site without a hop; rejected a redirect (not wanted) and a second static web app. Mail is sent from `svnasha.com`, the site's own name.
 - **Design:** [domain-and-email](architecture/site/domain-and-email.md), [site-plumbing](architecture/site/site-plumbing.md#1-canonical-addresses), runbook [deploy](guides/deploy.md).
 - **Code:**
 

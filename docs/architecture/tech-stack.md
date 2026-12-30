@@ -1,14 +1,14 @@
 # SV Nasha: technology, tools and dev setup
 
 > Feature: [Hosting and cost](../features.md#hosting-and-cost), [Ways of working](../features.md#ways-of-working).
-> Last updated: 2026-12-30 (the site's address is `www.svnasha.com`; SV is Sailing Vessel; earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; earlier: the float plan overdue alarm is dropped; earlier: 2026-12-20 (the `@tiptap/extension-heading` dependency for the post blocks; Tests/Scripts; earlier: 2026-12-17; the photo carousel; earlier: 2026-12-14 §10 trials list; 2026-12-11: §3 map data is self-hosted PMTiles, §5 telemetry has no TTL; 2026-12-08: §6 names: the availability test).
+> Last updated: 2026-12-30 (the site's address is `www.svnasha.com`, the second name `sailingnasha.com`; SV is Sailing Vessel; earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; earlier: the float plan overdue alarm is dropped; earlier: 2026-12-20 (the `@tiptap/extension-heading` dependency for the post blocks; Tests/Scripts; earlier: 2026-12-17; the photo carousel; earlier: 2026-12-14 §10 trials list; 2026-12-11: §3 map data is self-hosted PMTiles, §5 telemetry has no TTL; 2026-12-08: §6 names: the availability test).
 > It goes with [features](../features.md).
 > Each row is marked as one of:
 > - **Decided**: agreed in discussion.
 > - **Proposed**: my recommendation, waiting for your approval.
 > - **Trial**: to be proven with a small experiment before we depend on it.
 
-**Name and address (Navin, 2026-12-30):** **SV** stands for **Sailing Vessel**, and the site's address is `www.svnasha.com`. Was: `www.sailingnasha.com`, which still serves the same site.
+**Name and address:** **SV** stands for **Sailing Vessel**, and the site's address is `www.svnasha.com`; `sailingnasha.com` is a second name that also serves the same site.
 
 ## 1. Language and runtime
 
@@ -224,7 +224,7 @@ Notes on the rows above:
 | Subscription for production | **Stays in `sub-free`**. The project is in development and testing; Navin alone decides if and when anything moves to another subscription. | Settled |  |
 | Region | **East US 2** | Proposed | Close to where the boat is now. |
 | Infrastructure as code | **Bicep**, using **Azure Verified Modules** where they fit. Install with `az bicep install`. | Decided |  |
-| DNS | The existing **Azure DNS** zones for `sailingnasha.com` and `svnasha.com` (the second domain, same site), with records managed in Bicep | Decided |  |
+| DNS | **Azure DNS** zones for `svnasha.com` and `sailingnasha.com` (a second name, same site), with records managed in Bicep | Decided |  |
 
 Notes on the rows above:
 

@@ -1,7 +1,7 @@
 # Basemap: the map's tiles, fonts and sprites
 
 > Feature: [Basemap and place names](../../features.md#basemap-and-place-names).
-> Last updated: 2026-12-20 (a chosen file missing from the cached listing is looked for with one more listing; earlier: 2026-12-19 (a new choice can 404 for the listing cache time; 2026-12-16: the token flow, options and warm-up moved to the public files route; 2026-12-15 (the basemap-refresh runbook folded in as the Operations section; 2026-12-11; production section: private container, token, upload; dated tile files; warm-up). Decision: maps use MapLibre GL JS with OpenStreetMap data as one PMTiles file (Protomaps build).)
+> Last updated: 2026-12-30 (the CORS origins list `svnasha.com` first; earlier: 2026-12-20 (a chosen file missing from the cached listing is looked for with one more listing; earlier: 2026-12-19 (a new choice can 404 for the listing cache time; 2026-12-16: the token flow, options and warm-up moved to the public files route; 2026-12-15 (the basemap-refresh runbook folded in as the Operations section; 2026-12-11; production section: private container, token, upload; dated tile files; warm-up). Decision: maps use MapLibre GL JS with OpenStreetMap data as one PMTiles file (Protomaps build).)
 
 The site's map draws a public OpenStreetMap basemap.
 It is **public map data only**: it holds no Nasha positions, and nothing Nasha records is ever written into its folder.
@@ -87,7 +87,7 @@ The window, the table bound and how the address is read are in [rate limiting](.
 **Permissions.** `svnasha-fn` holds `Storage Blob Delegator` (named explicitly in [`functionAppRoles.bicep`](../../../Infra/modules/functionAppRoles.bicep); Storage Blob Data Owner on the account already implies the delegation key).
 The Owner holds `Storage Blob Data Contributor` on the `basemap` container only, to upload.
 
-**CORS.** The account's one blob CORS rule (shared with the media uploads) already allows GET and HEAD from `https://www.sailingnasha.com` and `https://sailingnasha.com`, allows the `range`, `if-match` and `if-none-match` request headers and exposes `Content-Range`, `Accept-Ranges`, `Content-Length` and `ETag`, which is what PMTiles range reads need.
+**CORS.** The account's one blob CORS rule (shared with the media uploads) already allows GET and HEAD from `https://www.svnasha.com`, `https://svnasha.com` and the second name's `https://www.sailingnasha.com` and `https://sailingnasha.com`, allows the `range`, `if-match` and `if-none-match` request headers and exposes `Content-Range`, `Accept-Ranges`, `Content-Length` and `ETag`, which is what PMTiles range reads need.
 The CSP already allows `connect-src` and `img-src` for `https://svnashastorage.blob.core.windows.net`.
 
 ### The GeoNames file (the second archive)

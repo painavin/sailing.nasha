@@ -1,4 +1,4 @@
-// The email DNS records in the sailingnasha.com zone (sub-paid): both DKIM
+// The email DNS records in the svnasha.com zone (sub-paid): both DKIM
 // CNAMEs and the DMARC policy. The apex `@` TXT (domain verification and SPF)
 // belongs to the apex owner; it gets those values from email.bicep's
 // apexTxtValues.

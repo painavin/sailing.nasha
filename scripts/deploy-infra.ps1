@@ -1,9 +1,14 @@
 # Preview or run the production Bicep deployment (docs/guides/deploy.md).
 #   scripts/deploy-infra.ps1            what-if only (changes nothing)
 #   scripts/deploy-infra.ps1 -Create    asks for a typed "yes", then deploys
+#   scripts/deploy-infra.ps1 -EmailStage a   (or b, c, d; add -Create to
+#     deploy) moves the email sender between domains, docs/guides/deploy.md 5.3a
 # Run it from the project root, in the same window each time (it sets the
 # NASHA_* variables for this window only; nothing is saved to disk).
-param([switch]$Create)
+param(
+  [switch]$Create,
+  [ValidateSet('', 'a', 'b', 'c', 'd')][string]$EmailStage = ''
+)
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
@@ -44,6 +49,22 @@ $common = @(
   '--template-file', 'Infra/main.bicep', '--parameters', 'Infra/main.prod.bicepparam'
 )
 
+# Email stages: the parameters of docs/guides/deploy.md 5.3a. Stage d is the
+# defaults (no legacy domain), so it adds nothing.
+$old = 'legacyEmailDomainName=sailingnasha.com'
+$stageParameters = @{
+  a = @('emailDomainExists=false', 'emailDomainVerified=false', $old, 'emailSenderOnNewDomain=false')
+  b = @('emailDomainExists=true', 'emailDomainVerified=true', $old, 'emailSenderOnNewDomain=false')
+  c = @('emailDomainExists=true', 'emailDomainVerified=true', $old, 'emailSenderOnNewDomain=true')
+  d = @()
+}
+if ($EmailStage) {
+  Write-Host "Email stage $EmailStage : $($stageParameters[$EmailStage] -join ' ')" -ForegroundColor Cyan
+  if ($stageParameters[$EmailStage].Count -gt 0) {
+    $common += @('--parameters') + $stageParameters[$EmailStage]
+  }
+}
+
 Write-Host "`n=== what-if (nothing changes) ===" -ForegroundColor Cyan
 $whatIf = Join-Path $tmp 'whatif.txt'
 az deployment sub what-if @common 2>&1 | Tee-Object -FilePath $whatIf
@@ -51,7 +72,8 @@ if ($LASTEXITCODE -ne 0) { Fail "what-if failed. Output saved in $whatIf" }
 Write-Host "`nSaved in $whatIf. Read it: new items start with '+' (the '~' lines are usual what-if noise, see docs/guides/deploy.md)." -ForegroundColor Cyan
 
 if (-not $Create) {
-  Write-Host 'To deploy after reading it: scripts/deploy-infra.ps1 -Create'
+  $stageHint = if ($EmailStage) { " -EmailStage $EmailStage" } else { '' }
+  Write-Host "To deploy after reading it: scripts/deploy-infra.ps1 -Create$stageHint"
   exit 0
 }
 

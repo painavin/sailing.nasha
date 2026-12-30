@@ -1,13 +1,13 @@
 # SV Nasha: site plumbing (SEO, link previews, security headers, analytics)
 
 > Feature: [Search engines and privacy policy](../../features.md#search-engines-and-privacy-policy), [Domain and email](../../features.md#domain-and-email).
-> Last updated: 2026-12-30 (the code's own address is `www.svnasha.com`; docs review: the site's address `www.svnasha.com`, closed item numbers removed, links and statuses corrected). Earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; earlier: the /documents route rules are gone; earlier: 2026-12-17; section 4: the visit beacon is built; 2026-12-15 second domain; earlier: 2026-12-09).
+> Last updated: 2026-12-30 (the site's address and email domain are `svnasha.com`). Earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; earlier: the /documents route rules are gone; earlier: 2026-12-17; section 4: the visit beacon is built; 2026-12-15 second domain; earlier: 2026-12-09).
 > How the public site is found, previewed, cached and protected. The front-end stack is in [tech-stack §3](../tech-stack.md#3-front-end). All paths below are under `Webs/NashaSite/`.
 
 ## 1. Canonical addresses
 
-- **Canonical host:** `https://www.svnasha.com` (Navin, 2026-12-30; was `https://www.sailingnasha.com`).
-  - `svnasha.com`, `sailingnasha.com` and `www.sailingnasha.com` serve the same pages from the same static web app: nothing redirects.
+- **Canonical host:** `https://www.svnasha.com`.
+  - `svnasha.com` and the second name `sailingnasha.com` (with its `www`) serve the same pages from the same static web app: nothing redirects.
   - Every page's canonical link, `og:url` and the sitemap are built from this fixed address, never from the request host, so a page opened on `svnasha.com` or `sailingnasha.com` still says `https://www.svnasha.com/...`.
   - The one copy of this value is `SITE_URL` in `src/lib/seo.ts`; `astro.config.mjs` imports it as `site`.
 - **Trailing slashes:**

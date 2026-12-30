@@ -1,7 +1,7 @@
 # AI assistant connector (MCP)
 
 > Feature: [AI assistant connector](../../features.md#ai-assistant-connector).
-> Last updated: 2026-12-30. Nineteen read-only tools that forward to the site's API classes ([the tools](mcp-tools.md)), every tool gated by the caller's site roles; in the svnasha tenant. The first five tools are deployed and confirmed in Claude.ai; the 14 read tools are in `main`, deploy not recorded.
+> Last updated: 2026-12-30 (`sailingnasha.com` is a second name). Nineteen read-only tools that forward to the site's API classes ([the tools](mcp-tools.md)), every tool gated by the caller's site roles; in the svnasha tenant. The first five tools are deployed and confirmed in Claude.ai; the 14 read tools are in `main`, deploy not recorded.
 
 An MCP server so an assistant such as Claude can call tools on the site. The tools forward to the API classes the site uses ([mcp-tools](mcp-tools.md)); the connector adds the sign-in, the token check, hosting on both hosts, the role gate and the audit.
 
@@ -41,7 +41,7 @@ Each tool forwards to its API class as the caller and mirrors the API's argument
 |---|---|
 | `TenantId` | The external tenant `svnasha`, `e467d860-84b4-4c5f-8319-1ca3e6f20db2`. **Empty means every call is refused**, and each call logs an error. |
 | `Audience` | The server app's client ID: `svnasha-web`, `ff6af954-3f5e-4a87-939c-fe91801f7de0` (a v2 token's `aud`). |
-| `PublicBaseUrl` | The origin clients use, `https://www.svnasha.com` (`sailingnasha.com` also reaches the site but is not the connector's address): https, no path, query or trailing slash. **Required when `TenantId` is set.** The proxy gives the function its own backend host, so the resource address cannot come from the request. |
+| `PublicBaseUrl` | The origin clients use, `https://www.svnasha.com` (`sailingnasha.com` also reaches the site, as a second name, but is not the connector's address): https, no path, query or trailing slash. **Required when `TenantId` is set.** The proxy gives the function its own backend host, so the resource address cannot come from the request. |
 | `Instance` | Where the issuer and signing keys are: `https://<tenant id>.ciamlogin.com/`. Https only; the default (`login.microsoftonline.com`) is the workforce tenant's. |
 | `AuthorizationInstance` | Optional. The host clients sign in on, published as `authorization_servers`: `https://svnasha.ciamlogin.com/`. Empty means `Instance`. |
 | `AllowedClients` | Optional, comma separated client IDs. When set, the token's `azp` must be one of them (the connector client); empty checks no `azp`. |

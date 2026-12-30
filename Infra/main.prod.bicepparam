@@ -12,7 +12,7 @@ param ownerPrincipalId = readEnvironmentVariable('NASHA_OWNER_OBJECT_ID', '')
 // kept here so every deploy rewrites the apex TXT record with it.
 param apexValidationToken = '_3n4ikq9972kn976vf49a58gbdtjjtk9'
 
-// The second domain served from the same static web app (docs/architecture/site/domain-and-email.md section 1) and its apex validation token (public by design, published in DNS).
+// The site's own domain and email domain (docs/architecture/site/domain-and-email.md section 1) and its apex validation token (public by design, published in DNS).
 param extraDomainName = 'svnasha.com'
 param extraApexValidationToken = '_vbpdufaj7ruq8s4uwr60ftczmk9684p'
 
@@ -29,7 +29,7 @@ param mcpInstance = readEnvironmentVariable('NASHA_MCP_INSTANCE', '')
 param mcpAuthorizationInstance = readEnvironmentVariable('NASHA_MCP_AUTHORIZATION_INSTANCE', '')
 param mcpAllowedClients = readEnvironmentVariable('NASHA_MCP_ALLOWED_CLIENTS', '')
 
-// Entra domain verification of sailingnasha.com (the MCP server's identifier URI): the MS=ms... value, joined to the apex TXT list. Keep it exported on every deploy.
+// Entra domain verification TXT (an MS=ms... value), joined to the apex TXT list of dnsZoneName (sailingnasha.com). Keep it exported on every deploy.
 param entraDomainTxt = readEnvironmentVariable('NASHA_ENTRA_DOMAIN_TXT', '')
 
 // ---- Phase 2 ----

@@ -3,6 +3,8 @@
 // svnasha-acs that sends through it. Two deployments: the first creates the
 // domain and DNS records; after
 // `az communication email domain initiate-verification`, the second links it.
+// A legacy domain can stay linked beside the new one while the sender moves
+// (docs/guides/deploy.md section 5.3a).
 param emailServiceName string
 param communicationServiceName string
 param domainName string
@@ -13,6 +15,12 @@ param domainVerified bool
 
 @description('True once the domain exists: deploys then only read it, because re-applying it resets its verification to NotStarted.')
 param domainExists bool = false
+
+@description('Email domain being retired: it must already exist, stays linked and keeps its verification values in the apex TXT list until this is empty. Never created or deleted here.')
+param legacyDomainName string = ''
+
+@description('True once the sender address in the settings has moved to domainName; false keeps senderAddress on the legacy domain.')
+param senderOnDomain bool = true
 
 @description('Function app whose system identity may send email; empty skips the grant.')
 param functionAppName string = ''
@@ -52,6 +60,11 @@ resource domainExisting 'Microsoft.Communication/emailServices/domains@2025-09-0
 
 var domainId = domainExists ? domainExisting.id : domainNew.id
 
+resource legacyDomain 'Microsoft.Communication/emailServices/domains@2025-09-01' existing = if (!empty(legacyDomainName)) {
+  parent: emailService
+  name: legacyDomainName
+}
+
 resource sender 'Microsoft.Communication/emailServices/domains/senderUsernames@2025-09-01' = if (domainVerified) {
   name: '${emailService.name}/${domainName}/${senderUsername}'
   dependsOn: [domainNew]
@@ -69,7 +82,10 @@ resource communication 'Microsoft.Communication/communicationServices@2025-09-01
     dataLocation: dataLocation
     // Entra only: no access keys or connection strings.
     disableLocalAuth: true
-    linkedDomains: domainVerified ? [domainId] : []
+    linkedDomains: concat(
+      domainVerified ? [domainId] : [],
+      !empty(legacyDomainName) ? [legacyDomain.id] : []
+    )
   }
 }
 
@@ -115,10 +131,21 @@ var records = domainExists ? domainExisting!.properties.verificationRecords : do
 
 output communicationServiceName string = communication.name
 output endpoint string = 'https://${communication.properties.hostName}'
-output senderAddress string = '${senderUsername}@${domainName}'
+var senderDomainName = senderOnDomain || empty(legacyDomainName)
+  ? domainName
+  : legacyDomainName
+output senderAddress string = '${senderUsername}@${senderDomainName}'
 output dkim object = { name: records.DKIM.name, value: records.DKIM.value, ttl: records.DKIM.ttl }
 output dkim2 object = { name: records.DKIM2.name, value: records.DKIM2.value, ttl: records.DKIM2.ttl }
 
 // Contract with the apex owner: these TXT values join the single `@` TXT record
 // set; this module never writes `@`.
 output apexTxtValues array = [records.Domain.value, records.SPF.value]
+
+// The legacy domain's values, for the apex TXT of its own zone while it stays.
+output legacyApexTxtValues array = !empty(legacyDomainName)
+  ? [
+      legacyDomain!.properties.verificationRecords.Domain.value
+      legacyDomain!.properties.verificationRecords.SPF.value
+    ]
+  : []

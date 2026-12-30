@@ -7,6 +7,7 @@
  *
  *      docs/architecture/logbook/photos-and-attachments.md section 1
  *      docs/architecture/site/domain-and-email.md section 1
+ *      docs/guides/deploy.md section 5.3a
  *
  * Abstract
  *
@@ -211,6 +212,34 @@ public class InfraSettingsFacts
     }
 
     [Fact]
+    public void TheEmailSenderIsOnTheSiteDomainAndTheOldDomainIsOffByDefault()
+    {
+        string main = Read("main.bicep");
+
+        Assert.Contains(
+            "environment == 'prod' ? extraDomainName : '${environment}.${extraDomainName}'",
+            main,
+            StringComparison.Ordinal
+        );
+        // Stage d of docs/guides/deploy.md section 5.3a is the defaults.
+        Assert.Matches(
+            new Regex(
+                @"^param legacyEmailDomainName string = ''$",
+                RegexOptions.Multiline
+            ),
+            main
+        );
+        Assert.Matches(
+            new Regex(
+                @"^param emailSenderOnNewDomain bool = true$",
+                RegexOptions.Multiline
+            ),
+            main
+        );
+        Assert.DoesNotContain("zoneName: dnsZoneName\n    dkim", main);
+    }
+
+    [Fact]
     public void TheSiteOriginsComeFromTheDomainAndLocalhostIsOffUnlessAskedFor()
     {
         string main = Read("main.bicep");
@@ -221,8 +250,7 @@ public class InfraSettingsFacts
             main,
             StringComparison.Ordinal
         );
-        // The second domain's origins join only while extraDomainName is set
-        // (default empty).
+        // svnasha.com's origins join while extraDomainName is set (its default).
         Assert.Contains(
             "extraDomainLive ? ['https://www.${extraDomainName}', 'https://${extraDomainName}'] : []",
             main,
@@ -230,7 +258,7 @@ public class InfraSettingsFacts
         );
         Assert.Matches(
             new Regex(
-                @"^param extraDomainName string = ''$",
+                @"^param extraDomainName string = 'svnasha.com'$",
                 RegexOptions.Multiline
             ),
             main

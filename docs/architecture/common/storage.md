@@ -1,7 +1,7 @@
 # Storage: Cosmos DB and Blob Storage
 
 > Feature: [Hosting and cost](../../features.md#hosting-and-cost), [Audit log](../../features.md#audit-log), [Photos and PDF attachments](../../features.md#photos-and-pdf-attachments), [Basemap and place names](../../features.md#basemap-and-place-names), [GPS fix intake](../../features.md#gps-fix-intake).
-> Last updated: 2026-12-30 (the blob container list follows Bicep: no `documents` container, no document metadata; earlier: 2026-12-21 (float plans are gone from the alarms container; the ship's log is gone from the container list; earlier: 2026-12-16, media stores now in Common/Media; moved here from the architecture overview: the Cosmos containers and the Blob containers).
+> Last updated: 2026-12-30 (the CORS origins list `svnasha.com` first; the blob container list follows Bicep: no `documents` container, no document metadata; earlier: 2026-12-21 (float plans are gone from the alarms container; the ship's log is gone from the container list; earlier: 2026-12-16, media stores now in Common/Media; moved here from the architecture overview: the Cosmos containers and the Blob containers).
 > The data model: what is stored where, how the stores are reached and which values are owned here. The overview is in [architecture](../architecture.md); the roles that guard the data are in [security](security.md).
 
 ## 1. Cosmos DB (`svnasha-cosmos`, database `nasha`, 1000 RU/s shared, free tier)
@@ -136,7 +136,7 @@ The key is a user-delegation key, which `svnasha-fn`'s Storage Blob Data Owner o
 
 - **A SAS can't limit a file's size**, so the size is checked at `complete` and a file over the limit is deleted there.
 - A Pending file nobody completes is removed by `NashaApp logbook clean-pending` (a dry run unless `--apply`; no timer runs it).
-- The blob service's CORS rule (`Infra/modules/storage.bicep`) allows PUT, GET, HEAD and OPTIONS with the `x-ms-*`, `content-type`, `range` and conditional headers from `https://www.sailingnasha.com` and `https://sailingnasha.com`, and from `https://www.svnasha.com` and `https://svnasha.com` when the second domain is live (`extraDomainLive`), and from nowhere else (`http://localhost:7180` only when `allowLocalhostMediaCors` is set, which is never in production).
+- The blob service's CORS rule (`Infra/modules/storage.bicep`) allows PUT, GET, HEAD and OPTIONS with the `x-ms-*`, `content-type`, `range` and conditional headers from `https://www.svnasha.com` and `https://svnasha.com` (`extraDomainLive`) and from the second name's `https://www.sailingnasha.com` and `https://sailingnasha.com`, and from nowhere else (`http://localhost:7180` only when `allowLocalhostMediaCors` is set, which is never in production).
 - Deleting a note or project deletes its blobs afterwards; a failure there is logged (ids only) and leaves orphaned blobs rather than failing a delete whose data is already gone.
 
 ### The audit container's retention

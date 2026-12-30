@@ -1,6 +1,6 @@
 # SV Nasha documentation
 
-> Last updated: 2026-12-30 (the code and tests use `www.svnasha.com` as the canonical address; the docs review: statuses of built features, the site's address `www.svnasha.com`, the architecture map; earlier: 2026-12-30, the AI assistant connector's read tools; earlier: 2026-12-29)
+> Last updated: 2026-12-30 (the email domain is svnasha.com, staged deploy documented; the code and tests use `www.svnasha.com` as the canonical address; the docs review: statuses of built features, the site's address `www.svnasha.com`, the architecture map; earlier: 2026-12-30, the AI assistant connector's read tools; earlier: 2026-12-29)
 
 This is the table of contents for every project document. **Add new documents here** when you create them.
 
@@ -12,7 +12,7 @@ SV Nasha (Sailing Vessel Nasha, www.svnasha.com) is the website, logbook and boa
 
 ## Current status and next steps
 
-Address (2026-12-30): the code's own address is `https://www.svnasha.com` (the site's canonical URL, `SiteOptions.DefaultPublicUrl`, the sign-up and account links, the sitemap, the social image, CI and the publish checks); `sailingnasha.com` serves exactly as before, and the DNS, CORS, Entra and email-sender settings are unchanged ([site plumbing](architecture/site/site-plumbing.md)).
+Address and email (2026-12-30): the site is `https://www.svnasha.com` (the canonical URL, `SiteOptions.DefaultPublicUrl`, the sign-up and account links, the sitemap, CI and the publish checks), `sailingnasha.com` is a second name that serves the same site, and mail is sent from `svnasha.com`: the email domain moves in four stages, written and awaiting Navin's deploy ([deploy §5.3a](guides/deploy.md#53a-moving-the-email-domain), [domain and email](architecture/site/domain-and-email.md)).
 
 The site, the logbook, the passage log, the people and settings administration and the Pushover test alarm are built; each feature's Status line in [features](features.md) says what is built, partial or planned, and open items say what is deployed.
 
