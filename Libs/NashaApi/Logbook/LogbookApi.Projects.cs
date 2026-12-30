@@ -703,7 +703,11 @@ public sealed partial class LogbookApi
             return built.Error;
         }
 
-        Project project = built.Value;
+        Project project = MaintenanceRules.WithDefaultDueDate(
+            built.Value,
+            now,
+            BoatCalendarNow().Zone
+        );
         Result meter = await CheckMeterAsync(project, roles, cancellationToken);
         if (meter.IsFailure)
         {
@@ -832,7 +836,11 @@ public sealed partial class LogbookApi
             return built.Error;
         }
 
-        Project project = built.Value;
+        Project project = MaintenanceRules.WithDefaultDueDate(
+            built.Value,
+            now,
+            BoatCalendarNow().Zone
+        );
         Result meter = await CheckMeterAsync(project, roles, cancellationToken);
         if (meter.IsFailure)
         {

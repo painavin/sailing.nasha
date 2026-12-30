@@ -356,7 +356,11 @@ describe('the job form', () => {
     expect(html).toContain('New job');
     expect(html).toContain('Repeat every (days)');
     expect(html).toContain('Remind me before (days)');
-    expect(html).toContain('Empty uses the default, 14 days.');
+    expect(html).not.toContain('Empty uses the default');
+    // The reminder starts at the default.
+    expect(html).toMatch(/id="pf-remindDays"[^>]*value="14"/);
+    expect(html).toContain('Repeat by a meter');
+    expect(html).toContain('More details');
     expect(html).toContain('Port engine hours (h)');
     expect(html).toContain('Generator hours (h)');
     expect(html).toContain('Skipped');
@@ -364,6 +368,31 @@ describe('the job form', () => {
     expect(html).not.toContain('Budget (USD)');
     expect(dialog('Project')).toContain('Budget (USD)');
     expect(dialog('Project')).not.toContain('Repeat every');
+  });
+
+  it('keeps the extra fields in closed groups until they hold a value', () => {
+    const fresh = dialog('Maintenance');
+    expect(fresh).toContain('aria-expanded="false"');
+    expect(fresh).not.toContain('aria-expanded="true"');
+    // An existing job with a meter opens the meter group.
+    const html = dialog('Maintenance', job);
+    expect(html).toMatch(
+      /aria-expanded="true"[^>]*aria-controls="pf-meter-group"/,
+    );
+    expect(html).toMatch(/aria-expanded="false"[^>]*aria-controls="pf-more"/);
+    // Projects keep Budget and the same More details group.
+    expect(dialog('Project')).toContain('More details');
+    expect(dialog('Project')).not.toContain('Repeat by a meter');
+  });
+
+  it('prefills the reminder of an edited job that has none', () => {
+    const bare = {
+      ...job,
+      maintenance: { ...(job.maintenance ?? {}), remindDays: null },
+    };
+    expect(dialog('Maintenance', bare)).toMatch(
+      /id="pf-remindDays"[^>]*value="14"/,
+    );
   });
 
   it('offers the counters of Readings and says how old the latest is', () => {
@@ -375,18 +404,17 @@ describe('the job form', () => {
     expect(html).not.toContain('data-no-meters');
   });
 
-  it('says where to add a meter when Readings has none', () => {
+  it('shows no meter fields at all when Readings has none', () => {
     const html = dialog('Maintenance', null, { phase: 'ready', series: [] });
-    expect(html).toContain('data-no-meters');
-    expect(html).toContain('No meters yet: add one on the');
-    expect(html).toContain('<a href="/stats/">Stats page</a>');
+    expect(html).not.toContain('Repeat by a meter');
+    expect(html).not.toContain('No meters yet');
     expect(html).not.toContain('Due at reading');
   });
 
   it('draws no meter choice or hint while the meters load or fail', () => {
     for (const phase of ['loading', 'failed'] as const) {
       const html = dialog('Maintenance', null, { phase });
-      expect(html).not.toContain('data-no-meters');
+      expect(html).not.toContain('Repeat by a meter');
       expect(html).not.toContain('Due at reading');
     }
   });

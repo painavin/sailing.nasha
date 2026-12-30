@@ -34,15 +34,15 @@
 
 ### 205. Documents disagree with the code and each other (docs review, 2026-12-30)
 
-- All 18 findings are fixed and committed on `agent/docs-review` (worktree `.claude/worktrees/docs-review`, commit a79d7225, 33 files, docs and CLAUDE.md only), with the docs now naming `www.svnasha.com` as the site (see #206). Staged into `main` 2026-12-30 (uncommitted); the one conflict, in `docs/README.md`, was resolved to the branch's wording.
+- All 18 findings are fixed and committed in `8ff7b1ef`; the docs name `www.svnasha.com` as the site (see #206).
 - Left open: `docs/guides/settings-reference.md:130` still cites "open item #123" (generated from `SettingsCatalog.cs`: needs a catalog change and a regenerate); two `media:ID` example strings are not links.
-- **Waits on:** Navin: review the staged files and say "commit and push". Navin also supplies the live connector client id for `docs/guides/deploy.md` (the placeholder points at `Tests/Scripts/create-connector-client.ps1`) and says whether the 14 read tools are deployed.
+- **Waits on:** Navin: the live connector client id for `docs/guides/deploy.md` (the placeholder points at `Tests/Scripts/create-connector-client.ps1`), and whether the 14 read tools are deployed.
 
 ### 206. Make www.svnasha.com the canonical address in code (Navin, 2026-12-30)
 
-- Built on `agent/canonical-svnasha` (worktree kept; one commit `7daeefd8` on top of `8ff7b1ef`; code, tests, scripts, CI URLs, OG image and docs; Infra, DNS, email sender, CORS and Entra untouched). Ran: build 0 warnings, CSharpier clean, NashaLib.Tests 7509 passed 47 skipped, site unit 1524 passed, dist-tests 530 passed, `scripts/check.sh --skip-e2e` passed. **Not run:** Playwright e2e (two specs edited: `e2e/locker.spec.ts:246` expects the new sheet footer; `e2e/account-pushover.spec.ts:28` stub URL only).
-- To check: a `Nasha:Site:PublicUrl` setting in the deployed app would override the new default (none found in the repo). The agent saw 8 lint errors once that did not come back after a reinstall (cause unknown).
-- **Waits on:** Navin: review, the full `scripts/check.sh` with e2e, then "stage it into main"; check the deployed `Nasha:Site:PublicUrl`.
+- Committed and pushed in `86fa115f`; CI green. Playwright e2e was not run on the branch (two specs edited: `e2e/locker.spec.ts:246`, `e2e/account-pushover.spec.ts:28`).
+- Left: a `Nasha:Site:PublicUrl` setting in the deployed app would override the new default (none in the repo); review the live site on both domains.
+- **Waits on:** Navin: check the deployed `Nasha:Site:PublicUrl` and the live site.
 
 ### 207. Cross-site fallback names only the canonical or request host (from #206, 2026-12-30)
 
@@ -51,10 +51,39 @@
 
 ### 208. Email sender and the site's own domain settings move to svnasha.com (Navin, 2026-12-30)
 
-- Built on `agent/svnasha-primary` (commit `9a3fc7a5`, not staged): `svnasha.com` email domain beside the old one, then the sender `donotreply@svnasha.com`, then the old domain removed; Bicep, `scripts/deploy-infra.ps1 -EmailStage a|b|c|d`, three scripts in `Tests/Scripts/` (`check-email-domains.ps1` read-only, `set-alert-sender.ps1`, `remove-legacy-email-domain.ps1`, both preview then typed `yes`), and the docs rewritten. Ran: `az bicep build` clean, build 0 warnings, CSharpier clean, NashaLib.Tests 7510 passed. Not run: any what-if or deploy, the PowerShell scripts (syntax only), site tests, `scripts/check.sh`.
-- Navin's steps, in order (full commands in `docs/guides/deploy.md` section 5.3): read the `svnasha.com` apex TXT with `Tests/Scripts/check-email-domains.ps1` first; copy any value that is not the site token (an `MS=ms...` Entra value) into `extraApexOtherTxtValues` in `Infra/main.prod.bicepparam` or stage a removes it; keep `NASHA_DMARC_RUA` exported for stage a; then stages a, b (wait for Domain, SPF, DKIM and DKIM2 to verify), c, d.
-- Oddities: (1) the Entra redirect and logout URIs are registered by hand, no Bicep or script: Navin compares the Authentication page of `svnasha-web` with the full list in `people.md` (login and logout callbacks on both domains, both hosts each) and adds what is missing; the single front-channel logout URL is documented as `https://www.svnasha.com/.auth/logout/entra/callback`. (2) `NASHA_ENTRA_DOMAIN_TXT` is unresolved: Bicep writes it into the `sailingnasha.com` apex TXT, but the connector's identifier URI is on `svnasha.com`: read both zones' apex TXT first (this is also in #201). (3) We send only the alarm email and its test email ourselves; sign-in codes come from Entra and budget and alert mails from Azure Monitor.
-- **Waits on:** Navin: review, then "stage it into main"; then he runs the stages.
+- Done and deployed (stages a to d): `svnasha.com` verified, sender `alert@svnasha.com`, old email domain deleted, alarm email settings set by Bicep.
+- Left: (1) the Entra redirect and logout URIs are registered by hand: compare the Authentication page of `svnasha-web` with the full list in `people.md` (login and logout callbacks on both domains, both hosts each) and add what is missing; the front-channel logout URL is `https://www.svnasha.com/.auth/logout/entra/callback`. (2) `NASHA_ENTRA_DOMAIN_TXT` is unresolved (also in #201).
+- **Waits on:** Navin: the URI comparison.
+
+### 213. A job with a repeat rule but no due date is never due (Navin, 2026-12-30)
+
+- Staged into `main` 2026-12-30 (uncommitted), from `agent/maintenance-due-default` (worktree kept; commit `7bbbede3`): the server fills an empty due date on a Maintenance job with `repeatDays` (start date, else now, plus the days on the boat's calendar), on create and update; a date sent is kept; `repeatUsage` only invents none; a job with no meter works end to end. Ran: build 0 warnings, CSharpier, Logbook and Maintenance tests 2361 passed 47 skipped (8 new). Not run: `scripts/check.sh`, site tests (no site code changed).
+- Navin sets the two live jobs by hand: AC Maintenance 22 Mar 2027, Defrost Fridge/Freezer 27 Jan 2027.
+- Leftovers: (1) no API test that a POST or PUT returns the filled date; (2) the form says "Due (optional)" with no hint the server fills it; (3) accepted, documented: a due date cleared in an edit while the rule stays is filled again, and so is a reopened job with none.
+- Decision: on an update "else now" means the edit time, not the job's creation date (adding a rule to an old job gives a date one interval from today). Recommend keeping that.
+- **Waits on:** Navin: review the staged files, accept the "now" choice, say "commit and push". Then the expiry renewal rules (renew from the old due date for expiries; `remindDays` default) are a second task.
+
+### 214. Expiry jobs in Maintenance (Navin, 2026-12-30)
+
+- Decided: an expiry (insurance, EPIRB battery, flares, passports) is a Maintenance job with a repeat rule and no meter. Completing it asks for the new expiry date, pre-filled as the old due date + `repeatDays` and editable (a service still counts from when it was done). The "due soon" window is the job's own `remindDays`, default 14. Extra optional fields: serial/policy number, location on board. No separate `type`.
+- Still to settle: how a job says "renew from the old due date" (a kind flag on the job, or a choice on the form), the "Expiring soon" tile, and the card on Projects. Design first (feature-builder), after #213 is staged and #215 is settled so the form is changed once.
+- **Waits on:** Claude: the design document; then Navin's review.
+
+### 215. Declutter the job creation form (Navin, 2026-12-30)
+
+- Staged into `main` 2026-12-30 (uncommitted), from `agent/job-form-declutter` (worktree kept; commit `209e53dc`): the layout above, "Remind me before (days)" pre-filled with the default (14; an empty value still means "use the default"), a shared `Disclosure` component, the Projects form with the same More details fold. Ran: format, eslint on the changed files, vitest 1526 passed, dist-tests 530 passed, `pnpm build`. **Not run:** Playwright (two specs edited: `e2e/logbook-maintenance.spec.ts`, and the unit `maintenance.test.tsx`; e2e only read).
+- Left: (1) no axe spec for the job dialog in light and dark (#216); (2) whole-repo `pnpm lint` failed in the worktree on `TrackMap.tsx`, `register-pmtiles.ts`, `content/site.ts` (unresolved css, image and `import.meta.env` types; unchecked on `main`, #217).
+- **Waits on:** Navin: review the staged files, say "commit and push".
+
+### 216. Axe check for the job dialog in both themes (from #215, 2026-12-30)
+
+- No spec runs axe on the New job dialog; the new folds and buttons are checked by reading the CSS only. Needs the e2e harness.
+- **Waits on:** Claude (an agent), with #215 staged.
+
+### 217. Whole-repo `pnpm lint` failing in a worktree (from #215, 2026-12-30)
+
+- Errors on unresolved `*.css`, image and `import.meta.env` types in `TrackMap.tsx`, `register-pmtiles.ts`, `content/site.ts`; probably the worktree's missing generated types, not checked on `main`.
+- **Waits on:** Claude: run `pnpm lint` on `main` and report.
 
 ## Future todo
 
@@ -81,5 +110,6 @@ Ideas that are not wanted now, one line each. Move one back to Open (with its de
 | 202 | Connector rate limit (Functions host concurrency settings; per-caller needs API Management) and audit volume if read calls grow |
 | 203 | Try the connector with a signed-in account that has no role (`whoami` shows no roles; lists show Public only) |
 | 204 | Connect Claude Code to the Nasha connector: add a `http://localhost` redirect URI to `svnasha-mcp-client` (`Tests/Scripts/create-connector-client.ps1`), then `claude mcp add --transport http nasha https://www.svnasha.com/api/mcp` and sign in through `/mcp` (unverified that Entra accepts any localhost port) |
-| 209 | Alarm email settings (`Nasha__AlertMail__Sender` = `alert@svnasha.com`, `Nasha__AlertMail__AcsEndpoint`) are now in the Function App's Bicep and staged in `main`; waits for Navin to deploy (`scripts/deploy-infra.ps1 -EmailStage c`, preview first), then compare the settings and the endpoint with the `emailSenderAddress` and `emailEndpoint` outputs (the endpoint is built from names) |
 | 210 | Rename the Bicep parameters and modules still called `extra...` (`extraDomainName`, `extraApexValidationToken`, `registerExtraApex`, `extraApexTxt`) now that `svnasha.com` is the main domain |
+| 211 | The `scripts/deploy-infra.ps1` alert-email prompt should say it is the Azure alert receiver (action group `svnasha-alerts`), and refuse an address on `svnasha.com` or `sailingnasha.com` (no mailbox there; one was typed by mistake on 2026-12-30) |
+| 212 | The email move is deployed: a normal deploy is `scripts/deploy-infra.ps1` with no `-EmailStage`. Stages a to c now fail (they re-add the deleted `sailingnasha.com` email domain: DomainValidationError on 2026-12-30). Fix `docs/guides/deploy.md`, then remove `-EmailStage` and `Tests/Scripts/remove-legacy-email-domain.ps1` once #208 closes |

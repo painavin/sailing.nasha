@@ -249,6 +249,9 @@ test.describe('logbook maintenance', () => {
     await expect(dialog).toBeVisible();
     await expect(dialog.getByLabel('Budget (USD)')).toHaveCount(0);
     await dialog.getByLabel('Title').fill('Raft repack');
+    await expect(dialog.getByLabel('Remind me before (days)')).toHaveValue(
+      '14',
+    );
     await dialog.getByLabel('Repeat every (days)').fill('1095');
     await dialog.getByRole('button', { name: 'Create job' }).click();
     await page.waitForURL(/project\/\?id=new-job/);
@@ -274,6 +277,7 @@ test.describe('logbook maintenance', () => {
     await page.getByRole('button', { name: 'Edit job' }).click();
     const dialog = page.getByRole('dialog', { name: 'Edit job' });
     await expect(dialog.getByLabel('Meter reading when done')).toHaveCount(0);
+    await dialog.getByRole('button', { name: 'More details' }).click();
     await dialog.getByLabel('Status').selectOption('Complete');
     await expect(dialog.getByLabel('Date done')).toHaveValue('2026-12-08');
     await dialog.getByRole('button', { name: 'Save changes' }).click();
@@ -327,6 +331,10 @@ test.describe('logbook maintenance', () => {
     await page.goto('/logbook/?kind=maintenance');
     await page.getByRole('button', { name: 'Add a job' }).click();
     const dialog = page.getByRole('dialog', { name: 'New job' });
+    const toggle = dialog.getByRole('button', { name: 'Repeat by a meter' });
+    await expect(toggle).toHaveAttribute('aria-expanded', 'false');
+    await toggle.click();
+    await expect(toggle).toHaveAttribute('aria-expanded', 'true');
     const meter = dialog.getByLabel('Meter');
     await expect(meter.locator('option')).toHaveText([
       'No meter',
@@ -350,17 +358,16 @@ test.describe('logbook maintenance', () => {
     });
   });
 
-  test('with no meters the form says where to add one', async ({ page }) => {
+  test('with no meters the form shows no meter fields', async ({ page }) => {
     await mockJobs(page, { noMeters: true });
     await page.goto('/logbook/?kind=maintenance');
     await page.getByRole('button', { name: 'Add a job' }).click();
     const dialog = page.getByRole('dialog', { name: 'New job' });
+    await expect(dialog.getByLabel('Repeat every (days)')).toBeVisible();
     await expect(
-      dialog.getByText('No meters yet: add one on the Stats page'),
-    ).toBeVisible();
-    await expect(
-      dialog.getByRole('link', { name: 'Stats page' }),
-    ).toHaveAttribute('href', '/stats/');
+      dialog.getByRole('button', { name: 'Repeat by a meter' }),
+    ).toHaveCount(0);
+    await expect(dialog.getByText('No meters yet')).toHaveCount(0);
     await expect(dialog.getByLabel('Meter')).toHaveCount(0);
   });
 

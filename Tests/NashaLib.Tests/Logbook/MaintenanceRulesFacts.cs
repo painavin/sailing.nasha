@@ -727,4 +727,211 @@ public sealed class MaintenanceRulesFacts
             "completedDate"
         );
     }
+
+    // The boat's 10:00, which is _now's time of day on the boat.
+    private static DateTimeOffset BoatTen(int year, int month, int day) =>
+        new DateTimeOffset(
+            new DateTime(year, month, day, 10, 0, 0),
+            _boat.GetUtcOffset(new DateTime(year, month, day, 10, 0, 0))
+        ).ToUniversalTime();
+
+    private static Project Bare(MaintenanceInfo info) =>
+        Job() with
+        {
+            DueDate = null,
+            Maintenance = info,
+        };
+
+    [Fact]
+    public void AnEmptyDueDateWithRepeatDaysIsFilledFromNow()
+    {
+        Project filled = MaintenanceRules.WithDefaultDueDate(
+            Bare(new MaintenanceInfo("series-1") { RepeatDays = 30 }),
+            _now,
+            _boat
+        );
+
+        Assert.Equal(BoatTen(2027, 4, 11), filled.DueDate);
+    }
+
+    [Fact]
+    public void TheStartDateIsTheBaseWhenThereIsOne()
+    {
+        Project job = Bare(
+            new MaintenanceInfo("series-1") { RepeatDays = 10 }
+        ) with
+        {
+            StartDate = BoatNoon(2027, 4, 1),
+        };
+
+        Project filled = MaintenanceRules.WithDefaultDueDate(job, _now, _boat);
+
+        Assert.Equal(BoatNoon(2027, 4, 11), filled.DueDate);
+    }
+
+    [Fact]
+    public void ADueDateTheCallerSentIsNeverOverwritten()
+    {
+        Project job = Job(due: BoatNoon(2027, 3, 22), info: info =>
+            info with
+            {
+                RepeatDays = 30,
+            }
+        );
+
+        Project kept = MaintenanceRules.WithDefaultDueDate(job, _now, _boat);
+
+        Assert.Equal(BoatNoon(2027, 3, 22), kept.DueDate);
+    }
+
+    [Fact]
+    public void ARuleByMeterOnlyInventsNoDate()
+    {
+        Project job = Bare(
+            new MaintenanceInfo("series-1")
+            {
+                MeterId = "m-1",
+                RepeatUsage = 250,
+            }
+        );
+
+        Assert.Null(
+            MaintenanceRules.WithDefaultDueDate(job, _now, _boat).DueDate
+        );
+    }
+
+    [Fact]
+    public void AJobWithNoMeterAtAllWorksFromCreateToSkipAndComplete()
+    {
+        Project job = MaintenanceRules.WithDefaultDueDate(
+            Bare(new MaintenanceInfo("series-1") { RepeatDays = 365 }),
+            _now,
+            _boat
+        );
+        Assert.True(MaintenanceRules.Validate(job, CalendarAt(_now)).IsSuccess);
+
+        MaintenanceState early = MaintenanceRules.StateOf(
+            job,
+            null,
+            CalendarAt(_now),
+            14
+        );
+        MaintenanceState late = MaintenanceRules.StateOf(
+            job,
+            null,
+            CalendarAt(_now.AddDays(366)),
+            14
+        );
+        Assert.Equal(new MaintenanceState(false, false), early);
+        Assert.True(late.Overdue);
+
+        Project done = job with
+        {
+            Status = ProjectStatus.Complete,
+            CompletedDate = _now,
+        };
+        Assert.True(
+            MaintenanceRules.Validate(done, CalendarAt(_now)).IsSuccess
+        );
+        Assert.Equal(BoatTen(2028, 3, 11), Next(done)!.Job.DueDate);
+        Project skipped = job with { Status = ProjectStatus.Cancelled };
+        Assert.Equal(BoatTen(2029, 3, 11), Next(skipped)!.Job.DueDate);
+    }
+
+    [Fact]
+    public void AJobDueSoonOnItsFilledDateShowsDueSoon()
+    {
+        Project job = MaintenanceRules.WithDefaultDueDate(
+            Bare(new MaintenanceInfo("series-1") { RepeatDays = 10 }),
+            _now,
+            _boat
+        );
+
+        MaintenanceState state = MaintenanceRules.StateOf(
+            job,
+            null,
+            CalendarAt(_now),
+            14
+        );
+
+        Assert.True(state.DueSoon);
+    }
+
+    [Fact]
+    public void TheDateIsCountedOnTheBoatsCalendarNearMidnight()
+    {
+        // 23:30 on 12 March in New York is 04:30 UTC on the 13th; the day
+        // is still the 12th on the boat, and so is the time of day kept.
+        DateTimeOffset lateEvening = new(2027, 3, 13, 4, 30, 0, TimeSpan.Zero);
+        Project job = Bare(
+            new MaintenanceInfo("series-1") { RepeatDays = 2 }
+        ) with
+        {
+            StartDate = lateEvening,
+        };
+
+        Project filled = MaintenanceRules.WithDefaultDueDate(job, _now, _boat);
+
+        // 14 March 23:30 is after the clocks went forward: EDT, UTC-4.
+        Assert.Equal(
+            new DateTimeOffset(2027, 3, 15, 3, 30, 0, TimeSpan.Zero),
+            filled.DueDate
+        );
+    }
+
+    [Fact]
+    public void ARuleAddedLaterFillsTheDateAndRemovingItKeepsTheDate()
+    {
+        Project before = Bare(new MaintenanceInfo("series-1"));
+        Assert.Null(
+            MaintenanceRules.WithDefaultDueDate(before, _now, _boat).DueDate
+        );
+
+        Project withRule = MaintenanceRules.WithDefaultDueDate(
+            before with
+            {
+                Maintenance = new MaintenanceInfo("series-1")
+                {
+                    RepeatDays = 7,
+                },
+            },
+            _now,
+            _boat
+        );
+        Assert.Equal(BoatTen(2027, 3, 19), withRule.DueDate);
+
+        Project removed = MaintenanceRules.WithDefaultDueDate(
+            withRule with
+            {
+                Maintenance = new MaintenanceInfo("series-1"),
+            },
+            _now.AddDays(1),
+            _boat
+        );
+        Assert.Equal(withRule.DueDate, removed.DueDate);
+    }
+
+    [Fact]
+    public void AClosedJobAndAProjectAreLeftAlone()
+    {
+        Project closed = Bare(
+            new MaintenanceInfo("series-1") { RepeatDays = 5 }
+        ) with
+        {
+            Status = ProjectStatus.Complete,
+        };
+        Project project = Bare(
+            new MaintenanceInfo("series-1") { RepeatDays = 5 }
+        ) with
+        {
+            Kind = ProjectKind.Project,
+        };
+
+        Assert.Null(
+            MaintenanceRules.WithDefaultDueDate(closed, _now, _boat).DueDate
+        );
+        Assert.Null(
+            MaintenanceRules.WithDefaultDueDate(project, _now, _boat).DueDate
+        );
+    }
 }

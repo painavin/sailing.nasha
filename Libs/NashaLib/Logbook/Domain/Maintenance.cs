@@ -216,6 +216,34 @@ public static class MaintenanceRules
         );
     }
 
+    // An open job with a repeat-days rule and no due date is due one
+    // interval after its start date, else after now, on the boat's calendar.
+    // A date already set is kept; a meter-only job gets none.
+    public static Project WithDefaultDueDate(
+        Project job,
+        DateTimeOffset now,
+        TimeZoneInfo zone
+    )
+    {
+        ArgumentNullException.ThrowIfNull(job);
+        ArgumentNullException.ThrowIfNull(zone);
+
+        if (
+            job.Kind != ProjectKind.Maintenance
+            || job.DueDate is not null
+            || job.Maintenance is not { RepeatDays: { } days }
+            || !LogbookRules.IsOpen(job.Status)
+        )
+        {
+            return job;
+        }
+
+        return job with
+        {
+            DueDate = AddBoatDays(job.StartDate ?? now, days, zone),
+        };
+    }
+
     // Overdue and due soon for an open job; currentReading is the meter's
     // reading now, or null when none is known.
     public static MaintenanceState StateOf(
