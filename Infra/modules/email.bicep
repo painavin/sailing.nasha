@@ -29,9 +29,10 @@ param functionAppName string = ''
 // global.
 var dataLocation = 'United States'
 
-// Design: docs/architecture/site/domain-and-email.md section 3: one no-reply
-// sender until there's a mailbox.
-var senderUsername = 'donotreply'
+// Design: docs/architecture/site/domain-and-email.md section 3: one alert
+// sender until there's a mailbox. main.bicep passes the same name to the
+// function app's settings.
+param senderUsername string = 'alert'
 
 resource emailService 'Microsoft.Communication/emailServices@2025-09-01' = {
   name: emailServiceName

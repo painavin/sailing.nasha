@@ -21,7 +21,7 @@ foreach ($domain in @($NewDomain, $OldDomain)) {
   Section "Email domain $domain (verification states)"
   az communication email domain show --domain-name $domain `
     --email-service-name svnasha-email -g $rg --subscription sub-free `
-    --query "{provisioning:properties.provisioningState,verification:properties.verificationStates}" -o jsonc
+    --query "{provisioning:provisioningState,verification:verificationStates}" -o jsonc
   if ($LASTEXITCODE -ne 0) { Write-Host "  not found (not created yet, or already removed)" -ForegroundColor Yellow }
   Write-Host "Senders on $domain :"
   az communication email domain sender-username list --domain-name $domain `
@@ -32,9 +32,12 @@ foreach ($domain in @($NewDomain, $OldDomain)) {
 Section 'Domains linked to svnasha-acs'
 az communication show -n svnasha-acs -g $rg --subscription sub-free --query linkedDomains -o tsv
 
-Section 'Sender the function app uses (Nasha__AlertMail__Sender)'
-az functionapp config appsettings list -n svnasha-fn -g $rg --subscription sub-free `
-  --query "[?name=='Nasha__AlertMail__Sender'].value" -o tsv
+Section 'Alarm email settings on svnasha-fn (Nasha__AlertMail__*, set by Bicep)'
+foreach ($setting in 'Nasha__AlertMail__Sender', 'Nasha__AlertMail__AcsEndpoint') {
+  $value = az functionapp config appsettings list -n svnasha-fn -g $rg --subscription sub-free `
+    --query "[?name=='$setting'].value" -o tsv
+  if ($value) { Write-Host "$setting = $value" } else { Write-Host "$setting is NOT SET" -ForegroundColor Yellow }
+}
 
 foreach ($zone in @($NewDomain, $OldDomain)) {
   Section "DNS in $zone (sub-paid): apex TXT"

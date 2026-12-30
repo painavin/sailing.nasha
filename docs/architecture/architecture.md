@@ -18,7 +18,7 @@ flowchart TD
     storage[("svnashastorage: files, Durable state, package")]
     kv["svnasha-kv: secrets, device CA"]
     acs["svnasha-acs"]
-    email["Email (donotreply@)"]
+    email["Email (alert@)"]
     push["Pushover"]
     phones["Phones (alarms)"]
     mon["svnasha-appi and svnasha-log: telemetry, alerts"]

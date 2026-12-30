@@ -62,6 +62,17 @@ var mcpSettings = empty(mcpTenantId) ? [] : [
   { name: 'Nasha__Mcp__AllowedClients', value: mcpAllowedClients }
 ]
 
+// Alarm email (docs/architecture/site/domain-and-email.md section 3): the ACS
+// endpoint and the sender address, not secrets. Empty adds no settings, so the
+// alarm email reports "not set up".
+param alertMailAcsEndpoint string = ''
+param alertMailSender string = ''
+
+var alertMailSettings = empty(alertMailAcsEndpoint) || empty(alertMailSender) ? [] : [
+  { name: 'Nasha__AlertMail__AcsEndpoint', value: alertMailAcsEndpoint }
+  { name: 'Nasha__AlertMail__Sender', value: alertMailSender }
+]
+
 // Design: docs/architecture/tech-stack.md section 6: one instance per function
 // group.
 param maximumInstanceCount int = 1
@@ -117,7 +128,8 @@ resource site 'Microsoft.Web/sites@2025-03-01' = {
           { name: 'AZURE_TOKEN_CREDENTIALS', value: 'ManagedIdentityCredential' }
         ],
         boatSettings,
-        mcpSettings
+        mcpSettings,
+        alertMailSettings
       )
     }
     // Flex takes the runtime from here; FUNCTIONS_WORKER_RUNTIME is not allowed

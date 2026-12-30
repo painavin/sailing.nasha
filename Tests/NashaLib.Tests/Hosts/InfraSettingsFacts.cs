@@ -7,6 +7,7 @@
  *
  *      docs/architecture/logbook/photos-and-attachments.md section 1
  *      docs/architecture/site/domain-and-email.md section 1
+ *      docs/architecture/notify/alarm-delivery.md
  *      docs/guides/deploy.md section 5.3a
  *
  * Abstract
@@ -237,6 +238,50 @@ public class InfraSettingsFacts
             main
         );
         Assert.DoesNotContain("zoneName: dnsZoneName\n    dkim", main);
+    }
+
+    [Fact]
+    public void TheFunctionAppGetsTheAlarmEmailSettingsFromBicep()
+    {
+        string module = Read("modules", "functionApp.bicep");
+        string main = Read("main.bicep");
+
+        foreach (
+            string setting in new[]
+            {
+                "Nasha__AlertMail__Sender",
+                "Nasha__AlertMail__AcsEndpoint",
+            }
+        )
+        {
+            Assert.Contains(
+                $"name: '{setting}'",
+                module,
+                StringComparison.Ordinal
+            );
+        }
+
+        // The settings list is the app's whole list, so they must join it.
+        Assert.Contains(
+            "alertMailSettings",
+            module[
+                module.IndexOf(
+                    "appSettings: concat(",
+                    StringComparison.Ordinal
+                )..
+            ],
+            StringComparison.Ordinal
+        );
+        Assert.Contains(
+            "alertMailSender: deployPhase2 ? emailSenderExpected : ''",
+            main,
+            StringComparison.Ordinal
+        );
+        Assert.Contains(
+            "alertMailAcsEndpoint: deployPhase2 ? emailEndpointExpected : ''",
+            main,
+            StringComparison.Ordinal
+        );
     }
 
     [Fact]

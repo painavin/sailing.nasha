@@ -969,7 +969,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
   - Keep **auto-renew on** and alert well before it expires: its renewal bills to the same subscription, so a billing problem could also let the domain lapse.
   - HTTPS on the main domain and `www`; email sending set up for `svnasha.com` (SPF, DKIM, DMARC) so mail from the site is not marked as spam; subdomains if needed (for example `api.` or `boat.` for check-ins).
   - `sailingnasha.com` serves the same site from the same static web app, with no redirect; the canonical host is `www.svnasha.com`. **Mailbox at svnasha.com** (Microsoft 365, Google Workspace or forwarding), for example `crew@` or `hello@`, comes later.
-  - Until then **site emails are sent from a no-reply address** and replies and contact go through a **contact form** that forwards to Navin's existing email; the sending DNS records are set up so adding a mailbox later does not break them.
+  - Until then **site emails are sent from an alert address (`alert@`)** and replies and contact go through a **contact form** that forwards to Navin's existing email; the sending DNS records are set up so adding a mailbox later does not break them.
 - **Why:** The domains are in `sub-paid` because Navin already owns them and there is no mailbox yet: sending only at launch, mailbox later (2026-12-07). Two names (2026-12-15): both are the boat's and visitors who type either get the site without a hop; rejected a redirect (not wanted) and a second static web app. Mail is sent from `svnasha.com`, the site's own name.
 - **Design:** [domain-and-email](architecture/site/domain-and-email.md), [site-plumbing](architecture/site/site-plumbing.md#1-canonical-addresses), runbook [deploy](guides/deploy.md).
 - **Code:**

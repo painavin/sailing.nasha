@@ -1,6 +1,6 @@
 # Runbook: deploying and publishing SV Nasha
 
-> Last updated: 2026-12-30 (svnasha.com first: the email domain moves to it in stages, §5.3a; the code's own address is `www.svnasha.com`; the site's address is `www.svnasha.com`; the connector client id is printed by its script; earlier: 2026-12-29 (the connector settings in §3); earlier: 2026-12-25 (§3 the Owner's Reader role for the export; §5.6 the verbs are `export settings` and `import settings`; earlier: 2026-12-21 (§4 the deploy script `scripts/deploy-infra.ps1`; earlier: 2026-12-20 (the .nasha-data paths follow its folder layout; earlier 2026-12-19: linked-auth note; earlier: 2026-12-10; §4.2 the basemap container, role, egress alert and upload; 2026-12-09: §4 storage settings come before the API that needs them, §4.1 the media container and CORS, locking the audit log, and the outside health check, deferred).
+> Last updated: 2026-12-30 (Bicep sets the alarm email settings, so a deploy no longer wipes them; stage c needs no script; earlier: svnasha.com first: the email domain moves to it in stages, §5.3a; the code's own address is `www.svnasha.com`; the site's address is `www.svnasha.com`; the connector client id is printed by its script; earlier: 2026-12-29 (the connector settings in §3); earlier: 2026-12-25 (§3 the Owner's Reader role for the export; §5.6 the verbs are `export settings` and `import settings`; earlier: 2026-12-21 (§4 the deploy script `scripts/deploy-infra.ps1`; earlier: 2026-12-20 (the .nasha-data paths follow its folder layout; earlier 2026-12-19: linked-auth note; earlier: 2026-12-10; §4.2 the basemap container, role, egress alert and upload; 2026-12-09: §4 storage settings come before the API that needs them, §4.1 the media container and CORS, locking the audit log, and the outside health check, deferred).
 > How to operate the Azure infrastructure: routine Bicep deploys, rebuilding from nothing, rolling back and recovering.
 > Day-to-day publishing of the site and the API (CI's `publish-site`, `publish-fn` and `verify-live`, `scripts/publish.sh`, the sandbox domains) is in [dev-setup §5a](dev-setup.md#5a-publishing-the-site-and-the-api) and isn't repeated here.
 > Names come and [tech-stack §6](../architecture/tech-stack.md#6-azure-layout); CI/CD from [tech-stack §7](../architecture/tech-stack.md#7-cicd-and-code-quality).
@@ -316,7 +316,7 @@ az communication email domain show --domain-name svnasha.com --email-service-nam
 ```
 
 Then deploy with `emailDomainVerified` back at its default (`true`).
-That creates the `DoNotReply` sender and links the domain to `svnasha-acs`.
+That creates the `alert` sender and links the domain to `svnasha-acs`.
 **Keep it true from then on: deploying with `false` unlinks the domain.**
 
 > Observed 2026-12-07: after the linking deploy, `verificationStates` read `NotStarted` for all four, although the domain stayed linked (`az communication show -n svnasha-acs -g svnasha-rg --subscription sub-free --query linkedDomains`) and the sender exists.
@@ -343,12 +343,12 @@ Tests/Scripts/check-email-domains.ps1
 | Stage | Command | What changes |
 |---|---|---|
 | a. Add the new domain | `scripts/deploy-infra.ps1 -EmailStage a` (add `-Create` to deploy) | Creates the `svnasha.com` email domain, its DKIM CNAMEs and DMARC in the `svnasha.com` zone, and its verification value and SPF in the `svnasha.com` apex TXT. The old domain stays linked and its apex TXT values stay. The sender does not change. |
-| b. Verify, then link | the loop of §5.3 for `svnasha.com`, until Domain, SPF, DKIM and DKIM2 all read Verified (`Tests/Scripts/check-email-domains.ps1` shows them); then `scripts/deploy-infra.ps1 -EmailStage b` (add `-Create`) | Creates the `donotreply` sender on `svnasha.com` and links the domain beside the old one. Linking fails until all four are Verified. |
-| c. Switch the sender | `scripts/deploy-infra.ps1 -EmailStage c` (add `-Create`), then `Tests/Scripts/set-alert-sender.ps1`, then the same with `-Apply` | The `emailSenderAddress` output becomes `donotreply@svnasha.com`; the script sets `Nasha__AlertMail__Sender` on `svnasha-fn` after a typed `yes`. Send the test alarm email and check the sender. |
+| b. Verify, then link | the loop of §5.3 for `svnasha.com`, until Domain, SPF, DKIM and DKIM2 all read Verified (`Tests/Scripts/check-email-domains.ps1` shows them); then `scripts/deploy-infra.ps1 -EmailStage b` (add `-Create`) | Creates the `alert` sender on `svnasha.com` and links the domain beside the old one. Linking fails until all four are Verified. |
+| c. Switch the sender | `scripts/deploy-infra.ps1 -EmailStage c` (add `-Create`) | The `emailSenderAddress` output becomes `alert@svnasha.com`, and the same deploy sets `Nasha__AlertMail__Sender` on `svnasha-fn` to it (and `Nasha__AlertMail__AcsEndpoint`, which never changes). Send the test alarm email and check the sender. |
 | d. Remove the old domain | `scripts/deploy-infra.ps1 -EmailStage d` (add `-Create`), then `Tests/Scripts/remove-legacy-email-domain.ps1`, then the same with `-Apply` | The deploy unlinks the old domain and drops its verification value and SPF from the `sailingnasha.com` apex TXT (the site's token and the Entra value stay). The script, after a typed `yes`, deletes the old email domain and its DKIM CNAMEs and `_dmarc`. It refuses while the sender is still on the old domain or the old domain is still linked. The `www` CNAME, the apex alias and the zone are not touched. |
 
 Stage d needs no overrides: it is the defaults of `main.bicep` (no legacy domain, sender on the new one), which is also what every deploy after it uses.
-Run `Tests/Scripts/check-email-domains.ps1` after each stage; it prints both domains' states, the linked domains, the sender setting and the records of both zones.
+Run `Tests/Scripts/check-email-domains.ps1` after each stage; it prints both domains' states, the linked domains, the two alarm email settings (`Nasha__AlertMail__Sender` and `Nasha__AlertMail__AcsEndpoint`, which Bicep owns: a deploy sets both, so none is set by hand) and the records of both zones. The deploy builds them in `main.bicep` from the same names as the email module, so compare them with the `emailSenderAddress` and `emailEndpoint` outputs after a deploy. Without the email module (`deployPhase2` false) neither is set.
 
 ### 5.4 The bare name `sailingnasha.com`
 

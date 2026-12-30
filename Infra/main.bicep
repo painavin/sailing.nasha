@@ -207,6 +207,10 @@ module functionApp 'modules/functionApp.bicep' = {
     mcpInstance: mcpInstance
     mcpAuthorizationInstance: mcpAuthorizationInstance
     mcpAllowedClients: mcpAllowedClients
+    // Empty without the email module; built from names, since this module
+    // comes first (see the alert mail block near emailDomainName).
+    alertMailAcsEndpoint: deployPhase2 ? emailEndpointExpected : ''
+    alertMailSender: deployPhase2 ? emailSenderExpected : ''
   }
 }
 
@@ -478,6 +482,17 @@ var functionAppName = 'svnasha-fn${suffix}'
 // production domain.
 var emailDomainName = environment == 'prod' ? extraDomainName : '${environment}.${extraDomainName}'
 
+// The function app's alarm email settings. The function app module is built
+// before the email module, so these repeat its endpoint and senderAddress
+// from the same inputs; the emailEndpoint and emailSenderAddress outputs show
+// the real ones to compare after a deploy.
+var emailSenderUsername = 'alert'
+var emailSenderDomainName = emailSenderOnNewDomain || empty(legacyEmailDomainName)
+  ? emailDomainName
+  : legacyEmailDomainName
+var emailSenderExpected = '${emailSenderUsername}@${emailSenderDomainName}'
+var emailEndpointExpected = 'https://svnasha-acs${suffix}.unitedstates.communication.azure.com'
+
 module cosmos 'modules/cosmos.bicep' = if (deployCosmos) {
   name: 'cosmos'
   scope: rg
@@ -514,6 +529,7 @@ module email 'modules/email.bicep' = if (deployPhase2) {
     domainExists: emailDomainExists
     legacyDomainName: legacyEmailDomainName
     senderOnDomain: emailSenderOnNewDomain
+    senderUsername: emailSenderUsername
     functionAppName: grantFunctionApp ? functionAppName : ''
   }
 }
