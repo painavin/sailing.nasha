@@ -1,9 +1,12 @@
 # Closed items
 
-> Last updated: 2026-12-21. What was closed, one row per item, newest first. The live list is [open-items.md](open-items.md).
+> Last updated: 2026-12-30. What was closed, one row per item, newest first. The live list is [open-items.md](open-items.md).
 
 | # | Item | Closed |
 |---|---|---|
+| 198 | AI assistant connector: built, deployed and confirmed by Navin in Claude.ai. MCP server on the official C# SDK on both hosts, tokens from the `svnasha` tenant, every tool gated by the caller's site roles, an audit entry per call, one scope `mcp.access`, the no-secret pre-authorized client `svnasha-mcp-client`, and five tools that forward to the site's API classes as the caller (`lifetime_stats`, `public_passages`, `list_posts`, `get_post`, `whoami`). The rate limit and a no-role account test went to the Future todo as #202 and #203 | 2026-12-30 |
+| 200 | `www.svnasha.com` as the site's main address: closed by Navin. No change was made to the site: both `svnasha.com` and `www.svnasha.com` stay custom domains of `svnasha-swa` beside `sailingnasha.com`, and the connector uses `https://www.svnasha.com/api/mcp`. Any later move (sign-in redirect URIs, email sender domain, CORS, canonical URLs, a redirect, about 60 docs that name `sailingnasha.com`) is a new item | 2026-12-30 |
+| 199 | One Entra tenant for the site's roles and the connector: the connector's server is `svnasha-web` in the `svnasha` tenant, so a connector token carries the site roles; the trial results (sign-in metadata, roles on a Google user's token, our validator on the external tenant's token) and the live Claude.ai test passed. The loose ends are #201 | 2026-12-30 |
 | 189 | Readings and maintenance deploy: the `readings` Cosmos container is deployed and the site works (Readings card loads, Maintenance no longer returns 500). Navin closed it; the separate live check of the Cosmos paths was not done | 2026-12-25 |
 | 195 | Export and import review: the must-fix and the should-fix that matter most are fixed and in `main` (GPS fix upsert, audit on a part-way run, a permissions read before any write instead of a probe, file hash and path checks, blob names with two dots, people-map checks, one typed `yes` with the archive's source shown). The rest went to the Future todo as #196. The Owner's Storage Blob Data Reader (account) and Contributor (`media`, `raw`) roles are deployed. Closed by Navin | 2026-12-25 |
 | 194 | Import and export of the boat's data: built (archive folder, `export`, `import` and `verify` verbs, settings and people formats, people map for another site), reviewed, in `main`. Closed by Navin; the live Cosmos and Blob run is the proof and stays with #196 | 2026-12-25 |

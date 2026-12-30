@@ -1,7 +1,7 @@
 # AI assistant connector (MCP)
 
 > Feature: [AI assistant connector](../../features.md#ai-assistant-connector).
-> Last updated: 2026-12-30. Five read-only tools that forward to the site's API classes ([the tools](mcp-tools.md)), every tool gated by the caller's site roles; built for the svnasha tenant, **not deployed**.
+> Last updated: 2026-12-30. Nineteen read-only tools that forward to the site's API classes ([the tools](mcp-tools.md)), every tool gated by the caller's site roles; built for the svnasha tenant, **not deployed**.
 
 An MCP server so an assistant such as Claude can call tools on the site. The tools forward to the API classes the site uses ([mcp-tools](mcp-tools.md)); the connector adds the sign-in, the token check, hosting on both hosts, the role gate and the audit.
 
@@ -22,8 +22,14 @@ An MCP server so an assistant such as Claude can call tools on the site. The too
 | `list_posts` | Public | The journal, as `GET vessels/{vesselId}/journal`. |
 | `get_post` | Public | One post of the journal, by id. |
 | `whoami` | Public | The caller's `MeResponse`, as `GET /api/me`. |
+| `site_info` | Public | The public site values, as `GET /api/public/site`. |
+| `readings` | Public | The meters and their history, as `GET /api/readings`. |
+| `timelapse_years`, `timelapse_year` | Public | The season timelapse data, no video. |
+| `latest_gps_fix`, `track_segments` | the API's (Crew and above) | The newest GPS fix and the track. |
+| `list_projects`, `get_project`, `list_project_notes`, `logbook_dashboard`, `logbook_search`, `logbook_settings` | the API's | The logbook and maintenance (`kind=Maintenance`). |
+| `visit_stats`, `latest_visits` | the API's (Owner) | The visit counts. |
 
-Each tool forwards to its API class as the caller and mirrors the API's arguments, limits and errors; what comes back depends on the caller's roles as on the site. All the rules are in [mcp-tools](mcp-tools.md). Code: `McpDataTools.cs`, `McpPostTools.cs`, `McpWhoAmITool.cs`, `McpPrincipal.cs`, `McpToolResults.cs`, the claim reading in `McpScopes.cs`.
+Each tool forwards to its API class as the caller and mirrors the API's arguments, limits and errors; what comes back depends on the caller's roles as on the site. All the rules are in [mcp-tools](mcp-tools.md). Code: `McpDataTools.cs`, `McpPostTools.cs`, `McpWhoAmITool.cs`, `McpSiteTools.cs`, `McpReadingsTools.cs`, `McpTrackingTools.cs`, `McpLogbookTools.cs`, `McpVisitTools.cs`, `McpToolCalls.cs`, `McpPrincipal.cs`, `McpToolResults.cs`, the claim reading in `McpScopes.cs`.
 
 **Adding a real tool later:** add a method to a class marked `[McpServerToolType]` in `Libs/NashaApi/Mcp/`, register the class with `WithTools<T>()` in `McpServices.AddNashaMcp`, declare `[McpToolAccess(area, lowest role)]` on the method (section 7); there is no per-tool scope check, the role is the gate. A tool that reads or writes data also applies the area's own role rules from [security](security.md) to what it returns; the gate only decides who may use the tool at all.
 
@@ -57,7 +63,7 @@ Setting one of the first two without the other, a value that is not a GUID, or (
 
 ## 5. Not built
 
-- No write tools, no photos or files, no readings, no site info, no logbook (see [mcp-tools §6](mcp-tools.md#6-not-built)).
+- No write tools, no photos or files, no alerts tool (see [mcp-tools §6](mcp-tools.md#6-not-built)).
 - No rate limit on the endpoint (described in section 7).
 - Not deployed: the app settings are empty until Navin deploys with the `NASHA_MCP_*` values, so the deployed `svnasha-fn` refuses every call.
 - Not tried against Claude.ai: only the SDK's own client and locally signed test tokens.

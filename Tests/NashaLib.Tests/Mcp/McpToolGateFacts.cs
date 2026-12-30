@@ -48,9 +48,52 @@ public class McpToolGateFacts
         ["list_posts"] = Role.Public,
         ["get_post"] = Role.Public,
         ["whoami"] = Role.Public,
-        // Test-only, in TestMcpHosts.cs: the one tool above Public.
+        ["site_info"] = Role.Public,
+        ["readings"] = Role.Public,
+        ["timelapse_years"] = Role.Public,
+        ["timelapse_year"] = Role.Public,
+        ["latest_gps_fix"] = Role.Crew,
+        ["track_segments"] = Role.Crew,
+        ["list_projects"] = Role.Crew,
+        ["get_project"] = Role.Crew,
+        ["list_project_notes"] = Role.Crew,
+        ["logbook_dashboard"] = Role.Crew,
+        ["logbook_search"] = Role.Crew,
+        ["logbook_settings"] = Role.Crew,
+        ["visit_stats"] = Role.Owner,
+        ["latest_visits"] = Role.Owner,
+        // Test-only, in TestMcpHosts.cs: the tools above Public are the Owner-only visit tools and this one.
         ["test_crew"] = Role.Crew,
     };
+
+    // The arguments a tool cannot be called without.
+    private static readonly Dictionary<
+        string,
+        Dictionary<string, object?>
+    > _arguments = new()
+    {
+        ["get_post"] = new() { ["postId"] = "pub-1" },
+        ["timelapse_year"] = new() { ["year"] = 2031 },
+        ["get_project"] = new() { ["projectId"] = "none" },
+        ["list_project_notes"] = new() { ["projectId"] = "none" },
+        ["logbook_search"] = new() { ["q"] = "winch" },
+        ["latest_visits"] = new() { ["before"] = "2031-06-01T00:00:00Z" },
+    };
+
+    // Tools whose API refuses or finds nothing for some callers.
+    private static readonly HashSet<string> _apiMayRefuse =
+    [
+        "latest_gps_fix",
+        "track_segments",
+        "timelapse_year",
+        "get_project",
+        "list_project_notes",
+        "list_projects",
+        "logbook_dashboard",
+        "logbook_search",
+        "logbook_settings",
+        "readings",
+    ];
 
     // The role names a token carries: none is the Public caller.
     public static TheoryData<string, string> Callers()
@@ -171,16 +214,17 @@ public class McpToolGateFacts
         {
             if (expected.Contains(tool))
             {
+                // The gate let it through; the API may still refuse the
+                // caller, which is a tool error and not an exception.
                 CallToolResult result = await client.CallToolAsync(
                     tool,
-                    tool == "get_post"
-                        ? new Dictionary<string, object?>
-                        {
-                            ["postId"] = "pub-1",
-                        }
-                        : null
+                    _arguments.GetValueOrDefault(tool)
                 );
-                Assert.True(result.IsError != true, tool);
+                Assert.NotEmpty(result.Content);
+                if (!_apiMayRefuse.Contains(tool))
+                {
+                    Assert.True(result.IsError != true, tool);
+                }
             }
             else
             {
