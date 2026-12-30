@@ -60,6 +60,7 @@ public class McpToolGateFacts
         ["logbook_dashboard"] = Role.Crew,
         ["logbook_search"] = Role.Crew,
         ["logbook_settings"] = Role.Crew,
+        ["list_spares"] = Role.Crew,
         ["visit_stats"] = Role.Owner,
         ["latest_visits"] = Role.Owner,
         // Test-only, in TestMcpHosts.cs: the tools above Public are the Owner-only visit tools and this one.

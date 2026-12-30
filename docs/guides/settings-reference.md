@@ -23,7 +23,7 @@ An anchor is the key in lower case with every character that is not a letter or 
 | [Advanced](#area-advanced) | 13 | 11 |
 | [About](#area-about) | 9 | 0 |
 
-Fixed constants that are not settings: [165 listed below](#constants-not-settings).
+Fixed constants that are not settings: [175 listed below](#constants-not-settings).
 
 ## Kinds
 
@@ -362,7 +362,7 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 
 These limits are **fixed in the code and are not settings**: the settings page does not show them, an owner cannot change them, and changing one is a code change. They are listed here so they can be tracked. Each value is read from the constant itself, so this list cannot drift. To list a new one, put `[FixedLimit(...)]` on the constant and run `NashaApp settings docs`.
 
-**165 constants.**
+**175 constants.**
 
 ### Privacy and public output
 
@@ -516,6 +516,16 @@ These limits are **fixed in the code and are not settings**: the settings page d
 | `ReadingLimits.MaxSeries` | 50 series | Most readings series one vessel may have |
 | `ReadingLimits.MaxUnitLength` | 10 characters | Longest unit of a readings series |
 | `ReadingLimits.MaxValue` | 100000000 | A counter reading must be below this value |
+| `SpareLimits.MaxChanges` | 10 changes | Changes kept on a spare |
+| `SpareLimits.MaxFits` | 100 characters | Longest fits text |
+| `SpareLimits.MaxLocation` | 80 characters | Longest spare location |
+| `SpareLimits.MaxName` | 100 characters | Longest spare name |
+| `SpareLimits.MaxNotes` | 2000 characters | Longest spare notes |
+| `SpareLimits.MaxPartNumber` | 60 characters | Longest part number |
+| `SpareLimits.MaxQuantity` | 100000 items | Most of one spare aboard |
+| `SpareLimits.MaxSpares` | 500 spares | Most spares aboard |
+| `SpareLimits.RecentlyUsedDays` | 30 days | Recently used window |
+| `SpareLimits.ToBuyPanel` | 50 spares | Spares in the To buy panel |
 
 ### Timeouts and retries
 

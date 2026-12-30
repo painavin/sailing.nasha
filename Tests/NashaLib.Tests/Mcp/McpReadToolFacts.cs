@@ -60,6 +60,7 @@ public class McpReadToolFacts
         ["logbook_dashboard"] = Role.Crew,
         ["logbook_search"] = Role.Crew,
         ["logbook_settings"] = Role.Crew,
+        ["list_spares"] = Role.Crew,
         ["visit_stats"] = Role.Owner,
         ["latest_visits"] = Role.Owner,
     };
@@ -385,6 +386,102 @@ public class McpReadToolFacts
                     )
                 )
         );
+    }
+
+    [Fact]
+    public async Task ListSparesAnswersWhatTheApiAnswersForEachRole()
+    {
+        await using McpTestHost server = await McpTestHost.StartAsync("web");
+        InventoryApi inventory = Api<InventoryApi>(server);
+        Result<SpareResponse> created = await inventory.CreateAsync(
+            PrincipalOf("owner"),
+            Vessels.Nasha,
+            new CreateSpareRequest("Impeller", "Engines", 1, 2),
+            default
+        );
+        Assert.True(created.IsSuccess);
+
+        await AssertSameForEveryRoleAsync(
+            server,
+            "list_spares",
+            null,
+            async principal =>
+                McpToolResults.From(
+                    await inventory.ListAsync(
+                        principal,
+                        Vessels.Nasha,
+                        null,
+                        null,
+                        default
+                    )
+                )
+        );
+        await AssertSameForEveryRoleAsync(
+            server,
+            "list_spares",
+            new() { ["view"] = "LowStock", ["q"] = "impeller" },
+            async principal =>
+                McpToolResults.From(
+                    await inventory.ListAsync(
+                        principal,
+                        Vessels.Nasha,
+                        "LowStock",
+                        "impeller",
+                        default
+                    )
+                )
+        );
+
+        await using McpClient crew = await server.ConnectAsync(
+            TestMcpTokens.Bearer(new McpTokenRequest { Roles = ["crew"] })
+        );
+        CallToolResult seen = await crew.CallToolAsync("list_spares");
+        Assert.True(seen.IsError != true);
+        Assert.Contains("Impeller", TextOf(seen), StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ListSparesRefusalsAndOtherVesselsAreErrors()
+    {
+        await using McpTestHost server = await McpTestHost.StartAsync("web");
+        InventoryApi inventory = Api<InventoryApi>(server);
+        await using McpClient owner = await server.ConnectAsync(
+            TestMcpTokens.Bearer(new McpTokenRequest { Roles = ["owner"] })
+        );
+
+        // A bad view is the API's own refusal, sent as an error result.
+        CallToolResult badView = await owner.CallToolAsync(
+            "list_spares",
+            new Dictionary<string, object?> { ["view"] = "Nonsense" }
+        );
+        CallToolResult badViewApi = McpToolResults.From(
+            await inventory.ListAsync(
+                PrincipalOf("owner"),
+                Vessels.Nasha,
+                "Nonsense",
+                null,
+                default
+            )
+        );
+        Assert.True(badView.IsError);
+        Assert.Equal(TextOf(badViewApi), TextOf(badView));
+
+        // Another vessel's id is not guessable: same answer as for no vessel.
+        CallToolResult other = await owner.CallToolAsync(
+            "list_spares",
+            new Dictionary<string, object?> { ["vesselId"] = "other-boat" }
+        );
+        CallToolResult otherApi = McpToolResults.From(
+            await inventory.ListAsync(
+                PrincipalOf("owner"),
+                "other-boat",
+                null,
+                null,
+                default
+            )
+        );
+        Assert.True(other.IsError);
+        Assert.Equal(TextOf(otherApi), TextOf(other));
     }
 
     [Fact]

@@ -31,7 +31,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 
 - [Public site](#public-site): landing page and Our Story, the Boat page, brand and themes, tabs and header, stats page, season timelapse, public site values, blog and journal, search engines and privacy policy
 - [Sign-in and roles](#sign-in-and-roles): sign-in and account, roles and area access, people administration
-- [Logbook](#logbook): projects tasks and notes, dashboard and search, photos and PDF attachments, equipment register, maintenance and renewals, crew onboarding
+- [Logbook](#logbook): projects tasks and notes, dashboard and search, photos and PDF attachments, equipment register, spares and inventory, maintenance and renewals, crew onboarding
 - [Location and passages](#location-and-passages): public passages and location privacy, GPS fix intake, passage log, Where we are, basemap and place names
 - [Alarms](#alarms): alarm delivery, alarm rules and escalation
 - [Boat devices](#boat-devices): NMEA 2000 connection, device gateway, boat check-in, Signal K data and charts, readings, remote commands and boat state, cameras
@@ -458,6 +458,15 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
   Libs/NashaApi/PublicFiles/
   Webs/NashaSite/src/lib/public-files.ts
   ```
+
+### Spares and inventory
+
+- **Status:** Built (2026-12-30) on the `demo/inventory` branch, not yet in `main` or deployed: the store, the five routes, the Inventory page and tab ([inventory](architecture/inventory/inventory.md)).
+- **Who sees it:** Crew, Lookout, Editor and Owner read; only Editor and Owner write (add, edit, delete, − / +, Bought, flag to buy), the Logbook area's hierarchy with no exception (Navin, 2026-12-30).
+- **What:** an Inventory tab beside Logbook, Projects and Maintenance: each spare has a location, the count on hand, a minimum, a part number, what it fits and a critical marker. Views: All items, **Low stock** (below the minimum), **To buy** (low stock plus anything flagged; Bought asks how many and adds them) and **Recently used** (the count went down in the last 30 days). The last 10 changes (who, when, by how much) show on each item.
+- **Why:** the boat needs to know what spares are aboard and what to buy before a passage (Navin, 2026-12-30). A new document type in the existing `logbook` container rather than a new container, so no Bicep change; the count changes by an amount so two phones never undo each other; no unit or supplier field, no managed location list and no link from a job to its parts, to keep it minimal.
+- **Design:** [inventory](architecture/inventory/inventory.md).
+- **Code:** `Libs/NashaLib/Inventory/`, `Libs/NashaApi/Inventory/`, `Apps/NashaWeb/Apis/Inventory/`, `Webs/NashaFn/Apis/Http/Inventory/` and `Webs/NashaSite/src/components/inventory/`.
 
 ### Equipment register
 
@@ -1043,7 +1052,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 
 ### AI assistant connector
 
-- **Status:** Built and in `main` (2026-12-30). The first five tools are deployed and confirmed by Navin in Claude.ai; the 14 read tools are in `main`, deploy not recorded. Nineteen read-only tools that forward to the site's API classes: `lifetime_stats`, `public_passages`, `list_posts`, `get_post`, `whoami`, `site_info`, `readings`, `timelapse_years`, `timelapse_year`, `latest_gps_fix` and `track_segments` (Crew and above get a position, nobody below does), the logbook and maintenance reads `list_projects`, `get_project`, `list_project_notes`, `logbook_dashboard`, `logbook_search` and `logbook_settings`, and the Owner's `visit_stats` and `latest_visits`. Each shows what the caller's role sees on the site. No alerts tool yet: no read API returns alerts. Write tools are planned, not built.
+- **Status:** Built and in `main` (2026-12-30). The first five tools are deployed and confirmed by Navin in Claude.ai; the 14 read tools are deployed and tested (Navin, 2026-12-30); `list_spares` is built. Twenty read-only tools that forward to the site's API classes: `lifetime_stats`, `public_passages`, `list_posts`, `get_post`, `whoami`, `site_info`, `readings`, `timelapse_years`, `timelapse_year`, `latest_gps_fix` and `track_segments` (Crew and above get a position, nobody below does), the logbook and maintenance reads `list_projects`, `get_project`, `list_project_notes`, `logbook_dashboard`, `logbook_search` and `logbook_settings`, the inventory read `list_spares`, and the Owner's `visit_stats` and `latest_visits`. Each shows what the caller's role sees on the site. No alerts tool yet: no read API returns alerts. Write tools are planned, not built.
 - **Who sees it:** any site user may connect (the public, that is a signed-in person with no role, and every role); each tool is gated by its roles (Navin, 2026-12-29).
 - **What:** An **MCP server** so assistants such as Claude can read the boat's data, logs and maintenance records (summaries, explaining alarms, flagging unusual readings overnight, logging boatyard invoices from photos). Lives in the `svnasha` tenant with `svnasha-web` as its server, so the site roles ride on its tokens; a token with no role is the Public caller. `tools/list` shows only the tools the caller's roles allow, a refused call looks like an unknown tool, and each call is audited. Built so far: the tools above, on NashaFn and NashaWeb, each calling the API class the site uses as the caller (the tool adds no rule); the role is the only gate, the registration has the one scope `mcp.access`.
   - Safety rules: **read-only by default**, each kind of change switched on separately per connected app.

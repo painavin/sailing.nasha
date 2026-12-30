@@ -145,6 +145,15 @@ public static class AuditActions
 
     public const string PostDelete = "post.delete";
 
+    // Spares: the fields changed; the count's change (use); a delete.
+    public const string InventoryCreate = "inventory.create";
+
+    public const string InventoryUpdate = "inventory.update";
+
+    public const string InventoryDelete = "inventory.delete";
+
+    public const string InventoryUse = "inventory.use";
+
     // A person document deleted by logbook reassign-person --retire-from.
     public const string PersonRetire = "person.retire";
 

@@ -157,6 +157,7 @@ internal static class Program
         // binds its request.
         app.UseApiNoStore();
         app.UseLogbookAccess();
+        app.UseInventoryAccess();
         app.UseNashaMcp();
         app.UseSite(SiteFiles.ResolveSiteRoot(options.SiteRoot));
         app.MapNashaApis(isLocal);

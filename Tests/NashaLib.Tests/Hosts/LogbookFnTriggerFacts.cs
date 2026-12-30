@@ -259,9 +259,10 @@ public class LogbookFnTriggerFacts
         );
 
     // The posts and readings routes share the vessel prefix; they are covered by
-    // the Content and Readings tests.
+    // the Content, Readings and Inventory tests.
     private static bool IsContentRoute(string route) =>
         route.EndsWith("/journal", StringComparison.Ordinal)
+        || route.Contains("/inventory", StringComparison.Ordinal)
         || route.Contains("/posts/", StringComparison.Ordinal)
         || route.Contains("/readings/", StringComparison.Ordinal);
 

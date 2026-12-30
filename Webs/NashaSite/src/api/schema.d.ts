@@ -404,6 +404,54 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/vessels/{vesselId}/inventory": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetInventory"];
+        put?: never;
+        post: operations["CreateSpare"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vessels/{vesselId}/inventory/{spareId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["UpdateSpare"];
+        post?: never;
+        delete: operations["DeleteSpare"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/vessels/{vesselId}/inventory/{spareId}/use": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["UseSpare"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/vessels/{vesselId}/journal": {
         parameters: {
             query?: never;
@@ -951,6 +999,20 @@ export interface components {
             /** Format: double */
             value: number | string;
         };
+        CreateSpareRequest: {
+            name: string;
+            category: string;
+            /** Format: int32 */
+            onHand: number | string;
+            /** Format: int32 */
+            minimum: number | string;
+            location?: null | string;
+            partNumber?: null | string;
+            fits?: null | string;
+            notes?: null | string;
+            critical?: boolean;
+            toBuy?: boolean;
+        };
         DashboardMoneyResponse: {
             currency: string;
             /** Format: double */
@@ -1005,6 +1067,22 @@ export interface components {
             errors?: {
                 [key: string]: string[];
             };
+        };
+        InventoryCounts: {
+            /** Format: int32 */
+            all: number | string;
+            /** Format: int32 */
+            lowStock: number | string;
+            /** Format: int32 */
+            toBuy: number | string;
+            /** Format: int32 */
+            recentlyUsed: number | string;
+        };
+        InventoryResponse: {
+            counts: components["schemas"]["InventoryCounts"];
+            items: components["schemas"]["SpareResponse"][];
+            toBuy: components["schemas"]["SpareResponse"][];
+            locations: string[];
         };
         JsonNode: unknown;
         LatestGpsFixResponse: {
@@ -1730,6 +1808,34 @@ export interface components {
             companions?: string[];
             companionLabel?: null | string;
         };
+        SpareChangeResponse: {
+            /** Format: date-time */
+            at: string;
+            by: null | string;
+            /** Format: int32 */
+            delta: number | string;
+        };
+        SpareResponse: {
+            id: string;
+            name: string;
+            category: string;
+            /** Format: int32 */
+            onHand: number | string;
+            /** Format: int32 */
+            minimum: number | string;
+            critical: boolean;
+            toBuy: boolean;
+            low: boolean;
+            /** Format: date-time */
+            updatedAt: string;
+            changes: components["schemas"]["SpareChangeResponse"][];
+            location?: null | string;
+            partNumber?: null | string;
+            fits?: null | string;
+            notes?: null | string;
+            /** Format: date-time */
+            lastUsedAt?: null | string;
+        };
         StartTestAlarmRequest: {
             /** @default false */
             confirm: boolean;
@@ -1824,6 +1930,17 @@ export interface components {
             type: string;
             coordinates: (number | string)[][];
         };
+        UpdateSpareRequest: {
+            name: string;
+            category: string;
+            /** Format: int32 */
+            minimum: number | string;
+            location?: null | string;
+            partNumber?: null | string;
+            fits?: null | string;
+            notes?: null | string;
+            critical?: boolean;
+        };
         UploadAttachmentRequest: {
             kind: components["schemas"]["NoteAttachmentKind"];
             fileName: string;
@@ -1850,6 +1967,11 @@ export interface components {
             blockUpload: boolean;
             /** Format: int32 */
             blockSizeBytes: number | string;
+        };
+        UseSpareRequest: {
+            /** Format: int32 */
+            delta?: null | number | string;
+            toBuy?: null | boolean;
         };
         /** @enum {unknown} */
         ValueSource: "Default" | "Detected" | "Owner";
@@ -3651,6 +3773,312 @@ export interface operations {
             };
             /** @description Not Found */
             404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetInventory: {
+        parameters: {
+            query?: {
+                view?: string;
+                q?: string;
+            };
+            header?: never;
+            path: {
+                vesselId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InventoryResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    CreateSpare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vesselId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateSpareRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpareResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    UpdateSpare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vesselId: string;
+                spareId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateSpareRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpareResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    DeleteSpare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vesselId: string;
+                spareId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    UseSpare: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vesselId: string;
+                spareId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UseSpareRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpareResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
                 headers: {
                     [name: string]: unknown;
                 };

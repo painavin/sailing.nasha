@@ -86,6 +86,7 @@ public static class NashaApiServices
         services.AddSingleton<MeApi>();
 
         services.AddSingleton<LogbookApi>();
+        services.AddSingleton<InventoryApi>();
         services.AddSingleton<ContentApi>();
         services.AddSingleton<ReadingsApi>();
         services.AddSingleton<TrackingApi>();

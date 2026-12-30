@@ -57,6 +57,7 @@ public class VisitBoundsFacts
     [InlineData("/")]
     [InlineData("/our-story/")]
     [InlineData("/journal/post/")]
+    [InlineData("/logbook/inventory/")]
     [InlineData("/logbook/project/")]
     [InlineData("/admin/")]
     public void AKnownPageKeepsItsOwnPath(string page)

@@ -1,7 +1,7 @@
 # Security model
 
 > Feature: [Roles and area access](../../features.md#roles-and-area-access), [Sign-in and account](../../features.md#sign-in-and-account), [Audit log](../../features.md#audit-log), [Hosting and cost](../../features.md#hosting-and-cost).
-> Last updated: 2026-12-30 (docs review: the site's address `www.svnasha.com`, closed item numbers removed, links and statuses corrected). Earlier: 2026-12-29 (the connector serves Public and every role, each tool gated by its roles; earlier: the connector needs a site role and an allowed client; a row for the AI assistant connector; earlier: 2026-12-21, the role order Public, Crew, Lookout, Editor, Owner; earlier: the Lookout's pages no longer name float plans; the Documents and Crew documents areas are gone; earlier: 2026-12-20; the cross-site check, section 6, with the cookie and header checks made on production on 2026-12-20; earlier 2026-12-15: moved here from the architecture overview: roles and area visibility, Azure access, deploys, local development and environments).
+> Last updated: 2026-12-30 (the Logbook row lists spares and inventory; docs review: the site's address `www.svnasha.com`, closed item numbers removed, links and statuses corrected). Earlier: 2026-12-29 (the connector serves Public and every role, each tool gated by its roles; earlier: the connector needs a site role and an allowed client; a row for the AI assistant connector; earlier: 2026-12-21, the role order Public, Crew, Lookout, Editor, Owner; earlier: the Lookout's pages no longer name float plans; the Documents and Crew documents areas are gone; earlier: 2026-12-20; the cross-site check, section 6, with the cookie and header checks made on production on 2026-12-20; earlier 2026-12-15: moved here from the architecture overview: roles and area visibility, Azure access, deploys, local development and environments).
 > The cross-cutting security rules. Sign-in and how roles reach the API are in [people](../people/people.md#5-sign-in-and-how-roles-reach-the-api); the boat token is in [boat check-in](../boat/boat-checkin.md); the stores are in [storage](storage.md).
 
 ## 1. Roles and visibility by area and role
@@ -25,7 +25,7 @@ Roles are the same on every vessel, so the simulated vessel's data follows them 
   | Area | Contents | Read | Edit | Route |
   |---|---|---|---|---|
   | Public | landing page, published blog and journal, the Boat page (equipment names and makes only, no serials, costs or locations aboard) | everyone | Editor, Owner | (none) |
-  | Logbook | projects, tasks, maintenance, equipment | Crew, Lookout, Editor, Owner | Editor, Owner | `/logbook*` (API: [logbook](../logbook/logbook.md)) |
+  | Logbook | projects, tasks, maintenance, equipment, spares and inventory | Crew, Lookout, Editor, Owner | Editor, Owner | `/logbook*` (API: [logbook](../logbook/logbook.md)) |
   | Money | budget, notes' costs, the computed total spent, invoice fields, purchase records | Editor, Owner | Editor, Owner | API fields only, left out of responses for other roles |
   | Admin | settings, alarm recipients | Owner | Owner | `/admin*` |
   | Content | blog, journal and recipe posts (`Area.Content`) | everyone, then each post's audience (see below) | Editor, Owner | API: [posts API](../content/post-api.md) |

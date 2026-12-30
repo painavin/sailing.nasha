@@ -39,6 +39,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using Microsoft.Extensions.Options;
+using NashaLib.Inventory;
 using NashaLib.Logbook;
 using NashaLib.Notify;
 using NashaLib.People;
@@ -179,6 +180,11 @@ public static class NashaStorageServices
         // Owner settings, one document per area in the same container.
         services.TryAddSingleton<ISettingsStore>(
             provider => new CosmosSettingsStore(
+                provider.GetRequiredService<ILogbookDocuments>()
+            )
+        );
+        services.TryAddSingleton<IInventoryStore>(
+            provider => new CosmosInventoryStore(
                 provider.GetRequiredService<ILogbookDocuments>()
             )
         );
@@ -392,6 +398,13 @@ public static class NashaStorageServices
                     provider.GetRequiredService<SqliteLogbookDocuments>()
                 )
                 : new InMemorySettingsStore()
+        );
+        services.TryAddSingleton<IInventoryStore>(provider =>
+            IsSqlite(provider)
+                ? new CosmosInventoryStore(
+                    provider.GetRequiredService<SqliteLogbookDocuments>()
+                )
+                : new InMemoryInventoryStore()
         );
         services.TryAddSingleton<IAuditLog>(provider =>
             IsSqlite(provider)

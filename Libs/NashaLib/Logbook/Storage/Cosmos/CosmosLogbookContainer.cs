@@ -425,6 +425,9 @@ internal sealed class CosmosLogbookContainer : ILogbookDocuments
                 "SELECT * FROM c ORDER BY c.id"
             ),
             LogbookQueryKind.Segments => BuildSegmentQuery(query),
+            LogbookQueryKind.Spares => new QueryDefinition(
+                "SELECT * FROM c WHERE c.type = @type"
+            ).WithParameter("@type", "spare"),
             LogbookQueryKind.Children => new QueryDefinition(
                 "SELECT c.id FROM c WHERE (c.type = @task OR c.type = @note) AND c.projectId = @projectId"
             )

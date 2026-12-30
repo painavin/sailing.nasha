@@ -1,7 +1,7 @@
 # AI assistant connector (MCP)
 
 > Feature: [AI assistant connector](../../features.md#ai-assistant-connector).
-> Last updated: 2026-12-30 (`sailingnasha.com` is a second name). Nineteen read-only tools that forward to the site's API classes ([the tools](mcp-tools.md)), every tool gated by the caller's site roles; in the svnasha tenant. The first five tools are deployed and confirmed in Claude.ai; the 14 read tools are in `main`, deploy not recorded.
+> Last updated: 2026-12-30 (`sailingnasha.com` is a second name). Twenty read-only tools that forward to the site's API classes ([the tools](mcp-tools.md)), every tool gated by the caller's site roles; in the svnasha tenant. The first five tools are deployed and confirmed in Claude.ai; the 14 read tools are deployed and tested (Navin, 2026-12-30); `list_spares` is built.
 
 An MCP server so an assistant such as Claude can call tools on the site. The tools forward to the API classes the site uses ([mcp-tools](mcp-tools.md)); the connector adds the sign-in, the token check, hosting on both hosts, the role gate and the audit.
 
@@ -27,9 +27,10 @@ An MCP server so an assistant such as Claude can call tools on the site. The too
 | `timelapse_years`, `timelapse_year` | Public | The season timelapse data, no video. |
 | `latest_gps_fix`, `track_segments` | the API's (Crew and above) | The newest GPS fix and the track. |
 | `list_projects`, `get_project`, `list_project_notes`, `logbook_dashboard`, `logbook_search`, `logbook_settings` | the API's | The logbook and maintenance (`kind=Maintenance`). |
+| `list_spares` | the API's (Crew and above) | The spares and supplies, read only. |
 | `visit_stats`, `latest_visits` | the API's (Owner) | The visit counts. |
 
-Each tool forwards to its API class as the caller and mirrors the API's arguments, limits and errors; what comes back depends on the caller's roles as on the site. All the rules are in [mcp-tools](mcp-tools.md). Code: `McpDataTools.cs`, `McpPostTools.cs`, `McpWhoAmITool.cs`, `McpSiteTools.cs`, `McpReadingsTools.cs`, `McpTrackingTools.cs`, `McpLogbookTools.cs`, `McpVisitTools.cs`, `McpToolCalls.cs`, `McpPrincipal.cs`, `McpToolResults.cs`, the claim reading in `McpScopes.cs`.
+Each tool forwards to its API class as the caller and mirrors the API's arguments, limits and errors; what comes back depends on the caller's roles as on the site. All the rules are in [mcp-tools](mcp-tools.md). Code: `McpDataTools.cs`, `McpPostTools.cs`, `McpWhoAmITool.cs`, `McpSiteTools.cs`, `McpReadingsTools.cs`, `McpTrackingTools.cs`, `McpLogbookTools.cs`, `McpInventoryTools.cs`, `McpVisitTools.cs`, `McpToolCalls.cs`, `McpPrincipal.cs`, `McpToolResults.cs`, the claim reading in `McpScopes.cs`.
 
 **Adding a real tool later:** add a method to a class marked `[McpServerToolType]` in `Libs/NashaApi/Mcp/`, register the class with `WithTools<T>()` in `McpServices.AddNashaMcp`, declare `[McpToolAccess(area, lowest role)]` on the method (section 7); there is no per-tool scope check, the role is the gate. A tool that reads or writes data also applies the area's own role rules from [security](security.md) to what it returns; the gate only decides who may use the tool at all.
 

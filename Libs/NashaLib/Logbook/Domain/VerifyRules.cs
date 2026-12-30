@@ -63,6 +63,7 @@ public static class VerifyRules
         // (TestAlarmRecord); a Domain file cannot name those types.
         "setting",
         "test-alarm",
+        "spare",
     ];
 
     // No longer written (computed at request time); an old stored one is

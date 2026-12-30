@@ -1,0 +1,67 @@
+/*
+ * Module Name
+ *
+ *      McpInventoryTools.cs
+ *
+ * Reference
+ *
+ *      docs/architecture/common/mcp-tools.md section 2
+ *      docs/architecture/inventory/inventory.md section 5
+ *
+ * Abstract
+ *
+ *      The inventory read: forwards to InventoryApi as the caller.
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+using System.ComponentModel;
+using System.Threading;
+using System.Threading.Tasks;
+using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
+using NashaApi.Apis;
+using NashaLib.Common;
+using Role = NashaLib.Common.Role;
+
+namespace NashaApi.Mcp;
+
+[McpServerToolType]
+public sealed class McpInventoryTools(InventoryApi inventoryApi)
+{
+    [
+        McpServerTool(Name = "list_spares", ReadOnly = true),
+        McpToolAccess(McpToolAreas.Connector, Role.Crew),
+        Description(
+            "The boat's spares and supplies as JSON: counts (all, "
+                + "lowStock, toBuy, recentlyUsed), the items (name, "
+                + "category, onHand, minimum, location, part number, "
+                + "fits, critical, toBuy, lowStock and the last 10 "
+                + "changes), the To buy list and the known locations. "
+                + "view is All (default), LowStock, ToBuy or "
+                + "RecentlyUsed; q searches the items. vesselId "
+                + "defaults to 'nasha'. Read only: it never changes "
+                + "stock."
+        )
+    ]
+    public Task<CallToolResult> ListSpares(
+        RequestContext<CallToolRequestParams> context,
+        CancellationToken cancellationToken,
+        string? vesselId = null,
+        string? view = null,
+        string? q = null
+    ) =>
+        McpToolCalls.AsCallerAsync(context, async principal =>
+            McpToolResults.From(
+                await inventoryApi.ListAsync(
+                    principal,
+                    vesselId ?? Vessels.Nasha,
+                    view,
+                    q,
+                    cancellationToken
+                )
+            )
+        );
+}

@@ -1,0 +1,32 @@
+---
+/*
+ * Module Name
+ *
+ *      inventory.astro
+ *
+ * Reference
+ *
+ *      docs/architecture/inventory/inventory.md section 7
+ *
+ * Abstract
+ *
+ *      The Inventory tab of the logbook, built with no data: the island
+ *      fetches everything from the API after sign-in (Crew and up).
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import InventoryPage from '../../components/inventory/InventoryPage';
+import '../../components/logbook/project/logbook.css';
+import '../../components/inventory/inventory.css';
+---
+
+<BaseLayout
+  title="Inventory · Logbook · SV Nasha"
+  description="SV Nasha's logbook: the spares and supplies aboard, for the crew."
+>
+  <InventoryPage client:load />
+</BaseLayout>

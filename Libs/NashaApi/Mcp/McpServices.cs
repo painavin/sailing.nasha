@@ -66,6 +66,7 @@ public static class McpServices
             .WithTools<McpReadingsTools>()
             .WithTools<McpTrackingTools>()
             .WithTools<McpLogbookTools>()
+            .WithTools<McpInventoryTools>()
             .WithTools<McpVisitTools>()
             .WithRequestFilters(filters =>
                 filters

@@ -101,6 +101,9 @@ internal enum LogbookQueryKind
     // Track segments (type "segment") overlapping [From, Until), oldest start
     // first.
     Segments,
+
+    // Every spare (type "spare") of the vessel, in no particular order.
+    Spares,
 }
 
 // Filter narrows Projects (also counted) and ProjectRows; ProjectIds names the

@@ -1,0 +1,196 @@
+/*
+ * Inventory page (docs/architecture/inventory/inventory.md section 7). It
+ * builds on the logbook's tokens and classes (logbook.css).
+ */
+
+/* The Inventory link in the Logbook switch looks like its radio labels. */
+.lb-seg a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  border-radius: 999px;
+  color: var(--nasha-ink-muted);
+  font-weight: 600;
+  text-decoration: none;
+}
+.lb-seg a[aria-current='page'] {
+  background: var(--nasha-ink);
+  color: var(--nasha-page);
+}
+.lb-seg a:focus-visible {
+  outline: 3px solid var(--nasha-accent);
+  outline-offset: 2px;
+}
+@media (max-width: 420px) {
+  .lb-seg a {
+    padding: 0 0.7rem;
+  }
+}
+
+/*
+ * Four parts (Logbook, Projects, Maintenance, Inventory) do not fit a phone,
+ * so the "Logbook" legend, which the h1 already says, is dropped from view.
+ */
+@media (max-width: 520px) {
+  .lb-seg-tabs legend {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+    padding: 0;
+  }
+}
+
+.inv-tiles {
+  grid-template-columns: repeat(2, 1fr);
+}
+@media (min-width: 760px) {
+  .inv-tiles {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+.inv-split {
+  display: grid;
+  gap: 1.25rem;
+}
+@media (min-width: 1100px) {
+  .inv-split {
+    grid-template-columns: minmax(0, 1fr) 20rem;
+    align-items: start;
+  }
+}
+.inv-empty {
+  padding: 1rem;
+  color: var(--nasha-ink-muted);
+}
+.inv-stepper {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.lb-root .lb-btn.inv-step {
+  min-width: 2.75rem;
+  padding: 0;
+  font-size: 1.25rem;
+  line-height: 1;
+}
+.inv-n {
+  min-width: 2rem;
+  text-align: center;
+  font-weight: 700;
+  font-size: 1rem;
+  font-variant-numeric: tabular-nums;
+}
+.inv-low,
+.inv-critical {
+  display: inline-block;
+  margin-left: 0.5rem;
+  padding: 0 0.45rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  border: 1px solid var(--nasha-ink);
+  color: var(--nasha-ink);
+}
+.inv-low {
+  background: var(--nasha-ink);
+  color: var(--nasha-page);
+}
+.inv-part {
+  display: block;
+}
+.inv-tobuy-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.inv-tobuy-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.7rem 1rem;
+  border-bottom: 1px solid var(--nasha-line);
+}
+.inv-tobuy-name {
+  display: grid;
+  font-weight: 600;
+}
+.inv-history {
+  margin: 0;
+  padding-left: 1.25rem;
+  font-size: 0.875rem;
+}
+.inv-history-h {
+  font-size: 1rem;
+}
+.lb-root .lb-btn.inv-delete {
+  margin-left: auto;
+}
+
+/* On a phone each row is a card: name, the count with its buttons, details. */
+@media (max-width: 759px) {
+  .lb-table.inv-table tbody tr {
+    grid-template-columns: 1fr auto;
+  }
+  .inv-c-name,
+  .inv-c-stock {
+    grid-column: 1 / -1;
+  }
+  .inv-c-where,
+  .inv-c-min,
+  .inv-c-fits {
+    grid-column: 1 / -1;
+    font-size: 0.8125rem;
+    color: var(--nasha-ink-muted);
+  }
+  .inv-c-where:empty,
+  .inv-c-fits:empty {
+    display: none;
+  }
+  .inv-c-where::before,
+  .inv-c-min::before,
+  .inv-c-fits::before {
+    content: attr(data-label) ': ';
+  }
+  .inv-c-when {
+    display: none;
+  }
+  .inv-c-edit {
+    grid-column: 1 / -1;
+    justify-self: start;
+  }
+}
+
+.inv-head-spacer {
+  visibility: hidden;
+}
+.inv-head-spacer span {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.75rem;
+  padding: 0 1rem;
+  font-weight: 600;
+}
+@media (max-width: 640px) {
+  .inv-head-spacer {
+    display: none;
+  }
+}
+
+.inv-details {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0 0 1rem;
+}
+.inv-details dt {
+  color: var(--nasha-ink-muted);
+  font-size: 0.875rem;
+}
+.inv-details dd {
+  margin: 0;
+}

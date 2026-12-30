@@ -454,6 +454,7 @@ internal sealed class SqliteLogbookDocuments : ILogbookDocuments
             [
                 NashaLib.Tracking.Segment.DocumentType,
             ],
+            LogbookQueryKind.Spares => ["spare"],
             _ => throw new ArgumentOutOfRangeException(
                 nameof(query),
                 query.Kind,

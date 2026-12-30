@@ -79,6 +79,7 @@ public sealed class RunLockArchitectureFacts
                 "The assistant connector: MCP calls; the ping tools change nothing.",
             ["ClientLogApi"] = "The browser's error log; no segment.",
             ["LogbookRoutes"] = "Projects, tasks, notes and attachments.",
+            ["InventoryRoutes"] = "Spares and their counts; no segment.",
             ["RolesApi"] = "Asks for the caller's roles; writes nothing.",
             ["VisitsRoutes"] = "The visit beacon; no segment.",
             ["LocalMediaEndpoints.cs"] = "Local-only photo upload.",

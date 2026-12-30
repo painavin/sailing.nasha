@@ -448,6 +448,7 @@ internal sealed class FakeLogbookDocuments : ILogbookDocuments
             or LogbookQueryKind.NoteSearchRows => ["note"],
             LogbookQueryKind.People => ["person"],
             LogbookQueryKind.Segments => ["segment"],
+            LogbookQueryKind.Spares => ["spare"],
             _ => ["task", "note"],
         };
         return _documents
@@ -463,7 +464,8 @@ internal sealed class FakeLogbookDocuments : ILogbookDocuments
                     LogbookQueryKind.People
                     or LogbookQueryKind.All
                     or LogbookQueryKind.TasksOfVessel
-                    or LogbookQueryKind.NoteSearchRows => true,
+                    or LogbookQueryKind.NoteSearchRows
+                    or LogbookQueryKind.Spares => true,
                     LogbookQueryKind.Segments => (
                         query.From is not { } from
                         || (long)stored.Body["end"]!

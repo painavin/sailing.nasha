@@ -159,6 +159,7 @@ public static class ApiEndpoints
 
         api.MapVisitsApis();
         api.MapLogbookApis();
+        api.MapInventoryApis();
         api.MapContentApis();
         api.MapReadingsApis();
         api.MapTrackingApis();

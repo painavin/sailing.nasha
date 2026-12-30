@@ -819,7 +819,7 @@ function ListHeading({
     <div className="lb-head">
       <div>
         <h1 className="sr-only">Logbook</h1>
-        <fieldset className="lb-seg lb-big">
+        <fieldset className="lb-seg lb-big lb-seg-tabs">
           <legend>Logbook</legend>
           {SECTIONS.map((entry) => (
             <label key={entry.id}>
@@ -835,6 +835,7 @@ function ListHeading({
               {entry.label}
             </label>
           ))}
+          <a href="/logbook/inventory/">Inventory</a>
         </fieldset>
         {kind === 'Maintenance' && settings?.canEdit === true && (
           <AddReadingButton

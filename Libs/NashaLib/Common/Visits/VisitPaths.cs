@@ -44,6 +44,7 @@ public static class VisitPaths
         "/locker/",
         "/locker/guide/",
         "/logbook/",
+        "/logbook/inventory/",
         "/logbook/project/",
         "/our-story/",
         "/privacy/",

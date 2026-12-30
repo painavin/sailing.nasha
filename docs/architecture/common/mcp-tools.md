@@ -1,17 +1,17 @@
 # AI assistant connector: the tools
 
 > Feature: [AI assistant connector](../../features.md#ai-assistant-connector).
-> Last updated: 2026-12-30 (the planning sections 8 and 9 are removed; the read tools for site info, readings, timelapse, position, logbook, maintenance and visits). Built; the first five tools are deployed, the 14 read tools are in `main` (deploy not recorded). The connector itself (sign-in, token check, role gate, audit) is in [mcp-connector](mcp-connector.md).
+> Last updated: 2026-12-30 (`list_spares` added; the planning sections 8 and 9 are removed; the read tools for site info, readings, timelapse, position, logbook, maintenance and visits). Built; the first five tools are deployed, the 14 read tools are deployed and tested (Navin, 2026-12-30); `list_spares` is built. The connector itself (sign-in, token check, role gate, audit) is in [mcp-connector](mcp-connector.md).
 
 The tools. Each one **forwards the call to the API class the site already uses and mirrors that API exactly**: the same parameters, the same limits, the same answer for the caller's roles. A tool adds no rule and removes none.
 
 ## 1. Design in short
 
-- **Nineteen read tools:** the five first ones (`lifetime_stats`, `public_passages`, `list_posts`, `get_post`, `whoami`) and fourteen more by area (section 2). `ping` and `ping_crew` are removed. No tool writes.
+- **Twenty read tools:** the five first ones (`lifetime_stats`, `public_passages`, `list_posts`, `get_post`, `whoami`) and fifteen more by area (section 2). All 14 first read tools are deployed and tested (Navin, 2026-12-30); `list_spares` is new. `ping` and `ping_crew` are removed. No tool writes.
 - **One tool, one API call.** A tool method turns its arguments into the API's own request record, calls the API class and returns the API's own response record as JSON text. No second role layer and no filtering of our own.
 - **Who is calling** comes from the token: a small adapter, `McpPrincipal`, builds the `NashaPrincipal` the API classes already take, from `oid` and `roles` (section 3). The API class's `RoleGuard` does the checks, so an Owner in a Claude chat gets what the site shows an Owner, and a person with no role gets what the site shows a signed-in person with no role.
 - **Same parameters as the routes.** `list_posts` takes `kind`, `excludeKind`, `state`, `cursor` and `limit` like `GET vessels/{vesselId}/journal`; paging is the API's opaque cursor, so a caller pages as the site does.
-- **The gate stays as a first filter.** `McpToolGate` still hides tools the caller's roles cannot use and audits every call (`mcp.tool-call`). Each tool is declared with the lowest role its API allows: the visit tools Owner, the position and logbook tools Crew, the rest Public. Below that role the tool is hidden and a call is "Unknown tool"; at or above it the API still decides what comes back, including money (Editor and Owner) and its own refusals.
+- **The gate stays as a first filter.** `McpToolGate` still hides tools the caller's roles cannot use and audits every call (`mcp.tool-call`). Each tool is declared with the lowest role its API allows: the visit tools Owner, the position, logbook and spares tools Crew, the rest Public. Below that role the tool is hidden and a call is "Unknown tool"; at or above it the API still decides what comes back, including money (Editor and Owner) and its own refusals.
 - **Each person has their own rate bucket.** The API classes limit by a client key. The tool passes the caller's `oid` as the key, so the limits that already exist (public stats, public passages) apply per person, not to every Claude user at once.
 
 ## 2. The tools
@@ -35,6 +35,7 @@ The tools. Each one **forwards the call to the API class the site already uses a
 | `logbook_dashboard` | `LogbookApi.GetDashboardAsync` (`GET vessels/{v}/logbook/dashboard`) | `vesselId`, `kind` | Crew (the logbook area's read role; the gate hides it below Crew) |
 | `logbook_search` | `LogbookApi.SearchAsync` (`GET vessels/{v}/logbook/search`) | `vesselId`, `q`, `kind` | Crew (the logbook area's read role; the gate hides it below Crew) |
 | `logbook_settings` | `LogbookApi.GetSettingsAsync` (`GET vessels/{v}/logbook/settings`) | `vesselId` | Crew (the logbook area's read role; the gate hides it below Crew) |
+| `list_spares` | `InventoryApi.ListAsync` (`GET vessels/{v}/inventory`) | `vesselId`, `view` (All, LowStock, ToBuy, RecentlyUsed), `q` | Crew (the logbook area's read role; the gate hides it below Crew). Never changes stock; no write or use tool |
 | `visit_stats` | `VisitStatsApi.GetAsync` (`GET /api/stats/visits`) | none | Owner (the gate hides it below Owner; the API also says not found) |
 | `latest_visits` | `VisitStatsApi.GetLatestAsync` (`GET /api/stats/visits/latest`) | `before` | Owner (as above) |
 
@@ -89,6 +90,7 @@ No new rule. The matrix is the API's, as the site shows it (areas in [security](
 | `timelapse_years`, `timelapse_year` | the public view | the API's | the API's | the API's | the API's |
 | `latest_gps_fix`, `track_segments` | not listed | the API's | the API's | the API's | the API's |
 | logbook tools | not listed | read | read | read, Money visible | read, Money visible |
+| `list_spares` | not listed | read | read | read | read |
 | `visit_stats`, `latest_visits` | not listed | not listed | not listed | not listed | the counts |
 
 The rows for `list_posts` and `get_post` are whatever `PostRules` says; the tests (section 7) compare each answer with the API's, so this table cannot drift.
@@ -123,6 +125,7 @@ Libs/NashaApi/Mcp/McpSiteTools.cs        site_info
 Libs/NashaApi/Mcp/McpReadingsTools.cs    readings
 Libs/NashaApi/Mcp/McpTrackingTools.cs    timelapse_years, timelapse_year, latest_gps_fix, track_segments
 Libs/NashaApi/Mcp/McpLogbookTools.cs     the six logbook and maintenance reads
+Libs/NashaApi/Mcp/McpInventoryTools.cs   the spares read (`list_spares`)
 Libs/NashaApi/Mcp/McpVisitTools.cs       visit_stats, latest_visits
 Libs/NashaApi/Mcp/McpPingTools.cs        deleted
 Libs/NashaApi/Mcp/McpServices.cs         WithTools for the new classes
@@ -134,7 +137,7 @@ The tool classes take the API classes by constructor injection (the SDK resolves
 
 - `McpPrincipalFacts`: oid and roles to principal; no role is Guest alone; a bad oid is refused; unknown role names dropped.
 - `McpToolFacts`, on both hosts with signed test tokens, a seeded post store (a public, a crew, a private-audience and a draft post): for each of Guest, Crew, Lookout, Editor and Owner, the tool's answer equals the API class's answer for the same principal (`list_posts` with a cursor page and `limit`; `get_post` for each post; `state` refused below Editor; a hidden post is not found; `lifetime_stats`, `public_passages`, `whoami`).
-- `McpReadToolFacts`, one test per area on a test host: for each of Guest, Crew, Lookout, Editor and Owner the tool's text and `isError` equal what the API class answers for the same principal (site info, readings with and without a series, timelapse, position and segments with a seeded GPS fix, the logbook tools on a seeded project, visits); a caller below a tool's lowest role does not see the tool and a call is "Unknown tool" (position and logbook below Crew, visits below Owner); the readings and site limiters are keyed on the caller's `oid`.
+- `McpReadToolFacts`, one test per area on a test host: for each of Guest, Crew, Lookout, Editor and Owner the tool's text and `isError` equal what the API class answers for the same principal (site info, readings with and without a series, timelapse, position and segments with a seeded GPS fix, the logbook tools on a seeded project, `list_spares` on a seeded spare (an unknown view and an unknown vessel are error results), visits); a caller below a tool's lowest role does not see the tool and a call is "Unknown tool" (position and logbook below Crew, visits below Owner); the readings and site limiters are keyed on the caller's `oid`.
 - An API error comes back as `isError` with the API's message and nothing more.
 - The two limiters key on the caller: two different people do not share a bucket.
 - `McpToolGateFacts` and `McpConnectorFacts`: the matrix names every tool and calls each one the caller may use (an API refusal is a tool error, not an exception) (`ping` and `ping_crew` out; a test-only Crew tool stays for the gate); `whoami`'s text assertions move to the `MeResponse` shape; every tool still declares `McpToolAccess`; every call is still audited.
