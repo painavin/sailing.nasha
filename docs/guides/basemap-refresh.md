@@ -1,6 +1,6 @@
 # Refreshing the basemap, GeoNames and Seamap files
 
-> Last updated: 2026-12-20 (the .nasha-data paths follow its folder layout). A checklist for the recurring chore. The reasons, the URL contract and the file formats are in [basemap and places](../architecture/mapping/basemap-and-places.md); this guide has the commands and nothing else.
+> Last updated: 2026-12-30 (the runbook user agent names `svnasha.com`; earlier: 2026-12-20, the .nasha-data paths follow its folder layout). A checklist for the recurring chore. The reasons, the URL contract and the file formats are in [basemap and places](../architecture/mapping/basemap-and-places.md); this guide has the commands and nothing else.
 
 Do it when a newer map, place-name or seamark file is wanted. All three go into the private `basemap` container of `svnashastorage`, under a **dated name**, and the Owner chooses the file in Settings. Nothing changes in Bicep.
 
@@ -115,7 +115,7 @@ GeoNames is CC BY 4.0: any page that shows a name from the file must credit GeoN
    ```
 2. Check it exists and its size (the `User-Agent` is required by Open Waters); expect `200`, `accept-ranges` and about 30 GB:
    ```bash
-   curl -sIL -A "svnasha-runbook/1.0 (https://sailingnasha.com)" "https://tiles.openwaters.io/seamap/$src.pmtiles" | grep -i -E "^HTTP|content-length|accept-ranges"
+   curl -sIL -A "svnasha-runbook/1.0 (https://svnasha.com)" "https://tiles.openwaters.io/seamap/$src.pmtiles" | grep -i -E "^HTTP|content-length|accept-ranges"
    ```
 3. Start the copy (returns at once):
    ```bash

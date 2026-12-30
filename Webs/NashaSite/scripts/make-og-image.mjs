@@ -49,7 +49,7 @@ const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" v
   </g>
   <text x="440" y="300" font-family="${font}" font-size="128" font-weight="700" fill="#ffffff">SV Nasha</text>
   <text x="444" y="370" font-family="${font}" font-size="40" fill="${paleBlue}">Lagoon 42 sailing catamaran</text>
-  <text x="444" y="430" font-family="${font}" font-size="32" fill="${paleBlue}">sailingnasha.com</text>
+  <text x="444" y="430" font-family="${font}" font-size="32" fill="${paleBlue}">svnasha.com</text>
 </svg>`;
 
 await mkdir('public/og', { recursive: true });

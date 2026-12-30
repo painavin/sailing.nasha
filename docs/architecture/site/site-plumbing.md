@@ -1,7 +1,7 @@
 # SV Nasha: site plumbing (SEO, link previews, security headers, analytics)
 
 > Feature: [Search engines and privacy policy](../../features.md#search-engines-and-privacy-policy), [Domain and email](../../features.md#domain-and-email).
-> Last updated: 2026-12-30 (docs review: the site's address `www.svnasha.com`, closed item numbers removed, links and statuses corrected). Earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; earlier: the /documents route rules are gone; earlier: 2026-12-17; section 4: the visit beacon is built; 2026-12-15 second domain; earlier: 2026-12-09).
+> Last updated: 2026-12-30 (the code's own address is `www.svnasha.com`; docs review: the site's address `www.svnasha.com`, closed item numbers removed, links and statuses corrected). Earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; earlier: the /documents route rules are gone; earlier: 2026-12-17; section 4: the visit beacon is built; 2026-12-15 second domain; earlier: 2026-12-09).
 > How the public site is found, previewed, cached and protected. The front-end stack is in [tech-stack §3](../tech-stack.md#3-front-end). All paths below are under `Webs/NashaSite/`.
 
 ## 1. Canonical addresses
@@ -40,7 +40,7 @@ The built pages are checked as a whole by `dist-tests/built-pages.test.ts` ([dev
 
 **Default share image:** `public/og/default.png` (1200×630, about 25 KB).
 
-- It's drawn as an SVG in `scripts/make-og-image.mjs` (navy-to-indigo gradient, a teal wave, the favicon's sail emblem, "SV Nasha", "Lagoon 42 sailing catamaran", "sailingnasha.com") and rendered with sharp, with no outside service.
+- It's drawn as an SVG in `scripts/make-og-image.mjs` (navy-to-indigo gradient, a teal wave, the favicon's sail emblem, "SV Nasha", "Lagoon 42 sailing catamaran", "svnasha.com") and rendered with sharp, with no outside service.
 - Re-run `node scripts/make-og-image.mjs` from `Webs/NashaSite` after the brand tokens or wordmark change.
 - It uses system fonts until Stream B's web fonts exist.
 

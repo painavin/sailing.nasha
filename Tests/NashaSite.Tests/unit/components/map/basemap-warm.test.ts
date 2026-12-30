@@ -26,7 +26,7 @@ import {
 import { registerArchive } from '@site/components/map/pmtiles-registry';
 import { resetPublicFilesCache } from '@site/lib/public-files';
 
-const AZURE_PAGE = 'https://www.sailingnasha.com/where-we-are/';
+const AZURE_PAGE = 'https://www.svnasha.com/where-we-are/';
 const LOCAL_PAGE = 'http://localhost:7180/where-we-are/';
 const TOKEN = 'sv=2024-11-04&spr=https&sr=c&sp=r&sig=made-up';
 
@@ -132,9 +132,7 @@ afterEach(() => {
 describe('shouldPreconnect', () => {
   it('connects to the blob host from the live site, never from the same origin or a local host', () => {
     expect(shouldPreconnect(BASEMAP_PRECONNECT_ORIGIN, AZURE_PAGE)).toBe(true);
-    expect(shouldPreconnect('https://www.sailingnasha.com', AZURE_PAGE)).toBe(
-      false,
-    );
+    expect(shouldPreconnect('https://www.svnasha.com', AZURE_PAGE)).toBe(false);
     expect(shouldPreconnect(BASEMAP_PRECONNECT_ORIGIN, LOCAL_PAGE)).toBe(false);
     expect(
       shouldPreconnect(BASEMAP_PRECONNECT_ORIGIN, 'http://127.0.0.1:7180/'),

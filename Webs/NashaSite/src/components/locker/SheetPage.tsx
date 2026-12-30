@@ -54,7 +54,7 @@ function readSearch(): string {
   return window.location.search;
 }
 
-export const SHEET_FOOTER = 'sailingnasha.com · Keep this sheet aboard';
+export const SHEET_FOOTER = 'svnasha.com · Keep this sheet aboard';
 
 export default function SheetPage({ api: given }: SheetPageProps) {
   const scope = useMemo(() => createRequestScope(), []);

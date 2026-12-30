@@ -19,8 +19,8 @@ SUBSCRIPTION="sub-free"
 RESOURCE_GROUP="svnasha-rg"
 SITE_NAME="svnasha-swa"
 FN_NAME="svnasha-fn"
-LIVE_URL="https://www.sailingnasha.com/"
-HEALTH_URL="https://www.sailingnasha.com/api/health"
+LIVE_URL="https://www.svnasha.com/"
+HEALTH_URL="https://www.svnasha.com/api/health"
 HEALTH_WAIT_SECONDS=60
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"

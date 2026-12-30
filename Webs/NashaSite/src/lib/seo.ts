@@ -20,9 +20,9 @@
  *
  */
 
-// svnasha.com serves the same pages, so every canonical URL and sitemap entry
-// uses this host, not the request host.
-export const SITE_URL = 'https://www.sailingnasha.com';
+// sailingnasha.com serves the same pages, so every canonical URL and sitemap
+// entry uses this host, not the request host.
+export const SITE_URL = 'https://www.svnasha.com';
 export const SITE_NAME = 'SV Nasha';
 
 export const DEFAULT_SHARE_IMAGE = {

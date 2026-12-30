@@ -136,7 +136,7 @@ The key is a user-delegation key, which `svnasha-fn`'s Storage Blob Data Owner o
 
 - **A SAS can't limit a file's size**, so the size is checked at `complete` and a file over the limit is deleted there.
 - A Pending file nobody completes is removed by `NashaApp logbook clean-pending` (a dry run unless `--apply`; no timer runs it).
-- The blob service's CORS rule (`Infra/modules/storage.bicep`) allows PUT, GET, HEAD and OPTIONS with the `x-ms-*`, `content-type`, `range` and conditional headers from `https://www.sailingnasha.com` and `https://sailingnasha.com` only (`http://localhost:7180` only when `allowLocalhostMediaCors` is set, which is never in production).
+- The blob service's CORS rule (`Infra/modules/storage.bicep`) allows PUT, GET, HEAD and OPTIONS with the `x-ms-*`, `content-type`, `range` and conditional headers from `https://www.sailingnasha.com` and `https://sailingnasha.com`, and from `https://www.svnasha.com` and `https://svnasha.com` when the second domain is live (`extraDomainLive`), and from nowhere else (`http://localhost:7180` only when `allowLocalhostMediaCors` is set, which is never in production).
 - Deleting a note or project deletes its blobs afterwards; a failure there is logged (ids only) and leaves orphaned blobs rather than failing a delete whose data is already gone.
 
 ### The audit container's retention

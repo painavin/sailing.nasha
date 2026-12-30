@@ -35,7 +35,7 @@ async function run(options: {
     () => ticks.shift() ?? 0,
   );
   const request = new Request(
-    'https://sailingnasha.com/api/vessels/nasha/projects?cursor=secret',
+    'https://svnasha.com/api/vessels/nasha/projects?cursor=secret',
     {
       method: 'get',
     },
@@ -106,7 +106,7 @@ describe('reportingMiddleware', () => {
       (event) => reports.push(event),
       () => 2000,
     );
-    const request = new Request('https://sailingnasha.com/api/x', {
+    const request = new Request('https://svnasha.com/api/x', {
       method: 'post',
     });
 

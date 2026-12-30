@@ -62,11 +62,11 @@ try {
     Invoke-NashaApp @('tracking', 'stats', '--apply', '--env', 'prod')
 
     Step '4. Check the public answers (counts only)'
-    $passages = Invoke-RestMethod 'https://www.sailingnasha.com/api/public/passages'
+    $passages = Invoke-RestMethod 'https://www.svnasha.com/api/public/passages'
     $passageCount = @($passages.features).Count
     $stayCount = @($passages.stays).Count
     Write-Host "   public passages: $passageCount, public stays: $stayCount"
-    $stats = Invoke-RestMethod 'https://www.sailingnasha.com/api/stats/lifetime'
+    $stats = Invoke-RestMethod 'https://www.svnasha.com/api/stats/lifetime'
     Write-Host ("   nights: anchor {0}, mooring {1}, marina {2}" -f $stats.nightsAtAnchor, $stats.nightsOnMooring, $stats.nightsInMarina)
     Write-Host ""; Write-Host "Done." -ForegroundColor Green
 }

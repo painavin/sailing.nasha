@@ -592,7 +592,7 @@ describe('project page', () => {
   });
 
   it('goes back through history only when it came from the list', () => {
-    const origin = 'https://www.sailingnasha.com';
+    const origin = 'https://www.svnasha.com';
     expect(cameFromList(`${origin}/logbook/?who=u-3f9a`, origin)).toBe(true);
     expect(cameFromList(`${origin}/logbook`, origin)).toBe(true);
     expect(cameFromList(`${origin}/logbook/project/?id=x`, origin)).toBe(false);

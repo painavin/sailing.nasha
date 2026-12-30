@@ -21,7 +21,7 @@ async function render(
   props: { image?: string; path?: string } = {},
 ) {
   const container = await AstroContainer.create({
-    astroConfig: { site: 'https://www.sailingnasha.com' },
+    astroConfig: { site: 'https://www.svnasha.com' },
   });
   return container.renderToString(Seo, {
     props: {
@@ -29,7 +29,7 @@ async function render(
       description: 'How we handle information.',
       ...props,
     },
-    request: new Request(`https://www.sailingnasha.com${path}`),
+    request: new Request(`https://www.svnasha.com${path}`),
   });
 }
 
@@ -37,7 +37,7 @@ describe('Seo', () => {
   it('gives every page a canonical URL and a link preview', async () => {
     const html = await render('/privacy/');
     expect(html).toContain(
-      '<link rel="canonical" href="https://www.sailingnasha.com/privacy/">',
+      '<link rel="canonical" href="https://www.svnasha.com/privacy/">',
     );
     expect(html).toContain(
       '<meta property="og:title" content="Privacy · SV Nasha">',
@@ -46,7 +46,7 @@ describe('Seo', () => {
       '<meta name="twitter:card" content="summary_large_image">',
     );
     expect(html).toContain(
-      '<meta property="og:image" content="https://www.sailingnasha.com/og/default.png">',
+      '<meta property="og:image" content="https://www.svnasha.com/og/default.png">',
     );
     expect(html).toContain('<meta property="og:image:width" content="1200">');
   });
@@ -71,14 +71,14 @@ describe('Seo', () => {
   it('uses a page image when given, without the default image size', async () => {
     const html = await render('/blog/first/', { image: '/images/first.jpg' });
     expect(html).toContain(
-      'content="https://www.sailingnasha.com/images/first.jpg"',
+      'content="https://www.svnasha.com/images/first.jpg"',
     );
     expect(html).not.toContain('og:image:width');
   });
 
   it('prefers an explicit path over the request address', async () => {
     const html = await render('/blog/2026/12/first/', { path: '/blog/first/' });
-    expect(html).toContain('href="https://www.sailingnasha.com/blog/first/"');
+    expect(html).toContain('href="https://www.svnasha.com/blog/first/"');
   });
 
   it('keeps the 404 page out of search results', async () => {

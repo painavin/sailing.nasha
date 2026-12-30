@@ -243,7 +243,7 @@ test.describe('Guide sheet', () => {
     await expect(page.getByText('Call on 16.')).toBeVisible();
     await expect(page.getByText('Know your radio.')).toBeVisible();
     await expect(
-      page.getByText('sailingnasha.com · Keep this sheet aboard'),
+      page.getByText('svnasha.com · Keep this sheet aboard'),
     ).toBeVisible();
     await expect(
       page.getByRole('button', { name: 'Print this sheet' }),

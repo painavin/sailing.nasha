@@ -96,8 +96,7 @@ public sealed class PushoverSubscriptionsFacts
 
         Assert.True(answer.IsSuccess);
         string rand = AlertFixture.RandOf(answer.Value);
-        string back =
-            "https://www.sailingnasha.com/alerts/subscribed/?rand=" + rand;
+        string back = "https://www.svnasha.com/alerts/subscribed/?rand=" + rand;
         Assert.Equal(
             AlertFixture.Address
                 + "?success="
@@ -111,12 +110,12 @@ public sealed class PushoverSubscriptionsFacts
                 new Uri(answer.Value).Query
             );
         Assert.StartsWith(
-            "https://www.sailingnasha.com/",
+            "https://www.svnasha.com/",
             query["success"],
             StringComparison.Ordinal
         );
         Assert.StartsWith(
-            "https://www.sailingnasha.com/",
+            "https://www.svnasha.com/",
             query["failure"],
             StringComparison.Ordinal
         );

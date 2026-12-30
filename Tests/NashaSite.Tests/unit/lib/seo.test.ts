@@ -30,27 +30,27 @@ import {
 
 describe('canonicalUrl', () => {
   it('uses the www host', () => {
-    expect(canonicalUrl(SITE_URL, '/')).toBe('https://www.sailingnasha.com/');
+    expect(canonicalUrl(SITE_URL, '/')).toBe('https://www.svnasha.com/');
   });
 
   it('adds the trailing slash Static Web Apps redirects to', () => {
     expect(canonicalUrl(SITE_URL, '/privacy')).toBe(
-      'https://www.sailingnasha.com/privacy/',
+      'https://www.svnasha.com/privacy/',
     );
     expect(canonicalUrl(SITE_URL, '/privacy/')).toBe(
-      'https://www.sailingnasha.com/privacy/',
+      'https://www.svnasha.com/privacy/',
     );
   });
 
   it('leaves file addresses alone', () => {
     expect(canonicalUrl(SITE_URL, '/feed.xml')).toBe(
-      'https://www.sailingnasha.com/feed.xml',
+      'https://www.svnasha.com/feed.xml',
     );
   });
 
   it('drops the query string and fragment', () => {
     expect(canonicalUrl(SITE_URL, '/blog/?utm_source=x#top')).toBe(
-      'https://www.sailingnasha.com/blog/',
+      'https://www.svnasha.com/blog/',
     );
   });
 });
@@ -58,7 +58,7 @@ describe('canonicalUrl', () => {
 describe('absoluteUrl', () => {
   it('resolves site paths against the site', () => {
     expect(absoluteUrl(SITE_URL, '/og/default.png')).toBe(
-      'https://www.sailingnasha.com/og/default.png',
+      'https://www.svnasha.com/og/default.png',
     );
   });
 
@@ -126,7 +126,7 @@ describe('JSON-LD', () => {
     expect(data).toMatchObject({
       '@type': 'WebSite',
       name: 'SV Nasha',
-      url: 'https://www.sailingnasha.com/',
+      url: 'https://www.svnasha.com/',
     });
   });
 

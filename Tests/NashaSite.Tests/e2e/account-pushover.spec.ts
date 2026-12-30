@@ -25,7 +25,7 @@ import {
 
 const FAKE_KEY = 'uAAAAAAAAAAAAAAAAAAAAAAAAAAAAA';
 const PUSHOVER_URL =
-  'https://pushover.net/subscribe/SVNasha-test?success=https%3A%2F%2Fwww.sailingnasha.com%2Falerts%2Fsubscribed%2F%3Frand%3Dabc';
+  'https://pushover.net/subscribe/SVNasha-test?success=https%3A%2F%2Fwww.svnasha.com%2Falerts%2Fsubscribed%2F%3Frand%3Dabc';
 
 interface PushoverStub {
   subscribes: number;

@@ -37,7 +37,7 @@ namespace NashaLib.Tests;
 
 public sealed class CrossSiteCheckFacts
 {
-    private const string Own = "https://www.sailingnasha.com";
+    private const string Own = "https://www.svnasha.com";
 
     private static readonly string _person = AlertFixture.Id(
         LogbookApiFixture.ShoreId
@@ -87,16 +87,17 @@ public sealed class CrossSiteCheckFacts
     [InlineData(null, null, true)]
     [InlineData(null, Own, true)]
     [InlineData(null, Own + "/", false)]
-    [InlineData(null, "HTTPS://WWW.SAILINGNASHA.COM", true)]
+    [InlineData(null, "HTTPS://WWW.SVNASHA.COM", true)]
     [InlineData(null, "https://evil.example", false)]
     [InlineData(null, "null", false)]
     [InlineData(null, "", false)]
-    [InlineData(null, "https://www.sailingnasha.com.evil.example", false)]
-    [InlineData(null, "https://evil.example/www.sailingnasha.com", false)]
-    [InlineData(null, "https://www.sailingnasha.com/path", false)]
-    [InlineData(null, "https://www.sailingnasha.com:8443", false)]
-    [InlineData(null, "http://www.sailingnasha.com", false)]
-    [InlineData(null, "https://sailingnasha.com", false)]
+    [InlineData(null, "https://www.svnasha.com.evil.example", false)]
+    [InlineData(null, "https://evil.example/www.svnasha.com", false)]
+    [InlineData(null, "https://www.svnasha.com/path", false)]
+    [InlineData(null, "https://www.svnasha.com:8443", false)]
+    [InlineData(null, "http://www.svnasha.com", false)]
+    [InlineData(null, "https://svnasha.com", false)]
+    [InlineData(null, "https://www.sailingnasha.com", false)]
     public void TheHeaderRulesDecideWhoIsRefused(
         string? fetchSite,
         string? origin,

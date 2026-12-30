@@ -36,9 +36,9 @@ public static partial class UserRules
     public const string SignUpFlowName = "svnasha-signin";
 
     public const string SignUpUrl =
-        "https://www.sailingnasha.com/.auth/login/entra?post_login_redirect_uri=/account/%3Ffrom%3Dsignin";
+        "https://www.svnasha.com/.auth/login/entra?post_login_redirect_uri=/account/%3Ffrom%3Dsignin";
 
-    public const string AccountUrl = "https://www.sailingnasha.com/account/";
+    public const string AccountUrl = "https://www.svnasha.com/account/";
 
     // Architecture §4: the roles are the Entra app role values on svnasha-web.
     public static IReadOnlyList<SiteRoleInfo> SiteRoles { get; } =

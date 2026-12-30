@@ -14,7 +14,7 @@
 set -euo pipefail
 
 TRIAL_DIR="${TRIAL_DIR:-/private/tmp/claude-501/trial1}"
-SITE="${NASHA_SITE:-https://www.sailingnasha.com}"
+SITE="${NASHA_SITE:-https://www.svnasha.com}"
 FN_HOST="${NASHA_FN_HOST:-https://svnasha-fn.azurewebsites.net}"
 KEY="$TRIAL_DIR/gateway.key"
 CERT="$TRIAL_DIR/gateway.crt"

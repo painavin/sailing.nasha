@@ -24,7 +24,7 @@ if ($Name -ne [IO.Path]::GetFileName($Name) -or $Name -notlike '*.pmtiles') { th
 
 if (-not $Day) {
     # The build day is in the TileJSON description: "Open Waters Seamap 2026-12-07, from OpenStreetMap data ...".
-    $raw = (Invoke-WebRequest -Uri 'https://tiles.openwaters.io/seamap/tiles.json' -UserAgent 'svnasha-local-trial/1.0 (https://sailingnasha.com)').Content
+    $raw = (Invoke-WebRequest -Uri 'https://tiles.openwaters.io/seamap/tiles.json' -UserAgent 'svnasha-local-trial/1.0 (https://svnasha.com)').Content
     if ($raw -notmatch '"description":"Open Waters Seamap (\d{4}-\d{2}-\d{2})') { throw 'No build day found in the TileJSON description.' }
     $Day = $Matches[1]
 }

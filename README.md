@@ -1,4 +1,4 @@
-# SV Nasha: sailingnasha.com
+# SV Nasha: svnasha.com
 
 The website, logbook and boat-monitoring system for **SV Nasha** (Sailing Vessel Nasha), a 2020 Lagoon 42 catamaran. Her hailing port is Seattle, WA. The name comes from **Na**vin and **Sha**nnon.
 

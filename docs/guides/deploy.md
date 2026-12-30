@@ -1,6 +1,6 @@
 # Runbook: deploying and publishing SV Nasha
 
-> Last updated: 2026-12-30 (the site's address is `www.svnasha.com`; the connector client id is printed by its script; earlier: 2026-12-29 (the connector settings in §3); earlier: 2026-12-25 (§3 the Owner's Reader role for the export; §5.6 the verbs are `export settings` and `import settings`; earlier: 2026-12-21 (§4 the deploy script `scripts/deploy-infra.ps1`; earlier: 2026-12-20 (the .nasha-data paths follow its folder layout; earlier 2026-12-19: linked-auth note; earlier: 2026-12-10; §4.2 the basemap container, role, egress alert and upload; 2026-12-09: §4 storage settings come before the API that needs them, §4.1 the media container and CORS, locking the audit log, and the outside health check, deferred).
+> Last updated: 2026-12-30 (the code's own address is `www.svnasha.com`; the site's address is `www.svnasha.com`; the connector client id is printed by its script; earlier: 2026-12-29 (the connector settings in §3); earlier: 2026-12-25 (§3 the Owner's Reader role for the export; §5.6 the verbs are `export settings` and `import settings`; earlier: 2026-12-21 (§4 the deploy script `scripts/deploy-infra.ps1`; earlier: 2026-12-20 (the .nasha-data paths follow its folder layout; earlier 2026-12-19: linked-auth note; earlier: 2026-12-10; §4.2 the basemap container, role, egress alert and upload; 2026-12-09: §4 storage settings come before the API that needs them, §4.1 the media container and CORS, locking the audit log, and the outside health check, deferred).
 > How to operate the Azure infrastructure: routine Bicep deploys, rebuilding from nothing, rolling back and recovering.
 > Day-to-day publishing of the site and the API (CI's `publish-site`, `publish-fn` and `verify-live`, `scripts/publish.sh`, the sandbox domains) is in [dev-setup §5a](dev-setup.md#5a-publishing-the-site-and-the-api) and isn't repeated here.
 > Names come and [tech-stack §6](../architecture/tech-stack.md#6-azure-layout); CI/CD from [tech-stack §7](../architecture/tech-stack.md#7-cicd-and-code-quality).
@@ -28,7 +28,7 @@
 | Modules | [`Infra/modules/`](../../Infra/modules/), one per resource or record set |
 | Deployment names (subscription scope) | `svnasha-site` (the normal deploy), `svnasha-site-apex-register` (the one-time apex stage, §5.4) |
 
-> **The site's address is `www.svnasha.com`** (Navin, 2026-12-30). The DNS, custom-domain, CORS and sign-in redirect steps below still name `www.sailingnasha.com` where they describe what Infra and the Entra registration hold today; they change when Infra does.
+> **The site's address is `www.svnasha.com`** (Navin, 2026-12-30), and the code's own address (the site's canonical URL, `SiteOptions.DefaultPublicUrl`, the sign-up and account links, the CI and publish checks) is that host. The DNS, custom-domain, CORS, sign-in redirect and email-sender steps below still name `www.sailingnasha.com` and `sailingnasha.com` where that is what Infra and the Entra registration hold today.
 
 ```bash
 az resource list -g svnasha-rg --subscription sub-free --query "[].{name:name,type:type}" -o table
@@ -385,7 +385,7 @@ The zone `svnasha.com` is in `rg-sub-paid` of `sub-paid`, beside the first one; 
 7. **Unset the default domain** (portal, `svnasha-swa` → **Custom domains** → `www.sailingnasha.com` → **Unset default**; not in Bicep): while a default is set, Static Web Apps redirects every other domain to it ([Microsoft Learn](https://learn.microsoft.com/azure/static-web-apps/custom-domain-default)), which would send `svnasha.com` to `www.sailingnasha.com`. This also ends today's 301 from `sailingnasha.com`: it serves the pages too. Check:
    ```bash
    for h in www.sailingnasha.com sailingnasha.com www.svnasha.com svnasha.com; do curl -s -o /dev/null -w "$h %{http_code} %{redirect_url}\n" https://$h/; done   # four 200s, no redirect
-   curl -s https://svnasha.com/ | grep -o '<link rel="canonical"[^>]*>'                                                                                       # https://www.sailingnasha.com/
+   curl -s https://svnasha.com/ | grep -o '<link rel="canonical"[^>]*>'                                                                                       # https://www.svnasha.com/
    ```
 
 What the site needs on the new host:

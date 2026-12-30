@@ -40,7 +40,7 @@ public sealed class SiteOptions
     // The site's public address: the Pushover return links are built from it,
     // and Pushover needs them to start with the subscription's own base
     // address.
-    public const string DefaultPublicUrl = "https://www.sailingnasha.com/";
+    public const string DefaultPublicUrl = "https://www.svnasha.com/";
 
     public Uri PublicUrl { get; set; } = new(DefaultPublicUrl);
 }

@@ -374,7 +374,7 @@ describe('installGlobalErrorReporting', () => {
     handlers.get('error')?.({
       error: new RangeError('secret note text'),
       message: 'Uncaught RangeError: secret note text',
-      filename: 'https://sailingnasha.com/_astro/app.js',
+      filename: 'https://svnasha.com/_astro/app.js',
     });
 
     expect(report).toHaveBeenCalledOnce();

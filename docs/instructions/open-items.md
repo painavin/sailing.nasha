@@ -40,9 +40,14 @@
 
 ### 206. Make www.svnasha.com the canonical address in code (Navin, 2026-12-30)
 
-- Navin checked: sign-in and sign-out work on both `sailingnasha.com` and `svnasha.com`, so the Entra redirect URIs and the custom domains need no change. What is left is the canonical address the code writes: `SITE_URL` (`seo.ts`), `SiteOptions.DefaultPublicUrl`, `UserRules` links, `robots.txt`, the privacy page, the OG image text, the Locker sheet footer, the CI live-check URLs, the scripts and the tests that assert the old address (63 lines in 30 files, listed in the docs-review report). The docs already say `www.svnasha.com` is the site.
-- Not part of it unless Navin says: Bicep canonical host and any redirect, DNS, the email sending domain, CORS lists, the Entra registrations.
-- **Waits on:** Navin: yes to hand the code and test change to an agent; and whether `sailingnasha.com` should keep serving or later redirect (a separate Bicep step).
+- Built on `agent/canonical-svnasha` (worktree kept; one commit `7daeefd8` on top of `8ff7b1ef`; code, tests, scripts, CI URLs, OG image and docs; Infra, DNS, email sender, CORS and Entra untouched). Ran: build 0 warnings, CSharpier clean, NashaLib.Tests 7509 passed 47 skipped, site unit 1524 passed, dist-tests 530 passed, `scripts/check.sh --skip-e2e` passed. **Not run:** Playwright e2e (two specs edited: `e2e/locker.spec.ts:246` expects the new sheet footer; `e2e/account-pushover.spec.ts:28` stub URL only).
+- To check: a `Nasha:Site:PublicUrl` setting in the deployed app would override the new default (none found in the repo). The agent saw 8 lint errors once that did not come back after a reinstall (cause unknown).
+- **Waits on:** Navin: review, the full `scripts/check.sh` with e2e, then "stage it into main"; check the deployed `Nasha:Site:PublicUrl`.
+
+### 207. Cross-site fallback names only the canonical or request host (from #206, 2026-12-30)
+
+- `CrossSiteCheck` trusts `Sec-Fetch-Site: same-origin` first, so both domains work in modern browsers. Only a request without that header falls back to comparing `Origin` with `SiteOptions.PublicUrl` or the request host; after #206 a header-less request from `sailingnasha.com` is refused (a test now says so), as `svnasha.com` already was.
+- **Waits on:** Navin: accept as is, or have the fallback accept a second host from a setting.
 
 ## Future todo
 

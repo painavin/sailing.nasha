@@ -3,4 +3,4 @@ User-agent: *
 Allow: /
 Disallow: /api/
 
-Sitemap: https://www.sailingnasha.com/sitemap-index.xml
+Sitemap: https://www.svnasha.com/sitemap-index.xml

@@ -14,7 +14,7 @@
 set -euo pipefail
 
 fn_url="${NASHA_FN_URL:-https://svnasha-fn.azurewebsites.net}/api/me"
-site_root="${NASHA_SITE_URL:-https://www.sailingnasha.com}"
+site_root="${NASHA_SITE_URL:-https://www.svnasha.com}"
 site_url="$site_root/api/me"
 
 # A made-up Owner principal: a test value, not a secret. The GUID is not a real account.

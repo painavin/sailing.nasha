@@ -217,7 +217,7 @@ jobs:
   # Signs in to Azure as svnasha-id-github through OIDC, so GitHub stores no secret; the upload key is
   # fetched for this run only and masked in the log.
   publish-site:
-    name: Publish site to www.sailingnasha.com
+    name: Publish site to www.svnasha.com
     needs: [dotnet, site, e2e, secrets]
     if: ${{ github.event_name == 'push' && github.ref == 'refs/heads/main' }}
     runs-on: ubuntu-latest
@@ -320,7 +320,7 @@ jobs:
       - name: Check the live site
         run: |
           for attempt in 1 2 3 4 5 6; do
-            status="$(curl -s -o /dev/null -w '%{http_code}' https://www.sailingnasha.com/ || true)"
+            status="$(curl -s -o /dev/null -w '%{http_code}' https://www.svnasha.com/ || true)"
             if [ "$status" = "200" ]; then echo "Live (200)"; exit 0; fi
             echo "Attempt $attempt: $status"; sleep 10
           done
@@ -329,7 +329,7 @@ jobs:
       # Through the site's /api proxy, so this also proves svnasha-swa is linked to svnasha-fn.
       - name: Check the live API
         run: |
-          url="https://www.sailingnasha.com/api/health"
+          url="https://www.svnasha.com/api/health"
           deadline=$((SECONDS + 60))
           attempt=0
           while [ "$SECONDS" -lt "$deadline" ]; do

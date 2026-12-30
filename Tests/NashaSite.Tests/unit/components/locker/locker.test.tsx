@@ -174,7 +174,7 @@ describe('the sheet', () => {
     expect(html).toMatch(/<h1[^>]*>Radio emergency protocol<\/h1>/);
     expect(html).toContain('Call on channel 16.');
     expect(html).toContain('class="sheet-footer"');
-    expect(SHEET_FOOTER).toBe('sailingnasha.com · Keep this sheet aboard');
+    expect(SHEET_FOOTER).toBe('svnasha.com · Keep this sheet aboard');
     expect(html).toContain(SHEET_FOOTER);
   });
 
