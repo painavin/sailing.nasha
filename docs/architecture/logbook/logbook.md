@@ -310,7 +310,7 @@ For `kind=Maintenance` the same panels are read for jobs, `OverdueTasks` holds t
 
 **`money`** is prototype D's money tile: for open projects with a budget or note costs, one entry per currency (ordered by code; a project with no money is in the default currency, USD).
 - `budget`, `spent` and `projectCount` count **budgeted** projects only (a budget above 0), so the tile's left (`budget - spent`) never sets one project's budget against the spending of all the others.
-- `spentWithoutBudget` is what the notes of the other open projects cost; the tile shows it on its own line ("spent without a budget") when it is above 0.
+- `spentWithoutBudget` is what the notes of the other open projects cost; the tile shows it on its own line when it is above 0: the amount in the same large figure style as the budgeted "spent", then "spent without a budget" in small text. When there is also a budgeted line, a full bar (always 100%, decorative) sits under it as a separator, and a further line shows the total (`spent + spentWithoutBudget`, worked out on the site) as "spent total"; with only one of the two lines it would repeat it, so it is hidden.
 It is `null` for anyone who can't read the Money area, like every other money field.
 
 ## 9. Limits

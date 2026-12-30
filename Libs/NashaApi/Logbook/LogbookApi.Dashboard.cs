@@ -157,7 +157,7 @@ public sealed partial class LogbookApi
             access.Value,
             cancellationToken
         );
-        // The Projects page's renewals card needs the jobs' state on either kind.
+        // The renewals card needs the jobs' state on either kind.
         MaintenanceContext renewalContext = context
             ?? (
                 await MaintenanceContextAsync(

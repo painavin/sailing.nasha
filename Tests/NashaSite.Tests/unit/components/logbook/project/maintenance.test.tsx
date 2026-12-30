@@ -623,14 +623,14 @@ describe('renewals', () => {
     },
   } as Project;
 
-  it('draws the next renewals above the rest on the Projects page', () => {
+  function renewalsView(kind: 'Project' | 'Maintenance'): string {
     const dashboard = {
       ...jobDashboard('owner'),
       nextRenewals: [renewalJob],
     };
-    const html = renderToStaticMarkup(
+    return renderToStaticMarkup(
       <ProjectsView
-        kind="Project"
+        kind={kind}
         overview={{ ...jobsOverview(), dashboard }}
         state={DEFAULT_LIST_STATE}
         now={SAMPLE_NOW}
@@ -640,11 +640,19 @@ describe('renewals', () => {
         searchApi={{} as Pick<LogbookApi, 'search' | 'loadPane'>}
       />,
     );
+  }
+
+  it('draws the next renewals above the rest on the Maintenance view', () => {
+    const html = renewalsView('Maintenance');
     expect(html).toContain('Renewals due');
     expect(html).toContain('Life raft service');
     expect(html.indexOf('Renewals due')).toBeLessThan(
       html.indexOf('Recently updated'),
     );
+  });
+
+  it('draws no renewals card on the Projects view', () => {
+    expect(renewalsView('Project')).not.toContain('Renewals due');
   });
 
   it('words the due date of a renewal in days on the boat calendar', () => {

@@ -155,7 +155,7 @@ describe('landing page', () => {
     expect(html).toContain('New project');
   });
 
-  it('shows the money tile with unbudgeted spending apart from left', () => {
+  function moneyTile(budget: number, spentWithoutBudget: number): string {
     const overview = overviewOf('owner');
     const state = { ...DEFAULT_LIST_STATE };
     const html = renderToStaticMarkup(
@@ -167,10 +167,10 @@ describe('landing page', () => {
             money: [
               {
                 currency: 'USD',
-                budget: 2500,
-                spent: 850,
-                projectCount: 1,
-                spentWithoutBudget: 4135,
+                budget,
+                spent: budget > 0 ? 850 : 0,
+                projectCount: budget > 0 ? 1 : 0,
+                spentWithoutBudget,
               },
             ],
           },
@@ -181,13 +181,31 @@ describe('landing page', () => {
         onState={() => undefined}
       />,
     );
-    const tile = html.slice(html.indexOf('lb-panel lb-money'));
+    return html.slice(html.indexOf('lb-panel lb-money'));
+  }
+
+  it('shows the money tile with unbudgeted spending and the total', () => {
+    const tile = moneyTile(2500, 4135);
     expect(tile).toContain('$850');
     expect(tile).toContain('of $2,500');
     expect(tile).toContain('$1,650');
     expect(tile).toContain('$4,135');
     expect(tile).toContain('spent without a budget');
+    expect(tile).toContain('$4,985');
+    expect(tile).toContain('spent total');
     expect(tile).not.toContain('-$');
+    // the budgeted bar and the full bar that separates the total
+    expect(count(tile, /class="lb-bar"/g)).toBe(2);
+  });
+
+  it('hides the total when only one of the two lines shows', () => {
+    const budgeted = moneyTile(2500, 0);
+    expect(budgeted).not.toContain('spent total');
+    expect(count(budgeted, /class="lb-bar"/g)).toBe(1);
+    const unbudgeted = moneyTile(0, 4135);
+    expect(unbudgeted).toContain('spent without a budget');
+    expect(unbudgeted).not.toContain('spent total');
+    expect(count(unbudgeted, /class="lb-bar"/g)).toBe(1);
   });
 
   it('gives Crew no money anywhere and no edit controls', () => {

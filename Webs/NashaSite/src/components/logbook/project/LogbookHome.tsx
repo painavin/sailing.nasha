@@ -1147,7 +1147,7 @@ export function ProjectsView({
         </section>
         <Pane
           recent={recentlyUpdated(dashboard, pane, state.who)}
-          renewals={jobs ? [] : nextRenewals(dashboard)}
+          renewals={jobs ? nextRenewals(dashboard) : []}
           totals={money ? moneyTotals(dashboard) : null}
           kind={kind}
           ctx={ctx}
@@ -1559,7 +1559,7 @@ function ProjectTable({
 interface PaneProps {
   kind: ProjectKind;
   recent: readonly RecentProject[];
-  // The next open renewals, for the Projects page; none draws no card.
+  // The next open renewals, for the Maintenance view; none draws no card.
   renewals: readonly Project[];
   // Null when the settings hide money (Crew): the panel isn't drawn at all.
   totals: readonly MoneyTotals[] | null;
@@ -1636,10 +1636,31 @@ function Pane({ kind, recent, renewals, totals, ctx, now, onOpen }: PaneProps) {
                     </>
                   )}
                   {total.spentWithoutBudget > 0 && (
+                    <>
+                      <span className="lb-row">
+                        <span>
+                          <span className="lb-n lb-num">
+                            {formatMoney(
+                              total.spentWithoutBudget,
+                              total.currency,
+                            )}
+                          </span>{' '}
+                          <span className="lb-s">spent without a budget</span>
+                        </span>
+                      </span>
+                      <Bar percent={100} />
+                    </>
+                  )}
+                  {total.budget > 0 && total.spentWithoutBudget > 0 && (
                     <span className="lb-row">
-                      <span className="lb-s">
-                        {formatMoney(total.spentWithoutBudget, total.currency)}{' '}
-                        spent without a budget
+                      <span>
+                        <span className="lb-n lb-num">
+                          {formatMoney(
+                            total.spent + total.spentWithoutBudget,
+                            total.currency,
+                          )}
+                        </span>{' '}
+                        <span className="lb-s">spent total</span>
                       </span>
                     </span>
                   )}

@@ -56,12 +56,6 @@
 - No spec runs axe on the New job dialog; the new folds and buttons are checked by reading the CSS only. Needs the e2e harness.
 - **Waits on:** Claude (an agent), with #215 staged.
 
-### 222. Logbook Money tile shows -$2,485 left (Navin, 2026-12-30)
-
-- The Money tile on the Logbook screen sums the spending of all open projects but only the budgets that exist, so $4,985 spent against the washer/dryer's $2,500 budget reads "-$2,485 left" and looks badly over budget. Wanted: the figure counts only budgeted projects ($850 of $2,500, $1,650 left) and the other $4,135 shows as "spent without a budget". Cause: `LogbookApi.Dashboard.cs` `MoneyTotals` (sums `SpentOf` for every open project) and `LogbookHome.tsx:1626`.
-- Staged into `main` (2026-12-30, not committed; agent branch `agent/money-tile-budget`, `e090e9e3`): spent and left count only budgeted open projects; a new `spentWithoutBudget` line; `Count` counts budgeted projects; Crew and Lookout get no money. NashaLib Logbook and OpenApi tests 2303 passed; site unit tests pass. NOT run: e2e (no spec asserts the tile text), `scripts/check.sh`.
-- **Waits on:** Navin (look at the tile, commit and push, say when the agent branch and worktree can go).
-
 ## Future todo
 
 Ideas that are not wanted now, one line each. Move one back to Open (with its details) when Navin asks for it.
