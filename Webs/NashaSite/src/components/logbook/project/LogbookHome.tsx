@@ -1614,22 +1614,35 @@ function Pane({ kind, recent, renewals, totals, ctx, now, onOpen }: PaneProps) {
             ) : (
               totals.map((total) => (
                 <span key={total.currency} className="lb-money-row">
-                  <span className="lb-row">
-                    <span>
-                      <span className="lb-n lb-num">
-                        {formatMoney(total.spent, total.currency)}
-                      </span>{' '}
-                      <span className="lb-s">spent</span>
+                  {total.budget > 0 && (
+                    <>
+                      <span className="lb-row">
+                        <span>
+                          <span className="lb-n lb-num">
+                            {formatMoney(total.spent, total.currency)}
+                          </span>{' '}
+                          <span className="lb-s">spent</span>
+                        </span>
+                        <span className="lb-s">
+                          of {formatMoney(total.budget, total.currency)}{' '}
+                          budgeted · {formatMoney(total.left, total.currency)}{' '}
+                          left
+                        </span>
+                      </span>
+                      <Bar
+                        percent={total.percentSpent}
+                        label={`${String(total.percentSpent)}% of open budgets spent`}
+                      />
+                    </>
+                  )}
+                  {total.spentWithoutBudget > 0 && (
+                    <span className="lb-row">
+                      <span className="lb-s">
+                        {formatMoney(total.spentWithoutBudget, total.currency)}{' '}
+                        spent without a budget
+                      </span>
                     </span>
-                    <span className="lb-s">
-                      of {formatMoney(total.budget, total.currency)} budgeted ·{' '}
-                      {formatMoney(total.left, total.currency)} left
-                    </span>
-                  </span>
-                  <Bar
-                    percent={total.percentSpent}
-                    label={`${String(total.percentSpent)}% of open budgets spent`}
-                  />
+                  )}
                 </span>
               ))
             )}

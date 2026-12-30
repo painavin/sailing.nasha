@@ -6113,7 +6113,8 @@
           "currency",
           "budget",
           "spent",
-          "projectCount"
+          "projectCount",
+          "spentWithoutBudget"
         ],
         "type": "object",
         "properties": {
@@ -6143,6 +6144,14 @@
               "string"
             ],
             "format": "int32"
+          },
+          "spentWithoutBudget": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
           }
         }
       },

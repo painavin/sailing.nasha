@@ -761,6 +761,7 @@ export function sampleDashboard(
                 0,
               ),
               projectCount: open.length,
+              spentWithoutBudget: 0,
             },
           ]
         : null,

@@ -423,9 +423,10 @@ public sealed partial class LogbookApi
             .ThenBy(job => job.Value.Id, StringComparer.Ordinal)
             .ToList();
 
-    // Prototype D's money tile: open projects only, summed per currency.
-    // A project with notes' costs but no budget still counts, in the default
-    // currency.
+    // Prototype D's money tile: open projects, per currency. Budget, Spent
+    // and ProjectCount cover budgeted projects only (budget above 0), so
+    // left is never set against spending that has no budget; the rest goes
+    // in SpentWithoutBudget. No-budget costs count in the default currency.
     private static List<DashboardMoneyResponse> MoneyTotals(
         IEnumerable<Project> projects,
         IReadOnlyDictionary<string, NoteTally> tallies
@@ -435,7 +436,7 @@ public sealed partial class LogbookApi
                 .Where(project =>
                     LogbookRules.IsOpen(project.Status)
                     && (
-                        project.Money is not null
+                        IsBudgeted(project)
                         || SpentOf(tallies, project.Id) is not null
                     )
                 )
@@ -448,13 +449,25 @@ public sealed partial class LogbookApi
                     StringComparer.Ordinal
                 )
                 .OrderBy(group => group.Key, StringComparer.Ordinal)
-                .Select(group => new DashboardMoneyResponse(
-                    group.Key,
-                    group.Sum(project => project.Money?.Budget ?? 0m),
-                    group.Sum(project => SpentOf(tallies, project.Id) ?? 0m),
-                    group.Count()
-                )),
+                .Select(group =>
+                {
+                    List<Project> budgeted = [.. group.Where(IsBudgeted)];
+                    return new DashboardMoneyResponse(
+                        group.Key,
+                        budgeted.Sum(project => project.Money!.Budget!.Value),
+                        budgeted.Sum(project =>
+                            SpentOf(tallies, project.Id) ?? 0m
+                        ),
+                        budgeted.Count,
+                        group
+                            .Where(project => !IsBudgeted(project))
+                            .Sum(project => SpentOf(tallies, project.Id) ?? 0m)
+                    );
+                }),
         ];
+
+    private static bool IsBudgeted(Project project) =>
+        project.Money is { Budget: > 0m };
 
     private static decimal? SpentOf(
         IReadOnlyDictionary<string, NoteTally> tallies,

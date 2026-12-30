@@ -441,8 +441,8 @@ public partial class LogbookApiFacts
 
         Assert.Equal(
             [
-                new DashboardMoneyResponse("EUR", 80m, 20m, 1),
-                new DashboardMoneyResponse("USD", 1500m, 250m, 2),
+                new DashboardMoneyResponse("EUR", 80m, 20m, 1, 0m),
+                new DashboardMoneyResponse("USD", 1500m, 250m, 2, 0m),
             ],
             dashboard.Money!
         );

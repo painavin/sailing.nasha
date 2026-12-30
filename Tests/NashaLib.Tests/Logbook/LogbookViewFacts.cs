@@ -460,7 +460,7 @@ public class LogbookViewFacts
         }
 
         Assert.Equal(
-            new DashboardMoneyResponse("USD", 100m, 10m, 1),
+            new DashboardMoneyResponse("USD", 100m, 10m, 1, 0m),
             Assert.Single(editor.Money!)
         );
         Assert.Null(crew.Money);

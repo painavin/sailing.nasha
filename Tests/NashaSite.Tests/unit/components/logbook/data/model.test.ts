@@ -306,6 +306,32 @@ describe('money', () => {
         spent: 5420 + 7180 + 389,
         left: 17950 - 12989,
         percentSpent: 72,
+        spentWithoutBudget: 0,
+        currency: 'USD',
+      },
+    ]);
+  });
+
+  it('leaves what was spent without a budget out of left', () => {
+    const dashboard = {
+      ...sampleDashboard('owner'),
+      money: [
+        {
+          currency: 'USD',
+          budget: 2500,
+          spent: 850,
+          projectCount: 1,
+          spentWithoutBudget: 4135,
+        },
+      ],
+    };
+    expect(moneyTotals(dashboard)).toEqual([
+      {
+        budget: 2500,
+        spent: 850,
+        left: 1650,
+        percentSpent: 34,
+        spentWithoutBudget: 4135,
         currency: 'USD',
       },
     ]);

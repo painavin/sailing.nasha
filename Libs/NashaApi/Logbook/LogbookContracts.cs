@@ -499,12 +499,15 @@ public sealed record DashboardPanelResponse(
 );
 
 // Prototype D's money tile, over open projects, one entry per currency
-// (security section 1: Money readers only).
+// (security section 1: Money readers only). Budget, Spent and ProjectCount
+// count only projects with a budget above 0; SpentWithoutBudget is what the
+// other open projects' notes cost.
 public sealed record DashboardMoneyResponse(
     string Currency,
     decimal Budget,
     decimal Spent,
-    int ProjectCount
+    int ProjectCount,
+    decimal SpentWithoutBudget
 );
 
 // Every panel, in DashboardPanel order. OverdueTaskCount counts the tasks (the

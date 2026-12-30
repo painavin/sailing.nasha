@@ -1,7 +1,7 @@
 # Logbook API
 
 > Feature: [Projects, tasks and notes](../../features.md#projects-tasks-and-notes), [Logbook dashboard and search](../../features.md#logbook-dashboard-and-search).
-> Last updated: 2026-12-30 (docs review: the site's address `www.svnasha.com`, closed item numbers removed, links and statuses corrected). Earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; the project kind `Maintenance`: routes, lists, search and dashboard take a `kind`; a job's meter is a Readings counter; see [maintenance](maintenance.md)). Earlier: 2026-12-21 (the ship's log is dropped), 2026-12-19. Split out of `architecture.md` section 8 on 2026-12-15; the people part is in [people](../people/people.md) and the note attachments are in [photos-and-attachments](photos-and-attachments.md).
+> Last updated: 2026-12-30 (the money tile counts budgeted projects only, with spentWithoutBudget apart; docs review: the site's address `www.svnasha.com`, closed item numbers removed, links and statuses corrected). Earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; the project kind `Maintenance`: routes, lists, search and dashboard take a `kind`; a job's meter is a Readings counter; see [maintenance](maintenance.md)). Earlier: 2026-12-21 (the ship's log is dropped), 2026-12-19. Split out of `architecture.md` section 8 on 2026-12-15; the people part is in [people](../people/people.md) and the note attachments are in [photos-and-attachments](photos-and-attachments.md).
 
 ## 1. Overview and code
 
@@ -308,7 +308,9 @@ Tests: `Tests/NashaLib.Tests/Logbook/` and `Hosts/`, including:
 
 For `kind=Maintenance` the same panels are read for jobs, `OverdueTasks` holds the overdue **jobs** (open, due day passed or meter at its due reading; oldest due first) and `overdueTaskCount` is their number ([maintenance](maintenance.md#6-the-due-rules)).
 
-**`money`** is prototype D's money tile: for open projects with money or note costs, per currency, the summed `budget` and `spent` and the `projectCount`.
+**`money`** is prototype D's money tile: for open projects with a budget or note costs, one entry per currency (ordered by code; a project with no money is in the default currency, USD).
+- `budget`, `spent` and `projectCount` count **budgeted** projects only (a budget above 0), so the tile's left (`budget - spent`) never sets one project's budget against the spending of all the others.
+- `spentWithoutBudget` is what the notes of the other open projects cost; the tile shows it on its own line ("spent without a budget") when it is above 0.
 It is `null` for anyone who can't read the Money area, like every other money field.
 
 ## 9. Limits

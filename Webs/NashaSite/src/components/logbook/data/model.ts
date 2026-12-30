@@ -631,6 +631,8 @@ export interface MoneyTotals {
   spent: number;
   left: number;
   percentSpent: number;
+  // Open projects with no budget; kept out of spent and left.
+  spentWithoutBudget: number;
   currency: string;
 }
 
@@ -645,6 +647,7 @@ export function moneyTotals(dashboard: Dashboard): MoneyTotals[] {
       spent,
       left: budget - spent,
       percentSpent: budget > 0 ? Math.round((spent / budget) * 100) : 0,
+      spentWithoutBudget: toNumber(entry.spentWithoutBudget),
       currency: entry.currency,
     };
   });

@@ -155,6 +155,41 @@ describe('landing page', () => {
     expect(html).toContain('New project');
   });
 
+  it('shows the money tile with unbudgeted spending apart from left', () => {
+    const overview = overviewOf('owner');
+    const state = { ...DEFAULT_LIST_STATE };
+    const html = renderToStaticMarkup(
+      <ProjectsView
+        overview={{
+          ...overview,
+          dashboard: {
+            ...overview.dashboard,
+            money: [
+              {
+                currency: 'USD',
+                budget: 2500,
+                spent: 850,
+                projectCount: 1,
+                spentWithoutBudget: 4135,
+              },
+            ],
+          },
+        }}
+        state={state}
+        now={SAMPLE_NOW}
+        timeZone={TZ}
+        onState={() => undefined}
+      />,
+    );
+    const tile = html.slice(html.indexOf('lb-panel lb-money'));
+    expect(tile).toContain('$850');
+    expect(tile).toContain('of $2,500');
+    expect(tile).toContain('$1,650');
+    expect(tile).toContain('$4,135');
+    expect(tile).toContain('spent without a budget');
+    expect(tile).not.toContain('-$');
+  });
+
   it('gives Crew no money anywhere and no edit controls', () => {
     const html = landing('crew');
     expect(html).not.toContain('data-money');
