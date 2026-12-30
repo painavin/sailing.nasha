@@ -1,14 +1,14 @@
 # Domain and email
 
 > Feature: [Domain and email](../../features.md#domain-and-email).
-> Last updated: 2026-12-15. The addresses the site answers on, the DNS that serves them, and how mail is sent. Operations (the two-stage deploys, validation tokens, DNS what-if): [deploy runbook](../../guides/deploy.md). SEO, canonical addresses, headers and the content security policy: [site-plumbing](site-plumbing.md).
+> Last updated: 2026-12-30 (`www.svnasha.com` is the site's address; earlier: 2026-12-15). The addresses the site answers on, the DNS that serves them, and how mail is sent. Operations (the two-stage deploys, validation tokens, DNS what-if): [deploy runbook](../../guides/deploy.md). SEO, canonical addresses, headers and the content security policy: [site-plumbing](site-plumbing.md).
 
 Code: `Infra/modules/{dnsCname,dnsApexTxt,dnsApexAlias,staticSiteDomain,staticSiteApexDomain,email,emailDns}.bicep` and the "Second domain" block of `Infra/main.bicep`.
 
 ## 1. The addresses
 
-- **`www.sailingnasha.com`** is the canonical host; the apex `sailingnasha.com`, `svnasha.com` and `www.svnasha.com` serve the same pages from the same static web app (`svnasha-swa`) and nothing redirects. Every page's canonical link, `og:url` and the sitemap use the fixed canonical address, never the request host ([site-plumbing, canonical addresses](site-plumbing.md#1-canonical-addresses)).
-- HTTPS everywhere, certificates managed by Static Web Apps. Subdomains such as `api.` or `boat.` are possible later for the boat's check-ins; the boat uses `https://www.sailingnasha.com/api/boat/...` today ([boat check-in, boat contract](../boat/boat-checkin.md#1-boat-check-in-contract)).
+- **`www.svnasha.com`** is the site's address and the canonical host (Navin, 2026-12-30; **SV** stands for **Sailing Vessel**). Was: `www.sailingnasha.com` was the canonical host. The apex `svnasha.com`, `sailingnasha.com` and `www.sailingnasha.com` serve the same pages from the same static web app (`svnasha-swa`) and nothing redirects. Every page's canonical link, `og:url` and the sitemap use the fixed canonical address, never the request host ([site-plumbing, canonical addresses](site-plumbing.md#1-canonical-addresses)).
+- HTTPS everywhere, certificates managed by Static Web Apps. Subdomains such as `api.` or `boat.` are possible later for the boat's check-ins; the boat uses `https://www.svnasha.com/api/boat/...` today ([boat check-in, boat contract](../boat/boat-checkin.md#1-boat-check-in-contract)).
 - A static web app has no "serve both, redirect neither" switch while a default host is set: the default domain is unset in the portal (not in Bicep) so the other hosts answer without a redirect.
 
 ## 2. DNS and subscriptions

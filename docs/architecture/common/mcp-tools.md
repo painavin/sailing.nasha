@@ -1,7 +1,7 @@
 # AI assistant connector: the tools
 
 > Feature: [AI assistant connector](../../features.md#ai-assistant-connector).
-> Last updated: 2026-12-30 (the read tools for site info, readings, timelapse, position, logbook, maintenance and visits). Built, not deployed. The connector itself (sign-in, token check, role gate, audit) is in [mcp-connector](mcp-connector.md).
+> Last updated: 2026-12-30 (the planning sections 8 and 9 are removed; the read tools for site info, readings, timelapse, position, logbook, maintenance and visits). Built; the first five tools are deployed, the 14 read tools are in `main` (deploy not recorded). The connector itself (sign-in, token check, role gate, audit) is in [mcp-connector](mcp-connector.md).
 
 The tools. Each one **forwards the call to the API class the site already uses and mirrors that API exactly**: the same parameters, the same limits, the same answer for the caller's roles. A tool adds no rule and removes none.
 
@@ -50,7 +50,7 @@ The tools. Each one **forwards the call to the API class the site already uses a
 - **`visit_stats` and `latest_visits`**: declared Owner, so they are not listed for anyone below Owner and a call is "Unknown tool" (the API's "Not found." is the second line of defence). The store holds no visitor id, no IP address and nothing personal ([visit telemetry](visit-telemetry.md)).
 - **Answers are JSON text**, the same record the route returns, written with the web defaults the hosts use (camel case). The tool descriptions, written for the model, say what the answer holds and how to page.
 - **Errors** are the API's `Error`: the tool returns a tool result with `isError: true` and the error's message (`NotFound`, `Forbidden`, `Validation`, `RateLimited`), never an exception and never a hint of what a hidden thing was. Infrastructure failures stay exceptions (the SDK answers an error).
-- **Not tools:** photo bytes and read links (text only for now), the post editor routes, readings, site info, visit telemetry. See section 6.
+- **Not tools:** photo bytes and read links (text only for now) and the post editor routes. See section 6.
 
 ## 3. The caller: `McpPrincipal`
 
@@ -93,11 +93,11 @@ No new rule. The matrix is the API's, as the site shows it (areas in [security](
 
 The rows for `list_posts` and `get_post` are whatever `PostRules` says; the tests (section 7) compare each answer with the API's, so this table cannot drift.
 
-**What leaves the site.** A tool answer goes into a chat with the assistant's provider. For a caller with a role that can include Crew or Private posts. That is the caller's choice and it is the site's own view of them. The first four data tools carry no money, passports, medical data or live position. The logbook tools carry what the caller's role sees on the site (money only for Editor and Owner); `latest_gps_fix` and `track_segments` carry positions for Crew and above only, which then go into the chat as that person's own choice.
+**What leaves the site.** A tool answer goes into a chat with the assistant's provider. For a caller with a role that can include Crew or Private posts. That is the caller's choice and it is the site's own view of them. The first five tools carry no money, passports, medical data or live position. The logbook tools carry what the caller's role sees on the site (money only for Editor and Owner); `latest_gps_fix` and `track_segments` carry positions for Crew and above only, which then go into the chat as that person's own choice.
 
 ## 5. Sizes, limits, rate
 
-- A tool answer is exactly the API's answer. `list_posts` is bounded by the API's own limit (20). `lifetime_stats` is a few numbers. **`public_passages` returns the whole public GeoJSON, which can be long**; it is sent unchanged in the first version and its size is measured with real data (decision 1 below).
+- A tool answer is exactly the API's answer. `list_posts` is bounded by the API's own limit (20). `lifetime_stats` is a few numbers. **`public_passages` returns the whole public GeoJSON, which can be long**; it is sent unchanged in the first version and its size is still to be measured with real data; if it is too long for a chat, the remedy is a tool-only argument the route lacks, which breaks "mirror the API", so it needs Navin's yes.
 - The tool passes `McpPrincipal.User.Value` as the client key where the API takes one (`callerAddress`). The anonymous journal limiter does not apply (the caller is signed in), as on the site.
 - No connector-wide rate limit yet (as in [mcp-connector §7](mcp-connector.md#7-the-role-gate-and-the-audit)); these tools only read.
 
@@ -138,17 +138,3 @@ The tool classes take the API classes by constructor injection (the SDK resolves
 - An API error comes back as `isError` with the API's message and nothing more.
 - The two limiters key on the caller: two different people do not share a bucket.
 - `McpToolGateFacts` and `McpConnectorFacts`: the matrix names every tool and calls each one the caller may use (an API refusal is a tool error, not an exception) (`ping` and `ping_crew` out; a test-only Crew tool stays for the gate); `whoami`'s text assertions move to the `MeResponse` shape; every tool still declares `McpToolAccess`; every call is still audited.
-
-## 8. Docs to update with the code
-
-`mcp-connector.md` (sections 1, 2, 5 and 6: the tools table points here, the tool-less first version is no longer the whole story), `features.md` (the connector entry), `docs/README.md` (the table row and the status), and the Public-caller wording that mentions `ping`.
-
-## 9. Decisions for Navin
-
-| # | Proposal | Why it needs a yes | Navin: comments |
-|---|---|---|---|
-| 1 | Send `public_passages` unchanged in the first version, then measure the answer's size with the live data. | A very long answer may not fit a chat. The remedy, if needed, is a tool-only argument the route lacks (a recent-N limit), which breaks "mirror the API". | |
-| 2 | `whoami` drops the scopes and returns `MeResponse` only. | The scope is always `mcp.access` and the account API shows the rest. | |
-| 3 | `vesselId` is optional and defaults to `nasha`. | The route has it; the site has one vessel. | |
-| 5 | Maintenance is `kind=Maintenance` on the logbook tools, not tools of its own. | The routes have no maintenance route; a tool must not add a default the API lacks. | |
-| 6 | `track_segments` is built too (the track, Crew and above), though the brief named only the current position. | It is the API's own read for the same position data. | |

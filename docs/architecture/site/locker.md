@@ -1,7 +1,7 @@
 # The Captain's Locker: guides as posts
 
 > Feature: [Captain's Locker](../../features.md#captains-locker).
-> Last updated: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; earlier: built and on `main`; named guides; the Journal asks the route with `excludeKind=guide`; the sheet page is `noindex`). Reviewed by Navin 2026-12-21. It rests on [post blocks](../content/post-blocks.md) (built and committed) and on [posts](../content/posts.md).
+> Last updated: 2026-12-30 (no note about a dropped feature; earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; earlier: built and on `main`; named guides; the Journal asks the route with `excludeKind=guide`; the sheet page is `noindex`). Reviewed by Navin 2026-12-21. It rests on [post blocks](../content/post-blocks.md) (built and committed) and on [posts](../content/posts.md).
 
 ## 1. The design in short
 
@@ -73,7 +73,7 @@ A PDF card, a link card and a video card need no new record type. They are guide
 
 - **The audience, draft and publish rules are the post's**: a Public guide's PDF is public; a Crew guide's PDF is for signed-in Crew; the read link is made for each reader and expires, so the sheet page asks again when it does.
 - **A PDF is not cleaned by the server** (it can carry embedded photos with location, author names or hidden text), so the editor says so next to the "A PDF" entry and the Owner checks a file before publishing a Public guide. The server checks the first bytes and the size only.
-- **Manuals, records and other crew paperwork** can be Crew, Editor or Owner guides with a file block, written the same way. The Documents library that was planned for this is dropped: one set of audiences, one editor, one upload path.
+- **Manuals, records and other crew paperwork** can be Crew, Editor or Owner guides with a file block, written the same way. They use one set of audiences, one editor and one upload path.
 - **Invoices, surveys and anything with personal or money detail stay out of the Locker** (the Owner audience or the logbook notes' PDFs, which keep their own area rules); the Locker page lists Public and Crew guides only.
 - **A click on a card always opens the sheet page** (one extra click for a PDF); opening the PDF straight from the card can be added later.
 

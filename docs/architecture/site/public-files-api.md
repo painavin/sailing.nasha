@@ -1,7 +1,7 @@
 # Public files: the server side
 
 > Feature: [Public files](../../features.md#public-files). The design: [public files](public-files.md) (not repeated here).
-> Last updated: 2026-12-16. Written before the code; paused for Navin's review.
+> Last updated: 2026-12-30 (status: built; earlier: 2026-12-16. Built; written before the code.
 
 This document says how the server stream builds what [public-files.md](public-files.md) decided: the shared service, the route, the profiles, the removal of `BasemapApi`, the settings, the Local answers and Bicep. Contract file (not changed): `Libs/NashaApi/PublicFiles/PublicFilesContracts.cs`.
 

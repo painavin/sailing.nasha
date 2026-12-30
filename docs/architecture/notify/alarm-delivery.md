@@ -1,7 +1,7 @@
 # Alarm delivery and alert people: the one reference
 
 > Feature: [Alarm delivery](../../features.md#alarm-delivery).
-> Last updated: 2026-12-21 (the float plan overdue alarm is dropped; earlier: 2026-12-20 (the no-body alert routes refuse a cross-site request, section 12). Open item #40. The single reference for who is alerted, how a person subscribes to our Pushover application, and how an alarm is sent: the fields on a person, the subscribe flow, the Pushover client, the secret stores, the test alarm and escalation state machines, every alert route, the settings and the cards. Built from the code on `main` (the code is the truth). **Nothing here is wired to a real alarm source yet**: only the test alarm is built ([section 18](#18-not-built)).
+> Last updated: 2026-12-30 (docs review: the site's address `www.svnasha.com`, closed item numbers removed, links and statuses corrected). Earlier: 2026-12-21 (the float plan overdue alarm is dropped; earlier: 2026-12-20 (the no-body alert routes refuse a cross-site request, section 12). The single reference for who is alerted, how a person subscribes to our Pushover application, and how an alarm is sent: the fields on a person, the subscribe flow, the Pushover client, the secret stores, the test alarm and escalation state machines, every alert route, the settings and the cards. Built from the code on `main` (the code is the truth). **Nothing here is wired to a real alarm source yet**: only the test alarm is built ([section 18](#18-not-built)).
 
 An alarm that cannot be delivered is itself an alarm: nothing in this path swallows a failure.
 A Pushover key, an email address, a receipt and Pushover's `acknowledged_by` are personal or secret and never appear in an answer, a log line or an audit entry.

@@ -1,7 +1,7 @@
 # Observability
 
 > Feature: [Monitoring and diagnostics](../../features.md#monitoring-and-diagnostics).
-> Last updated: 2026-12-19 (the run lock lease telemetry, section 8.6). How the site watches itself and how a failure is diagnosed. How to read the timing and diagnose an error: [section 8](#8-operations-diagnosing-a-failure-and-reading-timing). Rate limits: [rate-limiting](rate-limiting.md).
+> Last updated: 2026-12-30 (docs review: the site's address `www.svnasha.com`, closed item numbers removed, links and statuses corrected). Earlier: 2026-12-19 (the run lock lease telemetry, section 8.6). How the site watches itself and how a failure is diagnosed. How to read the timing and diagnose an error: [section 8](#8-operations-diagnosing-a-failure-and-reading-timing). Rate limits: [rate-limiting](rate-limiting.md).
 
 Code: `Libs/NashaApi/Common/Diagnostics/` (`TraceReference`, `RequestTimer`, `ApiTiming`, `DependencyTimingListener`, `ProcessInfo`, `HostStartLogger`, `UnhandledFailure`), `Libs/NashaApi/Diagnostics/` (`HealthApi`, `ClientLogApi`), `Infra/modules/{monitoring,budget,availabilityTest,actionGroup,processPoisonAlert}.bicep`.
 
@@ -50,7 +50,7 @@ The server states its own timeouts: `functionTimeout` in `Webs/NashaFn/host.json
 So a check from **outside** has to watch it.
 If the standard test is chosen, it's this (`Infra/modules/availabilityTest.bicep`, production only; this section owns the values, which are the module's current defaults):
 
-- **`svnasha-webtest`**: an Application Insights **standard** availability test (not the deprecated URL ping test) on `GET https://www.sailingnasha.com/api/health`.
+- **`svnasha-webtest`**: an Application Insights **standard** availability test (not the deprecated URL ping test) on `GET https://www.svnasha.com/api/health`.
   - It runs every **5 minutes** (the shortest a standard test allows) from **3 locations**:
     - East US (`us-va-ash-azr`)
     - South Central US (`us-tx-sn1-azr`)
@@ -457,7 +457,7 @@ Locally (`NashaWeb`) there is no Application Insights and no `Server-Timing` hea
 
 ### 8.6 Tune the run lock lease
 
-A processing run holds a 60 second lock that it renews after every successful operation ([GPS fix processing, renewing the lock](gps-fix-processing.md)). To see whether 60 seconds is right, read how long a run went between two renewals.
+A processing run holds a 60 second lock that it renews after every successful operation ([GPS fix processing, renewing the lock](../tracking/gps-fix-processing.md)). To see whether 60 seconds is right, read how long a run went between two renewals.
 Each run logs one line per chunk, one for its start listing and one for its end delete, with named template properties (so they are in `customDimensions`): `RunId`, `Vessel`, `ChunkIndex`, `ReadMs`, `SplitMs`, `LookupMs`, `WriteMs`, `LongestGapMs` and `Renewals`. They hold counts and milliseconds only: no position, no name, no person.
 The run record's last summary also keeps `Renewals` and `LongestRenewalGapMs`; they are not in the API answer.
 

@@ -1,7 +1,7 @@
 # Where we are
 
 > Feature: [Where we are](../../features.md#where-we-are).
-> Last updated: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; earlier: 2026-12-16 (the dark map colours, below; the phone Passage picker is an accordion, a prototype awaiting Navin). The page `/where-we-are/` (Prototype D, approved by Navin as is))
+> Last updated: 2026-12-30 (docs review: the site's address `www.svnasha.com`, closed item numbers removed, links and statuses corrected). Earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; earlier: 2026-12-16 (the dark map colours, below; the phone Passage picker is an accordion, a prototype awaiting Navin). The page `/where-we-are/` (Prototype D, approved by Navin as is))
 > What is processed and stored is owned by [GPS fix processing](../tracking/gps-fix-processing.md), what may be published by [GPS fix privacy](../tracking/gps-fix-privacy.md), and how it is served and who may see which data by [GPS fix serving](../tracking/gps-fix-serving.md); this page keeps the page's own behaviour.
 
 One page, one grid, two audiences.
@@ -45,7 +45,7 @@ The same breakpoint as `useNarrow` (the Live card's strip). Desktop is not touch
 - **Play ribbon** (`PlayRibbon.tsx`, region "Voyage controls"): lies over the bottom of the map frame, above the scale bar and attribution.
   - Play and Pause, the Voyage time slider, one speed button that steps through the speeds and the boat time. It drives the same `usePlayer` as the Play card. It shows only while a Leg is picked.
   - Colour by speed is a desktop control only.
-- **Leg titles** (open item #122): a Leg is named by its journey, from the place of the Stay before it to the place of the Stay after it ("X to Y", "From X" for an open Leg or when the Stay after has no usable name, "To Y" when the Stay before has none, "Round trip from X", else "Leg N").
+- **Leg titles**: a Leg is named by its journey, from the place of the Stay before it to the place of the Stay after it ("X to Y", "From X" for an open Leg or when the Stay after has no usable name, "To Y" when the Stay before has none, "Round trip from X", else "Leg N").
   - `legTitle` in `components/map/geo.ts` is the one function every label calls (list rows, picker options, map popup, screen-reader summary, Play card title); it reads `properties.title`. For the crew `toSegmentView` (`segments-api.ts`) sets it with `composeLegTitle` (`components/map/leg-title.ts`) from the Stay right before and right after in the segments answer, whatever its visibility.
   - For the public the server sends the title, built only from public Stays ([GPS fix privacy §5](../tracking/gps-fix-privacy.md#5-the-rules-in-the-order-the-builder-applies-them)), so the browser never sees a name the public may not.
   - The season timelapse card keeps its ordinal "Leg 2 of 5": that answer carries no Stays.

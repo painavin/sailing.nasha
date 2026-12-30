@@ -1,6 +1,6 @@
 # Splitter analyzer (local only)
 
-> Last updated: 2026-12-20 (the build output is named as code, not linked; `.prettierignore` skips the lockfile). The server side and the page are built; the page is a local development tool.
+> Last updated: 2026-12-30 (docs review: the site's address `www.svnasha.com`, closed item numbers removed, links and statuses corrected). Earlier: 2026-12-20 (the build output is named as code, not linked; `.prettierignore` skips the lockfile). The server side and the page are built; the page is a local development tool.
 
 A developer tool for looking inside the Leg and Stay splitter ([GPS fix processing §5.3](../architecture/tracking/gps-fix-processing.md#53-the-splitter-legstaysplitter)). It reads the GPS fixes in **your local database**, runs the real `LegStaySplitter` on a window of them with a trace switched on, and answers with the GPS fixes, the splitter's decisions and the segments, as JSON for a page to play back. **It is never deployed, never public and never in the site build.**
 
@@ -306,4 +306,4 @@ The code is committed in the (public) repository as development-only code. The d
 
 Note (the shared boundary is official): segments now overlap by one GPS fix at a Stay and Leg boundary, so a `segment` event's `firstIdx` of a Leg equals the `lastIdx` of the Stay before it, and its `lastIdx` equals the `firstIdx` of the Stay after it (no sharing across a gap longer than the gap setting).
 
-The page is adapted to this and to the sat-still gap rule (open item #109); section 1a, "Overlapping segments".
+The page is adapted to this and to the sat-still gap rule; section 1a, "Overlapping segments".

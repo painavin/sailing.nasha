@@ -1,14 +1,14 @@
 # Boat check-in contract
 
 > Feature: [Boat check-in](../../features.md#boat-check-in), [Remote commands and boat state](../../features.md#remote-commands-and-boat-state).
-> Last updated: 2026-12-21 (earlier: 2026-12-15, moved here from the architecture overview: the contract, the token checks and renewal, and the device credentials).
+> Last updated: 2026-12-30 (docs review: the site's address `www.svnasha.com`, closed item numbers removed, links and statuses corrected). Earlier: 2026-12-21 (earlier: 2026-12-15, moved here from the architecture overview: the contract, the token checks and renewal, and the device credentials).
 > The server defines this contract and the boat is built to meet it. The roles and the other security rules are in [security](../common/security.md).
 
 ## 1. Boat check-in contract
 
 The server defines this contract; the gateway is built to meet it ([server first](../../../.claude/CLAUDE.md#communication-style)). Version `1`.
 
-**Endpoint:** `POST https://www.sailingnasha.com/api/boat/checkin`, TLS 1.2+, header `Authorization: Bearer <Entra access token>`.
+**Endpoint:** `POST https://www.svnasha.com/api/boat/checkin`, TLS 1.2+, header `Authorization: Bearer <Entra access token>`.
 JSON, UTF-8, gzip allowed.
 
 ### Request

@@ -1,7 +1,7 @@
 # Posts: the blog and the journal
 
 > Feature: [Blog and journal](../../features.md#blog-and-journal).
-> Last updated: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; earlier: a guide may have a fixed name as its id; kind guide; PDFs in the media list; recipes have no extra fields or features; a print view is wanted). DRAFT FOR REVIEW: the schema (section 3) and the flow charts (section 6) come first, before any code; nothing here is built. Privacy-relevant: have a reviewer read sections 5, 7 and 8 before any post is served. There is no site rebuild for posts.
+> Last updated: 2026-12-30 (status: built; earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; earlier: a guide may have a fixed name as its id; kind guide; PDFs in the media list; recipes have no extra fields or features; a print view is wanted). Built, in `main`: the schema (section 3) and the flow charts (section 6) were written before the code. Privacy-relevant: have a reviewer read sections 5, 7 and 8 before any post is served. There is no site rebuild for posts.
 
 One record type, the **post**, with a `kind`: `blog`, `journal`, `recipe` and `guide`, and more kinds later. An Editor writes it in a signed-in page, saves it as a draft as often as they like, and **publishes** it for an **audience** they choose. There is **one copy** of a post: a published post is changed only by pressing **Publish** again, which saves and publishes in one step.
 
@@ -18,7 +18,7 @@ One record type, the **post**, with a `kind`: `blog`, `journal`, `recipe` and `g
 
 ## 2. Words
 
-- **Post:** one blog post, journal entry or recipe. It has **no title, summary or address of its own**: the browser works the title out of the text's first heading and the summary out of its first paragraph ([post editor, section 2](../site/post-editor.md#2-how-the-browser-fills-title-and-summary)), and a post's page is found by its id. **Kind:** what sort of post it is.
+- **Post:** one blog post, journal entry or recipe. It has **no title, summary or address of its own**: the browser works the title out of the text's first heading and the summary out of its first paragraph ([post editor, section 2](../site/post-editor.md#2-how-the-browser-works-out-the-title-and-the-summary)), and a post's page is found by its id. **Kind:** what sort of post it is.
   - `blog`: a longer text.
   - `journal`: a short note and photos.
   - `recipe`: a story or intro, then the ingredients, steps, servings and times as formatted text in the body.
@@ -32,7 +32,7 @@ One record type, the **post**, with a `kind`: `blog`, `journal`, `recipe` and `g
 
 | Thing | Where | Notes |
 |---|---|---|
-| The post's text (the TipTap document as JSON text, opaque to the server), audience, cover | one document in the Cosmos `content` container, partition `/vesselId` ([storage, section 1](../common/storage.md#1-cosmos-db-svnashacosmos-database-nasha-1000-rus-shared-free-tier)) | The document id is `post:{postId}`; `type` is `post`. The `postId` is a ULID or a guide name ([section 3.6](#36-the-post-id-a-ulid-or-for-a-guide-a-name)). |
+| The post's text (the TipTap document as JSON text, opaque to the server), audience, cover | one document in the Cosmos `content` container, partition `/vesselId` ([storage, section 1](../common/storage.md#1-cosmos-db-svnasha-cosmos-database-nasha-1000-rus-shared-free-tier)) | The document id is `post:{postId}`; `type` is `post`. The `postId` is a ULID or a guide name ([section 3.6](#36-the-post-id-a-ulid-or-for-a-guide-a-name)). |
 | Photos | the private `media` Blob container, blob name `<vesselId>/posts/<postId>/<mediaId>` ([storage, blob containers](../common/storage.md#2-blob-storage-svnashastorage-keys-disabled-entra-only)) | The server chooses the name, never the caller. Same SAS upload as note photos. |
 | Videos | nowhere: a YouTube node in the text (TipTap's standard YouTube extension) | |
 | The post's list of photos (file name, type, size, status) | inside the post document, owned by the server | The image node in the text holds the photo's id; a reader's page swaps in the short-lived read link for it. The alt text and caption are attributes of the node. |
@@ -206,7 +206,7 @@ Every published post is read here, public or not. The answer carries the stored 
 ### 5.3 What publish checks
 
 1. The caller is Editor or Owner, and the vessel is real (`nasha`).
-2. The body text is not empty (a heading at the top is the editor's check, [post editor](../site/post-editor.md#2-how-the-browser-fills-title-and-summary)).
+2. The body text is not empty (a heading at the top is the editor's check, [post editor](../site/post-editor.md#2-how-the-browser-works-out-the-title-and-the-summary)).
 3. The cover photo, when set, is a `Ready` photo in the post's media list.
 4. The audience is one of the four.
 5. The body is under the size limit. **The server never parses, validates or looks inside the body.**

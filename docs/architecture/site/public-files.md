@@ -1,7 +1,7 @@
 # Public files: one token route for every public container
 
 > Feature: [Public files](../../features.md#public-files).
-> Last updated: 2026-12-20 (the carousel has no arrows, by decision; earlier: 2026-12-17; section 4 chart: Local answers before the rate limit). Reviewed by Navin; the shared contract is written (`Libs/NashaApi/PublicFiles/PublicFilesContracts.cs`), the build is under way.
+> Last updated: 2026-12-30 (status: built; earlier: 2026-12-20 (the carousel has no arrows, by decision; earlier: 2026-12-17; section 4 chart: Local answers before the rate limit). Reviewed by Navin and built (`Libs/NashaApi/PublicFiles/PublicFilesContracts.cs` is the shared contract); the token route and the Our story carousel are live.
 
 ## 1. The design in short
 

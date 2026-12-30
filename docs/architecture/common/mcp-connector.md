@@ -1,7 +1,7 @@
 # AI assistant connector (MCP)
 
 > Feature: [AI assistant connector](../../features.md#ai-assistant-connector).
-> Last updated: 2026-12-30. Nineteen read-only tools that forward to the site's API classes ([the tools](mcp-tools.md)), every tool gated by the caller's site roles; built for the svnasha tenant, **not deployed**.
+> Last updated: 2026-12-30. Nineteen read-only tools that forward to the site's API classes ([the tools](mcp-tools.md)), every tool gated by the caller's site roles; in the svnasha tenant. The first five tools are deployed and confirmed in Claude.ai; the 14 read tools are in `main`, deploy not recorded.
 
 An MCP server so an assistant such as Claude can call tools on the site. The tools forward to the API classes the site uses ([mcp-tools](mcp-tools.md)); the connector adds the sign-in, the token check, hosting on both hosts, the role gate and the audit.
 
@@ -44,7 +44,7 @@ Each tool forwards to its API class as the caller and mirrors the API's argument
 | `PublicBaseUrl` | The origin clients use, `https://www.svnasha.com` (`sailingnasha.com` also reaches the site but is not the connector's address): https, no path, query or trailing slash. **Required when `TenantId` is set.** The proxy gives the function its own backend host, so the resource address cannot come from the request. |
 | `Instance` | Where the issuer and signing keys are: `https://<tenant id>.ciamlogin.com/`. Https only; the default (`login.microsoftonline.com`) is the workforce tenant's. |
 | `AuthorizationInstance` | Optional. The host clients sign in on, published as `authorization_servers`: `https://svnasha.ciamlogin.com/`. Empty means `Instance`. |
-| `AllowedClients` | Optional, comma separated client IDs. When set, the token's `azp` must be one of them (the two connector clients); empty checks no `azp`. |
+| `AllowedClients` | Optional, comma separated client IDs. When set, the token's `azp` must be one of them (the connector client); empty checks no `azp`. |
 
 Setting one of the first two without the other, a value that is not a GUID, or (with a tenant) a missing or malformed `PublicBaseUrl` stops the host. Infra: `mcpTenantId`, `mcpAudience`, `mcpPublicBaseUrl`, `mcpInstance`, `mcpAuthorizationInstance` and `mcpAllowedClients` in `Infra/main.bicep` become the `Nasha__Mcp__*` settings in `Infra/modules/functionApp.bicep`, empty by default (no settings added), read from `NASHA_MCP_*` (values in [deploy](../../guides/deploy.md#3-inputs-that-never-go-in-git)). **Every later deploy must export all of them**, or it clears them (what-if does not show app settings).
 
@@ -65,9 +65,8 @@ Setting one of the first two without the other, a value that is not a GUID, or (
 
 - No write tools, no photos or files, no alerts tool (see [mcp-tools §6](mcp-tools.md#6-not-built)).
 - No rate limit on the endpoint (described in section 7).
-- Not deployed: the app settings are empty until Navin deploys with the `NASHA_MCP_*` values, so the deployed `svnasha-fn` refuses every call.
-- Not tried against Claude.ai: only the SDK's own client and locally signed test tokens.
-- Not known: whether the Static Web Apps proxy forwards `Authorization` on `/api/mcp` (the same open question as [boat check-in](../boat/boat-checkin.md)).
+- Deploy of the 14 read tools is not recorded; the first five tools run in production and work in Claude.ai, which also shows the Static Web Apps proxy forwards `Authorization` on `/api/mcp`.
+- Every deploy must keep the `NASHA_MCP_*` values exported (section 3), or the settings clear and every call is refused.
 
 ## 6. Tests
 

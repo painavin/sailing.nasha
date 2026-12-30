@@ -1,7 +1,7 @@
 # People
 
 > Feature: [People administration](../../features.md#people-administration), [Roles and area access](../../features.md#roles-and-area-access), [Sign-in and account](../../features.md#sign-in-and-account).
-> Last updated: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; earlier: 2026-12-15. The people part of the logbook API (moved from `architecture.md` section 8), plus how people are administered. Roles themselves are Entra app roles: [people, security model](../people/people.md#5-sign-in-and-how-roles-reach-the-api). Operations: [section 4](#4-operations-the-owners-step-by-step))
+> Last updated: 2026-12-30 (docs review: the site's address `www.svnasha.com`, closed item numbers removed, links and statuses corrected). Earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; earlier: 2026-12-15. The people part of the logbook API (moved from `architecture.md` section 8), plus how people are administered. Roles themselves are Entra app roles: [people, security model](../people/people.md#5-sign-in-and-how-roles-reach-the-api). Operations: [section 4](#4-operations-the-owners-step-by-step))
 
 ## 1. The people list and person keys
 
@@ -104,7 +104,7 @@ Code accounts are made only by the sign-up page, which exists only while sign-up
 3. `users assign --email <their email> --role <role> --apply` (or `users set-role`) gives them the role.
 4. `users close-window --apply`: sign-up is OFF again.
 
-There is no invite verb and no invitation email: you tell the person yourself (the sign-up link is `https://www.sailingnasha.com/.auth/login/entra?post_login_redirect_uri=/account/%3Ffrom%3Dsignin`, the account page with an arrival marker, so a no-role sign-up lands on the home page). Nothing closes sign-up for you: `users status` warns loudly while it is ON.
+There is no invite verb and no invitation email: you tell the person yourself (the sign-up link is `https://www.svnasha.com/.auth/login/entra?post_login_redirect_uri=/account/%3Ffrom%3Dsignin`, the account page with an arrival marker, so a no-role sign-up lands on the home page). Nothing closes sign-up for you: `users status` warns loudly while it is ON.
 
 **Live finding (2026-12-09):** an account made by `users create` is *not found* by the sign-in flow ("We couldn't find an account with this email address"), so the window really is the only way. While it is open a stranger could create an account, but cannot get in: `svnasha-web` requires an assignment.
 
@@ -219,7 +219,7 @@ dotnet run --project Apps/NashaApp -- users close-window --apply
 
 - `open-window` and `close-window` read the setting back and print what the tenant now says; a close that cannot be confirmed is an error, so check `users status`.
 - `assign` finds the person by their sign-in email, so run it after they have signed up; "No one in the tenant has that email" means they have not finished sign-up.
-- Tell them to sign in again at `https://www.sailingnasha.com/account/`: a changed role takes effect at the next sign-in.
+- Tell them to sign in again at `https://www.svnasha.com/account/`: a changed role takes effect at the next sign-in.
 - Several people in a row: leave the window open, assign each, then close once.
 - Closing is your job: while sign-up is ON a stranger could create an account (without a role they still get nothing).
 
@@ -265,7 +265,7 @@ A dry run (no `--apply`) writes nothing.
 **Live result (2026-12-09): it does not work.** An account made this way is not found by the sign-in flow ("We couldn't find an account with this email address"), so use the sign-up window ("Why sign-up has to be opened").
 If you try it again: it is **unproven and may produce a password account**.
 
-- **To test:** run with `--apply` for a spare address you can read, then in a private browser window, with sign-up OFF, open `https://www.sailingnasha.com/account/` and sign in with that email.
+- **To test:** run with `--apply` for a spare address you can read, then in a private browser window, with sign-up OFF, open `https://www.svnasha.com/account/` and sign in with that email.
 - **Pass:** it emails a code.
 - **Fail:** a password prompt or "account doesn't exist".
 - **Clean up** either way with `NashaApp users remove --email <that address> --apply`; after a failure, use the sign-up window ("Why sign-up has to be opened").
@@ -394,7 +394,7 @@ Run by the main session after Navin approves each change; nothing here is in Bic
 4. **User flow** `svnasha-signin`, sign-up off, and the app link (row 3).
 5. **The first Owner:** do not use *Users › New user* (see "Why sign-up has to be opened"). Turn sign-up on in `svnasha-signin`, sign up at `/account/` with the email and the code, turn sign-up off, then *Enterprise apps › svnasha-web › Users and groups › Add user/group*: the person, role **Owner**.
 6. **Push the code.** CI publishes the site (auth, routes and `rolesSource` in `staticwebapp.config.json`) and the API (`/api/GetRoles`, `/api/me`).
-7. **Sign in** at `https://www.sailingnasha.com/account/`; it should show Owner in both rows. Then `scripts/check.sh live` must pass ([deploy runbook](../../guides/deploy.md#4-routine-infrastructure-deploy)).
+7. **Sign in** at `https://www.svnasha.com/account/`; it should show Owner in both rows. Then `scripts/check.sh live` must pass ([deploy runbook](../../guides/deploy.md#4-routine-infrastructure-deploy)).
 
 Admin-created users signing in with an email code is documented for external users but was never tried here; if it fails, switch sign-up on for one sign-in (the PATCH in step 4), then off again.
 A Global Administrator skips any assignment check, so test with a separate account, never with an admin one.

@@ -1,7 +1,7 @@
 # Position data: GPS fixes, the telemetry store and the Garmin import
 
 > Feature: [GPS fix intake](../../features.md#gps-fix-intake).
-> Last updated: 2026-12-19.
+> Last updated: 2026-12-30 (docs review: the site's address `www.svnasha.com`, closed item numbers removed, links and statuses corrected). Earlier: 2026-12-19.
 > Owns the GPS fix contract, the stored `telemetry` document, the id and partition rules, the index and TTL policy, the Garmin KML mapping and the ingest core (§9) and the `tracking import-garmin` command.
 >
 > What happens to a GPS fix after it is stored (Legs, Stays, public passages, lifetime stats) is owned by [GPS fix processing](gps-fix-processing.md) (how it is processed), [GPS fix privacy](gps-fix-privacy.md) (what may leave) and [GPS fix serving](gps-fix-serving.md) (how it is served).
@@ -99,7 +99,7 @@ What that means in practice:
   - Counting by day is therefore a projection scan done in `CosmosGpsFixStore`, meant for diagnostics, not a hot path.
 - **No TTL, item or default, for now.**
   - The archive tier that would make expiry safe does not exist yet, and imported history must never expire.
-  - Adding a TTL later is a new decision (it supersedes #82's rule) and must come with the archive.
+  - Adding a TTL later is a new decision (it supersedes the earlier rule) and must come with the archive.
   - **The planned TTL is 90 days**: live processing must never need GPS fixes older than the TTL, and the TTL must exceed the longest passage (45 days). It is not set; it comes with the archive ([section 10](#10-planned-not-built)).
 - **Tiers:** the hot tier is the Cosmos `telemetry` container; a daily blob archive kept for good (not built) will hold every day; derived data (Segments, the lifetime stats record) lives in the `logbook` container and can be reprocessed from the GPS fixes.
 

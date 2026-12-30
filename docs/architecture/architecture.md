@@ -1,7 +1,7 @@
 # SV Nasha: architecture
 
 > Feature: [Sign-in and account](../features.md#sign-in-and-account), [Roles and area access](../features.md#roles-and-area-access), [Boat check-in](../features.md#boat-check-in), [Audit log](../features.md#audit-log), [Hosting and cost](../features.md#hosting-and-cost).
-> Last updated: 2026-12-21 (the float plan overdue alarm is dropped; earlier: 2026-12-15 (cut down to the 30,000-foot view: the data model, the security model, the boat check-in contract and the environments moved to the documents in the map below).
+> Last updated: 2026-12-30 (every document has a row in the map; the site's address is `www.svnasha.com`; earlier: 2026-12-21 (the float plan overdue alarm is dropped; earlier: 2026-12-15 (cut down to the 30,000-foot view: the data model, the security model, the boat check-in contract and the environments moved to the documents in the map below).
 > How everything in [features](../features.md) fits together. Technology choices are in [tech-stack](tech-stack.md); the detail of each part is in the document linked from it. This page holds no contracts, keys or settings.
 
 ## 1. Components
@@ -12,7 +12,7 @@ SV Nasha is a static website with a private logbook, a monitoring and alarm link
 flowchart TD
     visitors["Visitors, crew, editors (browsers, phones)"]
     boat["Boat gateway (Entra access token)"]
-    swa["svnasha-swa: Static Web Apps, www.sailingnasha.com"]
+    swa["svnasha-swa: Static Web Apps, www.svnasha.com"]
     fn["svnasha-fn: Functions (Flex, .NET 11), at most one instance"]
     cosmos[("svnasha-cosmos: data")]
     storage[("svnashastorage: files, Durable state, package")]
@@ -124,3 +124,20 @@ Each document is named for the feature it belongs to in [features](../features.m
 | [site/public-site-values](site/public-site-values.md) | Public site values | Owner-edited public text |
 | [site/domain-and-email](site/domain-and-email.md) | Domain and email | Hosts, DNS, mail |
 | [site/accessibility-and-performance](site/accessibility-and-performance.md) | Accessibility and speed | The accessibility and speed rules |
+| [common/mcp-connector](common/mcp-connector.md) | AI assistant connector | The MCP server, sign-in, token check, role gate and audit |
+| [common/mcp-tools](common/mcp-tools.md) | AI assistant connector | The 19 read tools and who may use each |
+| [common/visit-telemetry](common/visit-telemetry.md) | Visit telemetry | Page views without personal data, the Stats card |
+| [content/posts](content/posts.md) | Blog and journal | The post schema, audiences and privacy rules |
+| [content/post-api](content/post-api.md) | Blog and journal | Read, save and delete routes |
+| [content/post-storage](content/post-storage.md) | Blog and journal | The `content` container and its store |
+| [content/post-media](content/post-media.md) | Blog and journal | Photo and PDF upload routes for posts |
+| [content/post-blocks](content/post-blocks.md) | Captain's Locker | The layout blocks of a post |
+| [readings/readings](readings/readings.md) | Readings | Counters, gauges and events with their history |
+| [logbook/maintenance](logbook/maintenance.md) | Maintenance and safety expiry | Jobs as projects of a second kind |
+| [tracking/reprocess-failure-matrix](tracking/reprocess-failure-matrix.md) | Passage log | What a failed Reprocess shows |
+| [site/journal-design](site/journal-design.md) | Blog and journal | The Journal pages and the editor page |
+| [site/post-editor](site/post-editor.md) | Blog and journal | The TipTap editor |
+| [site/locker](site/locker.md) | Captain's Locker | The Locker list and sheet pages |
+| [site/public-files](site/public-files.md) | Public files | One token route for public containers |
+| [site/public-files-api](site/public-files-api.md) | Public files | The server side of public files |
+| [site/public-files-site](site/public-files-site.md) | Public files | The site side of public files |

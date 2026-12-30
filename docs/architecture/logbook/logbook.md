@@ -1,7 +1,7 @@
 # Logbook API
 
 > Feature: [Projects, tasks and notes](../../features.md#projects-tasks-and-notes), [Logbook dashboard and search](../../features.md#logbook-dashboard-and-search).
-> Last updated: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; the project kind `Maintenance`: routes, lists, search and dashboard take a `kind`; a job's meter is a Readings counter; see [maintenance](maintenance.md)). Earlier: 2026-12-21 (the ship's log is dropped), 2026-12-19. Split out of `architecture.md` section 8 on 2026-12-15; the people part is in [people](../people/people.md) and the note attachments are in [photos-and-attachments](photos-and-attachments.md).
+> Last updated: 2026-12-30 (docs review: the site's address `www.svnasha.com`, closed item numbers removed, links and statuses corrected). Earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; the project kind `Maintenance`: routes, lists, search and dashboard take a `kind`; a job's meter is a Readings counter; see [maintenance](maintenance.md)). Earlier: 2026-12-21 (the ship's log is dropped), 2026-12-19. Split out of `architecture.md` section 8 on 2026-12-15; the people part is in [people](../people/people.md) and the note attachments are in [photos-and-attachments](photos-and-attachments.md).
 
 ## 1. Overview and code
 
@@ -29,7 +29,7 @@ Tests: `Tests/NashaLib.Tests/Logbook/` and `Hosts/`, including:
 
 | Method | Route | Who | Returns |
 |---|---|---|---|
-| GET | `vessels/{vesselId}/logbook/settings` | Logbook readers | categories, assignees, `currentAssignee` (the caller as an assignee, or null), the status and priority lists, `canEdit` / `canSeeMoney` for drawing the page, `boatTimeZone`, and `media` (`maxPhotoBytes`, `maxPdfBytes`, `photoLongEdgePx`: the three `Nasha:Media` settings the attach form shrinks and checks against, open item #73) |
+| GET | `vessels/{vesselId}/logbook/settings` | Logbook readers | categories, assignees, `currentAssignee` (the caller as an assignee, or null), the status and priority lists, `canEdit` / `canSeeMoney` for drawing the page, `boatTimeZone`, and `media` (`maxPhotoBytes`, `maxPdfBytes`, `photoLongEdgePx`: the three `Nasha:Media` settings the attach form shrinks and checks against) |
 | GET | `vessels/{vesselId}/logbook/dashboard?kind=` | Logbook readers | The dashboard as prototype D draws it (for the `kind`, `Project` by default or `Maintenance`; for jobs the Overdue panel counts overdue jobs, [maintenance](maintenance.md#6-the-due-rules)): a count (from a `COUNT` query) and the first projects for each panel, `overdueTaskCount`, the recently updated list, and `money` totals for Money readers |
 | GET | `vessels/{vesselId}/logbook/search?q=&kind=` | Logbook readers | Search (of the `kind`; jobs are ordered by the date done, newest first): every project whose projects, tasks and notes hold all the words of `q` ([Search](#7-search)): `results` (each the projects list's item plus `matchedIn`), `total` and `truncated`; `no-store`; 400 for an empty or too long query, 429 when repeated too fast |
 | GET | `public-files/token?container=&folder=` (not under `vessels/`) | anyone, signed in or not (the public pages need it) | `{ baseUrl, token, expiresAt, files, selected }`, `no-store` (see the route notes below) |

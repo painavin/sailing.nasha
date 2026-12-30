@@ -1,11 +1,11 @@
 # SV Nasha: features
 
-> Last updated: 2026-12-30 (the AI assistant connector gains the read tools; earlier: 2026-12-29, the AI assistant connector serves Public and gates each tool by role; earlier: the AI assistant connector entry; earlier: 2026-12-25, Export and backups: the data export, verify and import are built, not yet run live; the settings verbs are `export settings` and `import settings`; the settings verbs are `export settings` and `import settings`); earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; earlier: the maintenance alarm is dropped; the float plan overdue alarm dropped; Share links dropped; Sailing with us and the float plan and emergency page become Locker guides; crew onboarding simplified; a Boat devices section; the Ship's log and the Recipes feature are dropped: a recipe is a plain post; the Documents library is dropped; the Locker; earlier: 2026-12-20; the escalation rules for a real alarm; a Reprocess deletes a stored document with no readable start and end, and judges one with a single readable time by that time; the Reprocess is a Process from the oldest GPS fix that never overwrites what the Owner set). The one list of what we build and why.
+> Last updated: 2026-12-30 (the site's address is `www.svnasha.com`; statuses of built features corrected; the AI assistant connector moves to Platform; earlier: the connector read tools; 2026-12-29, the connector serves Public and gates each tool by role; 2026-12-25, Export and backups built, the settings verbs are `export settings` and `import settings`; 2026-12-21, the role order Public, Crew, Lookout, Editor, Owner, the Locker, the dropped Documents library, Share links and Ship's log; 2026-12-20, escalation rules and Reprocess). The one list of what we build and why.
 > Replaces the requirements list and the decision log, which are history in git.
 > Flow: **feature** (this document: what we build and why) -> **architecture document** (how it is built, under [`docs/architecture/`](architecture/)) -> **code and tests**, which cite the architecture document and section in the `Reference` block of their file header.
 > Reopen nothing recorded in a Why line without Navin. A change goes in as a dated note on the feature, never as a silent edit; a reversed choice keeps the old reasoning under a "Was:" line.
 
-SV Nasha (Sailing Vessel Nasha, sailingnasha.com) is a 2020 Lagoon 42 catamaran. Her hailing port is Seattle, WA, and she is currently in Florida. The site must not assume one cruising area: weather, tides, regulations and border crossings depend on wherever the boat is. The name is **Na**vin + **Sha**nnon.
+SV Nasha (Sailing Vessel Nasha, www.svnasha.com) is a 2020 Lagoon 42 catamaran. Her hailing port is Seattle, WA, and she is currently in Florida. The site must not assume one cruising area: weather, tides, regulations and border crossings depend on wherever the boat is. The name is **Na**vin + **Sha**nnon.
 
 The system is:
 
@@ -35,8 +35,8 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 - [Location and passages](#location-and-passages): public passages and location privacy, GPS fix intake, passage log, Where we are, basemap and place names
 - [Alarms](#alarms): alarm delivery, alarm rules and escalation
 - [Boat devices](#boat-devices): NMEA 2000 connection, device gateway, boat check-in, Signal K data and charts, readings, remote commands and boat state, cameras
-- [Platform and ways of working](#platform-and-ways-of-working): audit log, export and backups, vessels and sale, owner settings, monitoring and diagnostics, time and dates, domain and email, accessibility and speed, hosting and cost, ways of working
-- [Planned later](#planned-later): AI assistant connector (nineteen read-only tools built), other later phases
+- [Platform and ways of working](#platform-and-ways-of-working): audit log, export and backups, vessels and sale, owner settings, monitoring and diagnostics, time and dates, domain and email, accessibility and speed, hosting and cost, ways of working, AI assistant connector
+- [Planned later](#planned-later): other later phases
 - [Open questions](#open-questions)
 
 ---
@@ -48,7 +48,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 - **Status:** Partial (2026-12-15). Built: the landing page, Our Story, the name's story, the meanings, photos, the Crew section, the stats bar. Not built: a background video; the "Sailing with us" button opens the Locker guide `sailing-with-us`, which Navin still has to write.
 - **Who sees it:** Public.
 - **What:**
-  - A **beautiful** landing page, the boat's public face. The name is shown as "SV Nasha". It tells the name's story: **Na**vin + **Sha**nnon.
+  - A **beautiful** landing page, the boat's public face. The name is shown as "SV Nasha" (2026-12-30, Navin: **SV** stands for **Sailing Vessel**, and the site's address is `www.svnasha.com`). It tells the name's story: **Na**vin + **Sha**nnon.
   - It shows what "Nasha" means in several languages, in this order and in their native scripts, each as a **full sentence** about the word (no outer quotation marks):
     - (1) Russian, Ukrainian, Bulgarian (наша) and Serbian, Croatian, Slovak (naša): the feminine possessive "our / ours".
     - (2) Hindi and Sanskrit (नशा), shown once and labelled "Hindi and Sanskrit": a deep, intoxicating passion; spell it नशा, never नाश, which means "destruction"; there is no Urdu word and no Nastaliq font.
@@ -276,11 +276,11 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 - **Status:** Built (2026-12-15).
 - **Who sees it:** all roles; the Owner assigns them.
 - **What:**
-  - **The order** (Navin, 2026-12-21): **Public -> Crew -> Lookout -> Editor -> Owner**. Each role can do everything the roles before it can, and more; Guest sits with Public. The one rule is `RoleRules.Satisfies` ([security](architecture/common/security.md#1-roles-and-area-access)).
+  - **The order** (Navin, 2026-12-21): **Public -> Crew -> Lookout -> Editor -> Owner**. Each role can do everything the roles before it can, and more; Guest sits with Public. The one rule is `RoleRules.Satisfies` ([security](architecture/common/security.md#1-roles-and-visibility-by-area-and-role)).
   - **Public:** anyone, no sign-in; expected scale **hundreds** of viewers; sees the landing page, blog, public stats and anything marked Public.
-  - **Crew (semi-private):** signed-in, invited; **tens**; sees the exact live location and the logbook (but not money or documents).
+  - **Crew (semi-private):** signed-in, invited; **tens**; sees the exact live location and the logbook (but not money).
   - **Lookout** (earlier "Shore contact"): the person ashore keeping an eye out for the boat. Sees everything Crew sees (the logbook, Crew posts, the exact position **in real time, always**, with privacy zones applying to the public only) and more as the order grows; cannot edit: no money, logbook writes, settings, user management or commands to the boat.
-  - **Editors:** **a few** people; include Lookout and Crew; create and edit projects, tasks, logs, documents, photos and blog posts, and send commands to the boat.
+  - **Editors:** **a few** people; include Lookout and Crew; create and edit projects, tasks, logs, photos and blog posts, and send commands to the boat.
   - **Owner/admin:** Navin; includes all; manages users, roles and boat devices. Roles are Entra app roles assigned in the Entra admin center.
   - **Guest:** anyone signed in who holds no role. Rights exactly as the public. Implicit, never assigned by hand, never an Entra role, replaced by any real role; a token claiming `guest` grants nothing.
   - **Visibility is by area and role, not per item.** Each area has a fixed list of roles that see it and that edit it:
@@ -292,7 +292,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
   - Roles are as fresh as the person's last sign-in. Crew access for a trip is removed by the Owner afterwards (Entra app roles have no automatic end date). Roles are not per vessel.
 - **Why:** Entra app roles (2026-12-07, Navin: the standard Microsoft pattern, far less of our own security code; a custom role store produced a high-severity review finding).
   - Rejected: our own role store with automatic Crew expiry and portal role management, Static Web Apps role invitations (built-in providers only). Area visibility (2026-12-07, Navin: far simpler and harder to get wrong; lists, search and the dashboard need no per-item filtering and route rules gate whole areas).
-  - Rejected: per-item Public/Crew/Private, one role list for the whole logbook (it would show Crew the money and documents). Guest as an effective role (2026-12-09): nothing in Entra gives a new sign-up a default app role and doing it ourselves needs a cross-tenant Graph write permission and a security review; "assignment required" is turned off after the code is live (code first, then the setting) so a role-less sign-in reaches the site.
+  - Rejected: per-item Public/Crew/Private, one role list for the whole logbook (it would show Crew the money). Guest as an effective role (2026-12-09): nothing in Entra gives a new sign-up a default app role and doing it ourselves needs a cross-tenant Graph write permission and a security review; "assignment required" is turned off after the code is live (code first, then the setting) so a role-less sign-in reaches the site.
   - Lookout is one word (names considered: Watcher, Keeper); the old value `shorecontact` is rejected with a clear message. The Lookout sees location as Crew does (2026-12-10). 2026-12-21: Navin put Lookout above Crew in one order (Public, Crew, Lookout, Editor, Owner), so the Lookout also reads the logbook and Crew posts; was: Crew and Lookout separate, the Lookout seeing only its own pages and the position.
 - **Design:** [people, security model](architecture/people/people.md#5-sign-in-and-how-roles-reach-the-api), [people](architecture/people/people.md), [site-design](architecture/site/site-design.md#73-account-control-headeraccountcontroltsx).
 - **Code:**
@@ -412,7 +412,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 
 ### Captain's Locker
 
-- **Status:** Built and committed to `main` (2026-12-21), not deployed. Open item 173. The two first guides are written by Navin in the editor; the sections are future work (#175).
+- **Status:** Built, merged to `main` and deployed (2026-12-21; deployed status confirmed by Navin 2026-12-30). The two first guides are written by Navin in the editor; the sections are future work (#175).
 - **Who sees it:** Public, with crew-only guides shown to a signed-in crew member. A card on the Boat page opens `/locker/`.
 - **What:** A page of cards in the site's theme, like the Captain's Locker at `bethecaptain.com/pages/locker`. A card is a **guide**: a post of the kind `guide`, written in the post editor with the layout blocks ([post blocks](architecture/content/post-blocks.md)) and drawn on its own sheet page with a title banner and a print layout. First two guides: the **Radio emergency protocol** (VHF channel 16: Mayday and Pan-Pan with fill-in lines) and the **Safety briefing** (ten boxes). A PDF, a link and a video are guides too: PDFs become an allowed file type on posts, with a `file` block. **More guides to write:** **Sailing with us** (rules aboard, what to bring, what the boat provides, shared costs and the food kitty, how to get to the boat, what happens if someone leaves early, and that two cats, Irish and Saoirse, live aboard so people with allergies know before they apply), opened from the "Sailing with us" button on Our Story; a **Float plan** sheet (destination, expected arrival, people aboard, with fill-in lines); and an **Emergency information** sheet (MMSI, call sign, EPIRB ID, a description of the hull and its colours, life raft and safety gear, people aboard, medical notes, emergency contacts), for Crew and the Lookout.
 - **Why:** Navin writes and changes a guide on the site whenever he likes; no JSON files, build step or commit (Navin, 2026-12-21). It reuses the post editor, audiences, drafts and photo rules. Where equipment is stowed stays blank on a public guide (the public rule for the [Boat page](#the-boat-page)). Rejected: JSON files built into pages at site build (changing a card would need a commit and a deploy); a separate Documents library for PDFs and links (a second record type, editor and set of audiences: Navin dropped it 2026-12-21); an email sign-up for new guides (a list of people needs storage, consent and an unsubscribe).
@@ -472,7 +472,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 
 ### Maintenance and safety expiry
 
-- **Status:** Built (2026-12-21), on the integration branch, not yet in `main`: jobs, repeat rules, meters that are counter series of [Readings](#readings), the next job on completion, overdue and due soon, the Maintenance view and its Add reading button. Not built: the equipment link ([maintenance](architecture/logbook/maintenance.md#9-not-built)).
+- **Status:** Built (2026-12-21), in `main`: jobs, repeat rules, meters that are counter series of [Readings](#readings), the next job on completion, overdue and due soon, the Maintenance view and its Add reading button. Not built: the equipment link ([maintenance](architecture/logbook/maintenance.md#9-not-built)).
 - **Who sees it:** Crew read; Editor and Owner edit.
 - **What:**
   - **Maintenance jobs:** each time something comes due is a job, a project of the kind Maintenance, shown on the logbook's Maintenance page with the same cards, list and search as projects (Cancelled reads "Skipped"). A job records the date done, the meter's reading when done, a note (parts used and the vendor go in the note), cost and photos; completing a job creates the next one.
@@ -491,11 +491,13 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
     - whether shower and sink drains share a manifold with the bilge.
     - charging of both starter batteries.
 - **Why:** Manufacturer intervals only; never invented defaults. A meter is a Readings counter series, not a name in a settings list (2026-12-21): the names would drift from the readings and a rename would break them; a job keeps its own `doneReading` as history.
-- **Design:** [maintenance](architecture/logbook/maintenance.md) (draft for review, 2026-12-21).
+- **Design:** [maintenance](architecture/logbook/maintenance.md) (built, 2026-12-21).
 - **Code:**
 
   ```text
-  Libs/NashaLib/Settings/Domain/SettingsCatalog.cs  (entries only)
+  Libs/NashaLib/Logbook/  (the maintenance rules, the store, LogbookReadingsUsage)
+  Libs/NashaApi/Logbook/  (the project kind Maintenance on the logbook routes)
+  Webs/NashaSite/src/components/logbook/  (the Maintenance view)
   ```
 
 
@@ -791,7 +793,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 
 ### Readings
 
-- **Status:** Built, phases 2 and 3 (2026-12-21): counters, gauges and events, the On board today tiles, the dialogs and the correction (phase 2, on `main`), and the maintenance link (phase 3, on the maintenance integration branch, not yet in `main`). Not built: the check-in wiring (there is no check-in handler yet), charts, derived counters, a poller ([readings](architecture/readings/readings.md#11-not-built)).
+- **Status:** Built, phases 2 and 3 (2026-12-21): counters, gauges and events, the On board today tiles, the dialogs and the correction (phase 2, on `main`), and the maintenance link (phase 3, also in `main`). Not built: the check-in wiring (there is no check-in handler yet), charts, derived counters, a poller ([readings](architecture/readings/readings.md#11-not-built)).
 - **Who sees it:** each series has an **audience** the Owner chooses (Public, Crew, Lookout, Editor or Owner, in that order, each seeing what the one before sees); a new series is for Crew. The public sees the Public series only, as tiles; Crew and above also see the feed and the history. Editor and Owner add readings and correct the latest (an Editor a manual one); the Owner makes, edits and deletes series.
 - **What:**
   - **Series of readings kept with their history:** counters (engine hours, fridge compressor cycles, watermaker hours), gauges (a temperature, wind, current) and events (the bilge pump ran for 40 seconds). Any feature may read a series; the logbook's maintenance jobs follow a counter (phase 3). Nothing yet is done with the data except to record it and show it.
@@ -858,7 +860,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 
 ### Export and backups
 
-- **Status:** Partial (2026-12-25). Built: the settings export and import (now the settings part, `NashaApp export settings` and `import settings`); the readable people formats (JSON, GPX per Leg, journal Markdown); Cosmos backup in Bicep. Built, not yet run against real Cosmos or Blob (2026-12-25): the data export, verify and import by CLI (an archive folder of documents, files and people formats; everything including personal content by default; a dry-run import). Not built and not designed: printable documents, the automatic off-Azure copy (Navin: where it goes is decided later).
+- **Status:** Built (2026-12-25; status corrected 2026-12-30). The settings export and import (`NashaApp export settings` and `import settings`); the data export, verify and import by CLI (an archive folder of documents, files and people formats; everything including personal content by default; a dry-run import); the readable people formats (JSON, GPX per Leg, journal Markdown); Cosmos backup in Bicep. Not built: printable documents, and the automatic off-Azure copy (Navin: where it goes is decided later). The live run against real Cosmos and Blob is still to be checked.
 - **Who sees it:** Owner.
 - **What:** **Export everything**, data and files, in open formats: JSON, **GPX for tracks**, and the original files.
   - **Printable documents:** a **season logbook** (PDF) and a **history package for a sale** (a PDF summary plus attachments) for a buyer or surveyor. **Automatic backups** of the database and files from the start; restoring is tested.
@@ -963,10 +965,10 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 
 - **Status:** Partial (2026-12-15). Built: the domains, DNS, HTTPS, sending domain. Not built: a mailbox, the contact form.
 - **Who sees it:** Public.
-- **What:** **Domain: `sailingnasha.com`**, registered through Azure (an App Service Domain) in `sub-paid`, with its DNS in **Azure DNS** so the records are managed as code.
+- **What:** **The site's address is `www.svnasha.com`** (2026-12-30, Navin; **SV** stands for **Sailing Vessel**). Was: `www.sailingnasha.com`, with `svnasha.com` as a second host. **Domain: `sailingnasha.com`**, still ours and still serving the site, registered through Azure (an App Service Domain) in `sub-paid`, with its DNS in **Azure DNS** so the records are managed as code.
   - Keep **auto-renew on** and alert well before it expires: its renewal bills to the same subscription, so a billing problem could also let the domain lapse.
   - HTTPS on the main domain and `www`; email sending set up for the domain (SPF, DKIM, DMARC) so mail from the site is not marked as spam; subdomains if needed (for example `api.` or `boat.` for check-ins).
-  - `svnasha.com` serves the same site from the same static web app, with no redirect; the canonical host stays `www.sailingnasha.com`. **Mailbox at sailingnasha.com** (Microsoft 365, Google Workspace or forwarding), for example `crew@` or `hello@`, comes later.
+  - `svnasha.com` serves the same site from the same static web app, with no redirect; the canonical host is `www.svnasha.com` (was `www.sailingnasha.com`, until 2026-12-30). **Mailbox at sailingnasha.com** (Microsoft 365, Google Workspace or forwarding), for example `crew@` or `hello@`, comes later.
   - Until then **site emails are sent from a no-reply address** and replies and contact go through a **contact form** that forwards to Navin's existing email; the sending DNS records are set up so adding a mailbox later does not break them.
 - **Why:** The domain is in `sub-paid` because Navin already owns it and there is no email on it yet (2026-12-07): sending only at launch, mailbox later. A second host (2026-12-15): both names are the boat's and visitors who type either get the site without a hop; rejected a redirect (not wanted) and a second static web app.
 - **Design:** [domain-and-email](architecture/site/domain-and-email.md), [site-plumbing](architecture/site/site-plumbing.md#1-canonical-addresses), runbook [deploy](guides/deploy.md).
@@ -1039,13 +1041,9 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 - **Design:** [tech-stack](architecture/tech-stack.md), [code-layout](guides/code-layout.md), [dev-setup](guides/dev-setup.md).
 - **Code:** the whole repository.
 
----
-
-## Planned later
-
 ### AI assistant connector
 
-- **Status:** Built (2026-12-30), not deployed: nineteen read-only tools that forward to the site's API classes: `lifetime_stats`, `public_passages`, `list_posts`, `get_post`, `whoami`, `site_info`, `readings`, `timelapse_years`, `timelapse_year`, `latest_gps_fix` and `track_segments` (Crew and above get a position, nobody below does), the logbook and maintenance reads `list_projects`, `get_project`, `list_project_notes`, `logbook_dashboard`, `logbook_search` and `logbook_settings`, and the Owner's `visit_stats` and `latest_visits`. Each shows what the caller's role sees on the site. No alerts tool yet: no read API returns alerts. The rest is planned.
+- **Status:** Built and in `main` (2026-12-30). The first five tools are deployed and confirmed by Navin in Claude.ai; the 14 read tools are in `main`, deploy not recorded. Nineteen read-only tools that forward to the site's API classes: `lifetime_stats`, `public_passages`, `list_posts`, `get_post`, `whoami`, `site_info`, `readings`, `timelapse_years`, `timelapse_year`, `latest_gps_fix` and `track_segments` (Crew and above get a position, nobody below does), the logbook and maintenance reads `list_projects`, `get_project`, `list_project_notes`, `logbook_dashboard`, `logbook_search` and `logbook_settings`, and the Owner's `visit_stats` and `latest_visits`. Each shows what the caller's role sees on the site. No alerts tool yet: no read API returns alerts. Write tools are planned, not built.
 - **Who sees it:** any site user may connect (the public, that is a signed-in person with no role, and every role); each tool is gated by its roles (Navin, 2026-12-29).
 - **What:** An **MCP server** so assistants such as Claude can read the boat's data, logs and maintenance records (summaries, explaining alarms, flagging unusual readings overnight, logging boatyard invoices from photos). Lives in the `svnasha` tenant with `svnasha-web` as its server, so the site roles ride on its tokens; a token with no role is the Public caller. `tools/list` shows only the tools the caller's roles allow, a refused call looks like an unknown tool, and each call is audited. Built so far: the tools above, on NashaFn and NashaWeb, each calling the API class the site uses as the caller (the tool adds no rule); the role is the only gate, the registration has the one scope `mcp.access`.
   - Safety rules: **read-only by default**, each kind of change switched on separately per connected app.
@@ -1056,6 +1054,10 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
   - The connector's server is `svnasha-web` in the `svnasha` tenant (2026-12-29, Navin): one source of roles, no second assignment per person; assignment is not required, so a person with no role connects as Public and the roles gate each tool, not the sign-in (2026-12-29, Navin; was: a token with no site role was refused). Was: a separate `svnasha-mcp-server` registration in the old tenant, assignment required.
 - **Design:** [AI assistant connector](architecture/common/mcp-connector.md), [the tools](architecture/common/mcp-tools.md).
 - **Code:** `Libs/NashaApi/Mcp/`, `Webs/NashaFn/Apis/Http/Mcp/`, `Apps/NashaWeb/Apis/McpEndpoints.cs`.
+
+---
+
+## Planned later
 
 ### Other later phases
 

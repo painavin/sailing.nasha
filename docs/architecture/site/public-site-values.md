@@ -1,7 +1,7 @@
 # Public site values
 
 > Feature: [Public site values](../../features.md#public-site-values).
-> Last updated: 2026-12-14 (`cruisingRegion` added and the region text rule changed; the computed `region` and the four map switches). Open item #72, phase 1. The one anonymous read that serves stored settings to the public site, and the browser store that caches it.
+> Last updated: 2026-12-30 (docs review: the site's address `www.svnasha.com`, closed item numbers removed, links and statuses corrected). Earlier: 2026-12-14 (`cruisingRegion` added and the region text rule changed; the computed `region` and the four map switches). Phase 1. The one anonymous read that serves stored settings to the public site, and the browser store that caches it.
 
 Some text on the public site is a **setting the Owner edits** in admin ([admin settings](../settings/settings.md)), not a copy in `content/site.ts`.
 Phase 1 had one value: the general plans text on the Where we are season card (`Nasha:General:GeneralPlans`, up to 280 characters, plain text). It now also carries the Owner's cruising region text (`Nasha:General:CruisingRegion`, up to 40 characters), four **display switches** for the maps and one **computed** field, `region` (below).
@@ -22,7 +22,7 @@ Phase 1 had one value: the general plans text on the Where we are season card (`
 - **`region` is computed, not a setting.** It is the public region text (the state name for a US place, the English country name everywhere else, else empty; [place index](../mapping/basemap-and-places.md)) at the **last public GPS fix**, shown as the Where we are heading's "Somewhere in …".
   - It is the newest point of the public passages, taken from `IPublicPassageSource`, the same source and filter the public passages answer uses (after the delay, privacy zones trimmed, hold-back applied, a zero delay following the existing rule), so it can never name a place the public cannot see.
   - No public GPS fix, or no name, gives an empty string. If the public source cannot be read the whole answer fails (the host's fixed 500), never a guessed region. It is in the `version` hash with the rest.
-  - **This is a value that can reveal a position (a coarse one), so it needs the location rules and an independent review** (open item #118).
+  - **This is a value that can reveal a position (a coarse one), so it needs the location rules and an independent review**.
 - **The four switches** `geoNamesPublic`, `geoNamesPrivate`, `seamapPublic`, `seamapPrivate` (booleans, off by default; the catalog keys `Nasha:Basemap:GeoNamesPublic`, `GeoNamesPrivate`, `SeamapPublic`, `SeamapPrivate`) say whether the GeoNames places and the Seamap seamarks are drawn on the public map and on the private (crew and Owner) map.
   - **They are display switches, not access control:** the map token is anonymous and already reads the whole container, so nothing is hidden by a switch and "this layer is on" tells nobody anything sensitive.
   - A switch never saved is off (the browser also reads anything but `true` as off), and a switch does nothing until its file is chosen ([basemap guide](../mapping/basemap-and-places.md)).

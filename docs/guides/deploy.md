@@ -1,6 +1,6 @@
 # Runbook: deploying and publishing SV Nasha
 
-> Last updated: 2026-12-29 (the connector settings in §3); earlier: 2026-12-25 (§3 the Owner's Reader role for the export; §5.6 the verbs are `export settings` and `import settings`; earlier: 2026-12-21 (§4 the deploy script `scripts/deploy-infra.ps1`; earlier: 2026-12-20 (the .nasha-data paths follow its folder layout; earlier 2026-12-19: linked-auth note; earlier: 2026-12-10; §4.2 the basemap container, role, egress alert and upload; 2026-12-09: §4 storage settings come before the API that needs them, §4.1 the media container and CORS, locking the audit log, and the outside health check, deferred).
+> Last updated: 2026-12-30 (the site's address is `www.svnasha.com`; the connector client id is printed by its script; earlier: 2026-12-29 (the connector settings in §3); earlier: 2026-12-25 (§3 the Owner's Reader role for the export; §5.6 the verbs are `export settings` and `import settings`; earlier: 2026-12-21 (§4 the deploy script `scripts/deploy-infra.ps1`; earlier: 2026-12-20 (the .nasha-data paths follow its folder layout; earlier 2026-12-19: linked-auth note; earlier: 2026-12-10; §4.2 the basemap container, role, egress alert and upload; 2026-12-09: §4 storage settings come before the API that needs them, §4.1 the media container and CORS, locking the audit log, and the outside health check, deferred).
 > How to operate the Azure infrastructure: routine Bicep deploys, rebuilding from nothing, rolling back and recovering.
 > Day-to-day publishing of the site and the API (CI's `publish-site`, `publish-fn` and `verify-live`, `scripts/publish.sh`, the sandbox domains) is in [dev-setup §5a](dev-setup.md#5a-publishing-the-site-and-the-api) and isn't repeated here.
 > Names come and [tech-stack §6](../architecture/tech-stack.md#6-azure-layout); CI/CD from [tech-stack §7](../architecture/tech-stack.md#7-cicd-and-code-quality).
@@ -28,6 +28,8 @@
 | Modules | [`Infra/modules/`](../../Infra/modules/), one per resource or record set |
 | Deployment names (subscription scope) | `svnasha-site` (the normal deploy), `svnasha-site-apex-register` (the one-time apex stage, §5.4) |
 
+> **The site's address is `www.svnasha.com`** (Navin, 2026-12-30). The DNS, custom-domain, CORS and sign-in redirect steps below still name `www.sailingnasha.com` where they describe what Infra and the Entra registration hold today; they change when Infra does.
+
 ```bash
 az resource list -g svnasha-rg --subscription sub-free --query "[].{name:name,type:type}" -o table
 az deployment sub list --subscription sub-free --query "[].{name:name,state:properties.provisioningState,time:properties.timestamp}" -o table
@@ -44,8 +46,8 @@ None of them is committed.
 | `NASHA_ALERT_EMAIL` | `alertEmail` (`@secure`; personal data) | `svnasha-alerts` and `svnasha-budget` are skipped, and so is the health alert `svnasha-webtest-alert` if the deferred health check is ever switched on (§4). They aren't deleted (incremental), so an existing action group and budget stay as they are. |
 | `NASHA_OWNER_OBJECT_ID` | `ownerPrincipalId` (the Owner's Entra object id; the same variable the CLI's production guard reads) | No Owner data roles are created (this includes Storage Blob Data Contributor on the `basemap` container, §4.2). Nothing is deleted (incremental), so assignments that already exist stay. With it set: see the notes on `NASHA_OWNER_OBJECT_ID` below the table. |
 | `NASHA_DMARC_RUA` | `dmarcReportAddress` | The DMARC record is written without `rua`. **If one was set before, omitting it removes `rua`**, because the `_dmarc` record is rewritten on every deploy. |
-| `NASHA_MCP_TENANT_ID`, `NASHA_MCP_AUDIENCE`, `NASHA_MCP_PUBLIC_BASE_URL`, `NASHA_MCP_INSTANCE`, `NASHA_MCP_AUTHORIZATION_INSTANCE`, `NASHA_MCP_ALLOWED_CLIENTS` | `mcpTenantId` (the svnasha tenant, `e467d860-84b4-4c5f-8319-1ca3e6f20db2`), `mcpAudience` (the `svnasha-web` client id, `ff6af954-3f5e-4a87-939c-fe91801f7de0`), `mcpPublicBaseUrl` (`https://www.svnasha.com`), `mcpInstance` (`https://e467d860-84b4-4c5f-8319-1ca3e6f20db2.ciamlogin.com/`: the issuer and signing keys), `mcpAuthorizationInstance` (`https://svnasha.ciamlogin.com/`: where clients sign in), `mcpAllowedClients` (comma separated: `148d56d6-77ef-48f7-85a2-dd7702863784,d004a05c-5509-4e29-8aa3-217cd29d5b6f`, the two connector clients; empty allows any); [AI assistant connector](../architecture/common/mcp-connector.md#3-configuration) | The `Nasha__Mcp__*` settings are not written, and **if set before, omitting them clears them**: every connector call is refused. `what-if` does not show app settings. |
-| `NASHA_ENTRA_DOMAIN_TXT` | `entraDomainTxt`: the `MS=ms...` value Entra gives to verify `sailingnasha.com` (the MCP server's identifier URI needs it; [mcp-connector](../architecture/common/mcp-connector.md#3-configuration)) | No record is added. **Keep it exported on every deploy**: the apex TXT is one record set, so omitting it removes the record and un-verifies the domain. |
+| `NASHA_MCP_TENANT_ID`, `NASHA_MCP_AUDIENCE`, `NASHA_MCP_PUBLIC_BASE_URL`, `NASHA_MCP_INSTANCE`, `NASHA_MCP_AUTHORIZATION_INSTANCE`, `NASHA_MCP_ALLOWED_CLIENTS` | `mcpTenantId` (the svnasha tenant, `e467d860-84b4-4c5f-8319-1ca3e6f20db2`), `mcpAudience` (the `svnasha-web` client id, `ff6af954-3f5e-4a87-939c-fe91801f7de0`), `mcpPublicBaseUrl` (`https://www.svnasha.com`), `mcpInstance` (`https://e467d860-84b4-4c5f-8319-1ca3e6f20db2.ciamlogin.com/`: the issuer and signing keys), `mcpAuthorizationInstance` (`https://svnasha.ciamlogin.com/`: where clients sign in), `mcpAllowedClients` (comma separated client ids; the connector client's id is printed by `Tests/Scripts/create-connector-client.ps1`; empty allows any); [AI assistant connector](../architecture/common/mcp-connector.md#3-configuration) | The `Nasha__Mcp__*` settings are not written, and **if set before, omitting them clears them**: every connector call is refused. `what-if` does not show app settings. |
+| `NASHA_ENTRA_DOMAIN_TXT` | `entraDomainTxt`: the `MS=ms...` value Entra gives to verify a domain in the Entra tenant (the connector's domain is described in [mcp-connector](../architecture/common/mcp-connector.md#4-sign-in-tokens-scopes-and-roles)) | No record is added. **Keep it exported on every deploy**: the apex TXT is one record set, so omitting it removes the record and un-verifies the domain. |
 
 With `NASHA_OWNER_OBJECT_ID` set:
 
@@ -129,7 +131,7 @@ The options are listed in §9:
 - a scheduled GitHub Actions check; or
 - nothing until server alarms are built.
 
-Until one is chosen, nothing tells you if `svnasha-fn` stops after a deploy, and a stopped app can't alert about itself, so check `https://www.sailingnasha.com/api/health` by hand after every deploy (below).
+Until one is chosen, nothing tells you if `svnasha-fn` stops after a deploy, and a stopped app can't alert about itself, so check `https://www.svnasha.com/api/health` by hand after every deploy (below).
 
 **Step 3 is not optional.** `scripts/check.sh live` runs [`scripts/check-live-auth.sh`](../../scripts/check-live-auth.sh): a direct call to `svnasha-fn` with a forged `x-ms-client-principal` must get **401**, and the same header sent through `www` must not come back as Owner.
 
@@ -166,7 +168,7 @@ az storage container immutability-policy extend --account-name svnashastorage -c
 After the deploy:
 
 ```bash
-curl -s https://www.sailingnasha.com/api/health            # through the site's /api proxy
+curl -s https://www.svnasha.com/api/health            # through the site's /api proxy
 az staticwebapp hostname list -n svnasha-swa -g svnasha-rg --subscription sub-free -o table   # both domains Ready
 ```
 
@@ -230,7 +232,7 @@ Navin approves each step.
    - A browser CORS error means the blob CORS rule differs from [§4.1](#41-photos-and-pdfs-on-notes-what-to-approve-and-deploy-in-order).
    - 403 on tiles means an expired token (reload) or the files are not uploaded.
 
-### 4.3 Stays (open item #75): reprocess the passage log after the publish
+### 4.3 Stays: reprocess the passage log after the publish
 
 *Later releases need no reprocess for the public answer (nothing refuses a segment for how it was built); a splitter rule change shows in the stored segments after one Reprocess.
 
@@ -388,7 +390,7 @@ The zone `svnasha.com` is in `rg-sub-paid` of `sub-paid`, beside the first one; 
 
 What the site needs on the new host:
 
-- **Needs nothing:** the Content-Security-Policy and `staticwebapp.config.json` (`'self'` follows the request host; the blob origin is the storage account's, not the site's), the Functions app (no CORS: the API is reached through the site's own `/api` proxy), canonical links and the sitemap (the fixed `SITE_URL`), the Pushover return links and sign-up links (fixed `PublicUrl`), the health check (`www.sailingnasha.com` stays the one outside address).
+- **Needs nothing:** the Content-Security-Policy and `staticwebapp.config.json` (`'self'` follows the request host; the blob origin is the storage account's, not the site's), the Functions app (no CORS: the API is reached through the site's own `/api` proxy), canonical links and the sitemap (the fixed `SITE_URL`), the Pushover return links and sign-up links (fixed `PublicUrl`), the health check (`www.svnasha.com` stays the one outside address).
 - **Changed:** the blob CORS origins for direct uploads (stage 1).
 - **Sign-in does not work on the new host until Navin adds redirect URIs** to the `svnasha-web` app registration in the external tenant, by hand (it isn't in Bicep, [people, operations](../architecture/people/people.md#4-operations-the-owners-step-by-step)): web redirect URIs `https://svnasha.com/.auth/login/entra/callback` and `https://www.svnasha.com/.auth/login/entra/callback`. The single logout URL stays `https://www.sailingnasha.com/.auth/logout/entra/callback`. Public pages work without it.
 
@@ -401,7 +403,7 @@ What the site needs on the new host:
    gh variable set AZURE_SUBSCRIPTION_ID --body "$(az account show --subscription sub-free --query id -o tsv)"
    ```
 2. Publish the API and the site: push to `main`, or run `scripts/publish.sh` ([dev-setup §5a](dev-setup.md#5a-publishing-the-site-and-the-api)).
-3. Check: `https://www.sailingnasha.com/` answers 200 and `https://www.sailingnasha.com/api/health` returns `"status":"ok"`.
+3. Check: `https://www.svnasha.com/` answers 200 and `https://www.svnasha.com/api/health` returns `"status":"ok"`.
 
 ### 5.6 Configure the site for first use, or restore the settings
 
@@ -555,7 +557,7 @@ Restoring creates a resource outside the Bicep, so Navin must explicitly ask for
 | Local site upload is blocked or hangs inside Claude Code | The SWA upload tool's domains aren't on the allowlist. They're listed in [dev-setup §5a](dev-setup.md#5a-publishing-the-site-and-the-api); Navin decides whether to add them, a session never changes the allowlist. |
 | Site upload fails with "response ended prematurely" | A transient network error during the upload. Retry (`scripts/publish.sh site`, or re-run the failed job with `gh run rerun <run-id> --failed`). |
 | gitleaks fails CI | Treat it as a real leak until proven otherwise ([dev-setup §5](dev-setup.md#5-continuous-integration)). A confirmed false positive (a public role-definition ID, the apex token) gets an allowlist entry in [`.gitleaks.toml`](../../.gitleaks.toml) for **that exact value**, with a comment saying why. Never allowlist a real secret, a pattern or a whole file. |
-| `verify-live`'s API health check fails | The check goes through `https://www.sailingnasha.com/api/health`, so it fails if the deploy failed **or** the backend link is missing. Check the link (`az staticwebapp backends show -n svnasha-swa -g svnasha-rg --subscription sub-free`), then `svnasha-fn`'s logs in `svnasha-appi`. Calling `https://svnasha-fn.azurewebsites.net/...` directly returns **401**: that's expected, because the link only lets traffic through the site. |
+| `verify-live`'s API health check fails | The check goes through `https://www.svnasha.com/api/health`, so it fails if the deploy failed **or** the backend link is missing. Check the link (`az staticwebapp backends show -n svnasha-swa -g svnasha-rg --subscription sub-free`), then `svnasha-fn`'s logs in `svnasha-appi`. Calling `https://svnasha-fn.azurewebsites.net/...` directly returns **401**: that's expected, because the link only lets traffic through the site. |
 | Budget creation fails | Cost Management budgets were uncertain on this Visual Studio subscription; `svnasha-budget` was created fine on 2026-12-07. If it ever fails, deploy with `deployBudget=false` and tell Navin; don't drop `NASHA_ALERT_EMAIL`, which also feeds the action group. |
 | What-if shows `svnasha-alerts` or `svnasha-budget` as Create although they exist | Expected noise from the `@secure` `alertEmail` (§4). |
 | What-if shows a lot of changes, or Deletes, on a plain deploy | Something isn't at its default: check the overrides and the environment variables (§3), and that you're deploying `main`. Don't approve. |

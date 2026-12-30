@@ -1,6 +1,6 @@
 # SV Nasha - Claude Development Instructions
 
-SV Nasha (sailingnasha.com) is the website, logbook and boat-monitoring system for a catamaran. It carries alarms and remote commands for a real boat, and it publishes information about real people, so **safety and privacy rules outrank convenience**.
+SV Nasha (Sailing Vessel Nasha, www.svnasha.com) is the website, logbook and boat-monitoring system for a catamaran. It carries alarms and remote commands for a real boat, and it publishes information about real people, so **safety and privacy rules outrank convenience**.
 
 This file holds **rules**. Facts about the system live in the docs (start at [docs/README.md](../docs/README.md)): the project in brief, the repository layout and toolchain in [tech-stack](../docs/architecture/tech-stack.md), who may see what in [security](../docs/architecture/common/security.md), the location rules in [GPS fix privacy](../docs/architecture/tracking/gps-fix-privacy.md), the photo rule in [photos and attachments](../docs/architecture/logbook/photos-and-attachments.md#5-where-the-photo-location-lives-privacy), how agents work in [parallel work](../docs/instructions/parallel-work.md). A fact that is only here belongs in its document: move it there.
 

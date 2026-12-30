@@ -1,6 +1,6 @@
 # SV Nasha: trials
 
-> Last updated: 2026-12-20.
+> Last updated: 2026-12-30 (docs review: the site's address `www.svnasha.com`, closed item numbers removed, links and statuses corrected). Earlier: 2026-12-20.
 > This file holds only the trials not yet closed. Every closed trial (decided and built) has been removed; its outcome is in the owning docs. The list, with the numbers, is in [tech-stack §10](../architecture/tech-stack.md#10-trials-to-run-first).
 
 ## Trial 1: boat sign-in through the site's `/api`
@@ -11,7 +11,7 @@
 
 ## Never run
 
-Left undecided; Navin decides whether any is wanted (open item #115).
+Left undecided; Navin decides whether any is wanted.
 
 - Sign-in (former trial 2): tests 3, 5, 8b and 9 (a second test email, an unknown email) and test 6, the length of a Static Web Apps session (App Service's is 8 hours; Static Web Apps' is not documented and was never measured).
 - Trials 3 to 6 (Magick.NET with HEIC on Flex, Cosmos full-text search and telemetry volume, Astro rebuild on publish, map tiles compared): no trial was ever written up and none has a result.

@@ -1,7 +1,7 @@
 # Post storage
 
 > Feature: [Blog and journal](../../features.md#blog-and-journal).
-> Last updated: 2026-12-16 (no title, summary or slug field; the body is TipTap's JSON kept as one opaque text). Built (tests in Tests/NashaLib.Tests/Content/Storage/); the live Cosmos run is not written. How a post is stored, listed and changed: the contract is `IPostStore` ([posts, section 3 and 5.5](posts.md#55-concurrency-the-last-save-wins)); the routes, the slug and the publish checks are [post-api](post-api.md). Privacy-relevant: the audience filter of section 4 runs inside the query, so a reviewer should read sections 3 and 4.
+> Last updated: 2026-12-30 (docs review: the site's address `www.svnasha.com`, closed item numbers removed, links and statuses corrected). Earlier: 2026-12-16 (no title, summary or slug field; the body is TipTap's JSON kept as one opaque text). Built (tests in Tests/NashaLib.Tests/Content/Storage/); the live Cosmos run is not written. How a post is stored, listed and changed: the contract is `IPostStore` ([posts, section 3 and 5.5](posts.md#55-concurrency-the-last-save-wins)); the routes, the slug and the publish checks are [post-api](post-api.md). Privacy-relevant: the audience filter of section 4 runs inside the query, so a reviewer should read sections 3 and 4.
 
 ## 1. What is built
 
@@ -22,7 +22,7 @@ This mirrors the logbook: one store class over a small raw seam (`ILogbookDocume
 
 ## 2. The Cosmos document
 
-One document per post in the `content` container, partition key `/vesselId`, document id `post:{postId}`, `type` `post` ([storage, section 1](../common/storage.md#1-cosmos-db-svnashacosmos-database-nasha-1000-rus-shared-free-tier)). The post document is the `Post` record's own JSON, written by System.Text.Json with the logbook's options (`StorageJson`: camelCase, dates as UTC epoch milliseconds) and **enums as names**.
+One document per post in the `content` container, partition key `/vesselId`, document id `post:{postId}`, `type` `post` ([storage, section 1](../common/storage.md#1-cosmos-db-svnasha-cosmos-database-nasha-1000-rus-shared-free-tier)). The post document is the `Post` record's own JSON, written by System.Text.Json with the logbook's options (`StorageJson`: camelCase, dates as UTC epoch milliseconds) and **enums as names**.
 
 ```json
 {

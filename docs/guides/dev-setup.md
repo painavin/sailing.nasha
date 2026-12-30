@@ -1,6 +1,6 @@
 # Developer setup: a Mac from scratch to a local run
 
-> Last updated: 2026-12-25 (the dev sign-in `email` parameter; the export, import and verify verbs); earlier: 2026-12-21 (the Stats page description; earlier: 2026-12-20, scripts moved to Tests/Scripts; earlier: 2026-12-17; CSharpier owns C# layout; §5b boat registrations and settings; earlier: 2026-12-11; §4 the serverless end-to-end harness, default API stubs and `spec-impact.sh`; earlier: 2026-12-09; §3 trying uploads from the site; §3 photos and PDFs locally, Local data in SQLite and the PowerShell equivalents; §3 Test storage settings and §4 the live Cosmos store facts).
+> Last updated: 2026-12-30 (docs review: the site's address `www.svnasha.com`, closed item numbers removed, links and statuses corrected). Earlier: 2026-12-25 (the dev sign-in `email` parameter; the export, import and verify verbs); earlier: 2026-12-21 (the Stats page description; earlier: 2026-12-20, scripts moved to Tests/Scripts; earlier: 2026-12-17; CSharpier owns C# layout; §5b boat registrations and settings; earlier: 2026-12-11; §4 the serverless end-to-end harness, default API stubs and `spec-impact.sh`; earlier: 2026-12-09; §3 trying uploads from the site; §3 photos and PDFs locally, Local data in SQLite and the PowerShell equivalents; §3 Test storage settings and §4 the live Cosmos store facts).
 > Goes with [tech-stack.md](../architecture/tech-stack.md), which owns the tool choices and versions (§8), the repo layout and ports (§2), and CI (§7). Project rules are in [CLAUDE.md](../../.claude/CLAUDE.md).
 
 This guide gets a Mac from nothing to a running NashaWeb, site dev server and NashaFn, and explains the CI checks.
@@ -341,7 +341,7 @@ To fix what the checks report: `dotnet csharpier format .` (C# layout, width 80,
   - They use the installed **Edge** (`channel: 'msedge'`), locally and in CI (GitHub's `ubuntu-latest` image preinstalls it, so CI downloads no browser).
   - `E2E_BROWSER=chromium` runs Playwright's bundled Chromium instead (after `pnpm exec playwright install chromium`).
   - They start `pnpm preview --port 4400` themselves, or reuse one already running.
-  - With `E2E_BASE_URL` set they start no server and test that address instead, for example NashaWeb (`E2E_BASE_URL=http://localhost:7180 pnpm test:e2e`) or the live site after a publish (`E2E_BASE_URL=https://www.sailingnasha.com pnpm test:e2e`).
+  - With `E2E_BASE_URL` set they start no server and test that address instead, for example NashaWeb (`E2E_BASE_URL=http://localhost:7180 pnpm test:e2e`) or the live site after a publish (`E2E_BASE_URL=https://www.svnasha.com pnpm test:e2e`).
   - `pnpm exec playwright test --list` lists them without a browser or server.
 
 ### The serverless harness
@@ -402,7 +402,7 @@ scripts/check.sh,exact_match,Local CI check - runs Edge and the preview server f
 - **Linux and case-sensitive paths.** CI runs on Ubuntu; macOS file names aren't case-sensitive, so an import whose case doesn't match the file passes here and fails there.
 - **The Edge version** for the end-to-end tests: CI uses the Edge that GitHub's runner image carries, which can differ from yours.
 - **Static Web Apps headers.** Neither `pnpm preview` nor NashaWeb sends the headers in `staticwebapp.config.json` (the CSP header half, HSTS, caching, the 404 rewrite).
-  - `test:dist` checks the meta half of the CSP; the header half is only exercised on the live site, by running the end-to-end tests with `E2E_BASE_URL=https://www.sailingnasha.com` after a publish.
+  - `test:dist` checks the meta half of the CSP; the header half is only exercised on the live site, by running the end-to-end tests with `E2E_BASE_URL=https://www.svnasha.com` after a publish.
   - CI doesn't do that yet.
 - **A newer gitleaks rule set** if your gitleaks isn't the pinned version (the script warns), and a cold NuGet or pnpm cache, which only matters when a download fails.
 - **The publish jobs** (`publish-site`, `publish-fn`) need Azure, so they aren't checked locally; `scripts/publish.sh` is their local equivalent (§5a).
@@ -438,8 +438,8 @@ gh run view --log-failed        # show the failing step's log
 
 Deploying and rebuilding the infrastructure, rolling back and recovering are in the [deploy runbook](deploy.md).
 
-The site lives on the static web app `svnasha-swa` at **https://www.sailingnasha.com**.
-The API is the Functions app `svnasha-fn` (Flex Consumption), linked as the static web app's backend, so the site's `/api/*` is proxied to it (for example https://www.sailingnasha.com/api/health).
+The site lives on the static web app `svnasha-swa` at **https://www.svnasha.com**.
+The API is the Functions app `svnasha-fn` (Flex Consumption), linked as the static web app's backend, so the site's `/api/*` is proxied to it (for example https://www.svnasha.com/api/health).
 Both are created from [`Infra/main.bicep`](../../Infra/main.bicep).
 
 **Automatically**, every push to `main` that passes all four CI check jobs runs two independent jobs at the same time in [`ci.yml`](../../.github/workflows/ci.yml).
@@ -449,7 +449,7 @@ Both sign in to Azure as `svnasha-id-github` through OIDC (no secret in GitHub; 
 |---|---|
 | `publish-site` | Fetches the upload key for that run only, uploads the `site-dist` artifact. |
 | `publish-fn` | `dotnet publish Webs/NashaFn/NashaFn.csproj -m:1 -c Release`, then deploys the output with [`Azure/functions-action@v1`](https://github.com/Azure/functions-action). |
-| `verify-live` | Runs only once **both** publish jobs have succeeded. Checks the live site answers 200, waits up to 60 s for `https://www.sailingnasha.com/api/health` to return 200 with `"status":"ok"` (through the site's proxy, so it also proves the backend link), then runs [`scripts/check-live-auth.sh`](../../scripts/check-live-auth.sh). It needs no Azure sign-in. |
+| `verify-live` | Runs only once **both** publish jobs have succeeded. Checks the live site answers 200, waits up to 60 s for `https://www.svnasha.com/api/health` to return 200 with `"status":"ok"` (through the site's proxy, so it also proves the backend link), then runs [`scripts/check-live-auth.sh`](../../scripts/check-live-auth.sh). It needs no Azure sign-in. |
 
 - **How the API deploy authenticates.** On Flex Consumption the only code deployment is *package deployment* ("one deploy"): the client posts the zip to `/api/publish` on the app's `scm` host, and the platform stores it in the app's deployment blob container ([Deployment technologies](https://learn.microsoft.com/azure/azure-functions/functions-deployment-technologies#flex-consumption-package-deployment), [Package-based deployment](https://learn.microsoft.com/azure/azure-functions/deployment-zip-push?pivots=flex-consumption-plan)).
   - After `azure/login`, the action uses that Entra (OIDC) session, finds the app through Resource Manager, detects Flex itself and posts with a bearer token, so **SCM basic auth stays disabled** and no publish profile exists ([GitHub Actions for Functions](https://learn.microsoft.com/azure/azure-functions/functions-how-to-github-actions)).
@@ -487,7 +487,7 @@ Neither the token nor the key is printed.
 | Deploy | Domains |
 |---|---|
 | Site | `aka.ms`, `swalocaldeploy.azureedge.net`, `swalocaldeployv2-bndtgugjgqc3dhdx.b01.azurefd.net` (Microsoft's upload tool), `azurestaticapps.net` and `blob.core.windows.net` (the upload itself). |
-| API | `login.microsoftonline.com` (tokens), `management.azure.com` (finding the app, its settings and host key), `svnasha-fn.scm.azurewebsites.net` (the package upload to `/api/publish` and the deployment status), `svnasha-fn.azurewebsites.net` (the CLI's host-status check), and `www.sailingnasha.com` (our health check). If the app is created with a unique regional default hostname, the two `azurewebsites.net` names look like `svnasha-fn-<hash>.<region>-01.azurewebsites.net` instead; `az functionapp show -n svnasha-fn -g svnasha-rg --query "hostNameSslStates[].name"` lists the real ones. `dotnet publish` also needs NuGet (`api.nuget.org`), as for any build. |
+| API | `login.microsoftonline.com` (tokens), `management.azure.com` (finding the app, its settings and host key), `svnasha-fn.scm.azurewebsites.net` (the package upload to `/api/publish` and the deployment status), `svnasha-fn.azurewebsites.net` (the CLI's host-status check), and `www.svnasha.com` (our health check). If the app is created with a unique regional default hostname, the two `azurewebsites.net` names look like `svnasha-fn-<hash>.<region>-01.azurewebsites.net` instead; `az functionapp show -n svnasha-fn -g svnasha-rg --query "hostNameSslStates[].name"` lists the real ones. `dotnet publish` also needs NuGet (`api.nuget.org`), as for any build. |
 
 **Infrastructure changes** (`Infra/*.bicep`) are not deployed by CI. They're run by hand after a `what-if` preview that Navin approves:
 
@@ -563,5 +563,5 @@ gitleaks dir --config .gitleaks.toml --redact .     # working tree, including un
 | NashaWeb shows no site | Run `pnpm build` in `Webs/NashaSite` first. |
 | `func` can't find `local.settings.json` | Copy it from `local.settings.example.json` (§3). |
 | `verify-live` (after `publish-fn`) or `scripts/publish.sh api` fails the health check | Check the app is linked to `svnasha-swa` (the site's **APIs** page) and look at the app's logs in Application Insights. Before the Bicep has created and linked `svnasha-fn`, this failure is expected. |
-| `config-zip` says "Deployment was successful but the app appears to be unhealthy" | The CLI's own check calls the app directly, not through the site. Check `https://www.sailingnasha.com/api/health` by hand; if that's fine, the direct call is being refused by the linked backend's sign-in rule (§5a). |
+| `config-zip` says "Deployment was successful but the app appears to be unhealthy" | The CLI's own check calls the app directly, not through the site. Check `https://www.svnasha.com/api/health` by hand; if that's fine, the direct call is being refused by the linked backend's sign-in rule (§5a). |
 | Something is blocked by the Claude Code sandbox or allowlist | Don't change sandbox or allowlist settings from a session; note what was blocked and Navin decides ([CLAUDE.md](../../.claude/CLAUDE.md)). |

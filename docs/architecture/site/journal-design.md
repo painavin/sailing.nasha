@@ -1,7 +1,7 @@
 # Journal pages: the index, the post view and the editor
 
 > Feature: [Blog and journal](../../features.md#blog-and-journal).
-> Last updated: 2026-12-21 (a printed post; choosing Public has no confirmation; the Journal leaves out guides) (the editor list has one New post button at the right of the state filters; the .nasha-data paths follow its folder layout; earlier 2026-12-16: the editor page is described in [post editor](post-editor.md); the editor and the reader are TipTap, built; the server never parses the body). Built on branch `agent/posts-tiptap`. The data, the five API routes and the privacy rules are in [posts](../content/posts.md) (read it first); this document is the site side only. Brand and tokens: [site design](site-design.md#2-colour-tokens).
+> Last updated: 2026-12-30 (status: in `main`; earlier: 2026-12-21 (a printed post; choosing Public has no confirmation; the Journal leaves out guides) (the editor list has one New post button at the right of the state filters; the .nasha-data paths follow its folder layout; earlier 2026-12-16: the editor page is described in [post editor](post-editor.md); the editor and the reader are TipTap, built; the server never parses the body). Built, in `main`. The data, the five API routes and the privacy rules are in [posts](../content/posts.md) (read it first); this document is the site side only. Brand and tokens: [site design](site-design.md#2-colour-tokens).
 
 Three static shell pages, each with one React island that fetches everything from `/api`. **No post content is ever built into a page** (posts.md section 1). The editor is TipTap; the post view and the index draw the stored body with TipTap's own `generateHTML` built from the same extension list as the editor, so the editor and the readers cannot drift.
 
@@ -13,7 +13,7 @@ Three static shell pages, each with one React island that fetches everything fro
 | One post | `/journal/post/?id=<postId>` | everyone (the API decides what a reader may see) | `src/pages/journal/post/index.astro` | `PostPage` |
 | Editor | `/journal/edit/` and `/journal/edit/?post=<postId>` | Editor, Owner | `src/pages/journal/edit/index.astro` | `EditorApp` |
 
-- **A shared link** looks like `https://sailingnasha.com/journal/post/?id=01JF3K8Z4QXR7T2M9V5WB6NHPD`. A static site cannot have a path per post, so the id is in the query string, as the logbook does; there is no slug. A missing or hidden post shows "We can't find that post" (the API answers 404 for both, nothing is revealed).
+- **A shared link** looks like `https://www.svnasha.com/journal/post/?id=01JF3K8Z4QXR7T2M9V5WB6NHPD`. A static site cannot have a path per post, so the id is in the query string, as the logbook does; there is no slug. A missing or hidden post shows "We can't find that post" (the API answers 404 for both, nothing is revealed).
 - **The Journal never lists a guide** (a post of kind `guide`, [locker](locker.md)): the All filter asks the route with `excludeKind=guide` and the kind filters ask for their own kind, so a guide is only in the Captain's Locker (and in the editor's list).
 - **The Journal tab** stays as it is; the post page belongs to it through `activeTabFor()` (`/journal/post/` starts with `/journal/`). No tab label changes.
 - **Route rule:** `public/staticwebapp.config.json` gets `/journal/edit*` with `allowedRoles` `editor` and `owner` and `Cache-Control: no-store`, next to `/logbook*`. `swa-config.test.ts` gets the same row. Hiding the "Write a post" link is cosmetic; the route rule and the API check the role.
@@ -95,7 +95,7 @@ List view:
 
 Edit view: one page-like writing surface with TipTap's Simple Editor template (copied by its CLI and adapted), **no Title or Summary inputs and no preview pane**; the first block is the title and the browser works out `Title` and `Summary` when it saves. The wireframes, the toolbar and the rules are in [post editor](post-editor.md).
 
-Panels that replace the status line when needed (all inline, none a modal): the **delete confirmation**. The Add menu opens a YouTube address form and the toolbar's link form ([post editor, sections 5 and 6](post-editor.md#5-the-toolbar)).
+Panels that replace the status line when needed (all inline, none a modal): the **delete confirmation**. The Add menu opens a YouTube address form and the toolbar's link form ([post editor, sections 5 and 6](post-editor.md#5-the-toolbar-and-the-template)).
 
 ## 3. The index: lazy loading
 
@@ -228,7 +228,7 @@ sequenceDiagram
 - **The reader** is `PostBody.tsx`: the island has the stored body text and the media list from the same answer, and draws it with TipTap's static renderer (`renderToReactElement` from `@tiptap/static-renderer/pm/react`), so no HTML string is built and the site's no-innerHTML test stays as it was. An image node is drawn by `PostPhoto` from the media list's read link by `mediaId` (an unknown or `Pending` id is the quiet "Photo not available" box with the alt text; the address saved in the text is ignored); a link mark is drawn only for `https`, `http` and `mailto`; a YouTube node is drawn as a `youtube-nocookie.com` iframe of the video id only; a body that is not a document draws as nothing and a render failure as one line. An expired link is handled as in section 3 (the **Reload photo** button). The plain text for the long-note excerpt is `lib/post-text.ts` (TipTap's `generateText`).
 - **The index** draws a card's text the same way; an untitled journal entry is drawn in full up to `JOURNAL_INLINE_MAX_CHARS` of plain text (`generateText` from `@tiptap/core`), and "Read more" past it.
 - **No preview pane and no `markdownExcerpt`:** the editor is the preview; the editor's list shows the derived title, or for an untitled entry the first words of the plain text.
-- **Autosave** stays as in section 5.1: the editor's `getJSON()` is turned into the text with `JSON.stringify` and sent as `body`, with `title` and `summary` worked out from the document by `post-fields.ts` ([post editor, section 2](post-editor.md#2-how-the-browser-fills-title-and-summary-the-open-design-question)). The extension list, the toolbar and the reader's extra marks are in [post editor](post-editor.md), which replaces the packages and link rule above for the editor.
+- **Autosave** stays as in section 5.1: the editor's `getJSON()` is turned into the text with `JSON.stringify` and sent as `body`, with `title` and `summary` worked out from the document by `post-fields.ts` ([post editor, section 2](post-editor.md#2-how-the-browser-works-out-the-title-and-the-summary)). The extension list, the toolbar and the reader's extra marks are in [post editor](post-editor.md), which replaces the packages and link rule above for the editor.
 - **Decided 2026-12-16 (Navin's go, defaults for the four points):** the reader draws React elements (no `generateHTML`, no exception to the no-innerHTML test); YouTube is the standard extension with its no-cookie address and **loads when the page opens**, which the [privacy page](../../../Webs/NashaSite/src/pages/privacy.astro) says; Image is extended with `mediaId` only; the body limit is 200,000 characters.
 
 ## 7. Components and files

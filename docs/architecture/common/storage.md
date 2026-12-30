@@ -1,7 +1,7 @@
 # Storage: Cosmos DB and Blob Storage
 
 > Feature: [Hosting and cost](../../features.md#hosting-and-cost), [Audit log](../../features.md#audit-log), [Photos and PDF attachments](../../features.md#photos-and-pdf-attachments), [Basemap and place names](../../features.md#basemap-and-place-names), [GPS fix intake](../../features.md#gps-fix-intake).
-> Last updated: 2026-12-21 (float plans are gone from the alarms container; the ship's log is gone from the container list; earlier: 2026-12-16, media stores now in Common/Media; moved here from the architecture overview: the Cosmos containers and the Blob containers).
+> Last updated: 2026-12-30 (the blob container list follows Bicep: no `documents` container, no document metadata; earlier: 2026-12-21 (float plans are gone from the alarms container; the ship's log is gone from the container list; earlier: 2026-12-16, media stores now in Common/Media; moved here from the architecture overview: the Cosmos containers and the Blob containers).
 > The data model: what is stored where, how the stores are reached and which values are owned here. The overview is in [architecture](../architecture.md); the roles that guard the data are in [security](security.md).
 
 ## 1. Cosmos DB (`svnasha-cosmos`, database `nasha`, 1000 RU/s shared, free tier)
@@ -16,7 +16,7 @@ Containers group records **by owner on a sale**: boat records go with the boat, 
 | Container | Partition key | Holds | Goes with the boat on a sale? |
 |---|---|---|---|
 | `vessels` | `/vesselId` | vessel profile and specs, settings, recorded-path choices, privacy zones, the public location override (not built) | yes |
-| `logbook` | `/vesselId` | projects, tasks and project notes, maintenance entries and schedules, equipment, document metadata, passages and stays | yes |
+| `logbook` | `/vesselId` | projects, tasks and project notes, maintenance entries and schedules, equipment, passages and stays | yes |
 | `boat` | `/vesselId` | devices and their certificate registry, commands and results, desired vs reported state, last check-in | yes |
 | `telemetry` | hierarchical `/vesselId`, `/day` | GPS fixes (GPS, inReach) now, one item per GPS fix with a deterministic id, **no TTL until the archive tier exists** ([position-data.md](../tracking/position-data.md)); raw Signal K values by path later | yes |
 | `alarms` | `/vesselId` | alarm instances, acknowledgements, escalation history | yes |
@@ -66,7 +66,7 @@ Containers group records **by owner on a sale**: boat records go with the boat, 
     - The dashboard and project list also run their independent reads together instead of one after another (warm dashboard 2.1 s before).
   - Unhandled exceptions on HTTP functions are answered by `UnhandledFailure` (`Libs/NashaApi/Common/Diagnostics`, wired by `UnhandledFailureMiddleware` in NashaFn): logged as an error with the full exception, and the client gets a fixed 500 problem body with a trace id only; a request the caller abandoned is a logged 499.
   - **API timeouts:** this doc owns the server's limits.
-    - `Webs/NashaFn/host.json` sets `functionTimeout` to **10 minutes** (which supersedes the 60 s of #70; Flex's default is 30 minutes and it has no maximum; a fixed bound, under the 60 minute scale-in grace; on a timeout the host restarts the language worker, so this is a backstop, not a routine limit).
+    - `Webs/NashaFn/host.json` sets `functionTimeout` to **10 minutes** (which supersedes the earlier 60 s; Flex's default is 30 minutes and it has no maximum; a fixed bound, under the 60 minute scale-in grace; on a timeout the host restarts the language worker, so this is a backstop, not a routine limit).
     - The value is app-wide: the isolated worker has no per-function timeout (the WebJobs `[Timeout]` attribute is for the in-process model).
       - HTTP functions are cut at 230 s by the load balancer whatever it says, so a stuck HTTP call is ended by the Cosmos limits below, by the client's own 20 s timeout and at worst by that 230 s; nothing in the Cosmos limits assumed 60 s (their worst case, about 20 s, is far under either).
     - `CosmosClientSettings` (`Libs/NashaLib/Common/Storage/Cosmos`) sets the Cosmos client's:
@@ -101,8 +101,7 @@ Containers group records **by owner on a sale**: boat records go with the boat, 
 | `basemap` | the public map: `maptiles-<yyyymmdd>.pmtiles` (the dated map files the Owner chooses between), `fonts/`, `sprites/`, `geonames-<yyyymmdd>.pmtiles` (the GeoNames places, read by range for the country of a segment) and `geonames-<yyyymmdd>.zip` (the GeoNames world file; [basemap and places, operations](../mapping/basemap-and-places.md)). Public map data only (OpenStreetMap, GeoNames), no Nasha positions | Private; read by the browser with a short-lived read-only SAS from `GET /api/public-files/token`; written by the Owner from Azure Cloud Shell ([basemap refresh guide](../../guides/basemap-refresh.md)) (Storage Blob Data Contributor on this container) |
 | `site` | photos for pages and the site's own documentation (`our-story/`, `docs/`, ...), changed by the Owner in Storage Explorer. Everything in it is public to a visitor of a page that asks for it; photos are stripped of location by the Owner before upload | Private; read by the browser with a short-lived read-only SAS from `GET /api/public-files/token` ([public files](../site/public-files.md)); written by the Owner (Storage Blob Data Contributor on this container) |
 | `raw` | raw position payloads: the KML, check-in body or poll response that GPS fixes came from, gzip, one blob per content hash named `raw/{source}/{yyyy}/{MM}/{hash}.{ext}.gz`, written once and never overwritten. **No immutability policy yet** (retention is open, [position data §10](../tracking/position-data.md#10-planned-not-built)). Declared in `Infra/modules/storage.bicep`; it exists in Azure once the infrastructure deploy in [the deploy runbook](../../guides/deploy.md) has run | Private; written and read only through `IRawPayloadStore` ([position-data §9](../tracking/position-data.md)) by `svnasha-fn` and the Owner's CLI |
-| `documents` | manuals, invoices, surveys | API with the Documents area role check |
-| `exports` | export packages and backups | Owner only |
+| `exports` | export packages and backups (planned: the container is not created; the export writes to a folder today) | Owner only |
 | `audit` | the audit log: one append blob per vessel and UTC day (`nasha/2026/12/08.jsonl`, `sim/...`), one JSON line per entry, under a **time-based immutability policy with protected append writes**, so entries can be added but never changed or deleted, even by `svnasha-fn` | written by `svnasha-fn` through `IAuditLog` (`Libs/NashaLib/Common/Audit/Blob/BlobAuditLog.cs`); read by the Owner |
 
 ### The processing queue

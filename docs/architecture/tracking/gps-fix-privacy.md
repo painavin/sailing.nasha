@@ -1,7 +1,7 @@
 # GPS fix privacy: what may leave and what never does
 
 > Feature: [Public passages and location privacy](../../features.md#public-passages-and-location-privacy).
-> Last updated: 2026-12-20 (the leak tests: the Timelapse answers are pinned and the name ban ignores letter case; a Reprocess deletes a stored document with no readable start and end, and judges one with a single readable time by that time; the hide and the Stay kind take the run lock instead of checking it; a Reprocess deletes nothing outside the range it covers (except a document with no readable start and end), so a hide on an older segment stays; a Reprocess is a Process from the oldest GPS fix and never overwrites the Owner's hide, Stay kind or place; a hide during a run is refused; a Reprocess removes the stale segments once, at the end). Earlier: 2026-12-15. The privacy rules for recorded GPS fixes in one place, in the order they apply, so that an independent reviewer can read this page alone. Moved out of [GPS fix processing](gps-fix-processing.md) (its old sections 6, 8 and 11); built from the code on `main` (the code is the truth).
+> Last updated: 2026-12-30 (docs review: the site's address `www.svnasha.com`, closed item numbers removed, links and statuses corrected). Earlier: 2026-12-20 (the leak tests: the Timelapse answers are pinned and the name ban ignores letter case; a Reprocess deletes a stored document with no readable start and end, and judges one with a single readable time by that time; the hide and the Stay kind take the run lock instead of checking it; a Reprocess deletes nothing outside the range it covers (except a document with no readable start and end), so a hide on an older segment stays; a Reprocess is a Process from the oldest GPS fix and never overwrites the Owner's hide, Stay kind or place; a hide during a run is refused; a Reprocess removes the stale segments once, at the end). Earlier: 2026-12-15. The privacy rules for recorded GPS fixes in one place, in the order they apply, so that an independent reviewer can read this page alone. Moved out of [GPS fix processing](gps-fix-processing.md) (its old sections 6, 8 and 11); built from the code on `main` (the code is the truth).
 > Siblings: [GPS fix processing](gps-fix-processing.md) (how GPS fixes become Segments), [GPS fix serving](gps-fix-serving.md) (the routes, caches and rate limits that carry the answers).
 
 **Where the numbers live.**
@@ -212,7 +212,7 @@ A neighbour that is another Leg or a withheld Stay gives no name, and the search
 
 ## 7. Stays in the public answer
 
-Open item #75. The public answer has a second list, `stays`, beside the passages.
+The public answer has a second list, `stays`, beside the passages.
 
 **A Stay goes through the same rules as a Leg, in the same order, with the same functions** (`PublicPassagesBuilder.BuildStays` reuses the reference list, `NearAny`, the zone limit and the rounding of the Leg code; no rule, number or order of the Leg path changed, and `PublicPassagesNoChangeFacts` pins the Leg output by SHA-256 fingerprints recorded before the change, with and without Stays present).
 
@@ -291,16 +291,16 @@ The Owner can hide any one passage (a Leg) from the public and show it again, wi
 - **When it shows.** The next uncached request sees the flag. On the host that took the toggle the memory cache is cleared at once.
   - elsewhere, and for a visitor's browser or the edge, the cache windows apply ([GPS fix serving §5](gps-fix-serving.md#5-the-anonymous-passages-endpoint)): `PublicPassagesApi.CacheLifetime` in each host instance and `PublicPassagesApi.CacheControl` for browsers and the edge, so a passage hidden a moment ago can stay visible for up to the sum of those two windows to a visitor whose browser or the edge already holds the older answer.
   - nothing can recall a response already delivered.
-  - **The list is never blank while it waits** (open item #48 is replaced by this).
+  - **The list is never blank while it waits** (the old stamp is replaced by this).
 - **The lifetime stats are not affected** (they read only the Segments' distances).
-- **Stays (open item #75):** `StayChoices` gives a new Stay the flag and Owner-set kind or place of an overlapping stored one, as the Leg arithmetic above does, on the Stays' own spans: by id (the store keeps the stored one), then by overlap (a new Stay overlapping a hidden Stay is hidden; a new Stay overlapping an Owner-kind Stay takes its kind and source Owner, the largest overlap winning when two differ).
+- **Stays:** `StayChoices` gives a new Stay the flag and Owner-set kind or place of an overlapping stored one, as the Leg arithmetic above does, on the Stays' own spans: by id (the store keeps the stored one), then by overlap (a new Stay overlapping a hidden Stay is hidden; a new Stay overlapping an Owner-kind Stay takes its kind and source Owner, the largest overlap winning when two differ).
   - The run counts them apart from the Legs (`HiddenStaysKept`, `HiddenStaysLost`, `HiddenStaysByOverlap`, `StayKindsKept`, `StayKindsLost`, `StayKindsByOverlap`); an unmatched hidden Stay or Owner kind adds to the same dry-run and apply warning, with its count (`PassageLogProcessor.LossMessage`), and an apply needs the same confirmation.
   - A stored kind that cannot be read counts as lost, so the reprocess asks first. Every other Stay (source Default or Detected) gets the detector's current guess.
 - Tests: `PassageVisibilityFacts` (builder, processor and reprocess, runner, button API, toggle API, segments flag), `SegmentStoreContract` and `SegmentDocumentFacts` (the flag in every store, tolerant reads, malformed flags), `PublicPassageSourceFacts`, `PublicPassagesApiFacts`, `ProcessHostFacts` (both hosts); site: `where.test.tsx`, `ProcessPositionsCtl.test.tsx`, `e2e/where-we-are.spec.ts`, `e2e/admin-settings.spec.ts`.
 
 ## 10. What changes the answer, and when
 
-Because it is computed from the stored Legs and the current settings, **every input takes effect on the next uncached request, with no run and no reprocess** (this replaced the stamp, which blanked the whole list after any change, open item #48):
+Because it is computed from the stored Legs and the current settings, **every input takes effect on the next uncached request, with no run and no reprocess** (this replaced the stamp, which blanked the whole list after any change):
 
 - a new closed Leg (it shows once it is past the delay and clear of the boat);
 - the Owner hiding or showing a Leg or a Stay ([section 9](#9-hiding-a-passage)); each has its own eye;

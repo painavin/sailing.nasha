@@ -32,6 +32,18 @@
 - Navin's shell still holds `NASHA_*` deploy variables; the docs' `NASHA_ENTRA_DOMAIN_TXT` wording about verifying `sailingnasha.com` in the old tenant is stale.
 - **Waits on:** Navin (the scripts); Claude (the stale doc wording, once the live app is known).
 
+### 205. Documents disagree with the code and each other (docs review, 2026-12-30)
+
+- All 18 findings are fixed and committed on `agent/docs-review` (worktree `.claude/worktrees/docs-review`, commit a79d7225, 33 files, docs and CLAUDE.md only), with the docs now naming `www.svnasha.com` as the site (see #206). Staged into `main` 2026-12-30 (uncommitted); the one conflict, in `docs/README.md`, was resolved to the branch's wording.
+- Left open: `docs/guides/settings-reference.md:130` still cites "open item #123" (generated from `SettingsCatalog.cs`: needs a catalog change and a regenerate); two `media:ID` example strings are not links.
+- **Waits on:** Navin: review the staged files and say "commit and push". Navin also supplies the live connector client id for `docs/guides/deploy.md` (the placeholder points at `Tests/Scripts/create-connector-client.ps1`) and says whether the 14 read tools are deployed.
+
+### 206. Make www.svnasha.com the canonical address in code (Navin, 2026-12-30)
+
+- Navin checked: sign-in and sign-out work on both `sailingnasha.com` and `svnasha.com`, so the Entra redirect URIs and the custom domains need no change. What is left is the canonical address the code writes: `SITE_URL` (`seo.ts`), `SiteOptions.DefaultPublicUrl`, `UserRules` links, `robots.txt`, the privacy page, the OG image text, the Locker sheet footer, the CI live-check URLs, the scripts and the tests that assert the old address (63 lines in 30 files, listed in the docs-review report). The docs already say `www.svnasha.com` is the site.
+- Not part of it unless Navin says: Bicep canonical host and any redirect, DNS, the email sending domain, CORS lists, the Entra registrations.
+- **Waits on:** Navin: yes to hand the code and test change to an agent; and whether `sailingnasha.com` should keep serving or later redirect (a separate Bicep step).
+
 ## Future todo
 
 Ideas that are not wanted now, one line each. Move one back to Open (with its details) when Navin asks for it.
