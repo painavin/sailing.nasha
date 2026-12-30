@@ -4,6 +4,10 @@
 
 | # | Item | Closed |
 |---|---|---|
+| 217 | Whole-repo `pnpm lint` failing in a worktree: closed by Navin. The site job passes in CI on `main`; the errors came from generated types missing in a worktree until a build ran. | 2026-12-30 |
+| 207 | Cross-site fallback: accepted as is by Navin. `Sec-Fetch-Site: same-origin` is trusted first; a header-less request is compared with `www.svnasha.com` or the request host, so one from `sailingnasha.com` is refused. No setting for a second host. | 2026-12-30 |
+| 220 | Assistant connector tool for spares: `list_spares`, a read-only tool that forwards to the inventory list (Crew and above, the API decides); the connector now has twenty read tools; `mcp-tools.md` also records that all 14 read tools are deployed and tested. Pushed and deployed. | 2026-12-30 |
+| 218 | Spares and inventory: a Logbook tab (All, Low stock, To buy, Recently used), counts changed by an amount, the last 10 changes, a To buy panel; Crew and Lookout read, Editor and Owner make every change (no exceptions to the role order); five routes, 404 for refusals, audit by field name only; dates stored as epoch milliseconds so export, import and verify carry spares (round-trip tested). Reviewed; the review's findings fixed; two e2e failures fixed. Pushed and deployed, CI green. Leftovers went to #221. | 2026-12-30 |
 | 215 | Job form decluttered: the repeat days and reminder (pre-filled with the default) stay in view; the meter fields sit behind "Repeat by a meter" (only when a meter exists), the rest behind "More details"; the Projects form uses the same folds. In `main`. | 2026-12-30 |
 | 214 | Renewals in Maintenance: a renewal flag, "New date" or "Not renewing" on completion, a skipped renewal makes no next job, a "Renewals due" card on the Projects page (the tile was dropped, Overdue is enough). In `main`; Navin closed it. | 2026-12-30 |
 | 213 | A job with a repeat rule and no due date: the server fills the due date from the start date (else now) plus the repeat days, on create and update. In `main`. | 2026-12-30 |
