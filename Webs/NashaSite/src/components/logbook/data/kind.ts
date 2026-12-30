@@ -123,6 +123,7 @@ export interface Job {
   remindUsage: number | null;
   dueReading: number | null;
   doneReading: number | null;
+  renewal: boolean;
   currentReading: number | null;
   overdue: boolean;
   dueSoon: boolean;
@@ -148,6 +149,7 @@ export function jobOf(project: Project): Job | null {
     remindUsage: numberOrNull(raw.remindUsage),
     dueReading: numberOrNull(raw.dueReading),
     doneReading: numberOrNull(raw.doneReading),
+    renewal: raw.renewal === true,
     currentReading: numberOrNull(raw.currentReading),
     overdue: raw.overdue === true,
     dueSoon: raw.dueSoon === true,

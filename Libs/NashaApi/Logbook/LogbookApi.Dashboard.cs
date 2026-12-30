@@ -157,6 +157,20 @@ public sealed partial class LogbookApi
             access.Value,
             cancellationToken
         );
+        // The Projects page's renewals card needs the jobs' state on either kind.
+        MaintenanceContext renewalContext = context
+            ?? (
+                await MaintenanceContextAsync(
+                    vesselId,
+                    true,
+                    access.Value,
+                    cancellationToken
+                )
+            )!;
+        List<Versioned<Project>> renewals = await OpenRenewalsAsync(
+            vesselId,
+            cancellationToken
+        );
         // The panels, the overdue list and the open list are independent reads:
         // run together (one round trip, not ~25 in a row).
         Task<(List<Versioned<Project>> Projects, int TaskCount)> overdueRead =
@@ -271,7 +285,17 @@ public sealed partial class LogbookApi
             panels,
             overdue.TaskCount,
             open is null ? null : MoneyTotals(open, tallies)
-        );
+        )
+        {
+            NextRenewals =
+            [
+                .. renewals
+                    .Take(NextRenewalsShown)
+                    .Select(job =>
+                        ToResponse(job, canSeeMoney, null, null, renewalContext)
+                    ),
+            ],
+        };
     }
 
     // The open projects with an overdue task (priority, then latest update) and
@@ -372,6 +396,29 @@ public sealed partial class LogbookApi
                     )
                     .Overdue
             )
+            .OrderBy(job => job.Value.DueDate ?? DateTimeOffset.MaxValue)
+            .ThenBy(job => job.Value.Id, StringComparer.Ordinal)
+            .ToList();
+
+    private const int NextRenewalsShown = 3;
+
+    // Open renewals, the oldest due date first (none last), the id breaking
+    // ties.
+    private async Task<List<Versioned<Project>>> OpenRenewalsAsync(
+        string vesselId,
+        CancellationToken cancellationToken
+    ) =>
+        (
+            await store.ListProjectsAsync(
+                vesselId,
+                ProjectFilter.Open with
+                {
+                    Kind = ProjectKind.Maintenance,
+                },
+                cancellationToken
+            )
+        )
+            .Where(job => job.Value.Maintenance?.Renewal == true)
             .OrderBy(job => job.Value.DueDate ?? DateTimeOffset.MaxValue)
             .ThenBy(job => job.Value.Id, StringComparer.Ordinal)
             .ToList();

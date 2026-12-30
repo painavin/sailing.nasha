@@ -45,6 +45,7 @@ import type {
   LogbookApi,
   Overview,
   Pane,
+  Project,
   ProjectKind,
   ProjectSummary,
   ProjectView,
@@ -81,6 +82,8 @@ import {
   defaultDirection,
   doneCount,
   formatMoney,
+  nextRenewals,
+  renewalDueText,
   isOpen,
   loadedAnnouncement,
   makeContext,
@@ -1143,6 +1146,7 @@ export function ProjectsView({
         </section>
         <Pane
           recent={recentlyUpdated(dashboard, pane, state.who)}
+          renewals={jobs ? [] : nextRenewals(dashboard)}
           totals={money ? moneyTotals(dashboard) : null}
           kind={kind}
           ctx={ctx}
@@ -1554,6 +1558,8 @@ function ProjectTable({
 interface PaneProps {
   kind: ProjectKind;
   recent: readonly RecentProject[];
+  // The next open renewals, for the Projects page; none draws no card.
+  renewals: readonly Project[];
   // Null when the settings hide money (Crew): the panel isn't drawn at all.
   totals: readonly MoneyTotals[] | null;
   ctx: Context;
@@ -1561,9 +1567,33 @@ interface PaneProps {
   onOpen?: (projectId: string) => void;
 }
 
-function Pane({ kind, recent, totals, ctx, now, onOpen }: PaneProps) {
+function Pane({ kind, recent, renewals, totals, ctx, now, onOpen }: PaneProps) {
   return (
     <div className="lb-pane">
+      {renewals.length > 0 && (
+        <section className="lb-panel" aria-labelledby="lb-renewals-h">
+          <div className="lb-panel-head">
+            <h2 id="lb-renewals-h">Renewals due</h2>
+          </div>
+          <ul className="lb-recent">
+            {renewals.map((renewal) => (
+              <li key={renewal.id}>
+                <a
+                  href={projectHref(renewal.id)}
+                  onClick={() => {
+                    onOpen?.(renewal.id);
+                  }}
+                >
+                  {renewal.title}
+                </a>
+                <span className="lb-meta">
+                  {renewalDueText(renewal, now, ctx.timeZone)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       {totals !== null && (
         <section
           className="lb-panel lb-money"

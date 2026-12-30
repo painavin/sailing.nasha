@@ -695,6 +695,7 @@ public sealed partial class LogbookApi
         Result<Project> built = BuildProject(
             Apply(blank, request, AreaRules.CanEdit(roles, Area.Money)),
             request,
+            null,
             blank.AssignedTo,
             people
         );
@@ -828,6 +829,7 @@ public sealed partial class LogbookApi
         Result<Project> built = BuildProject(
             applied,
             command.Request,
+            before,
             before.AssignedTo,
             people
         );
@@ -863,6 +865,7 @@ public sealed partial class LogbookApi
             before,
             project,
             now,
+            RenewalChoiceOf(command.Request),
             cancellationToken
         );
         if (planned.IsFailure)
@@ -1019,6 +1022,7 @@ public sealed partial class LogbookApi
         Project before,
         Project after,
         DateTimeOffset now,
+        RenewalChoice? renewal,
         CancellationToken cancellationToken
     )
     {
@@ -1057,7 +1061,8 @@ public sealed partial class LogbookApi
             [.. tasks.Value.Select(task => task.Value)],
             LogbookIds.NewId,
             now,
-            BoatCalendarNow().Zone
+            BoatCalendarNow().Zone,
+            renewal
         );
         return next?.Tasks.Count > MaintenanceLimits.MaxRepeatedTasks
             ? Error.Validation(

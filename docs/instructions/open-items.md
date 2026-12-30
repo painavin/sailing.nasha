@@ -63,11 +63,11 @@
 - Decision: on an update "else now" means the edit time, not the job's creation date (adding a rule to an old job gives a date one interval from today). Recommend keeping that.
 - **Waits on:** Navin: review the staged files, accept the "now" choice, say "commit and push". Then the expiry renewal rules (renew from the old due date for expiries; `remindDays` default) are a second task.
 
-### 214. Expiry jobs in Maintenance (Navin, 2026-12-30)
+### 214. Renewals in Maintenance (Navin, 2026-12-30)
 
-- Decided: an expiry (insurance, EPIRB battery, flares, passports) is a Maintenance job with a repeat rule and no meter. Completing it asks for the new expiry date, pre-filled as the old due date + `repeatDays` and editable (a service still counts from when it was done). The "due soon" window is the job's own `remindDays`, default 14. Extra optional fields: serial/policy number, location on board. No separate `type`.
-- Still to settle: how a job says "renew from the old due date" (a kind flag on the job, or a choice on the form), the "Expiring soon" tile, and the card on Projects. Design first (feature-builder), after #213 is staged and #215 is settled so the form is changed once.
-- **Waits on:** Claude: the design document; then Navin's review.
+- Decided: a **renewal** (insurance, registration, passports, life raft service, flares, EPIRB battery, medications) is a Maintenance job with a repeat rule and usually no meter, plus one flag "This is a renewal". No separate type, no Service/Renewal filter, no serial or location fields (they go in the description). Completing a renewal asks "New date" (pre-filled old due date + `repeatDays`, editable) with a "Not renewing" option that makes no next job; skipping a renewal makes no next job. A service still counts from when it was done. The "due soon" window is the job's own `remindDays`, default 14. A **Renewals due** tile on Maintenance (open renewals inside their window; overdue ones stay in Overdue) and a "Renewals due" card (next three) on Projects.
+- Staged into `main` 2026-12-30 (uncommitted), from `agent/maintenance-renewals` (worktree kept; last commit `b1f1037d` (the Renewals due tile was removed again at Navin's request; the Projects card stays); ran: build 0 warnings, NashaLib.Tests 7532 passed, vitest 1531 passed, `pnpm build`; **not run:** Playwright (the new e2e case was only read), `scripts/check.sh`): the flag, the "New date" / "Not renewing" completion step, the server date rules, the tile and the Projects card; minimal tests; docs in the same change. What goes in a description is Navin's call (no privacy handling built).
+- **Waits on:** Navin: look at the form on http://localhost:7180, then "commit and push".
 
 ### 215. Declutter the job creation form (Navin, 2026-12-30)
 

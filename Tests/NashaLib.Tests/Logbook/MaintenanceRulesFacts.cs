@@ -728,6 +728,216 @@ public sealed class MaintenanceRulesFacts
         );
     }
 
+    // ---- renewals
+
+    private static Project Renewal(
+        ProjectStatus status = ProjectStatus.Planned,
+        DateTimeOffset? due = null,
+        DateTimeOffset? completed = null,
+        int? days = 365
+    ) =>
+        Job(status, due, completed, value =>
+            value with
+            {
+                RepeatDays = days,
+                Renewal = true,
+            }
+        );
+
+    private static NextJobPlan? Renewed(
+        Project job,
+        DateTimeOffset? renewedTo = null,
+        bool notRenewing = false
+    ) =>
+        MaintenanceRules.NextJob(
+            job,
+            [],
+            NewId,
+            _now,
+            _boat,
+            new RenewalChoice(renewedTo, notRenewing)
+        );
+
+    [Fact]
+    public void ARenewalDoneLateCountsFromItsDueDateNotTheDateDone()
+    {
+        Project job = Renewal(
+            ProjectStatus.Complete,
+            due: BoatNoon(2027, 1, 10),
+            completed: BoatNoon(2027, 3, 1)
+        );
+
+        Assert.Equal(BoatNoon(2028, 1, 10), Next(job)!.Job.DueDate);
+        Assert.True(Next(job)!.Job.Maintenance!.Renewal);
+    }
+
+    [Fact]
+    public void ARenewalDoneEarlyCountsFromItsDueDateNotTheDateDone()
+    {
+        Project job = Renewal(
+            ProjectStatus.Complete,
+            due: BoatNoon(2027, 6, 1),
+            completed: BoatNoon(2027, 3, 1),
+            days: 30
+        );
+
+        Assert.Equal(BoatNoon(2027, 7, 1), Next(job)!.Job.DueDate);
+    }
+
+    [Fact]
+    public void ANewDateSentIsTheNextDueDateAsSent()
+    {
+        Project job = Renewal(
+            ProjectStatus.Complete,
+            due: BoatNoon(2027, 1, 10),
+            completed: BoatNoon(2027, 3, 1)
+        );
+        DateTimeOffset sent = BoatNoon(2028, 5, 20);
+
+        Assert.Equal(sent, Renewed(job, renewedTo: sent)!.Job.DueDate);
+    }
+
+    [Fact]
+    public void NotRenewingCreatesNoNextJob()
+    {
+        Project job = Renewal(
+            ProjectStatus.Complete,
+            due: BoatNoon(2027, 1, 1)
+        );
+
+        Assert.Null(Renewed(job, notRenewing: true));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void SkippingARenewalCreatesNoNextJob(bool withChoice)
+    {
+        Project job = Renewal(
+            ProjectStatus.Cancelled,
+            due: BoatNoon(2027, 1, 1)
+        );
+
+        Assert.Null(withChoice ? Renewed(job) : Next(job));
+    }
+
+    [Fact]
+    public void ARenewalWithNoDueDateCountsFromTheDateDone()
+    {
+        Project job = Renewal(
+            ProjectStatus.Complete,
+            completed: BoatNoon(2027, 3, 1),
+            days: 10
+        );
+
+        Assert.Equal(BoatNoon(2027, 3, 11), Next(job)!.Job.DueDate);
+    }
+
+    [Fact]
+    public void ARenewalWithNoDueDateAndNoDateDoneCountsFromNow()
+    {
+        Project job = Renewal(ProjectStatus.Complete, days: 10);
+
+        Assert.Equal(
+            BoatNoon(2027, 3, 22) - TimeSpan.FromHours(2),
+            Next(job)!.Job.DueDate
+        );
+    }
+
+    [Fact]
+    public void AServiceCountsFromTheDateDoneWhateverARenewalChoiceSays()
+    {
+        Project job = Job(
+            ProjectStatus.Complete,
+            due: BoatNoon(2027, 1, 10),
+            completed: BoatNoon(2027, 3, 1),
+            info: value => value with { RepeatDays = 14 }
+        );
+
+        Assert.Equal(BoatNoon(2027, 3, 15), Renewed(job)!.Job.DueDate);
+        Assert.Equal(BoatNoon(2027, 3, 15), Next(job)!.Job.DueDate);
+    }
+
+    [Fact]
+    public void ASkippedServiceStillCreatesItsNextJob()
+    {
+        Project job = Job(
+            ProjectStatus.Cancelled,
+            due: BoatNoon(2027, 3, 1),
+            info: value => value with { RepeatDays = 30 }
+        );
+
+        Assert.Equal(BoatNoon(2027, 3, 31), Next(job)!.Job.DueDate);
+    }
+
+    [Fact]
+    public void ARenewalWithNoMeterCreatesNoReading()
+    {
+        Project job = Renewal(
+            ProjectStatus.Complete,
+            due: BoatNoon(2027, 1, 1)
+        );
+
+        MaintenanceInfo info = Next(job)!.Job.Maintenance!;
+
+        Assert.Null(info.MeterId);
+        Assert.Null(info.DueReading);
+    }
+
+    [Fact]
+    public void ANewDateOrNotRenewingBelongsToACompletedRenewalOnly()
+    {
+        Project open = Renewal();
+        Project done = open with { Status = ProjectStatus.Complete };
+        Project service = Job(ProjectStatus.Complete);
+        RenewalChoice newDate = new(BoatNoon(2028, 1, 1), false);
+        RenewalChoice notRenewing = new(null, true);
+
+        Assert.True(
+            MaintenanceRules.ValidateRenewal(open, done, newDate).IsSuccess
+        );
+        Assert.True(
+            MaintenanceRules.ValidateRenewal(open, done, notRenewing).IsSuccess
+        );
+        Assert.True(
+            MaintenanceRules.ValidateRenewal(open, done, null).IsSuccess
+        );
+        AssertRefuses(
+            MaintenanceRules.ValidateRenewal(open, open, newDate),
+            "maintenance.renewedTo"
+        );
+        AssertRefuses(
+            MaintenanceRules.ValidateRenewal(
+                open,
+                open with
+                {
+                    Status = ProjectStatus.Cancelled,
+                },
+                notRenewing
+            ),
+            "maintenance.notRenewing"
+        );
+        AssertRefuses(
+            MaintenanceRules.ValidateRenewal(null, done, newDate),
+            "maintenance.renewedTo"
+        );
+        AssertRefuses(
+            MaintenanceRules.ValidateRenewal(done, done, newDate),
+            "maintenance.renewedTo"
+        );
+        AssertRefuses(
+            MaintenanceRules.ValidateRenewal(
+                service with
+                {
+                    Status = ProjectStatus.Planned,
+                },
+                service,
+                newDate
+            ),
+            "maintenance.renewedTo"
+        );
+    }
+
     // The boat's 10:00, which is _now's time of day on the boat.
     private static DateTimeOffset BoatTen(int year, int month, int day) =>
         new DateTimeOffset(

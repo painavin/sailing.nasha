@@ -32,7 +32,9 @@ import {
 } from '../data/job-fixtures';
 import type { MeterState } from '@site/components/logbook/project/use-meters';
 import {
+  completingRenewal,
   emptyProjectForm,
+  renewalDateFor,
   projectFormFrom,
   projectRequestFrom,
   validateProject,
@@ -52,9 +54,11 @@ import {
   createLogbookApi,
   type LogbookApi,
   type Overview,
+  type Project,
 } from '@site/components/logbook/data/logbook-api';
 import {
   DEFAULT_LIST_STATE,
+  renewalDueText,
   serializeListState,
   sortOptions,
   tileCounts,
@@ -388,7 +392,10 @@ describe('the job form', () => {
   it('prefills the reminder of an edited job that has none', () => {
     const bare = {
       ...job,
-      maintenance: { ...(job.maintenance ?? {}), remindDays: null },
+      maintenance: {
+        ...(job.maintenance ?? { seriesId: 'series-1' }),
+        remindDays: null,
+      },
     };
     expect(dialog('Maintenance', bare)).toMatch(
       /id="pf-remindDays"[^>]*value="14"/,
@@ -592,5 +599,121 @@ describe('a job’s rule and readings', () => {
       'Due at 4370.5, no reading yet',
     );
     expect(dueByMeterText(raft)).toBeNull();
+  });
+});
+
+describe('renewals', () => {
+  beforeEach(() => {
+    vi.stubGlobal('sessionStorage', {
+      getItem: () => null,
+      setItem: () => undefined,
+      removeItem: () => undefined,
+    });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  const settings = jobSettings('owner');
+  const renewalJob = {
+    ...jobById('raft'),
+    maintenance: {
+      ...jobById('raft').maintenance,
+      renewal: true,
+    },
+  } as Project;
+
+  it('draws the next renewals above the rest on the Projects page', () => {
+    const dashboard = {
+      ...jobDashboard('owner'),
+      nextRenewals: [renewalJob],
+    };
+    const html = renderToStaticMarkup(
+      <ProjectsView
+        kind="Project"
+        overview={{ ...jobsOverview(), dashboard }}
+        state={DEFAULT_LIST_STATE}
+        now={SAMPLE_NOW}
+        timeZone={TZ}
+        onState={() => undefined}
+        onCreate={() => undefined}
+        searchApi={{} as Pick<LogbookApi, 'search' | 'loadPane'>}
+      />,
+    );
+    expect(html).toContain('Renewals due');
+    expect(html).toContain('Life raft service');
+    expect(html.indexOf('Renewals due')).toBeLessThan(
+      html.indexOf('Recently updated'),
+    );
+  });
+
+  it('words the due date of a renewal in days on the boat calendar', () => {
+    const text = renewalDueText(renewalJob, SAMPLE_NOW, TZ);
+    expect(text).toMatch(/in \d+ days?|today|overdue/);
+  });
+
+  it('has the renewal checkbox in the repeat rule', () => {
+    const html = renderToStaticMarkup(
+      <ProjectFormDialog
+        api={fakeApi().api}
+        settings={settings}
+        timeZone={TZ}
+        project={renewalJob}
+        kind="Maintenance"
+        meters={{ phase: 'ready', series: METER_ROWS }}
+        onSaved={() => undefined}
+        onClose={() => undefined}
+        onReload={() => undefined}
+      />,
+    );
+    expect(html).toContain(
+      'This is a renewal (the next one counts from the due date)',
+    );
+    expect(html).not.toContain('Not renewing');
+  });
+
+  it('pre-fills the new date as the due date plus the repeat days', () => {
+    const form = {
+      ...emptyProjectForm(settings),
+      dueDate: '2026-12-15',
+      repeatDays: '1095',
+    };
+    expect(renewalDateFor(form)).toBe('2029-12-14');
+    expect(renewalDateFor({ ...form, repeatDays: '' })).toBe('');
+    expect(
+      renewalDateFor({ ...form, dueDate: '', completedDate: '2026-12-20' }),
+    ).toBe('2029-12-19');
+  });
+
+  it('sends the flag, and the new date or Not renewing only on completion', () => {
+    const base = {
+      ...projectFormFrom(renewalJob, TZ),
+      status: 'Complete' as const,
+      completedDate: '2026-12-20',
+      renewedTo: '2029-12-14',
+    };
+    const options = {
+      timeZone: TZ,
+      canSeeMoney: true,
+      original: renewalJob,
+      kind: 'Maintenance' as const,
+    };
+    expect(completingRenewal(base, renewalJob)).toBe(true);
+    const renewed = projectRequestFrom(base, options).maintenance;
+    expect(renewed?.renewal).toBe(true);
+    expect(renewed?.renewedTo).toContain('2029-12-14');
+    expect(renewed?.notRenewing).toBeUndefined();
+    const not = projectRequestFrom({ ...base, notRenewing: true }, options);
+    expect(not.maintenance?.notRenewing).toBe(true);
+    expect(not.maintenance?.renewedTo).toBeUndefined();
+    const skipped = projectRequestFrom(
+      { ...base, status: 'Cancelled' },
+      options,
+    ).maintenance;
+    expect(skipped?.renewedTo).toBeUndefined();
+    expect(skipped?.notRenewing).toBeUndefined();
+    expect(completingRenewal({ ...base, renewal: false }, renewalJob)).toBe(
+      false,
+    );
   });
 });

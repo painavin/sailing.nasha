@@ -31,7 +31,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 
 - [Public site](#public-site): landing page and Our Story, the Boat page, brand and themes, tabs and header, stats page, season timelapse, public site values, blog and journal, search engines and privacy policy
 - [Sign-in and roles](#sign-in-and-roles): sign-in and account, roles and area access, people administration
-- [Logbook](#logbook): projects tasks and notes, dashboard and search, photos and PDF attachments, equipment register, maintenance and safety expiry, crew onboarding
+- [Logbook](#logbook): projects tasks and notes, dashboard and search, photos and PDF attachments, equipment register, maintenance and renewals, crew onboarding
 - [Location and passages](#location-and-passages): public passages and location privacy, GPS fix intake, passage log, Where we are, basemap and place names
 - [Alarms](#alarms): alarm delivery, alarm rules and escalation
 - [Boat devices](#boat-devices): NMEA 2000 connection, device gateway, boat check-in, Signal K data and charts, readings, remote commands and boat state, cameras
@@ -470,15 +470,15 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 - **Design:** none yet.
 - **Code:** none.
 
-### Maintenance and safety expiry
+### Maintenance and renewals
 
-- **Status:** Built (2026-12-21), in `main`: jobs, repeat rules, meters that are counter series of [Readings](#readings), the next job on completion, overdue and due soon, the Maintenance view and its Add reading button. Not built: the equipment link ([maintenance](architecture/logbook/maintenance.md#9-not-built)).
+- **Status:** Built (2026-12-21; renewals 2026-12-30), in `main`: jobs, repeat rules, meters that are counter series of [Readings](#readings), the next job on completion, overdue and due soon, the Maintenance view and its Add reading button. Not built: the equipment link ([maintenance](architecture/logbook/maintenance.md#9-not-built)).
 - **Who sees it:** Crew read; Editor and Owner edit.
 - **What:**
   - **Maintenance jobs:** each time something comes due is a job, a project of the kind Maintenance, shown on the logbook's Maintenance page with the same cards, list and search as projects (Cancelled reads "Skipped"). A job records the date done, the meter's reading when done, a note (parts used and the vendor go in the note), cost and photos; completing a job creates the next one.
   - **Schedules:** a job is due by date, by a **meter**, or whichever comes first. A meter is a counter series of [Readings](#readings) ("Port engine hours", "Starboard engine hours", "Generator hours", "Nautical miles"), so nothing is specific to engines and twin engines are two items. Its reading now is the series' latest, typed on the site (the Add reading button on the Maintenance page) or, later, pushed from Signal K (see [Signal K data](#signal-k-data-and-charts)); a series that a job follows cannot be deleted.
   - **What to track** (a list to add by hand with "Add a job"; intervals from the manufacturers' manuals, never defaults): engine oil and filters, impellers, fuel filters; saildrive oil and rubber seal; saildrive and hull anodes; standing rigging inspection and replacement; watermaker membrane; bottom paint and haul-out; hull cleaning, needed far more often in warm water such as Florida's.
-  - **Safety gear and paperwork expiry:** life raft service; EPIRB registration and battery; flares; fire extinguishers; re-arming kits for inflatable life jackets; first aid kit; Coast Guard documentation renewal; state registration (Florida while she's there, otherwise Washington; check each state's rules for documented vessels); insurance renewal, including the insurer's hurricane-season conditions.
+  - **Renewals (2026-12-30):** insurance, registration, passports, life raft service, flares, EPIRB battery, medications. A renewal is a job with a repeat rule and one flag ("This is a renewal"). Completing it asks for the **new date** (or "Not renewing", which creates no next job); the next one counts from the old due date, not from the day it was done. Skipping a renewal creates no next job. Overdue renewals show in the Maintenance page's Overdue card, and the Projects page has a **Renewals due** card with the next three. The serial or policy number and where it is aboard go in the description. Examples: life raft service; EPIRB registration and battery; flares; fire extinguishers; re-arming kits for inflatable life jackets; first aid kit; Coast Guard documentation renewal; state registration (Florida while she's there, otherwise Washington; check each state's rules for documented vessels); insurance renewal, including the insurer's hurricane-season conditions.
     - Due or overdue jobs show on the Maintenance page; no notification is sent (Navin looks at maintenance himself).
   - **Lagoon 42 inspection template**, from what other owners reported (for example Blue Buddha's refit write-ups), things to check, not assumed problems:
     - standing rigging swages, including the diamond stays (corrosion and cracks under the swage).
@@ -490,7 +490,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
     - engine mounts.
     - whether shower and sink drains share a manifold with the bilge.
     - charging of both starter batteries.
-- **Why:** Manufacturer intervals only; never invented defaults. A meter is a Readings counter series, not a name in a settings list (2026-12-21): the names would drift from the readings and a rename would break them; a job keeps its own `doneReading` as history.
+- **Why:** Renewals are jobs with one flag, no new type, fields or filter (2026-12-30, Navin: keep it minimal; the word is "Renewal", not "expiry"). Manufacturer intervals only; never invented defaults. A meter is a Readings counter series, not a name in a settings list (2026-12-21): the names would drift from the readings and a rename would break them; a job keeps its own `doneReading` as history.
 - **Design:** [maintenance](architecture/logbook/maintenance.md) (built, 2026-12-21).
 - **Code:**
 

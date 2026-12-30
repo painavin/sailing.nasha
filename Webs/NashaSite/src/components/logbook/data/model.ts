@@ -51,6 +51,7 @@ import {
   BOAT_TIME_ZONE_FALLBACK,
   boatDay,
   daysBetween,
+  formatDay,
   todayOnBoat,
 } from './time';
 
@@ -545,6 +546,31 @@ export interface TileCount {
   sub: string;
   alert: boolean;
   muted: boolean;
+}
+
+// The Projects page's card: the next open renewals, from the dashboard.
+export function nextRenewals(dashboard: Dashboard): Project[] {
+  return dashboard.nextRenewals ?? [];
+}
+
+// "12 Mar · in 5 days", "today" or "3 days overdue" for a renewal's due date.
+export function renewalDueText(
+  project: Project,
+  now: Date,
+  timeZone: string,
+): string {
+  const today = todayOnBoat(now, timeZone);
+  if (project.dueDate === null) {
+    return 'No due date';
+  }
+  const days = daysBetween(today, boatDay(project.dueDate, timeZone));
+  const when =
+    days === 0
+      ? 'today'
+      : days > 0
+        ? `in ${plural(days, 'day')}`
+        : `${plural(-days, 'day')} overdue`;
+  return `${formatDay(project.dueDate, timeZone, now)} · ${when}`;
 }
 
 // Counts for the whole vessel, whoever Tasks for names: the server can't narrow

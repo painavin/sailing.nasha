@@ -973,6 +973,7 @@ export interface components {
             /** Format: int32 */
             overdueTaskCount: number | string;
             money: null | components["schemas"]["DashboardMoneyResponse"][];
+            nextRenewals?: components["schemas"]["ProjectResponse"][];
         };
         FeedRequest: {
             path: string;
@@ -1078,6 +1079,10 @@ export interface components {
             dueReading?: null | number | string;
             /** Format: double */
             doneReading?: null | number | string;
+            renewal?: boolean;
+            /** Format: date-time */
+            renewedTo?: null | string;
+            notRenewing?: boolean;
         };
         MaintenanceResponse: {
             seriesId: string;
@@ -1094,6 +1099,7 @@ export interface components {
             dueReading?: null | number | string;
             /** Format: double */
             doneReading?: null | number | string;
+            renewal?: boolean;
             overdue?: boolean;
             dueSoon?: boolean;
             /** Format: double */

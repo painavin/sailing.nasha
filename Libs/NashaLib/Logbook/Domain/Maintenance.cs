@@ -59,7 +59,15 @@ public sealed record MaintenanceInfo(string SeriesId)
     public decimal? DueReading { get; init; }
 
     public decimal? DoneReading { get; init; }
+
+    // A renewal (insurance, passports, a life raft service): completing it
+    // asks for the new date, and skipping it creates no next job.
+    public bool Renewal { get; init; }
 }
+
+// What completing a renewal may carry: the new due date as sent, or that it
+// is not renewing (no next job).
+public sealed record RenewalChoice(DateTimeOffset? RenewedTo, bool NotRenewing);
 
 public static class MaintenanceLimits
 {
@@ -134,7 +142,8 @@ public static class MaintenanceRules
         IReadOnlyList<ProjectTask> tasks,
         Func<string> newId,
         DateTimeOffset now,
-        TimeZoneInfo zone
+        TimeZoneInfo zone,
+        RenewalChoice? renewal = null
     )
     {
         ArgumentNullException.ThrowIfNull(job);
@@ -153,14 +162,27 @@ public static class MaintenanceRules
         }
 
         bool done = job.Status == ProjectStatus.Complete;
+        if (info.Renewal && (!done || renewal?.NotRenewing == true))
+        {
+            return null;
+        }
+
+        // A renewal counts from its own due date, or the date it was sent.
         DateTimeOffset? dueDate = info.RepeatDays is { } days
-            ? AddBoatDays(
-                done
-                    ? job.CompletedDate ?? now
-                    : job.DueDate ?? job.CompletedDate ?? now,
-                days,
-                zone
-            )
+            ? info.Renewal
+                ? renewal?.RenewedTo?.ToUniversalTime()
+                    ?? AddBoatDays(
+                        job.DueDate ?? job.CompletedDate ?? now,
+                        days,
+                        zone
+                    )
+                : AddBoatDays(
+                    done
+                        ? job.CompletedDate ?? now
+                        : job.DueDate ?? job.CompletedDate ?? now,
+                    days,
+                    zone
+                )
             : null;
         decimal? dueReading = info.RepeatUsage is { } usage
             ? (done ? info.DoneReading : info.DueReading) + usage
@@ -214,6 +236,39 @@ public static class MaintenanceRules
                     )),
             ]
         );
+    }
+
+    // A renewal's new date or "not renewing" belongs to a job being completed
+    // (not created), and only to a renewal.
+    public static Result ValidateRenewal(
+        Project? before,
+        Project after,
+        RenewalChoice? renewal
+    )
+    {
+        ArgumentNullException.ThrowIfNull(after);
+
+        if (
+            renewal is null
+            || (renewal.RenewedTo is null && !renewal.NotRenewing)
+        )
+        {
+            return Result.Success();
+        }
+
+        string field = renewal.RenewedTo is not null
+            ? "renewedTo"
+            : "notRenewing";
+        bool completing =
+            before is not null
+            && LogbookRules.IsOpen(before.Status)
+            && after.Status == ProjectStatus.Complete;
+        return completing && after.Maintenance?.Renewal == true
+            ? Result.Success()
+            : Error.Validation(
+                $"maintenance.{field}",
+                "Only a renewal being completed can carry this."
+            );
     }
 
     // An open job with a repeat-days rule and no due date is due one

@@ -59,13 +59,19 @@ interface Call {
 // A small stateful logbook of jobs: completing one adds its next job.
 async function mockJobs(
   page: Page,
-  options: { empty?: boolean; noMeters?: boolean } = {},
+  options: { empty?: boolean; noMeters?: boolean; renewal?: boolean } = {},
 ) {
   await page.clock.setFixedTime(SAMPLE_NOW);
   await page.addInitScript(() => {
     Reflect.deleteProperty(window, 'IntersectionObserver');
   });
   const jobs: Project[] = options.empty ? [] : sampleJobs('owner');
+  if (options.renewal === true) {
+    // The life raft service is the renewal: it is due soon.
+    for (const job of jobs.filter((found) => found.id === 'raft')) {
+      Object.assign(job.maintenance ?? {}, { renewal: true });
+    }
+  }
   const calls: Call[] = [];
   await page.route('**/api/**', async (route) => {
     const request = route.request();
@@ -193,6 +199,27 @@ test.describe('logbook maintenance', () => {
       expect(call.search).toContain('kind=Maintenance');
     }
     await expect(page.getByText('Spent of budget')).toHaveCount(0);
+  });
+
+  test('completing a renewal asks for the new date', async ({ page }) => {
+    const { calls } = await mockJobs(page, { renewal: true });
+    await page.goto('/logbook/project/?id=raft');
+    await page.getByRole('button', { name: 'Edit job' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Edit job' });
+    await expect(dialog.getByLabel(/This is a renewal/)).toBeChecked();
+    await expect(dialog.getByLabel('New date')).toHaveCount(0);
+    // The raft is Active, so More details is already open on an edit.
+    await dialog.getByLabel('Status').selectOption('Complete');
+    await expect(dialog.getByLabel('New date')).toHaveValue('2029-12-14');
+    await dialog.getByLabel('Not renewing').check();
+    await expect(dialog.getByLabel('New date')).toHaveCount(0);
+    await dialog.getByRole('button', { name: 'Save changes' }).click();
+    await expect(dialog).toBeHidden();
+    const put = calls.find((call) => call.method === 'PUT');
+    expect(put?.body).toMatchObject({
+      status: 'Complete',
+      maintenance: { renewal: true, notRenewing: true },
+    });
   });
 
   test('shows the Overdue and Due soon chips and the due reading on the rows', async ({

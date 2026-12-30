@@ -5745,6 +5745,12 @@
             "items": {
               "$ref": "#/components/schemas/DashboardMoneyResponse"
             }
+          },
+          "nextRenewals": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ProjectResponse"
+            }
           }
         }
       },
@@ -6196,6 +6202,19 @@
               "string"
             ],
             "format": "double"
+          },
+          "renewal": {
+            "type": "boolean"
+          },
+          "renewedTo": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
+          "notRenewing": {
+            "type": "boolean"
           }
         }
       },
@@ -6267,6 +6286,9 @@
               "string"
             ],
             "format": "double"
+          },
+          "renewal": {
+            "type": "boolean"
           },
           "overdue": {
             "type": "boolean"

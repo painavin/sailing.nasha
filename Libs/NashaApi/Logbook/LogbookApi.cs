@@ -259,6 +259,7 @@ public sealed partial class LogbookApi(
             RemindUsage = asked.RemindUsage,
             DueReading = asked.DueReading,
             DoneReading = asked.DoneReading,
+            Renewal = asked.Renewal,
         };
     }
 
@@ -300,6 +301,7 @@ public sealed partial class LogbookApi(
     private Result<Project> BuildProject(
         Project applied,
         ProjectRequest request,
+        Project? before,
         string? currentObjectId,
         LogbookPeople people
     )
@@ -317,12 +319,24 @@ public sealed partial class LogbookApi(
         Result merged = MergeErrors(
             assignee,
             Combine(
-                LogbookRules.ValidateProject(project, Settings),
-                MaintenanceRules.Validate(project, BoatCalendarNow())
+                Combine(
+                    LogbookRules.ValidateProject(project, Settings),
+                    MaintenanceRules.Validate(project, BoatCalendarNow())
+                ),
+                MaintenanceRules.ValidateRenewal(
+                    before,
+                    project,
+                    RenewalChoiceOf(request)
+                )
             )
         );
         return merged.IsSuccess ? project : merged.Error;
     }
+
+    private static RenewalChoice? RenewalChoiceOf(ProjectRequest request) =>
+        request.Maintenance is { } asked
+            ? new RenewalChoice(asked.RenewedTo, asked.NotRenewing)
+            : null;
 
     private BoatCalendar BoatCalendarNow() =>
         new(
@@ -598,6 +612,7 @@ public sealed partial class LogbookApi(
             RemindUsage = info.RemindUsage,
             DueReading = info.DueReading,
             DoneReading = info.DoneReading,
+            Renewal = info.Renewal,
             Overdue = state.Overdue,
             DueSoon = state.DueSoon,
             CurrentReading = reading,

@@ -231,7 +231,17 @@ export interface ProjectForm {
   remindUsage: string;
   dueReading: string;
   doneReading: string;
+  // A renewal, and (when it is being completed) its new date or that it is
+  // not renewing.
+  renewal: boolean;
+  renewedTo: string;
+  notRenewing: boolean;
 }
+
+// The form's fields that hold text (an input's value).
+export type TextField = {
+  [K in keyof ProjectForm]: ProjectForm[K] extends string ? K : never;
+}[keyof ProjectForm];
 
 export const PROJECT_FIELDS: readonly FieldSpec[] = [
   { name: 'title', pattern: /\btitle\b/i },
@@ -252,6 +262,8 @@ export const PROJECT_FIELDS: readonly FieldSpec[] = [
   { name: 'remindUsage', pattern: /remind\s*usage/i },
   { name: 'dueReading', pattern: /due\s*reading/i },
   { name: 'doneReading', pattern: /done\s*reading|\breading\b/i },
+  { name: 'renewedTo', pattern: /renewed\s*to|\bnew\s*date\b/i },
+  { name: 'notRenewing', pattern: /not\s*renewing/i },
 ];
 
 const NO_JOB = {
@@ -262,7 +274,22 @@ const NO_JOB = {
   remindUsage: '',
   dueReading: '',
   doneReading: '',
+  renewal: false,
+  renewedTo: '',
+  notRenewing: false,
 };
+
+// The new date a completed renewal is pre-filled with: the old due date plus
+// its repeat days (as the server works it out), or '' when it can't be.
+export function renewalDateFor(form: ProjectForm): string {
+  const days = Number(form.repeatDays);
+  const base = form.dueDate !== '' ? form.dueDate : form.completedDate;
+  const start = Date.parse(`${base}T00:00:00Z`);
+  if (!Number.isInteger(days) || days < 1 || Number.isNaN(start)) {
+    return '';
+  }
+  return new Date(start + days * 86_400_000).toISOString().slice(0, 10);
+}
 
 function numberText(value: number | null): string {
   return value === null ? '' : String(value);
@@ -324,6 +351,9 @@ function jobFieldsOf(project: Project): typeof NO_JOB {
         remindUsage: numberText(job.remindUsage),
         dueReading: numberText(job.dueReading),
         doneReading: numberText(job.doneReading),
+        renewal: job.renewal,
+        renewedTo: '',
+        notRenewing: false,
       };
 }
 
@@ -521,6 +551,21 @@ function dateFrom(
   return fromDateInput(value, timeZone);
 }
 
+// A renewal moving from open to Complete: the only time its new date or "not
+// renewing" is asked for and sent.
+export function completingRenewal(
+  form: ProjectForm,
+  original: Project | null,
+): boolean {
+  return (
+    form.renewal &&
+    form.status === 'Complete' &&
+    original !== null &&
+    original.status !== 'Complete' &&
+    original.status !== 'Cancelled'
+  );
+}
+
 export interface ProjectRequestOptions {
   timeZone: string;
   canSeeMoney: boolean;
@@ -575,6 +620,14 @@ export function projectRequestFrom(
               form.status === 'Complete'
                 ? numberOrNull(form.doneReading)
                 : null,
+            renewal: form.renewal,
+            ...(completingRenewal(form, original)
+              ? form.notRenewing
+                ? { notRenewing: true }
+                : form.renewedTo !== ''
+                  ? { renewedTo: dateFrom(form.renewedTo, null, timeZone) }
+                  : {}
+              : {}),
           },
         }
       : {}),

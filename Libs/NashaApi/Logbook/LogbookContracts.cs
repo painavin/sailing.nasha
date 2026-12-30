@@ -150,6 +150,8 @@ public sealed record MaintenanceResponse(string SeriesId)
 
     public decimal? DoneReading { get; init; }
 
+    public bool Renewal { get; init; }
+
     public bool Overdue { get; init; }
 
     public bool DueSoon { get; init; }
@@ -175,6 +177,14 @@ public sealed record MaintenanceRequest
     public decimal? DueReading { get; init; }
 
     public decimal? DoneReading { get; init; }
+
+    public bool Renewal { get; init; }
+
+    // Only when a renewal is being completed: the new due date as sent, or
+    // that it is not renewing (no next job). Never stored.
+    public DateTimeOffset? RenewedTo { get; init; }
+
+    public bool NotRenewing { get; init; }
 }
 
 // AssignedTo is an opaque person key, never an object id; AssignedToName is
@@ -504,7 +514,11 @@ public sealed record DashboardResponse(
     IReadOnlyList<DashboardPanelResponse> Panels,
     int OverdueTaskCount,
     IReadOnlyList<DashboardMoneyResponse>? Money
-);
+)
+{
+    // The next three open renewals by due date, whatever the kind asked for.
+    public IReadOnlyList<ProjectResponse> NextRenewals { get; init; } = [];
+}
 
 // Someone tasks can be assigned to: Key is the opaque person key tasks carry,
 // Name their display name.

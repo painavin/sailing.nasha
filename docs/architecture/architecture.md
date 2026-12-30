@@ -133,7 +133,7 @@ Each document is named for the feature it belongs to in [features](../features.m
 | [content/post-media](content/post-media.md) | Blog and journal | Photo and PDF upload routes for posts |
 | [content/post-blocks](content/post-blocks.md) | Captain's Locker | The layout blocks of a post |
 | [readings/readings](readings/readings.md) | Readings | Counters, gauges and events with their history |
-| [logbook/maintenance](logbook/maintenance.md) | Maintenance and safety expiry | Jobs as projects of a second kind |
+| [logbook/maintenance](logbook/maintenance.md) | Maintenance and renewals | Jobs as projects of a second kind |
 | [tracking/reprocess-failure-matrix](tracking/reprocess-failure-matrix.md) | Passage log | What a failed Reprocess shows |
 | [site/journal-design](site/journal-design.md) | Blog and journal | The Journal pages and the editor page |
 | [site/post-editor](site/post-editor.md) | Blog and journal | The TipTap editor |

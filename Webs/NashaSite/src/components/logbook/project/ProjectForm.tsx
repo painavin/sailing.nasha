@@ -23,13 +23,16 @@ import { Field, focusFirstError } from './Field';
 import { meterLine, useMeters, type MeterState } from './use-meters';
 import {
   PROJECT_FIELDS,
+  completingRenewal,
   emptyProjectForm,
+  renewalDateFor,
   projectFormFrom,
   projectRequestFrom,
   validateProject,
   type FailureView,
   type FieldErrors,
   type ProjectForm,
+  type TextField,
 } from '../data/forms';
 import {
   toNumber,
@@ -210,7 +213,7 @@ export function ProjectFormDialog({
   };
 
   const input = (
-    key: keyof ProjectForm,
+    key: TextField,
     describedBy: string | undefined,
     invalid: boolean,
   ) => ({
@@ -236,6 +239,15 @@ export function ProjectFormDialog({
                 job && status === 'Complete' && current.completedDate === ''
                   ? todayOnBoat(new Date(), timeZone)
                   : current.completedDate,
+              // A renewal's new date starts as the old due date plus its
+              // repeat days.
+              renewedTo:
+                job &&
+                status === 'Complete' &&
+                current.renewal &&
+                current.renewedTo === ''
+                  ? renewalDateFor(current)
+                  : current.renewedTo,
             }));
           }}
         >
@@ -434,6 +446,7 @@ export function ProjectFormDialog({
             errors={errors}
             input={input}
             set={set}
+            completingRenewal={completingRenewal(form, project)}
             meterOpen={meterOpen}
             onMeterOpen={setMeterOpen}
             {...(meters === undefined ? {} : { meters })}
@@ -524,7 +537,7 @@ interface JobFieldsProps {
   form: ProjectForm;
   errors: FieldErrors<keyof ProjectForm>;
   input: (
-    key: keyof ProjectForm,
+    key: TextField,
     describedBy: string | undefined,
     invalid: boolean,
   ) => Record<string, unknown>;
@@ -532,6 +545,7 @@ interface JobFieldsProps {
   meterOpen: boolean;
   onMeterOpen: (open: boolean) => void;
   meters?: MeterState;
+  completingRenewal: boolean;
 }
 
 // The repeat rule by days, and by a meter when the boat has one.
@@ -543,6 +557,7 @@ function JobFields({
   meterOpen,
   onMeterOpen,
   meters: given,
+  completingRenewal: asksNewDate,
 }: JobFieldsProps) {
   const fetched = useMeters(given === undefined);
   const state = given ?? fetched;
@@ -581,6 +596,49 @@ function JobFields({
           {numeric('repeatDays', 'Repeat every (days)')}
           {numeric('remindDays', 'Remind me before (days)')}
         </div>
+        <label className="lb-checkline">
+          <input
+            type="checkbox"
+            name="renewal"
+            checked={form.renewal}
+            onChange={(event) => {
+              set('renewal', event.target.checked);
+            }}
+          />
+          This is a renewal (the next one counts from the due date)
+        </label>
+        {asksNewDate && (
+          <div className="lb-form-row">
+            {!form.notRenewing && (
+              <Field
+                id="pf-renewedTo"
+                label="New date"
+                error={errors.renewedTo}
+              >
+                {(describedBy, invalid) => (
+                  <input
+                    type="date"
+                    {...input('renewedTo', describedBy, invalid)}
+                    onChange={(event) => {
+                      set('renewedTo', event.target.value);
+                    }}
+                  />
+                )}
+              </Field>
+            )}
+            <label className="lb-checkline">
+              <input
+                type="checkbox"
+                name="notRenewing"
+                checked={form.notRenewing}
+                onChange={(event) => {
+                  set('notRenewing', event.target.checked);
+                }}
+              />
+              Not renewing
+            </label>
+          </div>
+        )}
         <p className="lb-help">
           Leave the repeat empty and the job does not repeat. Completing or
           skipping a job adds the next one.
