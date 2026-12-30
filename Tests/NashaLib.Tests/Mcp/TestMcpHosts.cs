@@ -39,9 +39,16 @@ using Microsoft.IdentityModel.Protocols;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
 using Microsoft.IdentityModel.Tokens;
 using ModelContextProtocol.Client;
+using ModelContextProtocol.Protocol;
+using ModelContextProtocol.Server;
+using NashaApi;
+using NashaApi.Apis;
+using NashaApi.Helpers;
 using NashaApi.Mcp;
 using NashaFn.Apis.Http.Mcp;
 using NashaLib.Common;
+using NashaLib.Content;
+using Role = NashaLib.Common.Role;
 
 namespace NashaLib.Tests;
 
@@ -66,6 +73,8 @@ internal sealed record McpTokenRequest
     public string[]? Roles { get; init; } = ["owner"];
 
     public string Azp { get; init; } = TestMcpTokens.ClientId;
+
+    public string Oid { get; init; } = TestMcpTokens.Oid;
 }
 
 internal static class TestMcpTokens
@@ -76,6 +85,7 @@ internal static class TestMcpTokens
     public const string ClientId = "cccccccc-0000-4000-8000-0000000000c1";
     public const string OtherClientId = "cccccccc-0000-4000-8000-0000000000c2";
     public const string OtherAudience = "bbbbbbbb-0000-4000-8000-0000000000b2";
+    public const string Oid = "5b3a0c1e-0000-4000-8000-00000000b0a7";
 
     // Far from the real date, so a check that read the system clock instead of
     // the injected one would fail.
@@ -123,7 +133,7 @@ internal static class TestMcpTokens
         request ??= new McpTokenRequest();
         Dictionary<string, object> claims = new()
         {
-            ["oid"] = "5b3a0c1e-0000-4000-8000-00000000b0a7",
+            ["oid"] = request.Oid,
             ["azp"] = request.Azp,
             ["tid"] = TenantId,
             ["ver"] = "2.0",
@@ -180,8 +190,13 @@ internal sealed class McpTestHost : IAsyncDisposable
     private readonly WebApplication _app;
     private readonly InMemoryAuditLog _audit;
 
-    private McpTestHost(WebApplication app, InMemoryAuditLog audit)
+    private McpTestHost(
+        WebApplication app,
+        InMemoryAuditLog audit,
+        RecordingRateLimiter limiter
+    )
     {
+        Limiter = limiter;
         _app = app;
         _audit = audit;
         Http = new HttpClient(app.GetTestServer().CreateHandler())
@@ -192,8 +207,12 @@ internal sealed class McpTestHost : IAsyncDisposable
 
     public HttpClient Http { get; }
 
+    public RecordingRateLimiter Limiter { get; }
+
     // What the connector wrote to the audit log.
     public IReadOnlyList<AuditEntry> Audit => _audit.Entries;
+
+    public IServiceProvider Services => _app.Services;
 
     // "web" is NashaWeb itself; "fn" maps NashaFn's trigger methods the way
     // the Functions host calls them.
@@ -204,12 +223,21 @@ internal sealed class McpTestHost : IAsyncDisposable
     {
         options ??= TestMcpTokens.Options();
         InMemoryAuditLog audit = new();
+        RecordingRateLimiter limiter = new();
         void Swap(IServiceCollection services)
         {
             services.Replace(
                 ServiceDescriptor.Singleton(TestMcpTokens.Metadata())
             );
             services.Replace(ServiceDescriptor.Singleton<IAuditLog>(audit));
+            services.Replace(
+                ServiceDescriptor.Singleton<IPostStore>(McpTestPosts.Store())
+            );
+            services.Replace(
+                ServiceDescriptor.Singleton<IRateLimiter>(limiter)
+            );
+            // The gate's Crew-only case: the real tools are all Public.
+            services.AddMcpServer().WithTools<McpTestCrewTool>();
             services.Replace(
                 ServiceDescriptor.Singleton<TimeProvider>(
                     new FixedTimeProvider(TestMcpTokens.Now)
@@ -219,6 +247,8 @@ internal sealed class McpTestHost : IAsyncDisposable
 
         Dictionary<string, string?> settings = new()
         {
+            // Pinned so a shell's Nasha__* variables cannot select Azure.
+            [NashaOptions.EnvironmentKey] = nameof(NashaEnvironment.Local),
             [$"{McpOptions.SectionName}:TenantId"] = options.TenantId,
             [$"{McpOptions.SectionName}:Audience"] = options.Audience,
             [$"{McpOptions.SectionName}:PublicBaseUrl"] = options.PublicBaseUrl,
@@ -251,6 +281,10 @@ internal sealed class McpTestHost : IAsyncDisposable
             WebApplicationBuilder builder = WebApplication.CreateBuilder();
             builder.WebHost.UseTestServer();
             builder.Configuration.AddInMemoryCollection(settings);
+            builder.Services.AddNashaApi(
+                builder.Configuration,
+                new ServiceIdentity("nasha-fn-test", "0.0.0")
+            );
             builder.Services.AddNashaMcp(builder.Configuration);
             Swap(builder.Services);
             app = builder.Build();
@@ -272,7 +306,7 @@ internal sealed class McpTestHost : IAsyncDisposable
         }
 
         await app.StartAsync();
-        return new McpTestHost(app, audit);
+        return new McpTestHost(app, audit, limiter);
     }
 
     // The SDK's own client, signed in with the given token (or none).
@@ -325,5 +359,105 @@ internal sealed class McpTestHost : IAsyncDisposable
     {
         Http.Dispose();
         await _app.DisposeAsync();
+    }
+}
+
+// Records the key of every call and allows all: what the tools pass as the
+// caller's key is the thing under test.
+internal sealed class RecordingRateLimiter : IRateLimiter
+{
+    private readonly List<(string Policy, string? Key)> _calls = [];
+
+    public IReadOnlyList<(string Policy, string? Key)> Calls => _calls;
+
+    public bool TryAcquire(
+        RateLimitPolicy policy,
+        string? clientKey,
+        int limit,
+        DateTimeOffset now
+    )
+    {
+        _calls.Add((policy.Name, clientKey));
+        return true;
+    }
+}
+
+[McpServerToolType]
+internal sealed class McpTestCrewTool
+{
+    [
+        McpServerTool(Name = "test_crew"),
+        McpToolAccess(McpToolAreas.Connector, Role.Crew)
+    ]
+    public CallToolResult Run() =>
+        new() { Content = [new TextContentBlock { Text = "ok" }] };
+}
+
+// One post of each audience and state, newest first by PublishedAt.
+internal static class McpTestPosts
+{
+    private static readonly DateTimeOffset _at = new(
+        2031,
+        5,
+        1,
+        0,
+        0,
+        0,
+        TimeSpan.Zero
+    );
+
+    public static readonly string[] Ids =
+    [
+        "pub-1",
+        "pub-2",
+        "pub-3",
+        "crew-1",
+        "editor-1",
+        "owner-1",
+        "draft-1",
+        "unpub-1",
+    ];
+
+    public static FakePostStore Store()
+    {
+        FakePostStore store = new();
+        Add(store, "pub-1", PostState.Published, PostAudience.Public, 1);
+        Add(store, "pub-2", PostState.Published, PostAudience.Public, 2);
+        Add(store, "pub-3", PostState.Published, PostAudience.Public, 3);
+        Add(store, "crew-1", PostState.Published, PostAudience.Crew, 4);
+        Add(store, "editor-1", PostState.Published, PostAudience.Editor, 5);
+        Add(store, "owner-1", PostState.Published, PostAudience.Owner, 6);
+        Add(store, "draft-1", PostState.Draft, PostAudience.Public, 7);
+        Add(store, "unpub-1", PostState.Unpublished, PostAudience.Public, 8);
+        return store;
+    }
+
+    private static void Add(
+        FakePostStore store,
+        string id,
+        PostState state,
+        PostAudience audience,
+        int day
+    )
+    {
+        DateTimeOffset when = _at.AddDays(day);
+        store.Put(
+            new Post(
+                id,
+                Vessels.Nasha,
+                "journal",
+                state,
+                $"Body of {id}",
+                audience,
+                [],
+                when,
+                "author",
+                when,
+                "author"
+            )
+            {
+                PublishedAt = state == PostState.Draft ? null : when,
+            }
+        );
     }
 }

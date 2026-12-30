@@ -36,7 +36,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 - [Alarms](#alarms): alarm delivery, alarm rules and escalation
 - [Boat devices](#boat-devices): NMEA 2000 connection, device gateway, boat check-in, Signal K data and charts, readings, remote commands and boat state, cameras
 - [Platform and ways of working](#platform-and-ways-of-working): audit log, export and backups, vessels and sale, owner settings, monitoring and diagnostics, time and dates, domain and email, accessibility and speed, hosting and cost, ways of working
-- [Planned later](#planned-later): AI assistant connector (first version built), other later phases
+- [Planned later](#planned-later): AI assistant connector (read-only tools built), other later phases
 - [Open questions](#open-questions)
 
 ---
@@ -1045,16 +1045,16 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 
 ### AI assistant connector
 
-- **Status:** First version built (2026-12-29): three ping tools and no real data; not deployed. The rest is planned.
+- **Status:** Built (2026-12-30), not deployed: five read-only tools (`lifetime_stats`, `public_passages`, `list_posts`, `get_post`, `whoami`) that forward to the site's API classes. The rest is planned.
 - **Who sees it:** any site user may connect (the public, that is a signed-in person with no role, and every role); each tool is gated by its roles (Navin, 2026-12-29).
-- **What:** An **MCP server** so assistants such as Claude can read the boat's data, logs and maintenance records (summaries, explaining alarms, flagging unusual readings overnight, logging boatyard invoices from photos). Lives in the `svnasha` tenant with `svnasha-web` as its server, so the site roles ride on its tokens; a token with no role is the Public caller. `tools/list` shows only the tools the caller's roles allow, a refused call looks like an unknown tool, and each call is audited. Built so far: `whoami`, `ping` and `ping_crew` (needs Crew), on NashaFn and NashaWeb; the role is the only gate, the registration has the one scope `mcp.access`.
+- **What:** An **MCP server** so assistants such as Claude can read the boat's data, logs and maintenance records (summaries, explaining alarms, flagging unusual readings overnight, logging boatyard invoices from photos). Lives in the `svnasha` tenant with `svnasha-web` as its server, so the site roles ride on its tokens; a token with no role is the Public caller. `tools/list` shows only the tools the caller's roles allow, a refused call looks like an unknown tool, and each call is audited. Built so far: the five tools above, on NashaFn and NashaWeb, each calling the API class the site uses as the caller (the tool adds no rule); the role is the only gate, the registration has the one scope `mcp.access`.
   - Safety rules: **read-only by default**, each kind of change switched on separately per connected app.
     - assistants can **never send commands to the boat**; they can **never** turn off or weaken safety alarms (anchor, geofence, gone silent, bilge), change who receives alerts, or change visibility to Public.
     - changes are rate-limited, recorded in the audit log and can be undone; access can be revoked and expires if unused.
 - **Why:** The same Entra token mechanism that serves the boat serves this connector ([boat check-in](#boat-check-in)).
   - The official C# MCP SDK (2026-12-29, Navin). Rejected: the Azure Functions MCP extension: its tools cannot see the caller's claims (only the raw request headers), it cannot run in NashaWeb, and its built-in sign-in is in preview. Rejected: the SDK's `MapMcp` inside NashaFn: it needs a placeholder function per route, leaves a failed invocation per call and answered 500 once authorization was on; an HTTP trigger that hands the request to the SDK's public transport works.
   - The connector's server is `svnasha-web` in the `svnasha` tenant (2026-12-29, Navin): one source of roles, no second assignment per person; assignment is not required, so a person with no role connects as Public and the roles gate each tool, not the sign-in (2026-12-29, Navin; was: a token with no site role was refused). Was: a separate `svnasha-mcp-server` registration in the old tenant, assignment required.
-- **Design:** [AI assistant connector](architecture/common/mcp-connector.md).
+- **Design:** [AI assistant connector](architecture/common/mcp-connector.md), [the tools](architecture/common/mcp-tools.md).
 - **Code:** `Libs/NashaApi/Mcp/`, `Webs/NashaFn/Apis/Http/Mcp/`, `Apps/NashaWeb/Apis/McpEndpoints.cs`.
 
 ### Other later phases

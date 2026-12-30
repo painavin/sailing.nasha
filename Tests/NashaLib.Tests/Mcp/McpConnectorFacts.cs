@@ -11,7 +11,7 @@
  *
  *      The connector on both hosts: no token or a bad one is a 401 with the
  *      metadata pointer, an empty configuration refuses everything, and each
- *      ping tool needs its own scopes.
+ *      tool is gated by the caller's roles.
  *
  * Author
  *
@@ -38,8 +38,6 @@ namespace NashaLib.Tests;
 
 public class McpConnectorFacts
 {
-    private static readonly string[] _tools = ["ping", "ping_crew"];
-
     public static TheoryData<string> Hosts => ["web", "fn"];
 
     public static TheoryData<string, string> BadTokens()

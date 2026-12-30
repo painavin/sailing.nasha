@@ -1,9 +1,9 @@
 # AI assistant connector (MCP)
 
 > Feature: [AI assistant connector](../../features.md#ai-assistant-connector).
-> Last updated: 2026-12-29. First version: ping tools and `whoami`, no real data, every tool gated by the caller's site roles; built for the svnasha tenant, **not deployed**.
+> Last updated: 2026-12-30. Five read-only tools that forward to the site's API classes ([the tools](mcp-tools.md)), every tool gated by the caller's site roles; built for the svnasha tenant, **not deployed**.
 
-An MCP server so an assistant such as Claude can call tools on the site. This first version proves the whole path (sign-in, token check, hosting on both hosts) with tools that touch nothing, and it gates every tool by the caller's roles.
+An MCP server so an assistant such as Claude can call tools on the site. The tools forward to the API classes the site uses ([mcp-tools](mcp-tools.md)); the connector adds the sign-in, the token check, hosting on both hosts, the role gate and the audit.
 
 ## 1. Design in short
 
@@ -17,13 +17,13 @@ An MCP server so an assistant such as Claude can call tools on the site. This fi
 
 | Tool | Lowest role | Does |
 |---|---|---|
-| `whoami` | Public | Says the caller's object id, site roles (or "Public") and scopes. |
-| `ping` | Public | Answers a fixed pong text. |
-| `ping_crew` | Crew | Answers a fixed pong text. |
+| `lifetime_stats` | Public | The lifetime numbers, as `GET /api/stats/lifetime`. |
+| `public_passages` | Public | The public passages, as `GET /api/public/passages`. |
+| `list_posts` | Public | The journal, as `GET vessels/{vesselId}/journal`. |
+| `get_post` | Public | One post of the journal, by id. |
+| `whoami` | Public | The caller's `MeResponse`, as `GET /api/me`. |
 
-Why `ping_crew` needs Crew: it stands in for a real tool that touches site data, which Public may not. `whoami` and `ping` read nothing of the site, so every signed-in person may use them.
-
-The pings say nothing personal. `whoami` returns the object id (`oid`), the role names and the scopes, never an email or a tenant id. Code: `McpPingTools.cs`, `McpWhoAmITool.cs`, the claim reading in `McpScopes.cs`.
+Each tool forwards to its API class as the caller and mirrors the API's arguments, limits and errors; what comes back depends on the caller's roles as on the site. All the rules are in [mcp-tools](mcp-tools.md). Code: `McpDataTools.cs`, `McpPostTools.cs`, `McpWhoAmITool.cs`, `McpPrincipal.cs`, `McpToolResults.cs`, the claim reading in `McpScopes.cs`.
 
 **Adding a real tool later:** add a method to a class marked `[McpServerToolType]` in `Libs/NashaApi/Mcp/`, register the class with `WithTools<T>()` in `McpServices.AddNashaMcp`, declare `[McpToolAccess(area, lowest role)]` on the method (section 7); there is no per-tool scope check, the role is the gate. A tool that reads or writes data also applies the area's own role rules from [security](security.md) to what it returns; the gate only decides who may use the tool at all.
 
@@ -57,7 +57,7 @@ Setting one of the first two without the other, a value that is not a GUID, or (
 
 ## 5. Not built
 
-- No real data and no write tools: the tools only ping and say who you are.
+- No write tools, no photos or files, no readings, no site info, no logbook (see [mcp-tools §6](mcp-tools.md#6-not-built)).
 - No rate limit on the endpoint (described in section 7).
 - Not deployed: the app settings are empty until Navin deploys with the `NASHA_MCP_*` values, so the deployed `svnasha-fn` refuses every call.
 - Not tried against Claude.ai: only the SDK's own client and locally signed test tokens.
@@ -65,13 +65,13 @@ Setting one of the first two without the other, a value that is not a GUID, or (
 
 ## 6. Tests
 
-`Tests/NashaLib.Tests/Mcp/` (locally signed tokens, both hosts on a test server): no token and each kind of bad token (audience, issuer, expired, not yet valid, bad signature, no scope, not a bearer) give 401; an empty configuration refuses a well-signed token; the `azp` list; the metadata names the sign-in host (`AuthorizationInstance`) while the issuer stays on `Instance`; the validator facts in `McpOptionsFacts.cs` (audience, issuer, expiry on the injected clock, app-only and site ID tokens refused); the metadata is public and names `PublicBaseUrl` (also in the 401 challenge) whatever Host the request carries; a token with no `roles` is Public and other role values are ignored; `McpToolGateFacts.cs`: an architecture test that every tool method declares `McpToolAccess` (and the matrix names every tool), a role matrix per tool (Public, crew, lookout, editor, owner, on both hosts: what `tools/list` shows and what a call may do, with a refused call identical to an unknown tool), Public cannot see or call a crew-only tool, `whoami` returns nothing beyond oid, roles and scopes, and each call is audited; the options validator (including the public origin rules).
+`Tests/NashaLib.Tests/Mcp/` (locally signed tokens, both hosts on a test server): no token and each kind of bad token (audience, issuer, expired, not yet valid, bad signature, no scope, not a bearer) give 401; an empty configuration refuses a well-signed token; the `azp` list; the metadata names the sign-in host (`AuthorizationInstance`) while the issuer stays on `Instance`; the validator facts in `McpOptionsFacts.cs` (audience, issuer, expiry on the injected clock, app-only and site ID tokens refused); the metadata is public and names `PublicBaseUrl` (also in the 401 challenge) whatever Host the request carries; a token with no `roles` is Public and other role values are ignored; the data tools answer what the API answers for each role ([mcp-tools §7](mcp-tools.md#7-code-layout)); `McpToolGateFacts.cs`: an architecture test that every tool method declares `McpToolAccess` (and the matrix names every tool), a role matrix per tool (Public, crew, lookout, editor, owner, on both hosts: what `tools/list` shows and what a call may do, with a refused call identical to an unknown tool), Public cannot see or call a crew-only tool (a test-only tool in the test project), `whoami` returns the `MeResponse` only, and each call is audited; the options validator (including the public origin rules).
 
 ## 7. The role gate and the audit
 
 **Who may use the connector (Navin, 2026-12-29).** Anyone who is a site user: the public (a signed-in person with no app role, the Public caller), and anyone with an assigned role (crew, lookout, editor, owner). Entra's *assignment required* stays off. Every call is gated by the roles the caller holds, with the site's own rules (`RoleRules.Satisfies`, the same as the API for that area); the role is the gate and the one scope only lets the person in.
 
-- **Declared in one place.** Each tool method carries `[McpToolAccess(area, lowestRole)]` (`McpToolAccess.cs`); `McpToolAreas.Connector` is the area of the test tools. A method without it is never listed or run.
+- **Declared in one place.** Each tool method carries `[McpToolAccess(area, lowestRole)]` (`McpToolAccess.cs`); `McpToolAreas.Connector` is the area of every tool. A method without it is never listed or run.
 - **Enforced on the server** by two SDK request filters (`McpToolGate.cs`, added in `AddNashaMcp`): `tools/list` returns only the tools the caller may use, and a call to any other tool is refused with the same error as a tool that does not exist (`Unknown tool: '<name>'`, invalid params), never a hint that it exists. The caller is built from the validated token (`McpCaller`): `oid`, the roles that are site roles (no role is Public) and the scopes.
 - **Audit.** Each tool call appends one entry to the site's audit log (`IAuditLog`, [storage §2](storage.md#2-blob-storage-svnashastorage-keys-disabled-entra-only)), action `mcp.tool-call`: the actor is the token's `oid` (no email exists), the target is the tool name, and the fields are names only: `outcome:ok`, `outcome:tool-error`, `outcome:refused` or `outcome:error`, `role:<name>` and `scope:<name>`. No argument and no result is stored. Refused calls are audited too. A failed append fails the call (never swallowed). Listing tools is not audited. No new store.
 - **Not built, described only.**

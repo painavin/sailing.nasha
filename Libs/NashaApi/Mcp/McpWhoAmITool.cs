@@ -5,13 +5,11 @@
  *
  * Reference
  *
- *      docs/architecture/common/mcp-connector.md section 7
+ *      docs/architecture/common/mcp-tools.md section 2
  *
  * Abstract
  *
- *      whoami: tells a connected person what the server knows of them from
- *      the token. Open to Public and above. The object id, the roles and the
- *      scopes only: no email, no tenant.
+ *      whoami: MeApi.Get for the caller, the same MeResponse the site's /api/me gives.
  *
  * Author
  *
@@ -21,34 +19,30 @@
 using System.ComponentModel;
 using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
+using NashaApi.Apis;
+using NashaApi.Helpers;
 using NashaLib.Common;
 using Role = NashaLib.Common.Role;
 
 namespace NashaApi.Mcp;
 
 [McpServerToolType]
-public sealed class McpWhoAmITool
+public sealed class McpWhoAmITool(MeApi meApi)
 {
     [
         McpServerTool(Name = "whoami", ReadOnly = true),
         McpToolAccess(McpToolAreas.Connector, Role.Public),
-        Description("Your object id, site roles and scopes. Read only.")
+        Description(
+            "Whether you are signed in, your id and site roles. Read only."
+        )
     ]
     public CallToolResult WhoAmI(RequestContext<CallToolRequestParams> context)
     {
-        McpCaller caller = McpCaller.From(context.User);
-        string scopes =
-            caller.Scopes.Count == 0 ? "none" : string.Join(' ', caller.Scopes);
-        return new CallToolResult
-        {
-            Content =
-            [
-                new TextContentBlock
-                {
-                    Text =
-                        $"Object id: {caller.ObjectId}. Roles: {string.Join(", ", caller.RoleNames)}. Scopes: {scopes}.",
-                },
-            ],
-        };
+        Result<NashaPrincipal> principal = McpPrincipal.From(
+            McpCaller.From(context.User)
+        );
+        return principal.IsFailure
+            ? McpToolResults.Failed(principal.Error)
+            : McpToolResults.Json(meApi.Get(principal.Value));
     }
 }

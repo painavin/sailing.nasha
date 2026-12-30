@@ -43,9 +43,13 @@ public class McpToolGateFacts
     // Tool -> the lowest role, as the design says (mcp-connector section 3).
     private static readonly Dictionary<string, Role> _minimum = new()
     {
-        ["ping"] = Role.Public,
+        ["lifetime_stats"] = Role.Public,
+        ["public_passages"] = Role.Public,
+        ["list_posts"] = Role.Public,
+        ["get_post"] = Role.Public,
         ["whoami"] = Role.Public,
-        ["ping_crew"] = Role.Crew,
+        // Test-only, in TestMcpHosts.cs: the one tool above Public.
+        ["test_crew"] = Role.Crew,
     };
 
     // The role names a token carries: none is the Public caller.
@@ -123,7 +127,7 @@ public class McpToolGateFacts
 
         // The matrix below names every tool, so a new tool must be added.
         Assert.Equal(
-            _minimum.Keys.Order(),
+            _minimum.Keys.Where(name => name != "test_crew").Order(),
             tools
                 .Select(method =>
                     method.GetCustomAttribute<McpServerToolAttribute>()!.Name!
@@ -167,7 +171,15 @@ public class McpToolGateFacts
         {
             if (expected.Contains(tool))
             {
-                CallToolResult result = await client.CallToolAsync(tool);
+                CallToolResult result = await client.CallToolAsync(
+                    tool,
+                    tool == "get_post"
+                        ? new Dictionary<string, object?>
+                        {
+                            ["postId"] = "pub-1",
+                        }
+                        : null
+                );
                 Assert.True(result.IsError != true, tool);
             }
             else
@@ -214,16 +226,16 @@ public class McpToolGateFacts
 
         IList<McpClientTool> listed = await client.ListToolsAsync();
 
-        Assert.DoesNotContain(listed, tool => tool.Name == "ping_crew");
+        Assert.DoesNotContain(listed, tool => tool.Name == "test_crew");
         await Assert.ThrowsAsync<McpProtocolException>(() =>
-            client.CallToolAsync("ping_crew").AsTask()
+            client.CallToolAsync("test_crew").AsTask()
         );
     }
 
     [Theory]
     [InlineData("web")]
     [InlineData("fn")]
-    public async Task WhoAmIGivesObjectIdRolesAndScopesOnly(string host)
+    public async Task WhoAmIGivesTheSignedInIdAndRolesOnly(string host)
     {
         await using McpTestHost server = await McpTestHost.StartAsync(host);
         await using McpClient client = await server.ConnectAsync(
@@ -242,7 +254,7 @@ public class McpToolGateFacts
             .IsType<TextContentBlock>(Assert.Single(result.Content))
             .Text;
         Assert.Equal(
-            "Object id: 5b3a0c1e-0000-4000-8000-00000000b0a7. Roles: crew, editor. Scopes: mcp.access.",
+            """{"signedIn":true,"id":"5b3a0c1e-0000-4000-8000-00000000b0a7","roles":["crew","editor"]}""",
             text
         );
         Assert.DoesNotContain(
@@ -250,13 +262,13 @@ public class McpToolGateFacts
             text,
             StringComparison.Ordinal
         );
-        Assert.DoesNotContain("@", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("mcp.access", text, StringComparison.Ordinal);
     }
 
     [Theory]
     [InlineData("web")]
     [InlineData("fn")]
-    public async Task WhoAmINamesPublicForAPersonWithNoRole(string host)
+    public async Task WhoAmINamesGuestForAPersonWithNoRole(string host)
     {
         await using McpTestHost server = await McpTestHost.StartAsync(host);
         await using McpClient client = await server.ConnectAsync(
@@ -268,7 +280,8 @@ public class McpToolGateFacts
         string text = Assert
             .IsType<TextContentBlock>(Assert.Single(result.Content))
             .Text;
-        Assert.Contains("Roles: Public.", text, StringComparison.Ordinal);
+        Assert.Contains("\"signedIn\":true", text, StringComparison.Ordinal);
+        Assert.Contains("\"roles\":[", text, StringComparison.Ordinal);
     }
 
     [Theory]
@@ -283,8 +296,8 @@ public class McpToolGateFacts
             TestMcpTokens.Bearer(new McpTokenRequest { Roles = null })
         );
 
-        await client.CallToolAsync("ping");
-        await client.CallToolAsync("ping_crew").AsTask().ContinueWith(_ => { });
+        await client.CallToolAsync("whoami");
+        await client.CallToolAsync("test_crew").AsTask().ContinueWith(_ => { });
         await client.ListToolsAsync();
 
         // Listing is not a call; the refused call is audited too.
@@ -292,13 +305,13 @@ public class McpToolGateFacts
         AuditEntry ok = server.Audit[0];
         Assert.Equal("5b3a0c1e-0000-4000-8000-00000000b0a7", ok.Actor);
         Assert.Equal(AuditActions.McpToolCall, ok.Action);
-        Assert.Equal("ping", ok.TargetId);
+        Assert.Equal("whoami", ok.TargetId);
         Assert.Equal(
             ["outcome:ok", "role:Public", "scope:mcp.access"],
             ok.ChangedFields
         );
         AuditEntry refused = server.Audit[1];
-        Assert.Equal("ping_crew", refused.TargetId);
+        Assert.Equal("test_crew", refused.TargetId);
         Assert.Contains("outcome:refused", refused.ChangedFields);
     }
 }

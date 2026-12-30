@@ -59,7 +59,8 @@ public static class McpServices
         services.AddSingleton<McpHttpHandler>();
         return services
             .AddMcpServer()
-            .WithTools<McpPingTools>()
+            .WithTools<McpDataTools>()
+            .WithTools<McpPostTools>()
             .WithTools<McpWhoAmITool>()
             .WithRequestFilters(filters =>
                 filters
