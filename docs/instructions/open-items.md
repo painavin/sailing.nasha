@@ -23,16 +23,6 @@
 - There is no `/api/boat/checkin` handler yet (only the token validator and a trial echo endpoint). When it is built it must call `ReadingsFeed.ApplyAsync`, `ApplyPointsAsync` and `ApplyRunsAsync` and return `GetRecordedPathsAsync` with `recordedPathsVersion`. The device gateway on the boat is built against that contract.
 - **Waits on:** Navin: the word to design it.
 
-### 227. Stale 403 entries after the logbook 404 change (Claude, 2026-12-31)
-
-- `.ProducesProblem(403)` in `Apps/NashaWeb/Apis/Logbook/LogbookEndpoints.cs` and the 403 entries in the generated `schema.d.ts` no longer match what the routes answer; removing them means regenerating the client.
-- **Waits on:** Navin: the word to do it.
-
-### 228. Anonymous callers: logbook says 401, inventory says 404 (Claude, 2026-12-31)
-
-- The logbook keeps 401 for a caller who is not signed in, because the site's session-expired sign-in prompt depends on it; the inventory answers 404 even to anonymous callers. Decide whether to align them (making the logbook 404 needs a site change).
-- **Waits on:** Navin: decision.
-
 ## Future todo
 
 Ideas that are not wanted now, one line each. Move one back to Open (with its details) when Navin asks for it.
@@ -44,5 +34,4 @@ Ideas that are not wanted now, one line each. Move one back to Open (with its de
 | 119 | A separate store for what the Owner chooses, so a Reprocess needs no carry-over |
 | 120 | Let the Owner edit a Stay's place by hand |
 | 175 | Locker sections: a Section dropdown in the post editor (shown for the kind Guide), an optional `section` field on a guide, an ordered list of section names in Settings (for example Core tools, Checklists and guides, Skills videos, Case studies), a heading per section on `/locker/`, cards A to Z inside a section, guides with no or an unknown section under "More" ([locker](../architecture/site/locker.md)) |
-| 187 | Add a DOM test library (jsdom or `@tiptap/html`) so the editor and reader blocks can be tested for what they draw; the unit tests run in `node` with no DOM today |
 | 202 | Connector rate limit (Functions host concurrency settings; per-caller needs API Management) and audit volume if read calls grow |

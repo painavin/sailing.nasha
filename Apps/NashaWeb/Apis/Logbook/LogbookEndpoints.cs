@@ -44,7 +44,6 @@ public static class LogbookEndpoints
             .WithTags("Logbook")
             .ProducesValidationProblem()
             .ProducesProblem(StatusCodes.Status401Unauthorized)
-            .ProducesProblem(StatusCodes.Status403Forbidden)
             .ProducesProblem(StatusCodes.Status404NotFound)
             .WithMetadata(
                 new RequestSizeLimitAttribute(LogbookApi.MaxRequestBytes)
