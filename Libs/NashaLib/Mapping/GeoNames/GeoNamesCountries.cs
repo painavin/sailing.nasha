@@ -208,6 +208,13 @@ public sealed class GeoNamesCountries(
         double latitude,
         double longitude,
         CancellationToken cancellationToken
+    ) => (await PlaceAtAsync(latitude, longitude, cancellationToken))?.Name;
+
+    // The same place with the kind it was chosen as.
+    public async Task<PlaceMatch?> PlaceAtAsync(
+        double latitude,
+        double longitude,
+        CancellationToken cancellationToken
     )
     {
         if (
@@ -221,7 +228,7 @@ public sealed class GeoNamesCountries(
         try
         {
             PmTilesReader reader = await ReaderAsync(cancellationToken);
-            return PlaceNameRules.Choose(
+            return PlaceNameRules.ChoosePlace(
                 await PointsWithinAsync(
                     reader,
                     latitude,

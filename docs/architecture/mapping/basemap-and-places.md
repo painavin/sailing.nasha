@@ -1,7 +1,7 @@
 # Basemap: the map's tiles, fonts and sprites
 
 > Feature: [Basemap and place names](../../features.md#basemap-and-place-names).
-> Last updated: 2026-12-30 (the CORS origins list `svnasha.com` first; earlier: 2026-12-20 (a chosen file missing from the cached listing is looked for with one more listing; earlier: 2026-12-19 (a new choice can 404 for the listing cache time; 2026-12-16: the token flow, options and warm-up moved to the public files route; 2026-12-15 (the basemap-refresh runbook folded in as the Operations section; 2026-12-11; production section: private container, token, upload; dated tile files; warm-up). Decision: maps use MapLibre GL JS with OpenStreetMap data as one PMTiles file (Protomaps build).)
+> Last updated: 2026-12-31 (the place's kind also guesses a Stay's kind; earlier: 2026-12-30 (the CORS origins list `svnasha.com` first; earlier: 2026-12-20 (a chosen file missing from the cached listing is looked for with one more listing; earlier: 2026-12-19 (a new choice can 404 for the listing cache time; 2026-12-16: the token flow, options and warm-up moved to the public files route; 2026-12-15 (the basemap-refresh runbook folded in as the Operations section; 2026-12-11; production section: private container, token, upload; dated tile files; warm-up). Decision: maps use MapLibre GL JS with OpenStreetMap data as one PMTiles file (Protomaps build).)
 
 The site's map draws a public OpenStreetMap basemap.
 It is **public map data only**: it holds no Nasha positions, and nothing Nasha records is ever written into its folder.
@@ -277,7 +277,7 @@ The radii are fixed limits in code, like the country radii, and are listed in th
 
 **A style check without real coordinates.** Run a Reprocess locally, then count: how many of the 13 Stays and the Leg ends get a country, how many stay empty, and whether any country differs from what you expect for a known marina; the counter should still read the number of distinct codes. Never copy a coordinate or a stored country into a doc, test or commit.
 
-**What the segment stores.** A **Stay only** (a Leg stores nothing): `Country` (the code from its centre, internal, never public), `Place` (the name, trimmed, at most 120 characters, an empty one reads as none) and `PlaceSource` (`Detected` for a lookup, `Owner` for a name the Owner set by hand later, like the Stay kind).
+**What the segment stores.** A **Stay only** (a Leg stores nothing): `Country` (the code from its centre, internal, never public), `Place` (the name, trimmed, at most 120 characters, an empty one reads as none) and `PlaceSource` (`Detected` for a lookup, `Owner` for a name the Owner set by hand later, like the Stay kind). The lookup also gives the kind of the place it picked (`PlaceMatch`, `IPositionCountries.PlaceAtAsync`): a marina or harbour guesses a Marina Stay, an anchorage an Anchor ([processing section 5.3](../tracking/gps-fix-processing.md#53-the-splitter-legstaysplitter)).
 
 `PassageLogProcessor` sets them after the split; see [GPS fix processing §5.3 item 6](../tracking/gps-fix-processing.md#53-the-splitter-legstaysplitter). An ordinary run keeps a stored value and only a Reprocess derives it again; an `Owner` place is never overwritten and is carried by id and by overlap with the same warning and confirmation as the kind.
 

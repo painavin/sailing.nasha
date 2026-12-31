@@ -42,6 +42,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NashaLib.Common;
+using NashaLib.Mapping.GeoNames;
 using NashaLib.Settings;
 
 namespace NashaLib.Tracking;
@@ -668,15 +669,17 @@ public sealed class PassageLogProcessor(
             if (segment.Kind == SegmentKind.Stay)
             {
                 GeoPoint centre = segment.Centre ?? segment.StartPosition;
-                string? stayPlace = SegmentPlaces.OrNull(
-                    await countries.PlaceNameAtAsync(
-                        centre.Latitude,
-                        centre.Longitude,
-                        cancellationToken
-                    )
+                PlaceMatch? match = await countries.PlaceAtAsync(
+                    centre.Latitude,
+                    centre.Longitude,
+                    cancellationToken
                 );
+                string? stayPlace = SegmentPlaces.OrNull(match?.Name);
                 filled.Add(
-                    segment with
+                    StayKindDetector.WithPlace(
+                        segment,
+                        stayPlace is null ? null : match?.Kind
+                    ) with
                     {
                         Country = SegmentCountries.OrNull(
                             await countries.CountryAtAsync(

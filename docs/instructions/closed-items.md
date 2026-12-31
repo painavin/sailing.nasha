@@ -4,6 +4,7 @@
 
 | # | Item | Closed |
 |---|---|---|
+| 100 | A Stay's kind is guessed from its place: a marina or harbour gives Marina, an anchorage gives Anchor (source Detected; the Owner's hand-set kind always wins; Laid up by nights still first). Mooring stays Owner-only. Existing Stays take the guess after a Reprocess. | 2026-12-31 |
 | 227 | The 403 entries for the logbook routes removed from the endpoint mapping, `openapi.json` and `schema.d.ts` after the routes began answering 404. | 2026-12-31 |
 | 187 | A DOM test library (jsdom or `@tiptap/html`) so the editor and reader blocks can be tested for what they draw. Closed by Navin: not needed now; the e2e specs cover rendering. | 2026-12-31 |
 | 228 | Anonymous callers: the logbook keeps 401 (the site's sign-in prompt depends on it) while the inventory answers 404; the difference is accepted and noted in `inventory.md`. Closed by Navin. | 2026-12-31 |

@@ -18,10 +18,15 @@
 
 ## Open
 
-### 190. Boat check-in ingest wired to Readings (Navin, 2026-12-21)
+### 229. Close the last Leg when the boat is laid up, and show a Stay in progress (Navin, 2026-12-31)
 
-- There is no `/api/boat/checkin` handler yet (only the token validator and a trial echo endpoint). When it is built it must call `ReadingsFeed.ApplyAsync`, `ApplyPointsAsync` and `ApplyRunsAsync` and return `GetRecordedPathsAsync` with `recordedPathsVersion`. The device gateway on the boat is built against that contract.
-- **Waits on:** Navin: the word to design it.
+- Today the last Leg stays Open until a later GPS fix arrives (the splitter is clock-free; a gap never ends a segment), so a boat laid up since 2025-07-06 still has an open Leg and no open Stay. Navin wants the algorithm to close that Leg and to show that the boat is on a Stay now. Decided by Navin: an Owner action only (no automatic rule), on the open Leg's card next to the eye button, with a confirmation and an undo; the Leg closes at its last GPS fix and a Laid up Stay starts there, open, created hidden (the Owner can show it or change its kind with the existing Stay kind button; a Laid up Stay counts in no night counter, a Stay the Owner sets to Marina does); the mark is stored and applied by every run and Reprocess.
+- **Waits on:** Claude: the agent brief.
+
+### 230. A Stay follows the same privacy rules as a Leg, with no exceptions (Navin, 2026-12-31)
+
+- Today the newest Stay and an open Stay are withheld even with the rules off (delay 0), while the newest and open Leg are public. Navin wants consistency: a Stay behaves like a Leg under the same rules. Record it as a dated note with the old rule under "Was:" in the feature, and update every line that says a Stay's never are ([gps-fix-privacy.md](../architecture/tracking/gps-fix-privacy.md) Stay row 1 and the lines about the newest and open Stay). Lands together with #229.
+- **Waits on:** Claude: the agent brief.
 
 ## Future todo
 
@@ -30,8 +35,8 @@ Ideas that are not wanted now, one line each. Move one back to Open (with its de
 | # | Idea |
 |---|---|
 | 84 | Record each pause inside a Leg (start, end, place), so a lunch stop can be shown |
-| 100 | Detect a Stay's kind (anchor, mooring, marina) automatically; Navin sets it by hand today |
 | 119 | A separate store for what the Owner chooses, so a Reprocess needs no carry-over |
 | 120 | Let the Owner edit a Stay's place by hand |
 | 175 | Locker sections: a Section dropdown in the post editor (shown for the kind Guide), an optional `section` field on a guide, an ordered list of section names in Settings (for example Core tools, Checklists and guides, Skills videos, Case studies), a heading per section on `/locker/`, cards A to Z inside a section, guides with no or an unknown section under "More" ([locker](../architecture/site/locker.md)) |
+| 190 | Boat check-in ingest wired to Readings: build `/api/boat/checkin` (only the token validator and a trial echo exist) so it calls `ReadingsFeed.ApplyAsync`, `ApplyPointsAsync` and `ApplyRunsAsync` and returns `GetRecordedPathsAsync` with `recordedPathsVersion`; the boat gateway is built against that contract |
 | 202 | Connector rate limit (Functions host concurrency settings; per-caller needs API Management) and audit volume if read calls grow |

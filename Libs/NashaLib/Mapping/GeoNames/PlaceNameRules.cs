@@ -125,9 +125,13 @@ public static class PlaceNameRules
             _ => 0,
         };
 
-    // The name of the nearest qualifying place of the first kind that has one;
-    // null when nothing qualifies (open water).
     public static string? Choose(
+        IReadOnlyList<(GeoNamesPoint Place, double Metres)> near
+    ) => ChoosePlace(near)?.Name;
+
+    // The nearest qualifying place of the first kind that has one, with its
+    // kind; null when nothing qualifies (open water).
+    public static PlaceMatch? ChoosePlace(
         IReadOnlyList<(GeoNamesPoint Place, double Metres)> near
     )
     {
@@ -155,7 +159,7 @@ public static class PlaceNameRules
                 .FirstOrDefault(candidate => candidate is not null);
             if (name is not null)
             {
-                return name;
+                return new PlaceMatch(name, kind);
             }
         }
 

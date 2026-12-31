@@ -24,6 +24,7 @@ using System;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using NashaLib.Mapping.GeoNames;
 
 namespace NashaLib.Tracking;
 
@@ -75,6 +76,18 @@ public interface IPositionCountries
         double longitude,
         CancellationToken cancellationToken
     ) => Task.FromResult<string?>(null);
+
+    // The place with its kind; a lookup that knows only the name gives no
+    // kind.
+    async Task<PlaceMatch?> PlaceAtAsync(
+        double latitude,
+        double longitude,
+        CancellationToken cancellationToken
+    ) =>
+        await PlaceNameAtAsync(latitude, longitude, cancellationToken)
+            is { } name
+            ? new PlaceMatch(name, null)
+            : null;
 }
 
 public interface IRegionNames
