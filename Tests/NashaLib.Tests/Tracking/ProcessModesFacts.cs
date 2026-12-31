@@ -18,6 +18,7 @@
 // it finished and queues the rest. Positions are synthetic.
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
@@ -434,6 +435,15 @@ public sealed class ProcessModesFacts
         Assert.DoesNotContain("Loop", output, StringComparison.Ordinal);
         Assert.DoesNotContain("more left", output, StringComparison.Ordinal);
         Assert.Contains("Applied.", output, StringComparison.Ordinal);
+        Assert.Contains(
+            "  Processed up to: "
+                + (await LastGpsFixTimeAsync(harness)).ToString(
+                    "yyyy-MM-dd'T'HH:mm:ss'Z'",
+                    CultureInfo.InvariantCulture
+                ),
+            output,
+            StringComparison.Ordinal
+        );
         TrackingRun record = await RecordAsync(harness);
         Assert.Equal(ProcessRunState.Idle, record.State);
         Assert.Null(record.LeaseUntil);
@@ -446,6 +456,37 @@ public sealed class ProcessModesFacts
                     None
                 )
             ).Value.Max(segment => segment.End)
+        );
+    }
+
+    [Fact]
+    public async Task ADryRunPrintsThePinnedEnd()
+    {
+        ProcessHarness harness = new(chunkSpan: TimeSpan.FromHours(6));
+        await harness.SeedAsync();
+        FakeConsole console = new(isInputInteractive: false);
+        ProcessCommand command = new(
+            harness.PassageLog,
+            harness.Runner,
+            console,
+            HandRun.Guard(console),
+            HandRun.Local
+        );
+
+        Result result = await command.RunAsync(
+            new SegmentRunRequest(Vessels.Nasha),
+            None
+        );
+
+        Assert.True(result.IsSuccess);
+        Assert.Contains(
+            "  Processed up to: "
+                + (await LastGpsFixTimeAsync(harness)).ToString(
+                    "yyyy-MM-dd'T'HH:mm:ss'Z'",
+                    CultureInfo.InvariantCulture
+                ),
+            console.Out.ToString()!,
+            StringComparison.Ordinal
         );
     }
 

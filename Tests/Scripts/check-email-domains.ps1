@@ -1,6 +1,6 @@
 # Read-only: prints the verification state of both email domains, what
 # svnasha-acs links, the sender setting, and the DNS records involved
-# (docs/guides/deploy.md 5.3a). Changes nothing.
+# Changes nothing.
 #   Tests/Scripts/check-email-domains.ps1
 #   Tests/Scripts/check-email-domains.ps1 -OldDomain sailingnasha.com -NewDomain svnasha.com
 param(

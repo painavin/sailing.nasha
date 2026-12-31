@@ -1,6 +1,21 @@
-// Shared set-up for the alarm channel facts: the people, the
-// settings, the clock, the audit log and a fake Pushover and secret store.
-// Made-up people, a made-up key and a made-up token only.
+/*
+ * Module Name
+ *
+ *      AlertFixture.cs
+ *
+ *      Shared set-up for the alarm channel facts: the people, the settings,
+ *      the clock, the audit log and a fake Pushover and secret store. Made-up
+ *      people, a made-up key and a made-up token only.
+ *
+ * Reference
+ *
+ *      docs/architecture/notify/alarm-delivery.md section 6
+ *
+ * Author
+ *
+ *      Navin Pai
+ *
+ */
 using System;
 using System.Collections.Generic;
 using System.Linq;

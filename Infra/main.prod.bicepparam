@@ -13,8 +13,8 @@ param ownerPrincipalId = readEnvironmentVariable('NASHA_OWNER_OBJECT_ID', '')
 param apexValidationToken = '_3n4ikq9972kn976vf49a58gbdtjjtk9'
 
 // The site's own domain and email domain (docs/architecture/site/domain-and-email.md section 1) and its apex validation token (public by design, published in DNS).
-param extraDomainName = 'svnasha.com'
-param extraApexValidationToken = '_vbpdufaj7ruq8s4uwr60ftczmk9684p'
+param primaryDomainName = 'svnasha.com'
+param primaryApexValidationToken = '_vbpdufaj7ruq8s4uwr60ftczmk9684p'
 
 // Boat sign-in (docs/architecture/architecture.md section 5.1): IDs from Infra/entra/boatIdentity.bicep's outputs, from the shell until they settle.
 param boatTenantId = readEnvironmentVariable('NASHA_BOAT_TENANT_ID', '')

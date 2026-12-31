@@ -1,6 +1,6 @@
 # Runbook: deploying and publishing SV Nasha
 
-> Last updated: 2026-12-31 (the connector client id is recorded in §3; earlier: 2026-12-30 (Bicep sets the alarm email settings, so a deploy no longer wipes them; stage c needs no script; earlier: svnasha.com first: the email domain moves to it in stages, §5.3a; the code's own address is `www.svnasha.com`; the site's address is `www.svnasha.com`; the connector client id is printed by its script; earlier: 2026-12-29 (the connector settings in §3); earlier: 2026-12-25 (§3 the Owner's Reader role for the export; §5.6 the verbs are `export settings` and `import settings`; earlier: 2026-12-21 (§4 the deploy script `scripts/deploy-infra.ps1`; earlier: 2026-12-20 (the .nasha-data paths follow its folder layout; earlier 2026-12-19: linked-auth note; earlier: 2026-12-10; §4.2 the basemap container, role, egress alert and upload; 2026-12-09: §4 storage settings come before the API that needs them, §4.1 the media container and CORS, locking the audit log, and the outside health check, deferred).
+> Last updated: 2026-12-31 (the Entra domain value is the svnasha tenant's, for sailingnasha.com; earlier: the email move is finished, so a deploy has no stages; §3 the alert email rule; the second domain's parameters are named `primary...`; the connector client id is recorded in §3; earlier: 2026-12-30 (Bicep sets the alarm email settings, so a deploy no longer wipes them; earlier: svnasha.com first; the code's own address is `www.svnasha.com`; the site's address is `www.svnasha.com`; the connector client id is printed by its script; earlier: 2026-12-29 (the connector settings in §3); earlier: 2026-12-25 (§3 the Owner's Reader role for the export; §5.6 the verbs are `export settings` and `import settings`; earlier: 2026-12-21 (§4 the deploy script `scripts/deploy-infra.ps1`; earlier: 2026-12-20 (the .nasha-data paths follow its folder layout; earlier 2026-12-19: linked-auth note; earlier: 2026-12-10; §4.2 the basemap container, role, egress alert and upload; 2026-12-09: §4 storage settings come before the API that needs them, §4.1 the media container and CORS, locking the audit log, and the outside health check, deferred).
 > How to operate the Azure infrastructure: routine Bicep deploys, rebuilding from nothing, rolling back and recovering.
 > Day-to-day publishing of the site and the API (CI's `publish-site`, `publish-fn` and `verify-live`, `scripts/publish.sh`, the sandbox domains) is in [dev-setup §5a](dev-setup.md#5a-publishing-the-site-and-the-api) and isn't repeated here.
 > Names come and [tech-stack §6](../architecture/tech-stack.md#6-azure-layout); CI/CD from [tech-stack §7](../architecture/tech-stack.md#7-cicd-and-code-quality).
@@ -43,11 +43,11 @@ None of them is committed.
 | Variable | Feeds | If it's missing |
 |---|---|---|
 | `NASHA_DNS_SUBSCRIPTION_ID` | `dnsSubscriptionId` (the `sub-paid` ID, for the DNS modules) | The deployment fails. Required. |
-| `NASHA_ALERT_EMAIL` | `alertEmail` (`@secure`; personal data) | `svnasha-alerts` and `svnasha-budget` are skipped, and so is the health alert `svnasha-webtest-alert` if the deferred health check is ever switched on (§4). They aren't deleted (incremental), so an existing action group and budget stay as they are. |
+| `NASHA_ALERT_EMAIL` | `alertEmail` (`@secure`; personal data): the Azure alert receiver of the action group `svnasha-alerts`, so a real mailbox. `scripts/deploy-infra.ps1` refuses an address on `svnasha.com` or `sailingnasha.com` (or a subdomain), which have no mailbox, whether typed or exported | `svnasha-alerts` and `svnasha-budget` are skipped, and so is the health alert `svnasha-webtest-alert` if the deferred health check is ever switched on (§4). They aren't deleted (incremental), so an existing action group and budget stay as they are. |
 | `NASHA_OWNER_OBJECT_ID` | `ownerPrincipalId` (the Owner's Entra object id; the same variable the CLI's production guard reads) | No Owner data roles are created (this includes Storage Blob Data Contributor on the `basemap` container, §4.2). Nothing is deleted (incremental), so assignments that already exist stay. With it set: see the notes on `NASHA_OWNER_OBJECT_ID` below the table. |
 | `NASHA_DMARC_RUA` | `dmarcReportAddress` | The DMARC record is written without `rua`. **If one was set before, omitting it removes `rua`**, because the `_dmarc` record is rewritten on every deploy. |
 | `NASHA_MCP_TENANT_ID`, `NASHA_MCP_AUDIENCE`, `NASHA_MCP_PUBLIC_BASE_URL`, `NASHA_MCP_INSTANCE`, `NASHA_MCP_AUTHORIZATION_INSTANCE`, `NASHA_MCP_ALLOWED_CLIENTS` | `mcpTenantId` (the svnasha tenant, `e467d860-84b4-4c5f-8319-1ca3e6f20db2`), `mcpAudience` (the `svnasha-web` client id, `ff6af954-3f5e-4a87-939c-fe91801f7de0`), `mcpPublicBaseUrl` (`https://www.svnasha.com`), `mcpInstance` (`https://e467d860-84b4-4c5f-8319-1ca3e6f20db2.ciamlogin.com/`: the issuer and signing keys), `mcpAuthorizationInstance` (`https://svnasha.ciamlogin.com/`: where clients sign in), `mcpAllowedClients` (comma separated client ids; the connector client `svnasha-mcp-client` is `082ed412-08a6-4a4d-a320-31bd376a08be`, also printed by `Tests/Scripts/create-connector-client.ps1`; empty allows any); [AI assistant connector](../architecture/common/mcp-connector.md#3-configuration) | The `Nasha__Mcp__*` settings are not written, and **if set before, omitting them clears them**: every connector call is refused. `what-if` does not show app settings. |
-| `NASHA_ENTRA_DOMAIN_TXT` | `entraDomainTxt`: an `MS=ms...` value Entra gives to verify a domain in the Entra tenant, written into the apex TXT of the `sailingnasha.com` zone (the connector's domain is described in [mcp-connector](../architecture/common/mcp-connector.md#4-sign-in-tokens-scopes-and-roles)). If the domain it verifies is `svnasha.com`, put the value in `extraApexOtherTxtValues` instead (§5.3a, before stage a) | No record is added. **Keep it exported on every deploy**: the apex TXT is one record set, so omitting it removes the record and un-verifies the domain. |
+| `NASHA_ENTRA_DOMAIN_TXT` | `entraDomainTxt`: the `MS=ms...` value the `svnasha` tenant gave to verify `sailingnasha.com`, written into the apex TXT of the `sailingnasha.com` zone (checked 2026-12-31 with `Tests/Scripts/list-entra-domains.ps1`: `sailingnasha.com` and `svnasha.com` are both verified in the `svnasha` tenant) (the connector's domain is described in [mcp-connector](../architecture/common/mcp-connector.md#4-sign-in-tokens-scopes-and-roles)). The value for `svnasha.com` goes in `primaryApexOtherTxtValues` instead ([5.4a](#54a-the-sites-domain-svnashacom)) | No record is added. **Keep it exported on every deploy**: the apex TXT is one record set, so omitting it removes the record and un-verifies the domain. |
 
 With `NASHA_OWNER_OBJECT_ID` set:
 
@@ -153,7 +153,7 @@ CI runs the same script after every API deploy.
 | `svnasha-cosmos/sqlDatabases/nasha`: `options.throughput` created (1000) | Azure doesn't return the database's shared throughput with the database; it's already 1000 (`az cosmosdb sql database throughput show -a svnasha-cosmos -g svnasha-rg --subscription sub-free -n nasha`). |
 | `svnasha-alerts` or `svnasha-budget` as Create | Their condition and properties depend on the `@secure` `alertEmail`, which what-if doesn't evaluate like a normal value. Check they exist (`az monitor action-group show -n svnasha-alerts -g svnasha-rg --subscription sub-free`, `az consumption budget list --subscription sub-free`); the deploy updates them in place. |
 
-Anything else, especially a **Delete**, a change to `apexValidationToken` or `extraApexValidationToken`, `linkedDomains` or a DNS record, or a new resource, is real: stop and check with Navin.
+Anything else, especially a **Delete**, a change to `apexValidationToken` or `primaryApexValidationToken`, `linkedDomains` or a DNS record, or a new resource, is real: stop and check with Navin.
 
 **Locking the audit log** (Navin's call, one-way; [storage §2](../architecture/common/storage.md#2-blob-storage-svnashastorage-keys-disabled-entra-only)).
 Azure then accepts only an *extend* of the policy, so a Bicep PUT of it fails.
@@ -323,32 +323,12 @@ That creates the `alert` sender and links the domain to `svnasha-acs`.
 > It looks as if re-deploying the domain resets the displayed states.
 > Not yet known whether sending is affected: test a send before relying on email, and if it fails, re-run the verification loop above.
 
-### 5.3a Moving the email domain
+### 5.3a Checking the email domain
 
-The sender moves from one email domain to another in four stages, because re-applying a domain resets its verification and deleting the domain that is still the sender breaks mail.
-Both domains sit under `svnasha-email` and are linked to `svnasha-acs` side by side until the old one is removed.
-`svnasha-email` holds one domain resource per name; Bicep creates and links domains but never deletes one, so stage d has a script for the deletes.
-The stages are parameters of `main.bicep` (`emailDomainExists`, `emailDomainVerified`, `legacyEmailDomainName`, `emailSenderOnNewDomain`), and `scripts/deploy-infra.ps1 -EmailStage` sets them.
-Each stage is previewed first (the what-if is saved in `.nasha-data/tmp/whatif.txt`) and deployed only after Navin has read it.
+`Tests/Scripts/check-email-domains.ps1` is read-only: it prints the email domains' states, the linked domains, the two alarm email settings (`Nasha__AlertMail__Sender` and `Nasha__AlertMail__AcsEndpoint`, which Bicep owns: a deploy sets both, so none is set by hand) and the DNS records of both zones.
+The deploy builds the settings in `main.bicep` from the same names as the email module, so compare them with the `emailSenderAddress` and `emailEndpoint` outputs after a deploy. Without the email module (`deployPhase2` false) neither is set.
 
-**Before stage a:** run the read-only check and read it.
-
-```powershell
-Tests/Scripts/check-email-domains.ps1
-```
-
-- The apex TXT of `svnasha.com` is one record set that the deploy rewrites: it must hold only the site's validation token. If it holds anything else (for example an `MS=ms...` Entra value), copy that value into `extraApexOtherTxtValues` in `Infra/main.prod.bicepparam` before stage a, or the stage removes it.
-- The apex TXT of `sailingnasha.com` lists the site's token, the Entra value (`NASHA_ENTRA_DOMAIN_TXT`, keep it exported) and the old domain's verification value and SPF. Only the last two are email, and only they go in stage d.
-
-| Stage | Command | What changes |
-|---|---|---|
-| a. Add the new domain | `scripts/deploy-infra.ps1 -EmailStage a` (add `-Create` to deploy) | Creates the `svnasha.com` email domain, its DKIM CNAMEs and DMARC in the `svnasha.com` zone, and its verification value and SPF in the `svnasha.com` apex TXT. The old domain stays linked and its apex TXT values stay. The sender does not change. |
-| b. Verify, then link | the loop of §5.3 for `svnasha.com`, until Domain, SPF, DKIM and DKIM2 all read Verified (`Tests/Scripts/check-email-domains.ps1` shows them); then `scripts/deploy-infra.ps1 -EmailStage b` (add `-Create`) | Creates the `alert` sender on `svnasha.com` and links the domain beside the old one. Linking fails until all four are Verified. |
-| c. Switch the sender | `scripts/deploy-infra.ps1 -EmailStage c` (add `-Create`) | The `emailSenderAddress` output becomes `alert@svnasha.com`, and the same deploy sets `Nasha__AlertMail__Sender` on `svnasha-fn` to it (and `Nasha__AlertMail__AcsEndpoint`, which never changes). Send the test alarm email and check the sender. |
-| d. Remove the old domain | `scripts/deploy-infra.ps1 -EmailStage d` (add `-Create`), then `Tests/Scripts/remove-legacy-email-domain.ps1`, then the same with `-Apply` | The deploy unlinks the old domain and drops its verification value and SPF from the `sailingnasha.com` apex TXT (the site's token and the Entra value stay). The script, after a typed `yes`, deletes the old email domain and its DKIM CNAMEs and `_dmarc`. It refuses while the sender is still on the old domain or the old domain is still linked. The `www` CNAME, the apex alias and the zone are not touched. |
-
-Stage d needs no overrides: it is the defaults of `main.bicep` (no legacy domain, sender on the new one), which is also what every deploy after it uses.
-Run `Tests/Scripts/check-email-domains.ps1` after each stage; it prints both domains' states, the linked domains, the two alarm email settings (`Nasha__AlertMail__Sender` and `Nasha__AlertMail__AcsEndpoint`, which Bicep owns: a deploy sets both, so none is set by hand) and the records of both zones. The deploy builds them in `main.bicep` from the same names as the email module, so compare them with the `emailSenderAddress` and `emailEndpoint` outputs after a deploy. Without the email module (`deployPhase2` false) neither is set.
+The apex TXT of `svnasha.com` is one record set that the deploy rewrites: it holds the site's validation token and the email domain's verification value and SPF; any other value (for example an `MS=ms...` Entra value) goes in `primaryApexOtherTxtValues` in `Infra/main.prod.bicepparam`, or the next deploy removes it.
 
 ### 5.4 The bare name `sailingnasha.com`
 
@@ -378,11 +358,11 @@ The token only exists once that PUT has started, so it takes two deployments ([`
 
 ### 5.4a The site's domain (`svnasha.com`)
 
-`svnasha.com` and `www.svnasha.com` serve the site from `svnasha-swa`, with no redirect, alongside `sailingnasha.com` (§5.4). `extraDomainName` defaults to `svnasha.com` (its parameters keep the names `extra...`); stages 1 to 7 are how the domain was brought up, and a normal deploy repeats their result.
+`svnasha.com` and `www.svnasha.com` serve the site from `svnasha-swa`, with no redirect, alongside `sailingnasha.com` (§5.4). `primaryDomainName` defaults to `svnasha.com`; stages 1 to 7 are how the domain was brought up, and a normal deploy repeats their result.
 
-The zone `svnasha.com` is in `rg-sub-paid` of `sub-paid`, beside the `sailingnasha.com` one; the modules are the ones of §5.4 and §7 (`main.bicep`, the "Second domain" block).
+The zone `svnasha.com` is in `rg-sub-paid` of `sub-paid`, beside the `sailingnasha.com` one; the modules are the ones of §5.4 and §7 (`main.bicep`, the "Primary domain" block).
 
-**Each domain has its own validation token** (`az staticwebapp hostname show --hostname svnasha.com` returns the token of that domain, generated when it is registered): the `sailingnasha.com` token (`apexValidationToken`) does not validate it, and the second token goes in the separate parameter `extraApexValidationToken`.
+**Each domain has its own validation token** (`az staticwebapp hostname show --hostname svnasha.com` returns the token of that domain, generated when it is registered): the `sailingnasha.com` token (`apexValidationToken`) does not validate it, and the second token goes in the separate parameter `primaryApexValidationToken`.
 
 1. **Stage 1, `www` and the CORS origins.** Every command takes the same what-if first, and Navin approves each.
    ```bash
@@ -394,14 +374,14 @@ The zone `svnasha.com` is in `rg-sub-paid` of `sub-paid`, beside the `sailingnas
    ```bash
    az deployment sub create --subscription sub-free --location eastus2 --name svnasha-site-extra-apex-register \
      --template-file Infra/main.bicep --parameters Infra/main.prod.bicepparam \
-     --parameters registerExtraApex=true emailDomainExists=false emailDomainVerified=false --no-wait
+     --parameters registerPrimaryApex=true emailDomainExists=false emailDomainVerified=false --no-wait
    ```
 3. **Read its token** (only returned while the domain is validating):
    ```bash
    az staticwebapp hostname show -n svnasha-swa -g svnasha-rg --subscription sub-free \
      --hostname svnasha.com --query validationToken -o tsv
    ```
-4. **Commit the token**: in `main.prod.bicepparam` set `param extraApexValidationToken = '<token>'`, and add the token to [`.gitleaks.toml`](../../.gitleaks.toml) as another allowlisted public value (as the first apex token is).
+4. **Commit the token**: in `main.prod.bicepparam` set `param primaryApexValidationToken = '<token>'`, and add the token to [`.gitleaks.toml`](../../.gitleaks.toml) as another allowlisted public value (as the first apex token is).
 5. **Deploy normally** (§4). The what-if shows **Create** the `@` TXT (the token) and the `@` A alias in `svnasha.com`; the stage-2 deployment then completes.
 6. **Wait for Ready** on both new domains (`az staticwebapp hostname list ...`, §5.4 step 5).
 7. **Unset the default domain** (portal, `svnasha-swa` → **Custom domains** → the default host → **Unset default**; not in Bicep): while a default is set, Static Web Apps redirects every other domain to it ([Microsoft Learn](https://learn.microsoft.com/azure/static-web-apps/custom-domain-default)). Check:
@@ -475,13 +455,13 @@ The records are in the `svnasha.com` and `sailingnasha.com` zones in `sub-paid` 
 |---|---|---|---|
 | `www` CNAME | both | [`dnsCname.bicep`](../../Infra/modules/dnsCname.bicep) | `svnasha-swa`'s default hostname |
 | `@` A (alias) | both | [`dnsApexAlias.bicep`](../../Infra/modules/dnsApexAlias.bicep) | `svnasha-swa`, only once that zone's apex token is set |
-| `@` TXT | `svnasha.com` | [`dnsApexTxt.bicep`](../../Infra/modules/dnsApexTxt.bicep) (`extraApexTxt`) | **Every** apex TXT value of this zone: the static web app's token (`extraApexValidationToken`), the email domain's `ms-domain-verification` and SPF, and `extraApexOtherTxtValues` |
-| `@` TXT | `sailingnasha.com` | [`dnsApexTxt.bicep`](../../Infra/modules/dnsApexTxt.bicep) (`apexTxt`) | **Every** apex TXT value of this zone: the static web app's token, the Entra value (`entraDomainTxt`) and, until stage d of §5.3a, the old email domain's verification value and SPF |
+| `@` TXT | `svnasha.com` | [`dnsApexTxt.bicep`](../../Infra/modules/dnsApexTxt.bicep) (`primaryApexTxt`) | **Every** apex TXT value of this zone: the static web app's token (`primaryApexValidationToken`), the email domain's `ms-domain-verification` and SPF, and `primaryApexOtherTxtValues` |
+| `@` TXT | `sailingnasha.com` | [`dnsApexTxt.bicep`](../../Infra/modules/dnsApexTxt.bicep) (`apexTxt`) | **Every** apex TXT value of this zone: the static web app's token, the Entra value (`entraDomainTxt`) |
 | `selector1-azurecomm-prod-net._domainkey`, `selector2-...` CNAMEs | `svnasha.com` | [`emailDns.bicep`](../../Infra/modules/emailDns.bicep) | ACS DKIM and DKIM2 |
 | `_dmarc` TXT | `svnasha.com` | [`emailDns.bicep`](../../Infra/modules/emailDns.bicep) | The DMARC policy (`dmarcPolicy`, `dmarcReportAddress`) |
 
 **The `@` TXT record set of a zone has exactly one owner.** A second module writing `@` TXT would overwrite the first, and the site or email verification would silently break.
-New apex TXT values join the list built in `main.bicep` (`extraApexTxtValues` for `svnasha.com`, `apexTxtValues` for `sailingnasha.com`).
+New apex TXT values join the list built in `main.bicep` (`primaryApexTxtValues` for `svnasha.com`, `apexTxtValues` for `sailingnasha.com`).
 A future mailbox adds its `include:` to the **same SPF value** rather than adding a second SPF record, which would make SPF fail.
 
 ```bash

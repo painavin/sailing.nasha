@@ -213,30 +213,17 @@ public class InfraSettingsFacts
     }
 
     [Fact]
-    public void TheEmailSenderIsOnTheSiteDomainAndTheOldDomainIsOffByDefault()
+    public void TheEmailSenderIsOnTheSiteDomain()
     {
         string main = Read("main.bicep");
 
         Assert.Contains(
-            "environment == 'prod' ? extraDomainName : '${environment}.${extraDomainName}'",
+            "environment == 'prod' ? primaryDomainName : '${environment}.${primaryDomainName}'",
             main,
             StringComparison.Ordinal
         );
-        // Stage d of docs/guides/deploy.md section 5.3a is the defaults.
-        Assert.Matches(
-            new Regex(
-                @"^param legacyEmailDomainName string = ''$",
-                RegexOptions.Multiline
-            ),
-            main
-        );
-        Assert.Matches(
-            new Regex(
-                @"^param emailSenderOnNewDomain bool = true$",
-                RegexOptions.Multiline
-            ),
-            main
-        );
+        Assert.DoesNotContain("legacyEmailDomainName", main);
+        Assert.DoesNotContain("emailSenderOnNewDomain", main);
         Assert.DoesNotContain("zoneName: dnsZoneName\n    dkim", main);
     }
 
@@ -295,22 +282,22 @@ public class InfraSettingsFacts
             main,
             StringComparison.Ordinal
         );
-        // svnasha.com's origins join while extraDomainName is set (its default).
+        // svnasha.com's origins join while primaryDomainName is set (its default).
         Assert.Contains(
-            "extraDomainLive ? ['https://www.${extraDomainName}', 'https://${extraDomainName}'] : []",
+            "primaryDomainLive ? ['https://www.${primaryDomainName}', 'https://${primaryDomainName}'] : []",
             main,
             StringComparison.Ordinal
         );
         Assert.Matches(
             new Regex(
-                @"^param extraDomainName string = 'svnasha.com'$",
+                @"^param primaryDomainName string = 'svnasha.com'$",
                 RegexOptions.Multiline
             ),
             main
         );
         Assert.Matches(
             new Regex(
-                @"^param extraApexValidationToken string = ''$",
+                @"^param primaryApexValidationToken string = ''$",
                 RegexOptions.Multiline
             ),
             main

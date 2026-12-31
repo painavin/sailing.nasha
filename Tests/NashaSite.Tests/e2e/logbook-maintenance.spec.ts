@@ -505,17 +505,22 @@ test.describe('logbook maintenance', () => {
       'Cancel',
     ];
     const reached: string[] = [];
-    for (let step = 0; step < 40 && reached.length < wanted.length; step++) {
-      await page.keyboard.press('Tab');
-      const focus = await page.evaluate(() => {
+    const readFocus = () =>
+      page.evaluate(() => {
         const el = document.activeElement;
         return {
-          inDialog: el?.closest('dialog') !== null,
+          inDialog: el?.closest('dialog') != null,
           name: (el?.textContent ?? '').trim(),
           isButton: el instanceof HTMLButtonElement,
         };
       });
-      expect(focus.inDialog).toBe(true);
+    // Focus must be inside the modal before the first Tab (it can lag
+    // under load); after each Tab, poll until it has settled there.
+    await expect.poll(async () => (await readFocus()).inDialog).toBe(true);
+    for (let step = 0; step < 40 && reached.length < wanted.length; step++) {
+      await page.keyboard.press('Tab');
+      await expect.poll(async () => (await readFocus()).inDialog).toBe(true);
+      const focus = await readFocus();
       if (focus.isButton && wanted.includes(focus.name)) {
         reached.push(focus.name);
       }

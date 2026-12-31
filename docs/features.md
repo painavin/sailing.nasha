@@ -1,6 +1,6 @@
 # SV Nasha: features
 
-> Last updated: 2026-12-31 (no item number in the text; earlier: 2026-12-30 (the domain and email story is svnasha.com first; the site's address is `www.svnasha.com`; statuses of built features corrected; the AI assistant connector moves to Platform; earlier: the connector read tools; 2026-12-29, the connector serves Public and gates each tool by role; 2026-12-25, Export and backups built, the settings verbs are `export settings` and `import settings`; 2026-12-21, the role order Public, Crew, Lookout, Editor, Owner, the Locker, the dropped Documents library, Share links and Ship's log; 2026-12-20, escalation rules and Reprocess). The one list of what we build and why.
+> Last updated: 2026-12-31 (a boundary between the boat's Signal K server and the site; earlier: no item number in the text; earlier: 2026-12-30 (the domain and email story is svnasha.com first; the site's address is `www.svnasha.com`; statuses of built features corrected; the AI assistant connector moves to Platform; earlier: the connector read tools; 2026-12-29, the connector serves Public and gates each tool by role; 2026-12-25, Export and backups built, the settings verbs are `export settings` and `import settings`; 2026-12-21, the role order Public, Crew, Lookout, Editor, Owner, the Locker, the dropped Documents library, Share links and Ship's log; 2026-12-20, escalation rules and Reprocess). The one list of what we build and why.
 > Replaces the requirements list and the decision log, which are history in git.
 > Flow: **feature** (this document: what we build and why) -> **architecture document** (how it is built, under [`docs/architecture/`](architecture/)) -> **code and tests**, which cite the architecture document and section in the `Reference` block of their file header.
 > Reopen nothing recorded in a Why line without Navin. A change goes in as a dated note on the feature, never as a silent edit; a reversed choice keeps the old reasoning under a "Was:" line.
@@ -34,7 +34,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 - [Logbook](#logbook): projects tasks and notes, dashboard and search, photos and PDF attachments, equipment register, spares and inventory, maintenance and renewals, crew onboarding
 - [Location and passages](#location-and-passages): public passages and location privacy, GPS fix intake, passage log, Where we are, basemap and place names
 - [Alarms](#alarms): alarm delivery, alarm rules and escalation
-- [Boat devices](#boat-devices): NMEA 2000 connection, device gateway, boat check-in, Signal K data and charts, readings, remote commands and boat state, cameras
+- [Boat devices](#boat-devices): boat and site: who does what, NMEA 2000 connection, device gateway, boat check-in, Signal K data and charts, readings, remote commands and boat state, cameras
 - [Platform and ways of working](#platform-and-ways-of-working): audit log, export and backups, vessels and sale, owner settings, monitoring and diagnostics, time and dates, domain and email, accessibility and speed, hosting and cost, ways of working, AI assistant connector
 - [Planned later](#planned-later): other later phases
 - [Open questions](#open-questions)
@@ -724,7 +724,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
     - the server also runs an independent check on the position stream and, when it trips, alerts both phones labelled as coming from the server.
     - Left open on purpose: what the boat sends (Signal K `navigation.anchor.*` is a proposal), the check's rules and thresholds, and whether the server's check alerts at all.
     - **Open:** show the anchor state (armed, position, radius, the boat's alarm state), always record the anchor paths and the alarm history whatever paths the Owner chose to show, and an anchor-drag scenario on the simulated vessel.
-- **Why:** Two paths (2026-12-06): each covers the other's blind spots; rejected relying only on the boat or only on the server.
+- **Why:** Two paths (2026-12-06): each covers the other's blind spots; rejected relying only on the boat or only on the server. The boat keeps its own local alarms; the site's part is delivery and escalation to people ([boat and site](#boat-and-site-who-does-what)).
   - Anchor watch (2026-12-10, Navin, while designing live tracking): the boat's alarm must work without the internet, an independent server check covers a boat-side failure; rejected a server-only anchor watch, arming from the website.
   - Until the check is built and reviewed no alarm behaviour or alert recipient changes. Until Phase 5 the boat's own alarms on board are the only alarm path.
   - Escalation rules (2026-12-20, Navin; the rules are stated once in [alarms, section 3](architecture/notify/alarms.md#3-escalation-built-as-a-machine-not-wired)): an acknowledgement from anyone on the list stops the alarm; a lost "sent" event cannot stall the escalation; a send of unknown outcome goes on to the next person at once and is retried once. *Was:* only the person being rung could acknowledge, a lost "sent" event stalled the escalation for good, and a send of unknown outcome was not covered. Not wired to any source yet.
@@ -739,6 +739,19 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 ---
 
 ## Boat devices
+
+### Boat and site: who does what
+
+- **Status:** Decided (2026-12-31, Navin). A boundary for the planned boat features; nothing is built from it yet.
+- **Who sees it:** the Owner.
+- **What:** the boat runs a Signal K server with its own plugins. The two sides split the work so nothing is built twice:
+  - **The boat owns** the live instrument displays, the raw high-rate data, and the local alarms (anchor, bilge and the rest). A safety alarm never depends on the site.
+  - **The site owns** what needs people, roles, privacy or an off-boat copy: the public site and its location rules, the logbook, maintenance and inventory, delivering and escalating alerts to people, the audit trail, remote commands with expiry, and the long-lived history.
+  - **The site stores** only what the Owner chooses to record: summaries, counters, gauges and events, and notes pinned to a time (the [Readings](#readings) model). It does not store the raw high-rate stream.
+  - **The site does not build** a live instrument display or its own full charting stack; the boat's server already has them.
+- **Why:** The boat's server is the better place for real-time displays and local safety, and it works with no internet; the site is the place for people, roles, privacy and a copy that survives the boat (2026-12-31, Navin). Rejected: building live dashboards and alarm logic a second time on the site (two copies that can disagree, and an alarm that depends on the site).
+- **Design:** none yet.
+- **Code:** none.
 
 ### NMEA 2000 connection
 
@@ -792,7 +805,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 - **What:** **Data uses the Signal K format** (server contract): stored by Signal K path, with Signal K's metric (SI) units converted for display.
   - Raw high-rate data is kept for a limited time; summarised data, passages and summary statistics are kept for good. **Choose what is recorded:** the Owner picks which Signal K paths are stored and shown, and on which page; anything not chosen is discarded on arrival, except the anchor paths and the alarm history, which are always recorded.
   - **History charts** for every recorded reading, with **notes pinned to points in time** (for example "replaced the house battery bank here"). **Engine hours come in automatically** from Signal K (`propulsion.<port/starboard>.runTime`).
-- **Why:** Signal K is the standard the boat already speaks.
+- **Why:** Signal K is the standard the boat already speaks. The site keeps summaries and notes, not the raw stream or live displays: [boat and site](#boat-and-site-who-does-what).
 - **Design:** [readings](architecture/readings/readings.md) holds the values it records; write the rest of the design when building.
 - **Code:**
 

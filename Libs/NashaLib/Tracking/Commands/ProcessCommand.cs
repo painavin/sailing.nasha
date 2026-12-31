@@ -12,8 +12,8 @@
  *
  *      "NashaApp tracking process": cuts the stored GPS fixes into Legs and
  *      Stays (D0, gps-fix-processing section 5.3). A dry run unless --apply;
- *      prints counts and durations only, never a position, a place or a GPS fix
- *      time. --reprocess first removes every stored segment and works them all
+ *      prints counts and durations and the run's pinned end (a UTC time), never
+ *      a position or a place. --reprocess first removes every stored segment and works them all
  *      out again, and keeps the Owner's hidden Legs hidden by id; it warns
  *      about those it cannot; --apply accepts that.
  *
@@ -198,6 +198,16 @@ internal sealed class ProcessCommand(
                 string.Create(
                     number,
                     $"  WARNING: {PassageLogProcessor.LossMessage(run.Loss)}"
+                )
+            );
+        }
+
+        if (run.PinnedEnd is DateTimeOffset pinnedEnd)
+        {
+            await output.WriteLineAsync(
+                string.Create(
+                    number,
+                    $"  Processed up to: {pinnedEnd.ToUniversalTime().ToString("yyyy-MM-dd'T'HH:mm:ss'Z'", number)}"
                 )
             );
         }

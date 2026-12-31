@@ -1,9 +1,9 @@
 # Domain and email
 
 > Feature: [Domain and email](../../features.md#domain-and-email).
-> Last updated: 2026-12-30. The addresses the site answers on, the DNS that serves them, and how mail is sent. Operations (the staged deploys, validation tokens, DNS what-if): [deploy runbook](../../guides/deploy.md). SEO, canonical addresses, headers and the content security policy: [site-plumbing](site-plumbing.md).
+> Last updated: 2026-12-31. The addresses the site answers on, the DNS that serves them, and how mail is sent. Operations (validation tokens, DNS what-if): [deploy runbook](../../guides/deploy.md). SEO, canonical addresses, headers and the content security policy: [site-plumbing](site-plumbing.md).
 
-Code: `Infra/modules/{dnsCname,dnsApexTxt,dnsApexAlias,staticSiteDomain,staticSiteApexDomain,email,emailDns}.bicep` and the "Second domain" block of `Infra/main.bicep` (the parameters named `extra...` are `svnasha.com`'s).
+Code: `Infra/modules/{dnsCname,dnsApexTxt,dnsApexAlias,staticSiteDomain,staticSiteApexDomain,email,emailDns}.bicep` and the "Primary domain" block of `Infra/main.bicep` (the parameters named `primary...` are `svnasha.com`'s).
 
 ## 1. The addresses
 
@@ -28,4 +28,3 @@ Keep auto-renew on and alert well before expiry: the renewal bills to the same s
 - Site emails come from an **alert** address (`alert@svnasha.com`, sent through `svnasha-acs`); replies and contact go through a **contact form** that forwards to Navin's existing email (a placeholder link until built).
 - A **mailbox at svnasha.com** (Microsoft 365, Google Workspace or forwarding) comes later; the sending records are written so adding one later does not break them.
 - Email is never the alarm path and never the deciding channel for an alert: [alarm-delivery](../notify/alarm-delivery.md).
-- Moving the sender from one email domain to another is four stages (add the new domain, verify it, switch the sender, remove the old one), because re-applying a domain resets its verification and deleting the sender's domain breaks mail: [deploy, section 5.3a](../../guides/deploy.md#53a-moving-the-email-domain).

@@ -135,7 +135,7 @@ module storage 'modules/storage.bicep' = {
     ownerPrincipalId: ownerPrincipalId
     mediaCorsOrigins: concat(
       ['https://www.${dnsZoneName}', 'https://${dnsZoneName}'],
-      extraDomainLive ? ['https://www.${extraDomainName}', 'https://${extraDomainName}'] : []
+      primaryDomainLive ? ['https://www.${primaryDomainName}', 'https://${primaryDomainName}'] : []
     )
     allowLocalhostCors: allowLocalhostMediaCors
     actionGroupId: alerts.?outputs.id ?? ''
@@ -247,7 +247,7 @@ param apexValidationToken string = ''
 @description('Stage 1 of the apex: register sailingnasha.com on the static web app. Run as its own deployment (it waits for validation).')
 param registerApex bool = false
 
-@description('Entra domain verification TXT value (MS=ms...) for sailingnasha.com, from NASHA_ENTRA_DOMAIN_TXT by the bicepparam file. Empty adds nothing. Removing it un-verifies the domain.')
+@description('Entra domain verification TXT value (MS=ms...) for sailingnasha.com, verified in the svnasha tenant, from NASHA_ENTRA_DOMAIN_TXT by the bicepparam file. Empty adds nothing. Removing it un-verifies the domain.')
 param entraDomainTxt string = ''
 
 var apexLive = environment == 'prod' && !empty(apexValidationToken)
@@ -255,10 +255,7 @@ var apexLive = environment == 'prod' && !empty(apexValidationToken)
 // The zone's single @ TXT record set; every apex TXT value joins this list.
 var apexTxtValues = concat(
   apexLive ? [apexValidationToken] : [],
-  environment == 'prod' && !empty(entraDomainTxt) ? [entraDomainTxt] : [],
-  // The legacy email domain's verification value and SPF, until stage d of
-  // docs/guides/deploy.md section 5.3a drops them.
-  deployPhase2 ? (email.?outputs.legacyApexTxtValues ?? []) : []
+  environment == 'prod' && !empty(entraDomainTxt) ? [entraDomainTxt] : []
 )
 
 module apexDomain 'modules/staticSiteApexDomain.bicep' = if (environment == 'prod' && registerApex && empty(apexValidationToken)) {
@@ -295,86 +292,85 @@ module apexAlias 'modules/dnsApexAlias.bicep' = if (apexLive) {
 output apexStage string = environment != 'prod' ? 'none' : (apexLive ? 'live' : 'register')
 // ---- end apex ----
 
-// ---- Second domain (docs/architecture/site/domain-and-email.md section 1):
-// the same site and API on another domain, no redirect ---- Same modules as
-// sailingnasha.com, in the second domain's own Azure DNS zone (same
-// subscription and group as the first). Stages (deploy.md §5.4a): 1) set
-// extraDomainName (www CNAME, www domain, CORS); 2) registerExtraApex=true
+// ---- Primary domain, svnasha.com (docs/architecture/site/domain-and-email.md
+// section 1): the same site and API as sailingnasha.com, no redirect, in its
+// own Azure DNS zone (same subscription and group). Stages (deploy.md §5.4a): 1) set
+// primaryDomainName (www CNAME, www domain, CORS); 2) registerPrimaryApex=true
 // --no-wait;
-// 3) read the new token and set extraApexValidationToken; 4) deploy normally
+// 3) read the new token and set primaryApexValidationToken; 4) deploy normally
 //    (TXT and apex A record).
 @description('The site\'s own domain (svnasha.com), served by the same static web app as dnsZoneName, and the email domain. Its DNS zone is in dnsResourceGroup. Production email needs it set.')
-param extraDomainName string = 'svnasha.com'
+param primaryDomainName string = 'svnasha.com'
 
-@description('Static Web Apps TXT validation token of the second apex: its own, not the first apex\'s. Empty until stage 2 has registered the domain. Public (it is published in DNS).')
-param extraApexValidationToken string = ''
+@description('Static Web Apps TXT validation token of the primary apex: its own, not sailingnasha.com\'s. Empty until stage 2 has registered the domain. Public (it is published in DNS).')
+param primaryApexValidationToken string = ''
 
-@description('Stage 2 of the second domain: register its apex on the static web app. Run as its own deployment (it waits for validation).')
-param registerExtraApex bool = false
+@description('Stage 2 of the primary domain: register its apex on the static web app. Run as its own deployment (it waits for validation).')
+param registerPrimaryApex bool = false
 
-var extraDomainLive = isProd && !empty(extraDomainName)
-var extraApexLive = extraDomainLive && !empty(extraApexValidationToken)
+var primaryDomainLive = isProd && !empty(primaryDomainName)
+var primaryApexLive = primaryDomainLive && !empty(primaryApexValidationToken)
 
-module extraWwwRecord 'modules/dnsCname.bicep' = if (extraDomainLive) {
+module primaryWwwRecord 'modules/dnsCname.bicep' = if (primaryDomainLive) {
   name: 'dns-www-extra'
   scope: resourceGroup(dnsSubscriptionId, dnsResourceGroup)
   params: {
-    zoneName: extraDomainName
+    zoneName: primaryDomainName
     recordName: 'www'
     target: site.outputs.defaultHostname
   }
 }
 
-module extraWwwDomain 'modules/staticSiteDomain.bicep' = if (extraDomainLive) {
+module primaryWwwDomain 'modules/staticSiteDomain.bicep' = if (primaryDomainLive) {
   name: 'site-domain-www-extra'
   scope: rg
-  dependsOn: [extraWwwRecord]
+  dependsOn: [primaryWwwRecord]
   params: {
     siteName: site.outputs.name
-    domainName: 'www.${extraDomainName}'
+    domainName: 'www.${primaryDomainName}'
   }
 }
 
-module extraApexDomain 'modules/staticSiteApexDomain.bicep' = if (extraDomainLive && registerExtraApex && empty(extraApexValidationToken)) {
+module primaryApexDomain 'modules/staticSiteApexDomain.bicep' = if (primaryDomainLive && registerPrimaryApex && empty(primaryApexValidationToken)) {
   name: 'site-domain-apex-extra'
   scope: rg
   params: {
     siteName: site.outputs.name
-    domainName: extraDomainName
+    domainName: primaryDomainName
   }
 }
 
 @description('Other apex TXT values this zone must keep (such as an Entra MS=ms... value), since the apex TXT is one record set. Check it first: Tests/Scripts/check-email-domains.ps1.')
-param extraApexOtherTxtValues array = []
+param primaryApexOtherTxtValues array = []
 
 // The zone's single @ TXT record set: the site's token, the email domain's
 // verification value and SPF, and anything listed above.
-var extraApexTxtValues = concat(
-  extraApexLive ? [extraApexValidationToken] : [],
+var primaryApexTxtValues = concat(
+  primaryApexLive ? [primaryApexValidationToken] : [],
   deployPhase2 ? (email.?outputs.apexTxtValues ?? []) : [],
-  extraApexOtherTxtValues
+  primaryApexOtherTxtValues
 )
 
-module extraApexTxt 'modules/dnsApexTxt.bicep' = if (extraApexLive || (deployPhase2 && extraDomainLive)) {
+module primaryApexTxt 'modules/dnsApexTxt.bicep' = if (primaryApexLive || (deployPhase2 && primaryDomainLive)) {
   name: 'dns-apex-txt-extra'
   scope: resourceGroup(dnsSubscriptionId, dnsResourceGroup)
   params: {
-    zoneName: extraDomainName
-    values: extraApexTxtValues
+    zoneName: primaryDomainName
+    values: primaryApexTxtValues
   }
 }
 
-module extraApexAlias 'modules/dnsApexAlias.bicep' = if (extraApexLive) {
+module primaryApexAlias 'modules/dnsApexAlias.bicep' = if (primaryApexLive) {
   name: 'dns-apex-a-extra'
   scope: resourceGroup(dnsSubscriptionId, dnsResourceGroup)
   params: {
-    zoneName: extraDomainName
+    zoneName: primaryDomainName
     targetResourceId: resourceId(subscription().subscriptionId, rg.name, 'Microsoft.Web/staticSites', site.outputs.name)
   }
 }
 
-output extraDomainStage string = !extraDomainLive ? 'none' : (extraApexLive ? 'live' : 'register')
-// ---- end second domain ----
+output extraDomainStage string = !primaryDomainLive ? 'none' : (primaryApexLive ? 'live' : 'register')
+// ---- end primary domain ----
 
 module githubIdentity 'modules/githubIdentity.bicep' = {
   name: 'github-identity'
@@ -460,14 +456,6 @@ param emailDomainExists bool = true
 @description('Second email deployment: true once the domain\'s Domain, SPF, DKIM and DKIM2 verifications all pass.')
 param emailDomainVerified bool = true
 
-// The sender moves from the old email domain to the new one in stages
-// (docs/guides/deploy.md section 5.3a); empty and true are the finished state.
-@description('Email domain being retired, which must exist: it stays linked and keeps its apex TXT values while set. Empty once stage d is done.')
-param legacyEmailDomainName string = ''
-
-@description('Stage c: true once senderAddress is the new domain\'s.')
-param emailSenderOnNewDomain bool = true
-
 @description('Start at none and tighten once reports show only ACS sends as the domain.')
 @allowed(['none', 'quarantine', 'reject'])
 param dmarcPolicy string = 'none'
@@ -480,17 +468,14 @@ var functionAppName = 'svnasha-fn${suffix}'
 
 // A test environment would send from a subdomain, so it never contends for the
 // production domain.
-var emailDomainName = environment == 'prod' ? extraDomainName : '${environment}.${extraDomainName}'
+var emailDomainName = environment == 'prod' ? primaryDomainName : '${environment}.${primaryDomainName}'
 
 // The function app's alarm email settings. The function app module is built
 // before the email module, so these repeat its endpoint and senderAddress
 // from the same inputs; the emailEndpoint and emailSenderAddress outputs show
 // the real ones to compare after a deploy.
 var emailSenderUsername = 'alert'
-var emailSenderDomainName = emailSenderOnNewDomain || empty(legacyEmailDomainName)
-  ? emailDomainName
-  : legacyEmailDomainName
-var emailSenderExpected = '${emailSenderUsername}@${emailSenderDomainName}'
+var emailSenderExpected = '${emailSenderUsername}@${emailDomainName}'
 var emailEndpointExpected = 'https://svnasha-acs${suffix}.unitedstates.communication.azure.com'
 
 module cosmos 'modules/cosmos.bicep' = if (deployCosmos) {
@@ -527,20 +512,18 @@ module email 'modules/email.bicep' = if (deployPhase2) {
     tags: tags
     domainVerified: emailDomainVerified
     domainExists: emailDomainExists
-    legacyDomainName: legacyEmailDomainName
-    senderOnDomain: emailSenderOnNewDomain
     senderUsername: emailSenderUsername
     functionAppName: grantFunctionApp ? functionAppName : ''
   }
 }
 
 // Production only, like www, in the email domain's own zone. The apex `@` TXT
-// is not written here: extraApexTxt takes email.outputs.apexTxtValues.
-module emailDns 'modules/emailDns.bicep' = if (deployPhase2 && extraDomainLive) {
+// is not written here: primaryApexTxt takes email.outputs.apexTxtValues.
+module emailDns 'modules/emailDns.bicep' = if (deployPhase2 && primaryDomainLive) {
   name: 'dns-email'
   scope: resourceGroup(dnsSubscriptionId, dnsResourceGroup)
   params: {
-    zoneName: extraDomainName
+    zoneName: primaryDomainName
     dkim: email!.outputs.dkim
     dkim2: email!.outputs.dkim2
     dmarcPolicy: dmarcPolicy
@@ -553,5 +536,5 @@ output cosmosDatabaseName string = cosmos.?outputs.databaseName ?? ''
 output emailEndpoint string = email.?outputs.endpoint ?? ''
 output emailSenderAddress string = email.?outputs.senderAddress ?? ''
 output apexTxtValues array = apexTxtValues
-output emailApexTxtValues array = extraApexTxtValues
+output emailApexTxtValues array = primaryApexTxtValues
 // ---- end Phase 2 ----

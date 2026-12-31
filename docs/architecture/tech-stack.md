@@ -1,7 +1,7 @@
 # SV Nasha: technology, tools and dev setup
 
 > Feature: [Hosting and cost](../features.md#hosting-and-cost), [Ways of working](../features.md#ways-of-working).
-> Last updated: 2026-12-30 (the site's address is `www.svnasha.com`, the second name `sailingnasha.com`; SV is Sailing Vessel; earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; earlier: the float plan overdue alarm is dropped; earlier: 2026-12-20 (the `@tiptap/extension-heading` dependency for the post blocks; Tests/Scripts; earlier: 2026-12-17; the photo carousel; earlier: 2026-12-14 §10 trials list; 2026-12-11: §3 map data is self-hosted PMTiles, §5 telemetry has no TTL; 2026-12-08: §6 names: the availability test).
+> Last updated: 2026-12-31 (the site's address is `www.svnasha.com`, the second name `sailingnasha.com`; SV is Sailing Vessel; earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; earlier: the float plan overdue alarm is dropped; earlier: 2026-12-20 (the `@tiptap/extension-heading` dependency for the post blocks; Tests/Scripts; earlier: 2026-12-17; the photo carousel; earlier: 2026-12-14 §10 trials list; 2026-12-11: §3 map data is self-hosted PMTiles, §5 telemetry has no TTL; 2026-12-08: §6 names: the availability test).
 > It goes with [features](../features.md).
 > Each row is marked as one of:
 > - **Decided**: agreed in discussion.
@@ -179,7 +179,7 @@ Notes on the rows above:
 
 | Item | Choice | Status | Why |
 |---|---|---|---|
-| Compute | **Azure Functions, Flex Consumption**, **.NET 11 isolated worker**, with ASP.NET Core integration for HTTP. **Capped at 1 instance** per function group: a few visitors a day plus the boat's check-ins. | Decided | HTTP API, boat check-ins, scheduled jobs, blob events. |
+| Compute | **Azure Functions, Flex Consumption**, **.NET 11 isolated worker**, with ASP.NET Core integration for HTTP. **Capped at 1 instance** per function group: a few visitors a day plus the boat's check-ins. **2 GB per instance:** 512 MB did not work for us (Navin, 2026-12-31), so do not try it again; the run-time charge at 2 GB is about a dollar a month. | Decided | HTTP API, boat check-ins, scheduled jobs, blob events. |
 | Boat authentication | **OAuth 2.0 client credentials against Entra ID** (replacing mutual TLS). Boats call `https://www.svnasha.com/api/boat/...`. Details in the list below the table. | Trial 1 | Whether the token survives the Static Web Apps proxy, the Bicep for Entra, and token lifetime: [boat check-in §2](boat/boat-checkin.md#2-how-the-boats-token-is-checked-and-renewed). |
 | Long-running workflows | **Durable Functions** (.NET isolated) for alarm escalation (wait for acknowledgement, otherwise alert the next person), command expiry, and camera auto-off | Proposed | Flex supports Durable Functions with the Azure Storage or Durable Task Scheduler back ends. |
 | Validation and API contract | C# request and response records with **System.Text.Json** and validation. An **OpenAPI** document is generated at build time, and the TypeScript API client in `Webs/NashaSite/src/api/` is generated from it (for example with `openapi-typescript`). | Proposed | One contract for the front end, the boat's check-in, and later the AI connector. |
