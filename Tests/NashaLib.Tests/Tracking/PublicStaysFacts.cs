@@ -11,7 +11,7 @@
  *
  * Abstract
  *
- *      Open item #75: a Stay goes through the same rules as a Leg, in the same
+ *      A Stay goes through the same rules as a Leg, in the same
  *      order: the cutoff, the newest and open exclusions, the hold-back from
  *      the Stay's centre, the Owner's own flag, privacy zones and their margin
  *      plus the Stay's radius, the delay-0 mode and untrusted times. Nothing

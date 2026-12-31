@@ -75,7 +75,7 @@ public sealed record SegmentTrackResponse(
 // (metres) are on a Stay only; Track and the speeds on a Leg only. Open means
 // its end still moves as GPS fixes arrive. Private data: exact positions.
 // PublicVisible is the Owner's gps-fix-privacy section 9 choice stored on the
-// Leg or Stay, sent to the Owner only (the Stay's is added by open item #75).
+// Leg or Stay, sent to the Owner only.
 // StayKind, StayKindSource, Place and PlaceSource are on a Stay only (the place
 // and its source go to the Owner and Editor with the rest of this answer; the
 // public sees the place only on a public Stay). For a Leg: false means the

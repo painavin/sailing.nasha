@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      PUT /api/tracking/stays/{segmentId}/kind (open item #75): the Owner sets
+ *      PUT /api/tracking/stays/{segmentId}/kind: the Owner sets
  *      the kind of one Stay.
  *
  * Author

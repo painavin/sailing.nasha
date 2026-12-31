@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      A Leg is titled from the places of the Stays around it (open item #122);
+ *      A Leg is titled from the places of the Stays around it;
  *      made-up names only.
  *
  * Author

@@ -1,4 +1,4 @@
-# Reprocess the production passage log after the stay deploy (open items #75 and #79, deploy.md section 4.3).
+# Reprocess the production passage log after the stay deploy (deploy.md section 4.3).
 # Usage (from any folder):
 #   Tests/Scripts/reprocess-prod-stays.ps1              # dry run only: shows what the reprocess would do
 #   Tests/Scripts/reprocess-prod-stays.ps1 -Apply       # dry run, then asks you to type REPROCESS, then reprocesses and recounts

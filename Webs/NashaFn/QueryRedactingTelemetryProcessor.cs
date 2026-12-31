@@ -7,7 +7,7 @@
  *
  *      Application Insights telemetry processor: removes the query string from
  *      every dependency's address before it is sent. Pushover's receipt call
- *      carries the application token in its query (open item 40); a Blob
+ *      carries the application token in its query; a Blob
  *      address can carry a signature the same way.
  *
  * Author

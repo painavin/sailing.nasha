@@ -21,7 +21,7 @@
  *      at the end. The same result either way. A dry run unless asked to apply;
  *      an apply writes an audit entry of field names. Safe to run twice. A
  *      rule change is applied by a Reprocess. The Owner's public flag of a Leg or
- *      Stay, Stay kind and place (open item #75) are never overwritten by a
+ *      Stay, Stay kind and place are never overwritten by a
  *      run (the store keeps them); a hidden Leg whose id is gone is hidden
  *      again by overlap, and an apply that loses an Owner choice needs
  *      ConfirmHiddenLoss. Output and audit carry counts, never a position. The
@@ -114,7 +114,7 @@ public sealed record SegmentsRun(
     // hidden before it (a split, a shifted start or a merge).
     public int HiddenByOverlap { get; init; }
 
-    // Open item #75: the same three for the Stay's own flag and for a kind the
+    // The same three for the Stay's own flag and for a kind the
     // Owner set (an unreadable stored kind counts as lost).
     public int HiddenStaysKept { get; init; }
 
@@ -895,7 +895,7 @@ public sealed class PassageLogProcessor(
             }),
         ];
 
-        // Open item #75: the Stays take the Owner's flag and kind by overlap,
+        // The Stays take the Owner's flag and kind by overlap,
         // on their own spans; a hidden Leg never hides a Stay.
         StayChoiceOutcome stayOutcome = stayChoices.Apply(toWrite, existing);
         toWrite = stayOutcome.Segments;

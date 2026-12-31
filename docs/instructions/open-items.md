@@ -18,44 +18,16 @@
 
 ## Open
 
-
 ### 190. Boat check-in ingest wired to Readings (Navin, 2026-12-21)
 
 - There is no `/api/boat/checkin` handler yet (only the token validator and a trial echo endpoint). When it is built it must call `ReadingsFeed.ApplyAsync`, `ApplyPointsAsync` and `ApplyRunsAsync` and return `GetRecordedPathsAsync` with `recordedPathsVersion`. The device gateway on the boat is built against that contract.
 - **Waits on:** Navin: the word to design it.
 
-### 201. Entra and tenant leftovers (from #199, 2026-12-30)
+### 219. Azure spend above expectation (Navin, 2026-12-30)
 
-- Done (Navin, 2026-12-30): the old assistant setup is gone (`remove-assistant-consent-setup.ps1`: agent identity none, one pre-authorized entry kept, nothing to remove).
-- Find which `svnasha-microsoft-signin` app is live (navinpai tenant `0e991a22-…` or svnasha tenant `ae63b12a-…`; External Identities, All identity providers, Microsoft shows the client id) before touching either.
-- Navin's shell still holds `NASHA_*` deploy variables; the docs' `NASHA_ENTRA_DOMAIN_TXT` wording about verifying `sailingnasha.com` in the old tenant is stale.
-- 2026-12-30: `remove-assistant-consent-setup.ps1` refused: the `~/.azure-svnasha` profile was signed in to tenant `b83d5710-…`, not the svnasha tenant. Added `Tests/Scripts/sign-in-svnasha.ps1` (uncommitted) to sign that profile in to the svnasha tenant; then rerun the two scripts.
-- **Waits on:** Navin (the scripts); Claude (the stale doc wording, once the live app is known).
-
-### 205. Documents disagree with the code and each other (docs review, 2026-12-30)
-
-- All 18 findings are fixed and committed in `8ff7b1ef`; the docs name `www.svnasha.com` as the site (see #206).
-- Left open: `docs/guides/settings-reference.md:130` still cites "open item #123" (generated from `SettingsCatalog.cs`: needs a catalog change and a regenerate); two `media:ID` example strings are not links.
-- Navin (2026-12-30): all 14 read tools are deployed and tested; `mcp-tools.md` status line to say so.
-- **Waits on:** Navin: the live connector client id for `docs/guides/deploy.md` (the placeholder points at `Tests/Scripts/create-connector-client.ps1`). Claude: update the `mcp-tools.md` status line.
-
-### 206. Make www.svnasha.com the canonical address in code (Navin, 2026-12-30)
-
-- Committed and pushed in `86fa115f`; CI green. Playwright e2e was not run on the branch (two specs edited: `e2e/locker.spec.ts:246`, `e2e/account-pushover.spec.ts:28`).
-- Left: a `Nasha:Site:PublicUrl` setting in the deployed app would override the new default (none in the repo); review the live site on both domains.
-- **Waits on:** Navin: check the deployed `Nasha:Site:PublicUrl` and the live site.
-
-### 208. Email sender and the site's own domain settings move to svnasha.com (Navin, 2026-12-30)
-
-- Done and deployed (stages a to d): `svnasha.com` verified, sender `alert@svnasha.com`, old email domain deleted, alarm email settings set by Bicep.
-- Left: (1) the Entra redirect and logout URIs are registered by hand: compare the Authentication page of `svnasha-web` with the full list in `people.md` (login and logout callbacks on both domains, both hosts each) and add what is missing; the front-channel logout URL is `https://www.svnasha.com/.auth/logout/entra/callback`. (2) `NASHA_ENTRA_DOMAIN_TXT` is unresolved (also in #201).
-- **Waits on:** Navin: the URI comparison.
-
-### 216. Axe check for the job dialog in both themes (from #215, 2026-12-30)
-
-- No spec runs axe on the New job dialog; the new folds and buttons are checked by reading the CSS only. Needs the e2e harness.
-- **Waits on:** Claude (an agent), with #215 staged.
-
+- Read-only check of the cycle 2026-12-17 to 2027-01-16: $14.63 to date, about $31 to $33 forecast (Claude's estimate; the forecast call was rate-limited). About $1.0 to $1.2 a day, no spike. Main causes: two Standard-tier Static Web Apps at about $9 a month each (SV Nasha's, which Bicep needs for the /api link, and "Paisa", a different project in `rg-sub-free`); Log Analytics ingestion about $1.67 in `svnasha-log` plus $0.85 in the trading workspace; Functions run time $1.34; blob storage $1.25; the poison-queue log-search alert $0.63 (5-minute interval). Cosmos is free tier. No orphaned disks or IPs; no credit applied.
+- Options for Navin, none done: downgrade or remove the Paisa SWA (about $9 a month); retire the trading workspace and App Insights; lower `svnasha-log` ingestion or its daily cap; check old blob data; add a budget alert by Bicep.
+- **Waits on:** Navin (which, if any, to do; each Azure change by script and `what-if`, never by Claude).
 
 ## Future todo
 
@@ -86,3 +58,4 @@ Ideas that are not wanted now, one line each. Move one back to Open (with its de
 | 211 | The `scripts/deploy-infra.ps1` alert-email prompt should say it is the Azure alert receiver (action group `svnasha-alerts`), and refuse an address on `svnasha.com` or `sailingnasha.com` (no mailbox there; one was typed by mistake on 2026-12-30) |
 | 212 | The email move is deployed: a normal deploy is `scripts/deploy-infra.ps1` with no `-EmailStage`. Stages a to c now fail (they re-add the deleted `sailingnasha.com` email domain: DomainValidationError on 2026-12-30). Fix `docs/guides/deploy.md`, then remove `-EmailStage` and `Tests/Scripts/remove-legacy-email-domain.ps1` once #208 closes |
 | 221 | Inventory leftovers (was #218): the Logbook tab switch is about 20 px too wide at 320 px; the phone layout of the spare Details dialog is unchecked; the generator writes every number as `number \| string` (an alias file narrows it for inventory; fix for every area); create may return 200 where the docs say 201 (unchecked); an assistant `list_spares` call on production has not been tried; the `use` retry is not idempotent (by design) |
+| 226 | Reword `docs/guides/deploy.md` (parameter table, §5.3a) and `Infra/main.bicep` where `NASHA_ENTRA_DOMAIN_TXT` is said to verify `sailingnasha.com` in an Entra tenant, once it is known which domain and tenant the value verifies today (Entra admin center, Custom domain names); keep the value exported meanwhile |

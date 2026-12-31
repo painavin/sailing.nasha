@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      A Leg's title from the places of the Stays around it (open item #122):
+ *      A Leg's title from the places of the Stays around it:
  *      derived when read, never stored. The caller decides which Stays may be
  *      named; this only joins the two names. Pure.
  *

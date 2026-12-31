@@ -41,7 +41,7 @@ public sealed record PersonRecord(
     DateTimeOffset? LeftAt = null
 )
 {
-    // The alarm channels (open item 40). Personal data, never in a response. A
+    // The alarm channels. Personal data, never in a response. A
     // sign-in write must keep them (they are not part of the sign-in).
     public string? PushoverKey { get; init; }
 

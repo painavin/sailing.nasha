@@ -458,6 +458,93 @@ test.describe('logbook maintenance', () => {
   });
 
   for (const colorScheme of ['light', 'dark'] as const) {
+    test(`the New job dialog has no blocking axe violations, folds closed and open (${colorScheme})`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+      await mockJobs(page);
+      await page.goto('/logbook/?kind=maintenance');
+      await page.getByRole('button', { name: 'Add a job' }).click();
+      const dialog = page.getByRole('dialog', { name: 'New job' });
+      await expect(dialog).toBeVisible();
+      const folds = [
+        dialog.getByRole('button', { name: 'Repeat by a meter' }),
+        dialog.getByRole('button', { name: 'More details' }),
+      ];
+      for (const fold of folds) {
+        await expect(fold).toHaveAttribute('aria-expanded', 'false');
+      }
+      await expectNoBlockingAxeViolations(page);
+      for (const fold of folds) {
+        await fold.click();
+        await expect(fold).toHaveAttribute('aria-expanded', 'true');
+      }
+      await expect(dialog.getByLabel('Meter')).toBeVisible();
+      await expect(dialog.getByLabel('Description')).toBeVisible();
+      await expectNoBlockingAxeViolations(page);
+    });
+  }
+
+  test('the New job dialog works by keyboard and returns focus to its opener', async ({
+    page,
+  }) => {
+    await mockJobs(page);
+    await page.goto('/logbook/?kind=maintenance');
+    const opener = page.getByRole('button', { name: 'Add a job' });
+    await opener.focus();
+    await page.keyboard.press('Enter');
+    const dialog = page.getByRole('dialog', { name: 'New job' });
+    await expect(dialog).toBeVisible();
+
+    // Tab through the dialog; the folds and buttons must all be reached,
+    // in page order, and focus must stay inside the modal.
+    const wanted = [
+      'Repeat by a meter',
+      'More details',
+      'Create job',
+      'Cancel',
+    ];
+    const reached: string[] = [];
+    for (let step = 0; step < 40 && reached.length < wanted.length; step++) {
+      await page.keyboard.press('Tab');
+      const focus = await page.evaluate(() => {
+        const el = document.activeElement;
+        return {
+          inDialog: el?.closest('dialog') !== null,
+          name: (el?.textContent ?? '').trim(),
+          isButton: el instanceof HTMLButtonElement,
+        };
+      });
+      expect(focus.inDialog).toBe(true);
+      if (focus.isButton && wanted.includes(focus.name)) {
+        reached.push(focus.name);
+      }
+    }
+    expect(reached).toEqual(wanted);
+
+    for (const key of ['Enter', 'Space']) {
+      const fold = dialog.getByRole('button', { name: 'More details' });
+      await fold.focus();
+      await page.keyboard.press(key);
+      await expect(fold).toHaveAttribute('aria-expanded', 'true');
+      await expect(dialog.getByLabel('Description')).toBeVisible();
+      await page.keyboard.press(key);
+      await expect(fold).toHaveAttribute('aria-expanded', 'false');
+      await expect(dialog.getByLabel('Description')).toBeHidden();
+    }
+    const meter = dialog.getByRole('button', { name: 'Repeat by a meter' });
+    await meter.focus();
+    await page.keyboard.press('Enter');
+    await expect(meter).toHaveAttribute('aria-expanded', 'true');
+    await page.keyboard.press('Space');
+    await expect(meter).toHaveAttribute('aria-expanded', 'false');
+
+    await page.keyboard.press('Escape');
+    await expect(dialog).toBeHidden();
+    await expect(opener).toBeFocused();
+  });
+
+  for (const colorScheme of ['light', 'dark'] as const) {
     test(`axe finds no serious or critical violations (${colorScheme})`, async ({
       page,
     }) => {

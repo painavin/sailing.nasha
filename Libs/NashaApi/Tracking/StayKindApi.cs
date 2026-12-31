@@ -10,7 +10,7 @@
  *
  * Abstract
  *
- *      PUT /api/tracking/stays/{segmentId}/kind (open item #75): the Owner sets
+ *      PUT /api/tracking/stays/{segmentId}/kind: the Owner sets
  *      the kind of one Stay (Anchor, Mooring or Marina) and the source becomes
  *      Owner. Owner only, checked first on every call. Idempotent; audited
  *      (field name only). A change drops the kept public answer and asks for a

@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      Open item #79: a segment run loads the stored settings before it reads
+ *      A segment run loads the stored settings before it reads
  *      the splitter rules, so a hand run from the command line splits with the
  *      same thresholds as the hosts, and a store that cannot be read fails the
  *      run instead of using defaults.

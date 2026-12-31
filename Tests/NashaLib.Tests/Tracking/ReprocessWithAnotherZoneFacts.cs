@@ -13,7 +13,7 @@
  *
  */
 // A reprocess may derive a Stay's zone differently from the stored one: what
-// survives of the Owner's choices (open item #87). Positions are made up.
+// survives of the Owner's choices. Positions are made up.
 using System.Collections.Generic;
 using System.Linq;
 using System.Threading;

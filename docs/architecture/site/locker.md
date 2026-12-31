@@ -1,7 +1,7 @@
 # The Captain's Locker: guides as posts
 
 > Feature: [Captain's Locker](../../features.md#captains-locker).
-> Last updated: 2026-12-30 (no note about a dropped feature; earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; earlier: built and on `main`; named guides; the Journal asks the route with `excludeKind=guide`; the sheet page is `noindex`). Reviewed by Navin 2026-12-21. It rests on [post blocks](../content/post-blocks.md) (built and committed) and on [posts](../content/posts.md).
+> Last updated: 2026-12-31 (no item number in the text; earlier: 2026-12-30 (no note about a dropped feature; earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; earlier: built and on `main`; named guides; the Journal asks the route with `excludeKind=guide`; the sheet page is `noindex`). Reviewed by Navin 2026-12-21. It rests on [post blocks](../content/post-blocks.md) (built and committed) and on [posts](../content/posts.md).
 
 ## 1. The design in short
 
@@ -13,7 +13,7 @@
 - **The editor is the existing one.** The Kind dropdown gets "Guide"; the blocks and the Add menu are there already. A guide is saved as a Draft, published, unpublished and deleted like any post.
 - **Journal and Locker are separate lists.** The Journal page lists the kinds `blog`, `journal` and `recipe`; the Locker page lists `guide` only. A guide never appears in the Journal.
 - **A PDF card and a link card are guides too** (section 5): a PDF is a guide with a **file block** (a download button for a PDF uploaded to the post); a link or a video is a guide whose body holds a link or the cookie-free YouTube embed that the editor already has. There is no second record type and no separate library.
-- **Not built:** sections or headings between cards (a future item, #175: a Section dropdown in the editor and a heading per section on the page), search, tags, a card summary field, comments, an email sign-up for new guides, a separate admin screen, JSON files.
+- **Not built:** sections or headings between cards (a future item: a Section dropdown in the editor and a heading per section on the page), search, tags, a card summary field, comments, an email sign-up for new guides, a separate admin screen, JSON files.
 
 ## 2. Words
 

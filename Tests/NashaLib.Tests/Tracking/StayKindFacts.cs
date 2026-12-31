@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      Open item #75, the kind and the eye of a Stay: the detector is the one
+ *      The kind and the eye of a Stay: the detector is the one
  *      place the guess is made, the kind and the flag live on the stored Stay,
  *      an Owner's choice survives an upsert and a reprocess by id and by overlap,
  *      a malformed stored kind fails the read, and only the Owner can set it.

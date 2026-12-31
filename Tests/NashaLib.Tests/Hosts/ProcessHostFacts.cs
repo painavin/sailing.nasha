@@ -1049,7 +1049,7 @@ public sealed class ProcessHostFacts
             { Role.Owner, 404 },
         };
 
-    // ---- Stay kind (open item #75), both hosts
+    // ---- Stay kind, both hosts
 
     private const string StayKindPath =
         "/api/tracking/stays/segment:nasha:stay:1/kind";

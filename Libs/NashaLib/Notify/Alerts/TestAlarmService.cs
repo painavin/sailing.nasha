@@ -216,8 +216,7 @@ public sealed class TestAlarmService(
         CancellationToken cancellationToken
     )
     {
-        // Unset or empty recipients throw here, loudly and by design (open item
-        // 40).
+        // Unset or empty recipients throw here, loudly and by design.
         SettingsSnapshot snapshot = await settings.GetAsync(cancellationToken);
         snapshot.Effective(SettingKeys.AlertRecipients);
         TimeSpan escalate = TimeSpan.FromMinutes(

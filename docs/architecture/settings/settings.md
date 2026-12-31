@@ -1,7 +1,7 @@
 # Admin settings: how the settings system works
 
 > Feature: [Owner settings](../../features.md#owner-settings).
-> Last updated: 2026-12-25 (section 11: the file verbs are now `export settings` and `import settings`, owned by the [export design](../export/export-and-backups.md#11-settings-export-and-import-built-refactored-into-the-archive)); earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; earlier: the float plan overdue alarm is dropped; earlier: 2026-12-20 (the .nasha-data paths follow its folder layout; earlier 2026-12-19: a save of a setting a run reads takes the run lock; the run lease setting is gone; the alert list check shared by the page, `settings set` and import; the visitor analytics setting removed; 2026-12-16 the settings search described; 2026-12-11: section 11 export and import; section 9 the Who is alerted card). This is the guide: how the settings store, API and page work. Every setting and its default is in the generated [settings reference](../../guides/settings-reference.md).
+> Last updated: 2026-12-31 (no item number in the text; earlier: 2026-12-25 (section 11: the file verbs are now `export settings` and `import settings`, owned by the [export design](../export/export-and-backups.md#11-settings-export-and-import-built-refactored-into-the-archive)); earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; earlier: the float plan overdue alarm is dropped; earlier: 2026-12-20 (the .nasha-data paths follow its folder layout; earlier 2026-12-19: a save of a setting a run reads takes the run lock; the run lease setting is gone; the alert list check shared by the page, `settings set` and import; the visitor analytics setting removed; 2026-12-16 the settings search described; 2026-12-11: section 11 export and import; section 9 the Who is alerted card). This is the guide: how the settings store, API and page work. Every setting and its default is in the generated [settings reference](../../guides/settings-reference.md).
 
 ## 1. What it is
 
@@ -394,6 +394,6 @@ Dry run: nothing was written. Add --apply to save these changes. Lines marked "l
 
 An export holds real locations (privacy zones) and email addresses. The verbs accept any path; the default is `<repo root>/.nasha-data/` (git-ignored), and the export says to keep the file there or outside the repository. A new export file is created owner-only (mode 0600) where the system supports it. Never commit it, paste it, or put it in a ticket.
 
-Writes are not locked against the process runner; the order above is the mitigation. Not done yet (open item 53): the short 0644 window on an existing export, a bounded read of special files, marking invitation emails sensitive, and one audit marker per import.
+Writes are not locked against the process runner; the order above is the mitigation. Not done yet: the short 0644 window on an existing export, a bounded read of special files, marking invitation emails sensitive, and one audit marker per import.
 
 Today only two alarm settings are wired, the recipients and the escalation time (`Nasha:Alerts:Recipients`, `Nasha:Alerts:EscalateMinutes`; read by the test alarm, [alarm delivery](../notify/alarm-delivery.md)), so only those two can be in the file; the other `Nasha:Alerts:*` rows are not wired and the rules above are already in force for when they are.

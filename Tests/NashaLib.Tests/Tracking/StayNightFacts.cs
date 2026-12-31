@@ -9,7 +9,7 @@
  *
  * Abstract
  *
- *      Open item #75, the night counters: a night is a local midnight in the
+ *      The night counters: a night is a local midnight in the
  *      boat's time zone inside a Stay's closed span, counted by the Stay's kind
  *      for every stored Stay from the start date, the open one, a hidden one
  *      and one inside a zone included. A kind change is recounted by the

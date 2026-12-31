@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      Open item #75: adding Stays to the public answer must leave the Leg
+ *      Adding Stays to the public answer must leave the Leg
  *      output byte for byte as it was. Each scenario's whole builder result
  *      (counts included) is hashed with SHA-256; the expected hashes were
  *      recorded before the Stay change. A Leg output that changes needs these
@@ -114,7 +114,7 @@ public class PublicPassagesNoChangeFacts
                     passage.EndedAt,
                     passage.DistanceM,
                     passage.Points,
-                }), // The title (open item #122) depends on the Stays by design; LegTitleFacts covers it.
+                }), // The title depends on the Stays by design; LegTitleFacts covers it.
                 result.LegsFound,
                 result.WithheldTooRecent,
                 result.WithheldLatest,
@@ -230,7 +230,7 @@ public class PublicPassagesNoChangeFacts
         Assert.Equal(Expected[name], Fingerprint(Run(name)));
     }
 
-    // Recorded from the code before open item #75.
+    // Recorded from the code before Stays joined the public answer.
     internal static readonly Dictionary<string, string> Expected = new()
     {
         ["plain"] =

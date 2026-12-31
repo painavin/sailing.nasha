@@ -54,7 +54,7 @@ public sealed record PublicPassagesResponse(
     bool PrivacyRulesOff
 )
 {
-    // Open item #75: Stays that passed the same rules as the features. Empty
+    // Stays that passed the same rules as the features. Empty
     // when there are none.
     public IReadOnlyList<PublicStayResponse> Stays { get; init; } = [];
 }
@@ -344,7 +344,7 @@ public sealed class PublicPassagesApi(
             set.RulesOff
         )
         {
-            // Open item #75: ids are positions in this answer, never the stored
+            // Ids are positions in this answer, never the stored
             // id.
             Stays =
             [

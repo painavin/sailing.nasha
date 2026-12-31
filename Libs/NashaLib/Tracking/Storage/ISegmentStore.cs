@@ -234,7 +234,7 @@ internal static class SegmentChecks
                     && Enum.IsDefined(segment.PlaceSource.Value)
                 );
 
-    // gps-fix-privacy section 9 and open item #75: the splitter owns neither
+    // gps-fix-privacy section 9: the splitter owns neither
     // the public flag nor an Owner's kind, so a stored segment keeps its own.
     // The zones too are judged once, when the splitter first builds the
     // segment; a stored zone this machine does not know counts as absent. A

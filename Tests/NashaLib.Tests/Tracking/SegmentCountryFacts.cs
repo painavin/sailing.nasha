@@ -9,7 +9,7 @@
  *
  * Abstract
  *
- *      The country of a Stay (narrowing #131): stored on Stays only, tolerant
+ *      The country of a Stay: stored on Stays only, tolerant
  *      to read, kept by an ordinary run, set only by the processor and never
  *      public. A Leg has none. Positions are made up.
  *

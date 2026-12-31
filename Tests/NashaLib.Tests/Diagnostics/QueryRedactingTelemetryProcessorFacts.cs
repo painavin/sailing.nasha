@@ -7,7 +7,7 @@
  *
  *      No dependency record leaves NashaFn with a query string: the Pushover
  *      application token and a Blob signature stay out of Application Insights
- *      (open item 40). Fake values only.
+ *     . Fake values only.
  *
  * Author
  *

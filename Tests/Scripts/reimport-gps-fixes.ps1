@@ -14,7 +14,7 @@ param(
     [ValidateNotNullOrEmpty()][string]$Since = '2025-01-01T00:00:00Z',   # 2025 onwards only (Navin, 2026-12-11)
     [switch]$Apply,
     [switch]$SkipDelete,   # Azure: you already deleted the telemetry container
-    [switch]$Publish,      # Azure: also run the public passages and stats steps (see open item 21 first)
+    [switch]$Publish,      # Azure: also run the public passages and stats steps (see the open items list first)
     [string]$RepoRoot = (Resolve-Path (Join-Path $PSScriptRoot '../..')).Path
 )
 

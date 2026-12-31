@@ -35,8 +35,8 @@ public enum SegmentKind
     Stay = 2,
 }
 
-// Open item #75: what a Stay is. Marina until the Owner or the detector says
-// otherwise; LaidUp is a long stay (open item #123).
+// What a Stay is. Marina until the Owner or the detector says
+// otherwise; LaidUp is a long stay.
 [JsonConverter(typeof(JsonStringEnumConverter))]
 public enum StayKind
 {

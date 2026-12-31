@@ -32,7 +32,7 @@ public sealed record PublicPoint(
 );
 
 // DistanceM is the length of this published piece. Points are oldest first, at
-// least two. A Stay the public may see (open item #75): times to whole seconds,
+// least two. A Stay the public may see: times to whole seconds,
 // one rounded position, the kind and the place name of the same centre. Nothing
 // else leaves.
 public sealed record PublicStay(
@@ -55,7 +55,7 @@ public sealed record PublicPassage(
     IReadOnlyList<PublicPoint> Points
 )
 {
-    // Open item #122: the Leg's journey from the places of the public Stays
+    // The Leg's journey from the places of the public Stays
     // around it (LegTitles); null when neither end may be named. Never from a
     // Stay the public cannot see.
     public string? Title { get; init; }

@@ -9,8 +9,8 @@
  *
  * Abstract
  *
- *      PUT /api/tracking/stays/{segmentId}/kind on the Functions host (open
- *      item #75). Owner only: the role is checked before the body is read.
+ *      PUT /api/tracking/stays/{segmentId}/kind on the Functions host.
+ *      Owner only: the role is checked before the body is read.
  *      StayKindApi does the work.
  *
  * Author

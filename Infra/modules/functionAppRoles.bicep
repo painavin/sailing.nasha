@@ -60,7 +60,7 @@ resource vaultAssignment 'Microsoft.Authorization/roleAssignments@2022-04-01' = 
   }
 }
 
-// Open item 40: the admin page saves the Pushover application token. Data
+// The admin page saves the Pushover application token. Data
 // actions only the set-secret action: no read, list, delete, purge or recover
 // is added by this role (Key Vault Secrets User above is what lets the app read
 // it).

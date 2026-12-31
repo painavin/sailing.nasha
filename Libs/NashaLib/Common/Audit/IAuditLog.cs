@@ -188,7 +188,7 @@ public static class AuditActions
     public const string TrackingPassageVisibility =
         "tracking.passage.visibility";
 
-    // The Owner set the kind of a Stay (open item #75); the field name says
+    // The Owner set the kind of a Stay; the field name says
     // which, no id, time or value.
     public const string TrackingStayKind = "tracking.stay.kind";
 

@@ -208,7 +208,7 @@ public static class NashaStorageServices
                 .GetBlobContainerClient(StorageOptions.AuditContainer)
         ));
 
-        // Open item 40: the Pushover token lives in Key Vault (read with
+        // The Pushover token lives in Key Vault (read with
         // Secrets User, written with a set-secret-only role); the vault name is
         // required, so a missing one stops startup. The last test alarm is one
         // document in the logbook container.
@@ -413,7 +413,7 @@ public static class NashaStorageServices
                 )
                 : new InMemoryAuditLog()
         );
-        // Open item 40: a `secrets` table in the local database (development
+        // A `secrets` table in the local database (development
         // only), else memory; and the last test alarm.
         services.TryAddSingleton<ISecretStore>(provider =>
             IsSqlite(provider)

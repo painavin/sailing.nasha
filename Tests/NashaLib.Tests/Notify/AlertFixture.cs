@@ -1,4 +1,4 @@
-// Shared set-up for the alarm channel facts (open item 40): the people, the
+// Shared set-up for the alarm channel facts: the people, the
 // settings, the clock, the audit log and a fake Pushover and secret store.
 // Made-up people, a made-up key and a made-up token only.
 using System;

@@ -14,9 +14,8 @@
  *      called once at each sign-in with the identity provider's claims. It
  *      passes on the Entra app roles in the roles claim, keeping only the four
  *      known names, or "guest" when there are none. It is also where a sign-in
- *      is recorded for the people list (decision
- *      #43), since the claims (name, email) reach only this call; Static Web
- *      Apps blocks external calls to it.
+ *      is recorded for the people list, since the claims (name, email) reach
+ *      only this call; Static Web Apps blocks external calls to it.
  *
  * Author
  *

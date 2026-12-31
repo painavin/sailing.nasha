@@ -270,7 +270,7 @@ public static class TrackingEndpoints
             .Accepts<PassageVisibilityRequest>("application/json")
             .ProducesProblem(StatusCodes.Status413PayloadTooLarge);
 
-        // gps-fix-privacy section 5, open item #75: Owner only; the role is
+        // gps-fix-privacy section 5: Owner only; the role is
         // checked before the body is read, and the read is bounded.
         tracking
             .MapPut(

@@ -9,7 +9,7 @@
  *
  * Abstract
  *
- *      The one place a Stay's kind is guessed (open items #75 and #123). A Stay
+ *      The one place a Stay's kind is guessed. A Stay
  *      with LaidUpNights or more nights is Laid up (Detected); every other Stay
  *      is a Marina (Default). An Owner's choice is never guessed over. Pure:
  *      the caller gives the options and the Stay's zone.

@@ -728,7 +728,7 @@ public sealed class PublicPassageSourceFacts
         Assert.Empty(none.Passages);
     }
 
-    // Open item #102: the leak test. Segments carry a made-up time zone,
+    // The leak test. Segments carry a made-up time zone,
     // country, place and place source; the answers are serialised and the
     // property sets pinned, so a new public field (a `Tz`, a `Region` on a
     // passage or a Stay) fails here until it is added on purpose, with its
@@ -957,7 +957,7 @@ public sealed class PublicPassageSourceFacts
         );
     }
 
-    // Open item #122: the public Leg title is built from public Stays only, in
+    // The public Leg title is built from public Stays only, in
     // the source and in the serialised answer.
     [Fact]
     public async Task APublicLegTitleNeverCarriesTheNameOfAStayThePublicCannotSee()
@@ -1251,7 +1251,7 @@ public sealed class PublicPassageSourceFacts
         );
     }
 
-    // ---- Stays (open item #75)
+    // ---- Stays
 
     private async Task SeedStayAsync(
         DateTimeOffset start,

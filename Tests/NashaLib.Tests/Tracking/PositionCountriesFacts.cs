@@ -9,7 +9,7 @@
  *
  * Abstract
  *
- *      The country and the place name of a Stay (narrowing #131): what the
+ *      The country and the place name of a Stay: what the
  *      processor stores for a Stay from its centre, none for a Leg, and the
  *      rules an ordinary run and a Reprocess keep. Positions are made up.
  *

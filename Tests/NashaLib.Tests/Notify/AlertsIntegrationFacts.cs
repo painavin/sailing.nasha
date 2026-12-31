@@ -10,7 +10,7 @@
  *
  * Abstract
  *
- *      The two halves of open item 40 together: the real recipients list, in
+ *      The two halves of the alarm channels together: the real recipients list, in
  *      the order of the setting, feeds the test alarm service, and a key
  *      Pushover refuses is cleared from the real people store. Fake keys only;
  *      nothing leaves the process.

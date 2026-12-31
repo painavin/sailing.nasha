@@ -12,7 +12,7 @@
  *      Navin Pai
  *
  */
-// The zone of a position (open item #87): GeoTimeZone resolves on this machine,
+// The zone of a position: GeoTimeZone resolves on this machine,
 // falls back only when it cannot, and a stored zone is judged once. Positions
 // are made up.
 using System;

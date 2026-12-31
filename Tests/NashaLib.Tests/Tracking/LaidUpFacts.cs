@@ -3,7 +3,7 @@
  *
  *      LaidUpFacts.cs
  *
- *      Open item #123: the Laid up Stay kind. The detector acts on a real split
+ *      The Laid up Stay kind. The detector acts on a real split
  *      (tracker on and tracker off), the detector's hide is the default, the
  *      Owner's show survives a Reprocess and a run, an Owner's kind beats the
  *      detector, the night counters leave a Laid up Stay out, the Owner alone

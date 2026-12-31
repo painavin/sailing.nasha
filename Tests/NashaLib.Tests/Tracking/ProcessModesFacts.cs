@@ -12,7 +12,7 @@
  *      Navin Pai
  *
  */
-// What a queued, button or command-line run does (open items #85, #86 and the
+// What a queued, button or command-line run does (the incremental run and the
 // queue budget): the pending flags, the recount that reads no GPS fix, the late
 // GPS fix signal, and a run that stops a margin before its budget, writes what
 // it finished and queues the rest. Positions are synthetic.

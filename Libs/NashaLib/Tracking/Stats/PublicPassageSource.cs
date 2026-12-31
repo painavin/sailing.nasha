@@ -46,7 +46,7 @@ public sealed record PublicPassageSet(
     bool RulesOff
 )
 {
-    // Open item #75: the Stays that passed the same rules as the Passages.
+    // The Stays that passed the same rules as the Passages.
     public IReadOnlyList<PublicStay> Stays { get; init; } = [];
 
     public static PublicPassageSet Empty(bool rulesOff) => new([], rulesOff);

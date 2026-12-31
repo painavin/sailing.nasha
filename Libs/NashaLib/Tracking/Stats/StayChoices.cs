@@ -10,8 +10,8 @@
  *
  * Abstract
  *
- *      What a processing run keeps of the Owner's choices on Stays (open item
- *      #75): the Stay's own public flag, the kind and the place the Owner set.
+ *      What a processing run keeps of the Owner's choices on Stays: the
+ *      Stay's own public flag, the kind and the place the Owner set.
  *      The store keeps them by Stay id; this carries them to a new Stay that
  *      overlaps a Stay the Owner hid, or one whose kind or place the Owner set
  *      (hidden wins; the largest overlap wins for a kind). A hidden Leg never

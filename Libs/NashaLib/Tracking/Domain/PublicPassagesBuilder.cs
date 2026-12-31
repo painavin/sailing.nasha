@@ -52,7 +52,7 @@ public sealed record PublicLeg(
     bool PublicVisible
 );
 
-// A stored Stay and what the rules need of it (open item #75): its span,
+// A stored Stay and what the rules need of it: its span,
 // centre, radius and the Owner's own flag, with no default so a caller cannot
 // forget it.
 public sealed record PublicStaySegment(
@@ -106,7 +106,7 @@ public sealed class PublicPassagesRequest(
     // (tests, a replay).
     public DateTimeOffset? Now { get; init; }
 
-    // Open item #75: the stored Stays, put through the same rules as the Legs
+    // The stored Stays, put through the same rules as the Legs
     // (BuildStays). Empty means none.
     public IReadOnlyList<PublicStaySegment> Stays { get; init; } = [];
 
@@ -158,7 +158,7 @@ public sealed record PublicPassagesResult(
     // them. Never stored or served.
     public int HiddenByOwner { get; init; }
 
-    // Open item #75: the Stays that passed the rules, oldest first.
+    // The Stays that passed the rules, oldest first.
     public IReadOnlyList<PublicStay> Stays { get; init; } = [];
 }
 
@@ -453,12 +453,12 @@ public static class PublicPassagesBuilder
         };
     }
 
-    // Open item #75: a Stay goes through the Leg rules in the Leg order, using
+    // A Stay goes through the Leg rules in the Leg order, using
     // the same reference list, NearAny, zones and rounding. The Stay the boat
     // is at (the one that ends last), an open Stay and a Stay with an untrusted
     // time are withheld in every mode. A Stay is a circle: the zone test adds
     // its radius. The one place that decides which Stays are public: the Stays
-    // and the Leg titles both come from this list (open item #122).
+    // and the Leg titles both come from this list.
     private static List<PublicStaySegment> PublicStaySegments(
         PublicPassagesRequest request,
         List<GpsFix> references,
@@ -556,7 +556,7 @@ public static class PublicPassagesBuilder
         return [.. stays.Skip(Math.Max(0, stays.Count - MaxPassages))];
     }
 
-    // Open item #122: the place of the segment right before (or after) the Leg,
+    // The place of the segment right before (or after) the Leg,
     // only when that segment is a Stay the public may see. Any other neighbour
     // (a hidden, zoned, held-back or open Stay, or another Leg) gives no name,
     // and the search never steps over it to a Stay further away.

@@ -48,7 +48,7 @@ internal static class Program
         );
         builder.Services.ConfigureFunctionsApplicationInsights();
         // Pushover's receipt call carries the application token in its query;
-        // no dependency leaves with one (open item 40).
+        // no dependency leaves with one.
         builder.Services.AddApplicationInsightsTelemetryProcessor<QueryRedactingTelemetryProcessor>();
         // The SDK adds a default Warning-and-above filter that would hide our
         // Information lines (HostStart, ApiColdStart).

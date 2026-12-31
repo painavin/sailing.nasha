@@ -142,7 +142,7 @@ public static class LifetimeStatsCalculator
                     onMooring += nights;
                     break;
                 case StayKind.LaidUp:
-                    // Open item #123: a long stay is a year in a marina, not a
+                    // A long stay is a year in a marina, not a
                     // year of nights; it has no counter.
                     break;
                 default:

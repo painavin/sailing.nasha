@@ -7,7 +7,7 @@
  *
  *      A test alarm store that can fail or lose a write, or let a test write
  *      something else first (the timer), to prove a run is never left ringing
- *      with no record (open item 77).
+ *      with no record.
  *
  * Author
  *

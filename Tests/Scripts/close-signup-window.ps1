@@ -1,4 +1,4 @@
-# Close the Entra sign-up window on svnasha-signin (open item #5, docs/architecture/people/people.md section 4).
+# Close the Entra sign-up window on svnasha-signin (docs/architecture/people/people.md section 4).
 # Usage (from any folder):
 #   Tests/Scripts/close-signup-window.ps1            # shows status and the people list, changes nothing
 #   Tests/Scripts/close-signup-window.ps1 -Apply     # same, then asks you to type CLOSE, closes it, reads it back

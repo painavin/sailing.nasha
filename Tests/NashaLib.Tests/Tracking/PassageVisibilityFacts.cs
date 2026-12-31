@@ -1402,7 +1402,7 @@ public sealed class PassageVisibilityApiFacts
         );
 
         Assert.True(list.IsSuccess);
-        // Open item #75: a Stay has its own flag, told to the Owner only; the
+        // A Stay has its own flag, told to the Owner only; the
         // kind and its source are on Stays only and are told to everyone
         // allowed to read.
         Assert.Equal(

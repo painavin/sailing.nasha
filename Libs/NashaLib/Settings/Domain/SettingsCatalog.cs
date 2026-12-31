@@ -626,7 +626,7 @@ public static class SettingsCatalog
                 "nights",
                 SegmentOptions.MinLaidUpNights,
                 SegmentOptions.MaxLaidUpNights,
-                "open item #123; SegmentOptions.LaidUpNights",
+                "SegmentOptions.LaidUpNights",
                 provisional: false
             ) with
             {
@@ -1020,7 +1020,7 @@ public static class SettingsCatalog
                     "Pushover subscription address",
                     "The address Pushover gave this site's alarm app, which people use to subscribe. Without it nobody can subscribe. Every change is confirmed and written to the audit log.",
                     string.Empty,
-                    "notify/alarm-delivery.md section 6; open item 40",
+                    "notify/alarm-delivery.md section 6",
                     provisional: false,
                     maxLength: 120,
                     allowEmpty: true,

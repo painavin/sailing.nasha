@@ -10,7 +10,7 @@
  * Abstract
  *
  *      The random value that ties Pushover's return to the person who started
- *      it (open item 40): its size and shape, that only a hash is kept, the
+ *      it: its size and shape, that only a hash is kept, the
  *      constant-time compare, and when an attempt is live (the injected clock,
  *      both edges and a clock that jumps back).
  *

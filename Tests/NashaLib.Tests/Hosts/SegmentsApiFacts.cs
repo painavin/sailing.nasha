@@ -134,7 +134,7 @@ public sealed class SegmentsApiFacts
         Assert.InRange(leg.DistanceNm, 9, 11);
         Assert.InRange(leg.MaxSogKn!.Value, 4.9, 5.1);
         Assert.NotNull(leg.AvgSogKn);
-        // Open item #75: the speeds of a Stay are noise, so the answer says
+        // The speeds of a Stay are noise, so the answer says
         // nothing about them.
         Assert.All(new[] { list[0], list[2] }, stay =>
             Assert.Equal((null, null), (stay.AvgSogKn, stay.MaxSogKn))

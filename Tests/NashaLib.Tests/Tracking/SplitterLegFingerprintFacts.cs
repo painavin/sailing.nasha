@@ -6,7 +6,7 @@
  * Abstract
  *
  *      A Leg out of the splitter is byte for byte what it was before a Stay
- *      lost its speeds (open item #75): the Legs of a made-up track are hashed
+ *      lost its speeds: the Legs of a made-up track are hashed
  *      with SHA-256 . The expected hash was recorded first.
  *
  * Author
@@ -29,7 +29,7 @@ public sealed class SplitterLegFingerprintFacts
 {
     private static string LegFingerprint(LegStaySplit split)
     {
-        // The zones came later (open item #87); the fingerprint is of what a
+        // The zones came later; the fingerprint is of what a
         // Leg was before them.
         string json = JsonSerializer
             .Serialize(

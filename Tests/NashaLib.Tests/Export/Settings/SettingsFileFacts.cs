@@ -542,7 +542,7 @@ public sealed class SettingsFileFacts
         );
         Assert.True(exported.Value.Skipped > 0);
         // The wind threshold is still Coming soon; recipients and the
-        // escalation time are wired now (open item 40).
+        // escalation time are wired now.
         Assert.DoesNotContain(
             SettingKeys.AlertWindKnots,
             exported.Value.Text,
@@ -1153,7 +1153,7 @@ public sealed class SettingsFileFacts
         return rig;
     }
 
-    // ---- Write order (#53 item 3)
+    // ---- Write order
 
     [Fact]
     public async Task ApplyWritesTheTighteningChangesBeforeTheLooseningOnes()
@@ -1397,7 +1397,7 @@ public sealed class SettingsFileFacts
         );
     }
 
-    // ---- Environment mismatch (#53 item 2)
+    // ---- Environment mismatch
 
     private static string WithOrigin(string text, string? origin)
     {

@@ -745,7 +745,7 @@ internal static class SegmentDocument
             );
         }
 
-        // Open item #75: a Stay with neither field reads as Marina, Default;
+        // A Stay with neither field reads as Marina, Default;
         // one with a single field or a value outside the allowed ones is
         // refused, never guessed.
         if (!SegmentChecks.KindFieldsFit(segment))

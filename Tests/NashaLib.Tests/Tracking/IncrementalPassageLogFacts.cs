@@ -9,7 +9,7 @@
  *
  * Abstract
  *
- *      Processing what is unprocessed (open items #85, #86): an incremental run
+ *      Processing what is unprocessed: an incremental run
  *      from the start of the current segment gives what a Reprocess gives,
  *      whatever the cut, in chunks or whole, and it reads and writes only its
  *      range. Positions are synthetic; the zone is fixed to UTC by a fake

@@ -12,7 +12,7 @@
  *      Navin Pai
  *
  */
-// Hand runs (#14.5): an applied NashaApp tracking process, public or stats
+// Hand runs: an applied NashaApp tracking process, public or stats
 // takes the run lock for its one step; a dry run never does.
 using System;
 using System.Linq;

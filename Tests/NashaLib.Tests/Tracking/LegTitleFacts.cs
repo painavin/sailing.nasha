@@ -5,7 +5,7 @@
  *
  * Abstract
  *
- *      Open item #122: a Leg is titled from the places of the Stays around it,
+ *      A Leg is titled from the places of the Stays around it,
  *      and the public title only from Stays the public may see: a hidden Stay,
  *      a Stay in a privacy zone, a Stay inside the delay and a Stay inside the
  *      hold-back give no name. Made-up open-ocean positions and names only.

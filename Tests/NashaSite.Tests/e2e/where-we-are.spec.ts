@@ -1681,7 +1681,7 @@ test.describe('Where we are: the Owner and a Stay', () => {
   }
 });
 
-// Leg titles from the places of the Stays around them (open item #124), pinned
+// Leg titles from the places of the Stays around them, pinned
 // to leg-title.ts and segments-api.ts. Made-up places throughout. Oldest first,
 // leg k comes just before stay k, so leg 5 is the newest and has no Stay after
 // it.

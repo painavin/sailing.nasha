@@ -62,7 +62,7 @@ public static class NashaApiServices
         // Before Readings, so the logbook's answer replaces its default.
         services.AddSingleton<IReadingsUsage, LogbookReadingsUsage>();
         services.AddNashaReadings(configuration);
-        // Open item 40: Pushover, the alarm email and the test alarm.
+        // Pushover, the alarm email and the test alarm.
         services.AddNashaNotify(configuration);
         services.AddSingleton(identity);
         services.AddHostedService<StorageWarmUpService>();
