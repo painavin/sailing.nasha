@@ -10,7 +10,7 @@
  *
  * Abstract
  *
- *      timelapse_years, timelapse_year, latest_gps_fix and track_segments: each forwards to its API class as the caller. The API decides what position the caller may see.
+ *      list_timelapse_years, get_timelapse_year, get_latest_gps_fix and list_track_segments: each forwards to its API class as the caller. The API decides what position the caller may see.
  *
  * Author
  *
@@ -36,7 +36,7 @@ public sealed class McpTrackingTools(
 )
 {
     [
-        McpServerTool(Name = "timelapse_years", ReadOnly = true),
+        McpServerTool(Name = "list_timelapse_years", ReadOnly = true),
         McpToolAccess(McpToolAreas.Connector, Role.Public),
         Description(
             "The years that have a season timelapse, as JSON. Data only, "
@@ -58,7 +58,7 @@ public sealed class McpTrackingTools(
         );
 
     [
-        McpServerTool(Name = "timelapse_year", ReadOnly = true),
+        McpServerTool(Name = "get_timelapse_year", ReadOnly = true),
         McpToolAccess(McpToolAreas.Connector, Role.Public),
         Description(
             "One year's season timelapse data (the legs and their "
@@ -83,7 +83,7 @@ public sealed class McpTrackingTools(
         );
 
     [
-        McpServerTool(Name = "latest_gps_fix", ReadOnly = true),
+        McpServerTool(Name = "get_latest_gps_fix", ReadOnly = true),
         McpToolAccess(McpToolAreas.Connector, Role.Crew),
         Description(
             "The boat's newest valid GPS fix (time, latitude, longitude) "
@@ -107,7 +107,7 @@ public sealed class McpTrackingTools(
         );
 
     [
-        McpServerTool(Name = "track_segments", ReadOnly = true),
+        McpServerTool(Name = "list_track_segments", ReadOnly = true),
         McpToolAccess(McpToolAreas.Connector, Role.Crew),
         Description(
             "The boat's track as segments (passages and stays), as JSON. "

@@ -123,7 +123,7 @@ public sealed class McpLogbookTools(LogbookApi logbookApi)
         );
 
     [
-        McpServerTool(Name = "logbook_dashboard", ReadOnly = true),
+        McpServerTool(Name = "get_logbook_dashboard", ReadOnly = true),
         McpToolAccess(McpToolAreas.Connector, Role.Crew),
         Description(
             "The logbook's counts and first projects per status as JSON. "
@@ -149,7 +149,7 @@ public sealed class McpLogbookTools(LogbookApi logbookApi)
         );
 
     [
-        McpServerTool(Name = "logbook_search", ReadOnly = true),
+        McpServerTool(Name = "search_logbook", ReadOnly = true),
         McpToolAccess(McpToolAreas.Connector, Role.Crew),
         Description(
             "Searches projects (or, with kind Maintenance, jobs) by a word "
@@ -172,29 +172,6 @@ public sealed class McpLogbookTools(LogbookApi logbookApi)
                     {
                         Kind = kind,
                     },
-                    cancellationToken
-                )
-            )
-        );
-
-    [
-        McpServerTool(Name = "logbook_settings", ReadOnly = true),
-        McpToolAccess(McpToolAreas.Connector, Role.Crew),
-        Description(
-            "The logbook's settings the forms use (categories, default "
-                + "reminder days) as JSON. Read only."
-        )
-    ]
-    public Task<CallToolResult> LogbookSettings(
-        RequestContext<CallToolRequestParams> context,
-        CancellationToken cancellationToken,
-        string? vesselId = null
-    ) =>
-        McpToolCalls.AsCallerAsync(context, async principal =>
-            McpToolResults.From(
-                await logbookApi.GetSettingsAsync(
-                    principal,
-                    vesselId ?? Vessels.Nasha,
                     cancellationToken
                 )
             )

@@ -9,7 +9,7 @@
  *
  * Abstract
  *
- *      lifetime_stats and public_passages: each forwards to the API class the site uses, as the caller, keyed on the caller's object id for the rate limit.
+ *      get_lifetime_stats and list_public_passages: each forwards to the API class the site uses, as the caller, keyed on the caller's object id for the rate limit.
  *
  * Author
  *
@@ -35,7 +35,7 @@ public sealed class McpDataTools(
 )
 {
     [
-        McpServerTool(Name = "lifetime_stats", ReadOnly = true),
+        McpServerTool(Name = "get_lifetime_stats", ReadOnly = true),
         McpToolAccess(McpToolAreas.Connector, Role.Public),
         Description(
             "The boat's lifetime numbers (miles, nights on passage, days "
@@ -64,7 +64,7 @@ public sealed class McpDataTools(
     }
 
     [
-        McpServerTool(Name = "public_passages", ReadOnly = true),
+        McpServerTool(Name = "list_public_passages", ReadOnly = true),
         McpToolAccess(McpToolAreas.Connector, Role.Public),
         Description(
             "The public passages as GeoJSON: delayed, privacy zones "

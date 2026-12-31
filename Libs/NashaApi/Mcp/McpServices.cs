@@ -68,6 +68,9 @@ public static class McpServices
             .WithTools<McpLogbookTools>()
             .WithTools<McpInventoryTools>()
             .WithTools<McpVisitTools>()
+            .WithTools<McpSettingsTools>()
+            .WithTools<McpAlertTools>()
+            .WithTools<McpPeopleTools>()
             .WithRequestFilters(filters =>
                 filters
                     .AddListToolsFilter(McpToolGate.ListFilter())

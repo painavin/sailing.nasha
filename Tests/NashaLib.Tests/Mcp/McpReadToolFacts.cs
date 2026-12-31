@@ -6,6 +6,7 @@
  * Reference
  *
  *      docs/architecture/common/mcp-tools.md sections 2, 4 and 7
+ *      docs/architecture/settings/settings.md section 4
  *      docs/architecture/tracking/gps-fix-privacy.md
  *
  * Abstract
@@ -21,6 +22,8 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.DependencyInjection;
@@ -32,6 +35,9 @@ using NashaApi.Helpers;
 using NashaApi.Mcp;
 using NashaLib.Common;
 using NashaLib.Logbook;
+using NashaLib.Notify;
+using NashaLib.People;
+using NashaLib.Settings;
 using NashaLib.Tracking;
 using Xunit;
 using Role = NashaLib.Common.Role;
@@ -52,17 +58,20 @@ public class McpReadToolFacts
     // The lowest role the gate lets see each tool; the rest are Public.
     private static readonly Dictionary<string, Role> _minimum = new()
     {
-        ["latest_gps_fix"] = Role.Crew,
-        ["track_segments"] = Role.Crew,
+        ["get_latest_gps_fix"] = Role.Crew,
+        ["list_track_segments"] = Role.Crew,
         ["list_projects"] = Role.Crew,
         ["get_project"] = Role.Crew,
         ["list_project_notes"] = Role.Crew,
-        ["logbook_dashboard"] = Role.Crew,
-        ["logbook_search"] = Role.Crew,
-        ["logbook_settings"] = Role.Crew,
+        ["get_logbook_dashboard"] = Role.Crew,
+        ["search_logbook"] = Role.Crew,
         ["list_spares"] = Role.Crew,
-        ["visit_stats"] = Role.Owner,
-        ["latest_visits"] = Role.Owner,
+        ["list_settings"] = Role.Editor,
+        ["list_people"] = Role.Editor,
+        ["get_alert_status"] = Role.Crew,
+        ["list_alert_people"] = Role.Owner,
+        ["get_visit_stats"] = Role.Owner,
+        ["list_latest_visits"] = Role.Owner,
     };
 
     private static NashaPrincipal PrincipalOf(string role)
@@ -135,10 +144,14 @@ public class McpReadToolFacts
     {
         await using McpTestHost server = await McpTestHost.StartAsync("web");
 
-        await AssertSameForEveryRoleAsync(server, "site_info", null, async _ =>
-            McpToolResults.From(
-                await Api<PublicSiteApi>(server).GetAsync(Key, default)
-            )
+        await AssertSameForEveryRoleAsync(
+            server,
+            "get_site_info",
+            null,
+            async _ =>
+                McpToolResults.From(
+                    await Api<PublicSiteApi>(server).GetAsync(Key, default)
+                )
         );
     }
 
@@ -165,14 +178,14 @@ public class McpReadToolFacts
 
         await AssertSameForEveryRoleAsync(
             server,
-            "readings",
+            "get_readings",
             new() { ["limit"] = "5" },
             principal => Expected(principal, null)
         );
         // A series the caller cannot read is the API's not found.
         await AssertSameForEveryRoleAsync(
             server,
-            "readings",
+            "get_readings",
             new() { ["series"] = "no-such-series", ["limit"] = "5" },
             principal => Expected(principal, "no-such-series")
         );
@@ -185,7 +198,7 @@ public class McpReadToolFacts
 
         await AssertSameForEveryRoleAsync(
             server,
-            "timelapse_years",
+            "list_timelapse_years",
             null,
             async principal =>
                 McpToolResults.From(
@@ -195,7 +208,7 @@ public class McpReadToolFacts
         );
         await AssertSameForEveryRoleAsync(
             server,
-            "timelapse_year",
+            "get_timelapse_year",
             new() { ["year"] = 2031 },
             async principal =>
                 McpToolResults.From(
@@ -229,7 +242,7 @@ public class McpReadToolFacts
 
         await AssertSameForEveryRoleAsync(
             server,
-            "latest_gps_fix",
+            "get_latest_gps_fix",
             null,
             async principal =>
                 McpToolResults.From(
@@ -239,7 +252,7 @@ public class McpReadToolFacts
         );
         await AssertSameForEveryRoleAsync(
             server,
-            "track_segments",
+            "list_track_segments",
             null,
             async principal =>
                 McpToolResults.From(
@@ -256,7 +269,9 @@ public class McpReadToolFacts
         await using McpClient guest = await server.ConnectAsync(
             TestMcpTokens.Bearer(new McpTokenRequest { Roles = null })
         );
-        foreach (string tool in new[] { "latest_gps_fix", "track_segments" })
+        foreach (
+            string tool in new[] { "get_latest_gps_fix", "list_track_segments" }
+        )
         {
             await Assert.ThrowsAsync<McpProtocolException>(() =>
                 guest.CallToolAsync(tool).AsTask()
@@ -266,7 +281,7 @@ public class McpReadToolFacts
         await using McpClient crew = await server.ConnectAsync(
             TestMcpTokens.Bearer(new McpTokenRequest { Roles = ["crew"] })
         );
-        CallToolResult seen = await crew.CallToolAsync("latest_gps_fix");
+        CallToolResult seen = await crew.CallToolAsync("get_latest_gps_fix");
         Assert.True(seen.IsError != true);
         Assert.Contains("26.1", TextOf(seen), StringComparison.Ordinal);
     }
@@ -348,7 +363,7 @@ public class McpReadToolFacts
         );
         await AssertSameForEveryRoleAsync(
             server,
-            "logbook_dashboard",
+            "get_logbook_dashboard",
             new() { ["kind"] = "Maintenance" },
             async principal =>
                 McpToolResults.From(
@@ -362,7 +377,7 @@ public class McpReadToolFacts
         );
         await AssertSameForEveryRoleAsync(
             server,
-            "logbook_search",
+            "search_logbook",
             new() { ["q"] = "winch" },
             async principal =>
                 McpToolResults.From(
@@ -373,18 +388,251 @@ public class McpReadToolFacts
                     )
                 )
         );
+    }
+
+    [Fact]
+    public async Task ListSettingsAnswersWhatTheApiAnswersForEachRole()
+    {
+        await using McpTestHost server = await McpTestHost.StartAsync("web");
+        SettingsApi settings = Api<SettingsApi>(server);
+
         await AssertSameForEveryRoleAsync(
             server,
-            "logbook_settings",
+            "list_settings",
             null,
             async principal =>
                 McpToolResults.From(
-                    await logbook.GetSettingsAsync(
+                    McpSettingsTools.Hidden(
+                        await settings.ListAsync(principal, default)
+                    )
+                )
+        );
+    }
+
+    [Theory]
+    [InlineData("editor")]
+    [InlineData("owner")]
+    public async Task ListSettingsKeepsTheRowsOfTheCallersRoleAndNoSensitiveValue(
+        string role
+    )
+    {
+        await using McpTestHost server = await McpTestHost.StartAsync("web");
+        await using McpClient client = await server.ConnectAsync(
+            TestMcpTokens.Bearer(new McpTokenRequest { Roles = [role] })
+        );
+
+        CallToolResult result = await client.CallToolAsync("list_settings");
+
+        Assert.True(result.IsError != true);
+        SettingsResponse? answer = JsonSerializer.Deserialize<SettingsResponse>(
+            TextOf(result),
+            JsonSerializerOptions.Web
+        );
+        Assert.NotNull(answer);
+        Role held = role == "owner" ? Role.Owner : Role.Editor;
+        HashSet<string> readable = SettingsCatalog
+            .All.Where(definition =>
+                RoleRules.Satisfies(
+                    new HashSet<Role> { held },
+                    definition.ReadRole
+                )
+            )
+            .Select(definition => definition.Key)
+            .ToHashSet();
+        // Exactly the rows the settings page lists for this role.
+        Assert.Equal(
+            readable.Order(),
+            answer.Settings.Select(setting => setting.Key).Order()
+        );
+        List<SettingView> sensitive = answer
+            .Settings.Where(setting => setting.Sensitive)
+            .ToList();
+        Assert.Equal(role == "owner", sensitive.Count > 0);
+        Assert.All(sensitive, setting =>
+        {
+            Assert.Null(setting.Value);
+            Assert.Null(setting.Default);
+        });
+    }
+
+    [Fact]
+    public void HiddenDropsTheValueAndDefaultOfASensitiveRowOnly()
+    {
+        static SettingView Row(string key, bool sensitive) =>
+            new(
+                key,
+                "general",
+                "Site",
+                key,
+                "",
+                "text",
+                "setting",
+                JsonValue.Create("kept"),
+                JsonValue.Create("dflt"),
+                false,
+                "etag",
+                null,
+                null,
+                null,
+                null,
+                0,
+                false,
+                0,
+                "none",
+                true,
+                sensitive,
+                false,
+                false,
+                "none",
+                []
+            );
+
+        Result<SettingsResponse> listed = new SettingsResponse(
+            [],
+            [Row("plain", false), Row("secret", true)]
+        );
+
+        SettingsResponse hidden = McpSettingsTools.Hidden(listed).Value;
+
+        Assert.Equal("kept", hidden.Settings[0].Value!.GetValue<string>());
+        Assert.Equal("dflt", hidden.Settings[0].Default!.GetValue<string>());
+        Assert.Null(hidden.Settings[1].Value);
+        Assert.Null(hidden.Settings[1].Default);
+        Assert.Equal("secret", hidden.Settings[1].Key);
+    }
+
+    [Fact]
+    public async Task AlertToolsAnswerWhatTheApiAnswersForEachRole()
+    {
+        await using McpTestHost server = await McpTestHost.StartAsync("web");
+        AlertsApi alerts = Api<AlertsApi>(server);
+
+        await AssertSameForEveryRoleAsync(
+            server,
+            "get_alert_status",
+            null,
+            async principal =>
+                McpToolResults.From(
+                    await alerts.GetStatusAsync(principal, default)
+                )
+        );
+        await AssertSameForEveryRoleAsync(
+            server,
+            "list_alert_people",
+            null,
+            async principal =>
+                McpToolResults.From(
+                    McpAlertTools.Hidden(
+                        await alerts.ListPeopleAsync(principal, default)
+                    )
+                )
+        );
+    }
+
+    [Fact]
+    public async Task ListPeopleAnswersWhatTheApiAnswersForEachRole()
+    {
+        await using McpTestHost server = await McpTestHost.StartAsync("web");
+        SettingsApi settings = Api<SettingsApi>(server);
+
+        await AssertSameForEveryRoleAsync(
+            server,
+            "list_people",
+            null,
+            async principal =>
+                McpToolResults.From(
+                    await settings.PeopleAsync(
                         principal,
-                        Vessels.Nasha,
+                        null,
+                        null,
+                        null,
+                        null,
                         default
                     )
                 )
+        );
+        // A bad role is the API's validation error, passed on.
+        await AssertSameForEveryRoleAsync(
+            server,
+            "list_people",
+            new() { ["role"] = "admiral" },
+            async principal =>
+                McpToolResults.From(
+                    await settings.PeopleAsync(
+                        principal,
+                        "admiral",
+                        null,
+                        null,
+                        null,
+                        default
+                    )
+                )
+        );
+    }
+
+    [Fact]
+    public void HiddenAlertPeopleNeverCarryAPersonId()
+    {
+        Result<AlertPeopleResponse> listed = new AlertPeopleResponse([
+            new AlertPersonView(
+                "oid-1",
+                "Sam",
+                ["crew"],
+                new AlertPushoverView(true, null),
+                "s•••@example.com",
+                true,
+                1,
+                true
+            ),
+        ]);
+
+        AlertPersonView person = Assert.Single(
+            McpAlertTools.Hidden(listed).Value.People
+        );
+
+        Assert.Equal("", person.PersonId);
+        Assert.Equal("Sam", person.Name);
+        Assert.Equal("s•••@example.com", person.Email);
+    }
+
+    [Fact]
+    public async Task NoToolSubscribesSendsChecksOrTouchesATokenOrEmail()
+    {
+        await using McpTestHost server = await McpTestHost.StartAsync("web");
+        await using McpClient client = await server.ConnectAsync(
+            TestMcpTokens.Bearer(new McpTokenRequest { Roles = ["owner"] })
+        );
+
+        IList<McpClientTool> listed = await client.ListToolsAsync();
+
+        // Every alerts tool is a read; none can send or change anything.
+        Assert.Equal(
+            ["get_alert_status", "list_alert_people"],
+            listed
+                .Select(tool => tool.Name)
+                .Where(name => name.Contains("alert", StringComparison.Ordinal))
+                .Order()
+        );
+        Assert.DoesNotContain(listed, tool =>
+            tool.Name.Contains("token", StringComparison.Ordinal)
+            || tool.Name.Contains("subscri", StringComparison.Ordinal)
+            || tool.Name.Contains("email", StringComparison.Ordinal)
+            || tool.Name.StartsWith("send", StringComparison.Ordinal)
+            || tool.Name.StartsWith("check", StringComparison.Ordinal)
+        );
+        // The naming rule: reads are get_, list_ or search_; whoami is the
+        // one exception (test_crew is the test project's own tool).
+        Assert.All(listed, tool =>
+            Assert.True(
+                tool.Name is "whoami" or "test_crew"
+                    || tool.Name.StartsWith("get_", StringComparison.Ordinal)
+                    || tool.Name.StartsWith("list_", StringComparison.Ordinal)
+                    || tool.Name.StartsWith(
+                        "search_",
+                        StringComparison.Ordinal
+                    ),
+                tool.Name
+            )
         );
     }
 
@@ -494,7 +742,7 @@ public class McpReadToolFacts
         await using McpClient owner = await server.ConnectAsync(
             TestMcpTokens.Bearer(new McpTokenRequest { Roles = ["owner"] })
         );
-        CallToolResult stats = await owner.CallToolAsync("visit_stats");
+        CallToolResult stats = await owner.CallToolAsync("get_visit_stats");
         CallToolResult statsApi = McpToolResults.From(
             await api.GetAsync(PrincipalOf("owner"), default)
         );
@@ -502,7 +750,7 @@ public class McpReadToolFacts
         Assert.Equal(TextOf(statsApi), TextOf(stats));
 
         CallToolResult latest = await owner.CallToolAsync(
-            "latest_visits",
+            "list_latest_visits",
             new Dictionary<string, object?> { ["before"] = before }
         );
         CallToolResult latestApi = McpToolResults.From(
@@ -516,10 +764,12 @@ public class McpReadToolFacts
             TestMcpTokens.Bearer(new McpTokenRequest { Roles = ["editor"] })
         );
         IList<McpClientTool> listed = await editor.ListToolsAsync();
-        Assert.DoesNotContain(listed, tool => tool.Name == "visit_stats");
-        Assert.DoesNotContain(listed, tool => tool.Name == "latest_visits");
+        Assert.DoesNotContain(listed, tool => tool.Name == "get_visit_stats");
+        Assert.DoesNotContain(listed, tool =>
+            tool.Name == "list_latest_visits"
+        );
         await Assert.ThrowsAsync<McpProtocolException>(() =>
-            editor.CallToolAsync("visit_stats").AsTask()
+            editor.CallToolAsync("get_visit_stats").AsTask()
         );
     }
 
@@ -531,8 +781,8 @@ public class McpReadToolFacts
             TestMcpTokens.Bearer(new McpTokenRequest { Roles = null })
         );
 
-        await client.CallToolAsync("site_info");
-        await client.CallToolAsync("readings");
+        await client.CallToolAsync("get_site_info");
+        await client.CallToolAsync("get_readings");
 
         List<string?> keys = server
             .Limiter.Calls.Where(call =>

@@ -10,7 +10,7 @@
  *
  * Abstract
  *
- *      visit_stats and latest_visits: VisitStatsApi as the caller. Owner only; anyone else gets the API's not found. The store holds no personal data.
+ *      get_visit_stats and list_latest_visits: VisitStatsApi as the caller. Owner only; anyone else gets the API's not found. The store holds no personal data.
  *
  * Author
  *
@@ -31,7 +31,7 @@ namespace NashaApi.Mcp;
 public sealed class McpVisitTools(VisitStatsApi visitStatsApi)
 {
     [
-        McpServerTool(Name = "visit_stats", ReadOnly = true),
+        McpServerTool(Name = "get_visit_stats", ReadOnly = true),
         McpToolAccess(McpToolAreas.Connector, Role.Owner),
         Description(
             "Visitor counts for the site (by period, page and referrer) "
@@ -49,7 +49,7 @@ public sealed class McpVisitTools(VisitStatsApi visitStatsApi)
         );
 
     [
-        McpServerTool(Name = "latest_visits", ReadOnly = true),
+        McpServerTool(Name = "list_latest_visits", ReadOnly = true),
         McpToolAccess(McpToolAreas.Connector, Role.Owner),
         Description(
             "The latest visits, newest first, as JSON. before (a UTC time) "

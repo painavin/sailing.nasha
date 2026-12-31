@@ -1,7 +1,7 @@
 # AI assistant connector (MCP)
 
 > Feature: [AI assistant connector](../../features.md#ai-assistant-connector).
-> Last updated: 2026-12-30 (`sailingnasha.com` is a second name). Twenty read-only tools that forward to the site's API classes ([the tools](mcp-tools.md)), every tool gated by the caller's site roles; in the svnasha tenant. The first five tools are deployed and confirmed in Claude.ai; the 14 read tools are deployed and tested (Navin, 2026-12-30); `list_spares` is built.
+> Last updated: 2026-12-30 (`sailingnasha.com` is a second name). Twenty-three read-only tools that forward to the site's API classes ([the tools](mcp-tools.md)), every tool gated by the caller's site roles; in the svnasha tenant. The first five tools are deployed and confirmed in Claude.ai; the 14 read tools are deployed and tested (Navin, 2026-12-30); `list_spares` is built.
 
 An MCP server so an assistant such as Claude can call tools on the site. The tools forward to the API classes the site uses ([mcp-tools](mcp-tools.md)); the connector adds the sign-in, the token check, hosting on both hosts, the role gate and the audit.
 
@@ -17,20 +17,23 @@ An MCP server so an assistant such as Claude can call tools on the site. The too
 
 | Tool | Lowest role | Does |
 |---|---|---|
-| `lifetime_stats` | Public | The lifetime numbers, as `GET /api/stats/lifetime`. |
-| `public_passages` | Public | The public passages, as `GET /api/public/passages`. |
+| `get_lifetime_stats` | Public | The lifetime numbers, as `GET /api/stats/lifetime`. |
+| `list_public_passages` | Public | The public passages, as `GET /api/public/passages`. |
 | `list_posts` | Public | The journal, as `GET vessels/{vesselId}/journal`. |
 | `get_post` | Public | One post of the journal, by id. |
 | `whoami` | Public | The caller's `MeResponse`, as `GET /api/me`. |
-| `site_info` | Public | The public site values, as `GET /api/public/site`. |
-| `readings` | Public | The meters and their history, as `GET /api/readings`. |
-| `timelapse_years`, `timelapse_year` | Public | The season timelapse data, no video. |
-| `latest_gps_fix`, `track_segments` | the API's (Crew and above) | The newest GPS fix and the track. |
-| `list_projects`, `get_project`, `list_project_notes`, `logbook_dashboard`, `logbook_search`, `logbook_settings` | the API's | The logbook and maintenance (`kind=Maintenance`). |
+| `get_site_info` | Public | The public site values, as `GET /api/public/site`. |
+| `get_readings` | Public | The meters and their history, as `GET /api/readings`. |
+| `list_timelapse_years`, `get_timelapse_year` | Public | The season timelapse data, no video. |
+| `get_latest_gps_fix`, `list_track_segments` | the API's (Crew and above) | The newest GPS fix and the track. |
+| `list_projects`, `get_project`, `list_project_notes`, `get_logbook_dashboard`, `search_logbook` | the API's | The logbook and maintenance (`kind=Maintenance`). |
 | `list_spares` | the API's (Crew and above) | The spares and supplies, read only. |
-| `visit_stats`, `latest_visits` | the API's (Owner) | The visit counts. |
+| `list_settings` | the API's (Editor and above) | The site's settings, read only; sensitive values hidden. |
+| `list_people` | the API's (Editor and above) | The people with their roles, names only. |
+| `get_alert_status`, `list_alert_people` | the API's (Crew; Owner) | The caller's own Pushover status; the alert people with masked emails and no person id. |
+| `get_visit_stats`, `list_latest_visits` | the API's (Owner) | The visit counts. |
 
-Each tool forwards to its API class as the caller and mirrors the API's arguments, limits and errors; what comes back depends on the caller's roles as on the site. All the rules are in [mcp-tools](mcp-tools.md). Code: `McpDataTools.cs`, `McpPostTools.cs`, `McpWhoAmITool.cs`, `McpSiteTools.cs`, `McpReadingsTools.cs`, `McpTrackingTools.cs`, `McpLogbookTools.cs`, `McpInventoryTools.cs`, `McpVisitTools.cs`, `McpToolCalls.cs`, `McpPrincipal.cs`, `McpToolResults.cs`, the claim reading in `McpScopes.cs`.
+Each tool forwards to its API class as the caller and mirrors the API's arguments, limits and errors; what comes back depends on the caller's roles as on the site. All the rules are in [mcp-tools](mcp-tools.md). Code: `McpDataTools.cs`, `McpPostTools.cs`, `McpWhoAmITool.cs`, `McpSiteTools.cs`, `McpReadingsTools.cs`, `McpTrackingTools.cs`, `McpLogbookTools.cs`, `McpInventoryTools.cs`, `McpSettingsTools.cs`, `McpPeopleTools.cs`, `McpAlertTools.cs`, `McpVisitTools.cs`, `McpToolCalls.cs`, `McpPrincipal.cs`, `McpToolResults.cs`, the claim reading in `McpScopes.cs`.
 
 **Adding a real tool later:** add a method to a class marked `[McpServerToolType]` in `Libs/NashaApi/Mcp/`, register the class with `WithTools<T>()` in `McpServices.AddNashaMcp`, declare `[McpToolAccess(area, lowest role)]` on the method (section 7); there is no per-tool scope check, the role is the gate. A tool that reads or writes data also applies the area's own role rules from [security](security.md) to what it returns; the gate only decides who may use the tool at all.
 
@@ -66,7 +69,7 @@ Setting one of the first two without the other, a value that is not a GUID, or (
 
 - No write tools, no photos or files, no alerts tool (see [mcp-tools §6](mcp-tools.md#6-not-built)).
 - No rate limit on the endpoint (described in section 7).
-- Deploy of the 14 read tools is not recorded; the first five tools run in production and work in Claude.ai, which also shows the Static Web Apps proxy forwards `Authorization` on `/api/mcp`.
+- The 14 read tools were deployed and tested under their earlier names (Navin, 2026-12-30), and the renamed and new tools are not deployed yet; the first five tools run in production and work in Claude.ai, which also shows the Static Web Apps proxy forwards `Authorization` on `/api/mcp`.
 - Every deploy must keep the `NASHA_MCP_*` values exported (section 3), or the settings clear and every call is refused.
 
 ## 6. Tests

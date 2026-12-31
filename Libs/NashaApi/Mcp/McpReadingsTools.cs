@@ -9,7 +9,7 @@
  *
  * Abstract
  *
- *      readings: ReadingsApi.GetAsync with the route's own parameters. The API gives each role its own series and refuses a series above the caller.
+ *      get_readings: ReadingsApi.GetAsync with the route's own parameters. The API gives each role its own series and refuses a series above the caller.
  *
  * Author
  *
@@ -31,7 +31,7 @@ namespace NashaApi.Mcp;
 public sealed class McpReadingsTools(ReadingsApi readingsApi)
 {
     [
-        McpServerTool(Name = "readings", ReadOnly = true),
+        McpServerTool(Name = "get_readings", ReadOnly = true),
         McpToolAccess(McpToolAreas.Connector, Role.Public),
         Description(
             "The boat's meters and gauges (engine hours, tank levels and "
@@ -43,7 +43,7 @@ public sealed class McpReadingsTools(ReadingsApi readingsApi)
                 + "Read only."
         )
     ]
-    public Task<CallToolResult> Readings(
+    public Task<CallToolResult> GetReadings(
         RequestContext<CallToolRequestParams> context,
         CancellationToken cancellationToken,
         string? series = null,

@@ -9,7 +9,7 @@
  *
  * Abstract
  *
- *      site_info: PublicSiteApi.GetAsync, keyed on the caller for the rate
+ *      get_site_info: PublicSiteApi.GetAsync, keyed on the caller for the rate
  *      limit.
  *
  * Author
@@ -31,7 +31,7 @@ namespace NashaApi.Mcp;
 public sealed class McpSiteTools(PublicSiteApi siteApi)
 {
     [
-        McpServerTool(Name = "site_info", ReadOnly = true),
+        McpServerTool(Name = "get_site_info", ReadOnly = true),
         McpToolAccess(McpToolAreas.Connector, Role.Public),
         Description(
             "The public site values as JSON: the general travel plans, the "

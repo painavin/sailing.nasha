@@ -56,6 +56,7 @@
 - No spec runs axe on the New job dialog; the new folds and buttons are checked by reading the CSS only. Needs the e2e harness.
 - **Waits on:** Claude (an agent), with #215 staged.
 
+
 ## Future todo
 
 Ideas that are not wanted now, one line each. Move one back to Open (with its details) when Navin asks for it.

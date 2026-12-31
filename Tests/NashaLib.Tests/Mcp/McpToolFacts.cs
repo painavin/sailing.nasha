@@ -290,10 +290,13 @@ public class McpToolFacts
             .Services.GetRequiredService<PublicPassagesApi>()
             .GetAsync(key, default);
 
-        CallToolResult statsResult = await CallAsync(client, "lifetime_stats");
+        CallToolResult statsResult = await CallAsync(
+            client,
+            "get_lifetime_stats"
+        );
         CallToolResult passagesResult = await CallAsync(
             client,
-            "public_passages"
+            "list_public_passages"
         );
 
         Assert.Equal(
@@ -348,10 +351,10 @@ public class McpToolFacts
         await using McpClient one = await ConnectAsync(server, "");
         await using McpClient two = await ConnectAsync(server, "", other);
 
-        await CallAsync(one, "lifetime_stats");
-        await CallAsync(two, "lifetime_stats");
-        await CallAsync(one, "public_passages");
-        await CallAsync(two, "public_passages");
+        await CallAsync(one, "get_lifetime_stats");
+        await CallAsync(two, "get_lifetime_stats");
+        await CallAsync(one, "list_public_passages");
+        await CallAsync(two, "list_public_passages");
 
         List<(string Policy, string? Key)> calls = server
             .Limiter.Calls.Where(call =>

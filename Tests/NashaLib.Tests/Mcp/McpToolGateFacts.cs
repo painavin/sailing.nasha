@@ -43,26 +43,29 @@ public class McpToolGateFacts
     // Tool -> the lowest role, as the design says (mcp-connector section 3).
     private static readonly Dictionary<string, Role> _minimum = new()
     {
-        ["lifetime_stats"] = Role.Public,
-        ["public_passages"] = Role.Public,
+        ["get_lifetime_stats"] = Role.Public,
+        ["list_public_passages"] = Role.Public,
         ["list_posts"] = Role.Public,
         ["get_post"] = Role.Public,
         ["whoami"] = Role.Public,
-        ["site_info"] = Role.Public,
-        ["readings"] = Role.Public,
-        ["timelapse_years"] = Role.Public,
-        ["timelapse_year"] = Role.Public,
-        ["latest_gps_fix"] = Role.Crew,
-        ["track_segments"] = Role.Crew,
+        ["get_site_info"] = Role.Public,
+        ["get_readings"] = Role.Public,
+        ["list_timelapse_years"] = Role.Public,
+        ["get_timelapse_year"] = Role.Public,
+        ["get_latest_gps_fix"] = Role.Crew,
+        ["list_track_segments"] = Role.Crew,
         ["list_projects"] = Role.Crew,
         ["get_project"] = Role.Crew,
         ["list_project_notes"] = Role.Crew,
-        ["logbook_dashboard"] = Role.Crew,
-        ["logbook_search"] = Role.Crew,
-        ["logbook_settings"] = Role.Crew,
+        ["get_logbook_dashboard"] = Role.Crew,
+        ["search_logbook"] = Role.Crew,
         ["list_spares"] = Role.Crew,
-        ["visit_stats"] = Role.Owner,
-        ["latest_visits"] = Role.Owner,
+        ["list_settings"] = Role.Editor,
+        ["list_people"] = Role.Editor,
+        ["get_alert_status"] = Role.Crew,
+        ["list_alert_people"] = Role.Owner,
+        ["get_visit_stats"] = Role.Owner,
+        ["list_latest_visits"] = Role.Owner,
         // Test-only, in TestMcpHosts.cs: the tools above Public are the Owner-only visit tools and this one.
         ["test_crew"] = Role.Crew,
     };
@@ -74,26 +77,29 @@ public class McpToolGateFacts
     > _arguments = new()
     {
         ["get_post"] = new() { ["postId"] = "pub-1" },
-        ["timelapse_year"] = new() { ["year"] = 2031 },
+        ["get_timelapse_year"] = new() { ["year"] = 2031 },
         ["get_project"] = new() { ["projectId"] = "none" },
         ["list_project_notes"] = new() { ["projectId"] = "none" },
-        ["logbook_search"] = new() { ["q"] = "winch" },
-        ["latest_visits"] = new() { ["before"] = "2031-06-01T00:00:00Z" },
+        ["search_logbook"] = new() { ["q"] = "winch" },
+        ["list_latest_visits"] = new() { ["before"] = "2031-06-01T00:00:00Z" },
     };
 
     // Tools whose API refuses or finds nothing for some callers.
     private static readonly HashSet<string> _apiMayRefuse =
     [
-        "latest_gps_fix",
-        "track_segments",
-        "timelapse_year",
+        "get_latest_gps_fix",
+        "list_track_segments",
+        "get_timelapse_year",
         "get_project",
         "list_project_notes",
         "list_projects",
-        "logbook_dashboard",
-        "logbook_search",
-        "logbook_settings",
-        "readings",
+        "get_logbook_dashboard",
+        "search_logbook",
+        "list_settings",
+        "list_people",
+        "get_alert_status",
+        "list_alert_people",
+        "get_readings",
     ];
 
     // The role names a token carries: none is the Public caller.

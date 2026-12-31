@@ -4,6 +4,7 @@
 
 | # | Item | Closed |
 |---|---|---|
+| 224 | Assistant tools: `list_settings` (Editor and above), `list_people` (Editor and above, as the API allows), `get_alert_status` (Crew) and `list_alert_people` (Owner), all read-only; `logbook_settings` removed; every read tool named `get_`, `list_` or `search_` (`whoami` the one exception); twenty-three tools. Sensitive setting values are hidden for every role. | 2026-12-30 |
 | 217 | Whole-repo `pnpm lint` failing in a worktree: closed by Navin. The site job passes in CI on `main`; the errors came from generated types missing in a worktree until a build ran. | 2026-12-30 |
 | 207 | Cross-site fallback: accepted as is by Navin. `Sec-Fetch-Site: same-origin` is trusted first; a header-less request is compared with `www.svnasha.com` or the request host, so one from `sailingnasha.com` is refused. No setting for a second host. | 2026-12-30 |
 | 223 | The "Renewals due" card moved from the Projects page to the Maintenance tab (top of its side pane); no tile. | 2026-12-30 |
