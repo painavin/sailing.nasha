@@ -44,8 +44,10 @@ export const BAD_VALUE = 'Type the reading as a number, for example 1340.5.';
 export const BAD_WHEN = 'Choose the date and time of the reading.';
 
 interface Props {
-  // The counter series to choose from.
+  // The series to choose from.
   series: readonly SeriesRow[];
+  // Offer only the series this accepts; every series when left out.
+  filter?: (row: SeriesRow) => boolean;
   // The one the dialog was opened from.
   initialId?: string;
   timeZone: string;
@@ -57,7 +59,11 @@ interface Props {
 }
 
 export function AddReadingDialog(props: Props) {
-  const { series, initialId, timeZone, onAddMeter, onClose, onSaved } = props;
+  const { initialId, timeZone, onAddMeter, onClose, onSaved } = props;
+  const series: readonly SeriesRow[] =
+    props.filter === undefined
+      ? props.series
+      : props.series.filter(props.filter);
   const clock = props.now ?? Date.now;
   const [seriesId, setSeriesId] = useState(
     series.find((row) => row.id === initialId)?.id ?? series[0]?.id ?? '',

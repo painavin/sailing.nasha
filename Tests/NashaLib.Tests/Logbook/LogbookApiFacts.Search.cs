@@ -787,7 +787,7 @@ public partial class LogbookApiFacts
 
     [Theory]
     [InlineData(LogbookCaller.Anonymous, 401)]
-    [InlineData(LogbookCaller.Guest, 403)]
+    [InlineData(LogbookCaller.Guest, 404)]
     [InlineData(LogbookCaller.Lookout, 200)]
     [InlineData(LogbookCaller.Crew, 200)]
     [InlineData(LogbookCaller.Editor, 200)]
@@ -847,7 +847,7 @@ public partial class LogbookApiFacts
                 ?.Kind
         );
         Assert.Equal(
-            ErrorKind.Forbidden,
+            ErrorKind.NotFound,
             (
                 await fixture.Api.SearchAsync(
                     F.Crew,

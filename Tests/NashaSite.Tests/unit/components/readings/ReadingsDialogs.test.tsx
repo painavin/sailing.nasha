@@ -99,6 +99,22 @@ describe('Add reading dialog', () => {
     expect(html).toContain('Last run: 40 s');
   });
 
+  it('offers only the series its filter accepts', () => {
+    const html = renderToStaticMarkup(
+      <AddReadingDialog
+        series={[COUNTER, EVENT]}
+        filter={(row) => row.kind === 'Counter'}
+        timeZone="America/New_York"
+        now={() => NOW}
+        onClose={() => undefined}
+        onSaved={() => undefined}
+      />,
+    );
+
+    expect(html).toContain(COUNTER.name);
+    expect(html).not.toContain(EVENT.name);
+  });
+
   it('offers Add a meter only when the Owner passes it in', () => {
     expect(add([COUNTER])).not.toContain('Add a meter');
     expect(

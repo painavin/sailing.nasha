@@ -422,7 +422,7 @@ public partial class LogbookApiFacts
             ).IsSuccess
         );
         Assert.Equal(
-            ErrorKind.Forbidden,
+            ErrorKind.NotFound,
             (
                 await fixture.Api.GetSettingsAsync(
                     F.As(LogbookCaller.Guest),

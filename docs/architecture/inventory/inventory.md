@@ -70,7 +70,7 @@ Roles are the Entra app roles, each including the ones before it: Public, Crew, 
 | Change the count (− / +), Bought, flag or clear To buy | no | no | yes | yes |
 | Add, edit or delete a spare | no | no | yes | yes |
 
-- A caller below Crew (Public or signed out) gets **404** on every route. A Crew or Lookout calling any write (Add, edit, delete or `/use`) gets 404 too, never 403, as the logbook does.
+- A caller below Crew (Public or signed out) gets **404** on every route. A Crew or Lookout calling any write (Add, edit, delete or `/use`) gets 404 too, never 403, as the logbook does since 2026-12-31. One difference: the inventory also answers 404 to a caller who is not signed in, where the logbook answers 401.
 - The simulated vessel needs an Editor, as for maintenance.
 - Nothing here is cost or money data, so there is no Money-reader rule.
 

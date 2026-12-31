@@ -21,7 +21,7 @@
  */
 import { useEffect, useState } from 'react';
 import { fetchReadings, type SeriesRow } from '../../readings/readings-api';
-import { valueWithUnit } from '../../readings/readings-model';
+import { isCounter, valueWithUnit } from '../../readings/readings-model';
 import { formatAge } from '../../where/playback';
 
 export type MeterState =
@@ -46,9 +46,7 @@ export function useMeters(enabled: boolean, reload = 0): MeterState {
         outcome.ok
           ? {
               phase: 'ready',
-              series: outcome.data.series.filter(
-                (row) => row.kind === 'Counter',
-              ),
+              series: outcome.data.series.filter(isCounter),
             }
           : { phase: 'failed' },
       );

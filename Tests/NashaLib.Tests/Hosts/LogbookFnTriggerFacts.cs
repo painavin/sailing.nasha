@@ -332,7 +332,7 @@ public class LogbookFnTriggerFacts
         );
 
         Assert.Equal(401, anonymous);
-        Assert.Equal(_triggers[name].Write ? 403 : 200, crew);
+        Assert.Equal(_triggers[name].Write ? 404 : 200, crew);
         AssertNoStore(anonymousContext);
         AssertNoStore(crewContext);
         Assert.Empty(crewFixture.Audit.Entries);
@@ -366,7 +366,7 @@ public class LogbookFnTriggerFacts
         );
 
         Assert.Equal(400, editor);
-        Assert.Equal(403, crew);
+        Assert.Equal(404, crew);
         Assert.Equal(401, anonymous);
         Assert.Equal(400, notJson);
         AssertNoStore(editorContext);
@@ -392,7 +392,7 @@ public class LogbookFnTriggerFacts
         );
 
         Assert.Equal(413, editor);
-        Assert.Equal(403, crew);
+        Assert.Equal(404, crew);
         Assert.Equal(0, crewContext.Request.Body.Position);
         AssertNoStore(editorContext);
     }
@@ -560,18 +560,18 @@ public class LogbookFnTriggerFacts
     }
 
     [Fact]
-    public async Task AValidPrincipalWithoutTheRoleIs403Not401()
+    public async Task AValidPrincipalWithoutTheRoleGets404()
     {
         (int status, HttpContext _, F _) = await RunAsync(
             new TriggerCall("GetLogbookSettings", LogbookCaller.Guest)
         );
 
-        Assert.Equal(403, status);
+        Assert.Equal(404, status);
     }
 
     [Theory]
     [MemberData(nameof(IfMatchTriggers))]
-    public async Task AMissingIfMatchIsA400ForEditorsAnd403ForCrew(string name)
+    public async Task AMissingIfMatchIsA400ForEditorsAnd404ForCrew(string name)
     {
         (int editor, HttpContext _, F fixture) = await RunAsync(
             new TriggerCall(name, LogbookCaller.Editor) { SendIfMatch = false }
@@ -581,7 +581,7 @@ public class LogbookFnTriggerFacts
         );
 
         Assert.Equal(400, editor);
-        Assert.Equal(403, crew);
+        Assert.Equal(404, crew);
         Assert.Empty(fixture.Audit.Entries);
     }
 
@@ -674,7 +674,7 @@ public class LogbookFnTriggerFacts
         Assert.Equal(400, empty);
         Assert.Equal(400, missing);
         Assert.Equal(401, anonymous);
-        Assert.Equal(403, shore);
+        Assert.Equal(404, shore);
         AssertNoStore(foundContext);
     }
 
@@ -757,7 +757,7 @@ public class LogbookFnTriggerFacts
             }
         );
 
-        Assert.Equal((400, 401, 403), (crew, anonymous, shore));
+        Assert.Equal((400, 401, 404), (crew, anonymous, shore));
         AssertNoStore(crewContext);
     }
 

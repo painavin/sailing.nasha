@@ -668,7 +668,7 @@ public static class LogbookEndpoints
     }
 
     // Architecture logbook section 3: vessel and roles before binding, so a
-    // refused caller gets 401/403 and their body is never read. By route
+    // refused caller gets 404 and their body is never read. By route
     // template, not endpoint metadata: routing's 415 for a non-JSON body
     // matches no logbook endpoint.
     public static WebApplication UseLogbookAccess(this WebApplication app)

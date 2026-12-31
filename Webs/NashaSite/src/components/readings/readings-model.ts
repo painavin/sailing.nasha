@@ -133,6 +133,11 @@ export function counters(rows: readonly SeriesRow[]): SeriesRow[] {
   return [...rows];
 }
 
+// A counter is the series maintenance follows (engine hours and the like).
+export function isCounter(row: SeriesRow): boolean {
+  return row.kind === 'Counter';
+}
+
 export const KINDS = ['Counter', 'Gauge', 'Event'] as const;
 
 export type Kind = (typeof KINDS)[number];

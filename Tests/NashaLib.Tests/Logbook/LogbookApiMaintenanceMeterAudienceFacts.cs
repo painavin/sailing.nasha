@@ -262,7 +262,7 @@ public sealed class LogbookApiMaintenanceMeterAudienceFacts
         AssertSeen(CanRead(audience, caller), detail.Project.Maintenance);
     }
 
-    // Crew and Lookout may not write a job at all (403). An Editor or Owner
+    // Crew and Lookout may not write a job at all (404). An Editor or Owner
     // naming a series above their level gets the answer for one that does not
     // exist.
     [Theory]
@@ -298,7 +298,7 @@ public sealed class LogbookApiMaintenanceMeterAudienceFacts
 
         if (caller is LogbookCaller.Crew or LogbookCaller.Lookout)
         {
-            Assert.Equal(ErrorKind.Forbidden, saved.Error!.Kind);
+            Assert.Equal(ErrorKind.NotFound, saved.Error!.Kind);
         }
         else if (CanRead(audience, caller))
         {

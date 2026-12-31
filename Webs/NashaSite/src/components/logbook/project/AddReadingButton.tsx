@@ -11,7 +11,7 @@
  * Abstract
  *
  *      The Maintenance page's Add reading button for Editor and Owner. It
- *      opens the Readings card's own Add reading dialog.
+ *      opens the Readings card's Add reading dialog, offering counters only.
  *
  * Author
  *
@@ -20,6 +20,7 @@
  */
 import { useState } from 'react';
 import { AddReadingDialog } from '../../readings/AddReadingDialog';
+import { isCounter } from '../../readings/readings-model';
 import { BUTTON } from '../../readings/readings-ui';
 import { useMeters } from './use-meters';
 
@@ -56,6 +57,7 @@ export function AddReadingButton({ timeZone, onSaved }: Props) {
       {open && meters.phase === 'ready' && meters.series.length > 0 && (
         <AddReadingDialog
           series={meters.series}
+          filter={isCounter}
           timeZone={timeZone}
           onClose={() => {
             setOpen(false);

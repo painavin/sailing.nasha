@@ -135,7 +135,7 @@ public class LogbookHostFacts
 
     [Theory]
     [InlineData(null, HttpStatusCode.Unauthorized)]
-    [InlineData("public", HttpStatusCode.Forbidden)]
+    [InlineData("public", HttpStatusCode.NotFound)]
     [InlineData("lookout", HttpStatusCode.OK)]
     [InlineData("crew", HttpStatusCode.OK)]
     [InlineData("editor", HttpStatusCode.OK)]
@@ -384,7 +384,7 @@ public class LogbookHostFacts
         );
 
         Assert.Equal(HttpStatusCode.OK, read.StatusCode);
-        Assert.Equal(HttpStatusCode.Forbidden, write.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, write.StatusCode);
     }
 
     // The owner travels through the host as a key; one nobody can be assigned
@@ -543,7 +543,7 @@ public class LogbookHostFacts
                 "POST",
                 null,
                 "malformed",
-                HttpStatusCode.Forbidden
+                HttpStatusCode.NotFound
             ),
             new OrderCase(
                 "editor",
@@ -564,7 +564,7 @@ public class LogbookHostFacts
                 "POST",
                 null,
                 "text",
-                HttpStatusCode.Forbidden
+                HttpStatusCode.NotFound
             ),
             new OrderCase(
                 "editor",
@@ -585,14 +585,14 @@ public class LogbookHostFacts
                 "PUT",
                 null,
                 "valid",
-                HttpStatusCode.Forbidden
+                HttpStatusCode.NotFound
             ),
             new OrderCase(
                 "crew",
                 "PUT",
                 null,
                 "valid",
-                HttpStatusCode.Forbidden
+                HttpStatusCode.NotFound
             ),
             new OrderCase(
                 "editor",
@@ -606,7 +606,7 @@ public class LogbookHostFacts
                 "DELETE",
                 null,
                 "none",
-                HttpStatusCode.Forbidden
+                HttpStatusCode.NotFound
             ),
             new OrderCase(
                 "editor",
@@ -620,7 +620,7 @@ public class LogbookHostFacts
                 "PUT",
                 "\"999\"",
                 "valid",
-                HttpStatusCode.Forbidden
+                HttpStatusCode.NotFound
             ),
             new OrderCase(
                 "editor",

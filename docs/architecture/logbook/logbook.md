@@ -1,7 +1,7 @@
 # Logbook API
 
 > Feature: [Projects, tasks and notes](../../features.md#projects-tasks-and-notes), [Logbook dashboard and search](../../features.md#logbook-dashboard-and-search).
-> Last updated: 2026-12-30 (the money tile counts budgeted projects only, with spentWithoutBudget apart; docs review: the site's address `www.svnasha.com`, closed item numbers removed, links and statuses corrected). Earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; the project kind `Maintenance`: routes, lists, search and dashboard take a `kind`; a job's meter is a Readings counter; see [maintenance](maintenance.md)). Earlier: 2026-12-21 (the ship's log is dropped), 2026-12-19. Split out of `architecture.md` section 8 on 2026-12-15; the people part is in [people](../people/people.md) and the note attachments are in [photos-and-attachments](photos-and-attachments.md).
+> Last updated: 2026-12-31 (a signed-in caller without the role gets 404 on every logbook route, not 403, section 3). Earlier: 2026-12-30 (the money tile counts budgeted projects only, with spentWithoutBudget apart; docs review: the site's address `www.svnasha.com`, closed item numbers removed, links and statuses corrected). Earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; the project kind `Maintenance`: routes, lists, search and dashboard take a `kind`; a job's meter is a Readings counter; see [maintenance](maintenance.md)). Earlier: 2026-12-21 (the ship's log is dropped), 2026-12-19. Split out of `architecture.md` section 8 on 2026-12-15; the people part is in [people](../people/people.md) and the note attachments are in [photos-and-attachments](photos-and-attachments.md).
 
 ## 1. Overview and code
 
@@ -100,11 +100,11 @@ Tests: `Tests/NashaLib.Tests/Logbook/` and `Hosts/`, including:
 - **Errors** are RFC 9457 problem details (`Libs/NashaApi/Common/Http/ApiProblems.cs`), the same from NashaWeb and NashaFn:
   - validation 400
   - not signed in 401
-  - signed in without the role 403
+  - signed in without the role 404 on the logbook routes (never 403, as for the inventory); 403 elsewhere
   - not found 404
   - changed since read 412
   - boat offline 503
-- **A 401 means only that no valid principal arrived**: a missing, malformed, duplicated, oversized or unknown-provider `x-ms-client-principal` is anonymous (`ClientPrincipalHeader.Parse`), so it gets 401; a valid principal without the role gets 403, never 401.
+- **A 401 means only that no valid principal arrived**: a missing, malformed, duplicated, oversized or unknown-provider `x-ms-client-principal` is anonymous (`ClientPrincipalHeader.Parse`), so it gets 401; a valid principal without the role gets 404 on the logbook routes (403 on routes that do not hide themselves), never 401.
 - **Every 400 from `LogbookApi` is ASP.NET Core's `HttpValidationProblemDetails`**: RFC 9457 with an `errors` map from field name to messages (`Error.FieldErrors`), and `detail` repeats the first message.
   - Field names are the request's wire names:
     - `title`, `category`, `blockedReason`, `dueDate`
@@ -117,9 +117,9 @@ Tests: `Tests/NashaLib.Tests/Logbook/` and `Hosts/`, including:
   - Every bad field is reported, not just the first.
   - A 400 with no field to blame (a missing body) has an empty `errors`.
   - NashaWeb's own binding failures (malformed JSON, a missing `If-Match` header) are the framework's plain 400 and carry no `errors`.
-- **The order of checks** is: vessel (404), roles (401/403), then the request (400, 413 or 415), then the record (404/412).
+- **The order of checks** is: vessel (404), roles (401, or 404 when signed in), then the request (400, 413 or 415), then the record (404/412).
   - Both hosts check the vessel and roles before reading the body (`LogbookApi.CheckAccess`): NashaFn's write triggers call it first, and NashaWeb runs it as middleware (`UseLogbookAccess` in `LogbookEndpoints.cs`) on the logbook route templates, before model binding.
-  - So a refused caller gets 401/403 whatever their body or `If-Match`, and their body is never read.
+  - So a refused caller gets 401 (signed out) or 404 (signed in) whatever their body or `If-Match`, and their body is never read.
   - An id that isn't a `LogbookIds.NewId()` value (32 hex digits) is a 404 without reaching the store.
   - A missing or malformed JSON body is a 400 from both hosts, except that NashaWeb answers 415 to a body that isn't JSON at all (NashaFn: 400).
   - A body over the request cap is a 413: NashaFn stops reading at the cap, and NashaWeb sets it as the endpoints' `RequestSizeLimit`, which Kestrel enforces.

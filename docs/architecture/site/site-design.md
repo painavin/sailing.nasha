@@ -1,7 +1,7 @@
 # SV Nasha — Site design
 
 > Feature: [Brand and themes](../../features.md#brand-and-themes), [Tabs and header](../../features.md#tabs-and-header), [Landing page and Our Story](../../features.md#landing-page-and-our-story).
-> Last updated: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; the logbook Maintenance view; the logbook Projects and Maintenance buttons; the Boat page card and the Locker pages) (§8 the tab bar arrows and reduced motion; earlier: the logbook search box, Where we are one view, header account from /.auth/me)
+> Last updated: 2026-12-31 (the logbook's 403 note, section on failures). Earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; the logbook Maintenance view; the logbook Projects and Maintenance buttons; the Boat page card and the Locker pages) (§8 the tab bar arrows and reduced motion; earlier: the logbook search box, Where we are one view, header account from /.auth/me)
 
 The look of the public site: brand tokens, type, the light and dark themes, the interim brand assets, the header with its tabs and account menu, and the tab pages.
 It follows page 4 of Shannon's PDF (never pages 6 and 7) and light and dark on every page ([brand and themes](../../features.md#brand-and-themes)).
@@ -458,7 +458,7 @@ The server enforces both anyway; hiding them is not the access control.
 - **401 on a write:** never navigates away.
   - What was typed is kept in `sessionStorage` and comes back when the form is next opened.
   - The message says it wasn't saved and offers **Sign in**.
-- **403:** a read says the account can't see the logbook; a write says it can't make changes. No retry.
+- **403:** a read says the account can't see the logbook; a write says it can't make changes. No retry. The logbook API itself now answers a signed-in caller without the role with 404, not 403 (the pages hide the controls such a caller cannot use, so the 404 wording is not reached in normal use); the 403 wording stays for other routes.
 - **412:** "Someone else changed this while you were working on it…" with a **Reload** button, which fetches the current version and closes the form.
 - **404:** a write offers **Reload**; a read says the record isn't there, with a link back to the list.
 - **400:** the problem's `detail` above the buttons, and each message from its `errors` map next to its field (HttpValidationProblemDetails). A `detail` with no `errors` goes by the field it names first.

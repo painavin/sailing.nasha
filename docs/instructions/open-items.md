@@ -1,6 +1,6 @@
 # Open items
 
-> Last updated: 2026-12-30. The live list of what is still open, so a tangent never loses the main thread.
+> Last updated: 2026-12-31. The live list of what is still open, so a tangent never loses the main thread.
 
 ## How to use this list
 
@@ -23,6 +23,16 @@
 - There is no `/api/boat/checkin` handler yet (only the token validator and a trial echo endpoint). When it is built it must call `ReadingsFeed.ApplyAsync`, `ApplyPointsAsync` and `ApplyRunsAsync` and return `GetRecordedPathsAsync` with `recordedPathsVersion`. The device gateway on the boat is built against that contract.
 - **Waits on:** Navin: the word to design it.
 
+### 227. Stale 403 entries after the logbook 404 change (Claude, 2026-12-31)
+
+- `.ProducesProblem(403)` in `Apps/NashaWeb/Apis/Logbook/LogbookEndpoints.cs` and the 403 entries in the generated `schema.d.ts` no longer match what the routes answer; removing them means regenerating the client.
+- **Waits on:** Navin: the word to do it.
+
+### 228. Anonymous callers: logbook says 401, inventory says 404 (Claude, 2026-12-31)
+
+- The logbook keeps 401 for a caller who is not signed in, because the site's session-expired sign-in prompt depends on it; the inventory answers 404 even to anonymous callers. Decide whether to align them (making the logbook 404 needs a site change).
+- **Waits on:** Navin: decision.
+
 ## Future todo
 
 Ideas that are not wanted now, one line each. Move one back to Open (with its details) when Navin asks for it.
@@ -33,8 +43,6 @@ Ideas that are not wanted now, one line each. Move one back to Open (with its de
 | 100 | Detect a Stay's kind (anchor, mooring, marina) automatically; Navin sets it by hand today |
 | 119 | A separate store for what the Owner chooses, so a Reprocess needs no carry-over |
 | 120 | Let the Owner edit a Stay's place by hand |
-| 169 | Reprocess duration against the 10-minute host timeout: the first production Reprocess (2026-12-20, 26 segments, one chunk) took about 1 s of work (read 520 ms, split 26 ms, lookups 210 ms, write 102 ms), 72 lease renewals and a longest gap of 156 ms of the 60000 ms lease; add a resume point only if a run nears the limit as the history grows |
 | 175 | Locker sections: a Section dropdown in the post editor (shown for the kind Guide), an optional `section` field on a guide, an ordered list of section names in Settings (for example Core tools, Checklists and guides, Skills videos, Case studies), a heading per section on `/locker/`, cards A to Z inside a section, guides with no or an unknown section under "More" ([locker](../architecture/site/locker.md)) |
 | 187 | Add a DOM test library (jsdom or `@tiptap/html`) so the editor and reader blocks can be tested for what they draw; the unit tests run in `node` with no DOM today |
-| 193 | Maintenance polish (was #188): a "last done" date on each row and tile counts per series on a series list (today they are the kind's totals); the Add reading dialog on the Maintenance page offering counters only (today it offers every series); 404 instead of 401 or 403 for roles on the new job calls (the code and doc agree on the logbook's current rule) |
 | 202 | Connector rate limit (Functions host concurrency settings; per-caller needs API Management) and audit volume if read calls grow |

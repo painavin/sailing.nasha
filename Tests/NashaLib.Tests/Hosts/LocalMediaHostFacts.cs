@@ -248,7 +248,7 @@ public class LocalMediaHostFacts
             $"{attachments}/{LogbookApiFixture.PhotoId}"
         );
 
-        Assert.Equal(HttpStatusCode.Forbidden, asCrew.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, asCrew.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, asAnonymous.StatusCode);
         Assert.Equal(HttpStatusCode.Unauthorized, readAnonymous.StatusCode);
     }

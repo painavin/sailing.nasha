@@ -533,9 +533,9 @@ public class LogbookMediaFacts
     }
 
     [Theory]
-    [InlineData(LogbookCaller.Crew, 403)]
-    [InlineData(LogbookCaller.Lookout, 403)]
-    [InlineData(LogbookCaller.Guest, 403)]
+    [InlineData(LogbookCaller.Crew, 404)]
+    [InlineData(LogbookCaller.Lookout, 404)]
+    [InlineData(LogbookCaller.Guest, 404)]
     [InlineData(LogbookCaller.Anonymous, 401)]
     public async Task OnlyEditorsAndTheOwnerCanRequestAnUploadWithOrWithoutCapture(
         LogbookCaller caller,

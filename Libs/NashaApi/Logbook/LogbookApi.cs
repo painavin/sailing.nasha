@@ -114,7 +114,9 @@ public sealed partial class LogbookApi(
         return access.IsSuccess ? Result.Success() : access.Error;
     }
 
-    // Vessel first (unknown is 404, sim needs Editor), then the Logbook area.
+    // Vessel first (sim needs Editor), then the Logbook area. A signed-in
+    // caller who may not read or write is told 404, never 403, as for the
+    // inventory; a caller who is not signed in is still told 401.
     private Result<IReadOnlySet<Role>> Authorize(
         NashaPrincipal principal,
         string vesselId,
@@ -125,7 +127,7 @@ public sealed partial class LogbookApi(
 
         if (!Vessels.IsKnown(vesselId))
         {
-            return Error.NotFound("There is no such vessel.");
+            return NoSuchVessel();
         }
 
         Result<IReadOnlySet<Role>> vessel = roleGuard.RequireRole(
@@ -134,16 +136,25 @@ public sealed partial class LogbookApi(
         );
         if (vessel.IsFailure)
         {
-            return vessel;
+            return Refused(principal, vessel);
         }
 
-        return roleGuard.RequireRole(
+        Result<IReadOnlySet<Role>> area = roleGuard.RequireRole(
             principal,
             edit
                 ? AreaRules.EditRole(Area.Logbook)
                 : AreaRules.ReadRole(Area.Logbook)
         );
+        return area.IsSuccess ? area : Refused(principal, area);
     }
+
+    private static Result<IReadOnlySet<Role>> Refused(
+        NashaPrincipal principal,
+        Result<IReadOnlySet<Role>> refusal
+    ) => principal.IsAuthenticated ? NoSuchVessel() : refusal;
+
+    private static Error NoSuchVessel() =>
+        Error.NotFound("There is no such vessel.");
 
     private Result<IReadOnlySet<Role>> AuthorizeProject(
         NashaPrincipal principal,

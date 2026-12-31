@@ -398,8 +398,8 @@ public partial class LogbookApiFacts
             None
         );
 
-        Assert.Equal(ErrorKind.Forbidden, created.Error?.Kind);
-        Assert.Equal(ErrorKind.Forbidden, updated.Error?.Kind);
+        Assert.Equal(ErrorKind.NotFound, created.Error?.Kind);
+        Assert.Equal(ErrorKind.NotFound, updated.Error?.Kind);
         Project stored = (
             await fixture.Store.GetProjectAsync(
                 Vessels.Nasha,
@@ -437,7 +437,7 @@ public partial class LogbookApiFacts
             None
         );
 
-        Assert.Equal(ErrorKind.Forbidden, result.Error?.Kind);
+        Assert.Equal(ErrorKind.NotFound, result.Error?.Kind);
     }
 
     [Fact]

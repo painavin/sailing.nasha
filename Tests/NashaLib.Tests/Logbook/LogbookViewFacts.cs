@@ -820,7 +820,7 @@ public class LogbookViewFacts
                 ?.Kind
         );
         Assert.Equal(
-            ErrorKind.Forbidden,
+            ErrorKind.NotFound,
             (await ViewAsync(fixture, F.As(LogbookCaller.Guest), "bogus"))
                 .Error
                 ?.Kind
@@ -832,7 +832,7 @@ public class LogbookViewFacts
                 ?.Kind
         );
         Assert.Equal(
-            ErrorKind.Forbidden,
+            ErrorKind.NotFound,
             (await ViewAsync(fixture, F.Crew, "open", vessel: Vessels.Sim))
                 .Error
                 ?.Kind

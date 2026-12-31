@@ -1,9 +1,11 @@
 # Closed items
 
-> Last updated: 2026-12-30. What was closed, one row per item, newest first. The live list is [open-items.md](open-items.md).
+> Last updated: 2026-12-31. What was closed, one row per item, newest first. The live list is [open-items.md](open-items.md).
 
 | # | Item | Closed |
 |---|---|---|
+| 193 | Maintenance polish: the Add reading dialog takes a filter and the Maintenance button offers counters only; a signed-in caller refused on any logbook route gets 404, not 403 (anonymous callers still get 401). The "last done" date and per-series tile counts were left out. | 2026-12-31 |
+| 169 | Reprocess duration against the 10-minute host timeout: the first production Reprocess took about 1 s of work, so no resume point is needed. Closed by Navin. | 2026-12-31 |
 | 226 | What `NASHA_ENTRA_DOMAIN_TXT` verifies: `Tests/Scripts/list-entra-domains.ps1` shows `sailingnasha.com` and `svnasha.com` both verified in the `svnasha` tenant, so the value is that tenant's, for `sailingnasha.com`. `deploy.md` and the Bicep description now say so (the TXT text itself printed as an empty `MS=`, so the exact value was not compared with DNS). | 2026-12-31 |
 | 168 | Reprocess and review leftovers: the standard header on `AlertFixture.cs`; `NashaApp tracking process` prints the pinned end ("Processed up to"), with tests and doc; a paragraph on what the `CountUpToAsync` query costs (still unmeasured; to be measured in production later). The `Local/ui` step in `scripts/check.sh` is ruled out by Navin: the splitter analyzer stays outside CI, as `docs/guides/splitter-analyzer.md` says. | 2026-12-31 |
 | 157 | Documentation polish: the leftovers of the closed documentation items. Closed by Navin: none of the leftovers was written down, so there was nothing to check. | 2026-12-31 |

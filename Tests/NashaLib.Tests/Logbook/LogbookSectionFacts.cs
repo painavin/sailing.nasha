@@ -542,7 +542,7 @@ public class LogbookSectionFacts
                 ?.Kind
         );
         Assert.Equal(
-            ErrorKind.Forbidden,
+            ErrorKind.NotFound,
             (
                 await ListAsync(
                     fixture,
@@ -571,7 +571,7 @@ public class LogbookSectionFacts
                 ?.Kind
         );
         Assert.Equal(
-            ErrorKind.Forbidden,
+            ErrorKind.NotFound,
             (await ListAsync(fixture, F.Crew, "planned", vessel: Vessels.Sim))
                 .Error
                 ?.Kind

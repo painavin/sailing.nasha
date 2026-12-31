@@ -11,6 +11,7 @@
  *
  *      The role matrix for every logbook operation: the vessel first (unknown
  *      404, sim needs Editor), then the Logbook area (Crew read, Editor write).
+ *      A signed-in refusal is a 404, never a 403; signed out is 401.
  *      A refused call changes nothing and audits nothing.
  *
  * Author
@@ -118,14 +119,14 @@ public class LogbookApiRoleFacts
             (Vessels.Nasha, false) =>
             [
                 401,
-                403,
+                404,
                 Allowed,
                 Allowed,
                 Allowed,
                 Allowed,
             ],
-            (Vessels.Nasha, true) => [401, 403, 403, 403, Allowed, Allowed],
-            (Vessels.Sim, _) => [401, 403, 403, 403, Allowed, Allowed],
+            (Vessels.Nasha, true) => [401, 404, 404, 404, Allowed, Allowed],
+            (Vessels.Sim, _) => [401, 404, 404, 404, Allowed, Allowed],
             _ => [404, 404, 404, 404, 404, 404],
         };
 
@@ -380,7 +381,7 @@ public class LogbookApiRoleFacts
         );
 
         Assert.Equal(
-            caller == LogbookCaller.Anonymous ? 401 : 403,
+            caller == LogbookCaller.Anonymous ? 401 : 404,
             StatusOf(result, principal)
         );
     }
