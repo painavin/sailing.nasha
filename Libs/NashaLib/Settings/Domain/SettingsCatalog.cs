@@ -757,7 +757,7 @@ public static class SettingsCatalog
                 Projects,
                 "Categories",
                 "Project categories",
-                "The list people pick from. \"Imported\" is kept for imported projects.",
+                "The list people pick from.",
                 LogbookOptions.DefaultCategories,
                 "LogbookOptions.Categories; logbook/logbook.md section 1",
                 provisional: false

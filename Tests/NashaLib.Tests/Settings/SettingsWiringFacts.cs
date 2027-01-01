@@ -129,7 +129,7 @@ public sealed class SettingsWiringFacts
                 "Appliance",
                 "Tender",
                 "Miscellaneous",
-                "Imported",
+                "Livability",
             ],
             logbook.EffectiveCategories
         );
@@ -331,7 +331,7 @@ public sealed class SettingsWiringFacts
     }
 
     [Fact]
-    public async Task AStoredCategoryListReplacesTheConfiguredOneAndKeepsImported()
+    public async Task AStoredCategoryListReplacesTheConfiguredOne()
     {
         F fixture = new();
         using SettingsProcess process = new(
@@ -346,7 +346,7 @@ public sealed class SettingsWiringFacts
         );
         LogbookApi api = ApiOver(fixture, process);
         Assert.Equal(
-            ["Config only", "Imported"],
+            ["Config only"],
             (await api.GetSettingsAsync(F.Owner, Vessels.Nasha, None))
                 .Value
                 .Categories
@@ -358,7 +358,7 @@ public sealed class SettingsWiringFacts
         );
 
         Assert.Equal(
-            ["Sails", "Galley", "Imported"],
+            ["Sails", "Galley"],
             (await api.GetSettingsAsync(F.Owner, Vessels.Nasha, None))
                 .Value
                 .Categories

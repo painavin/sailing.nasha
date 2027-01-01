@@ -2,7 +2,7 @@
 #Requires -Version 7
 <#
 .SYNOPSIS
-Runs NashaWeb locally on a SQLite file, and can seed it from the projects CSV.
+Runs NashaWeb locally on a SQLite file.
 
 .DESCRIPTION
 Sets Nasha__Environment=Local and Nasha__Storage__Provider=Sqlite for this process only, builds the site if
@@ -10,21 +10,7 @@ Webs/NashaSite/dist is missing or stale, then starts NashaWeb (default http://lo
 <repo>/.nasha-data/localdb/nasha.db, shared with NashaApp. Local never uses Cosmos or blob storage, so Nasha__Storage__CosmosEndpoint,
 Nasha__Storage__BlobEndpoint and Nasha__Storage__SqlitePath are unset for the child processes (your shell is restored
 afterwards). The script refuses to run when Nasha__Environment is Test or Prod, and never passes --env prod.
-See docs/guides/dev-setup.md and docs/guides/import-projects.md.
-
-.PARAMETER Import
-A projects CSV to import into the local SQLite file first: a dry run, a Y/N question, then --apply. ~ and
-environment variables are expanded.
-
-.PARAMETER AssignOwners
-After the plain import, also run the --assign-owners backfill (dry run, question, --apply). Owners are matched to the
-people recorded at sign-in, so sign in once as each dev user first, then run again with -Import and -AssignOwners.
-
-.PARAMETER ImportOnly
-Import, then exit without starting NashaWeb. Needs -Import.
-
-.PARAMETER SkipFlagged
-Passes --skip-flagged to --apply, leaving out projects the importer flags.
+See docs/guides/dev-setup.md.
 
 .PARAMETER Reset
 Deletes .nasha-data/localdb/nasha.db, -wal and -shm (never anything outside .nasha-data/localdb), then carries on with the run. Stop NashaWeb first. Honours -WhatIf and -Confirm; -Force skips the question.
@@ -40,19 +26,11 @@ Also builds the splitter analyzer page (pnpm install if needed, then pnpm build 
 (the analyzer's routes need it) and prints its address. The port defaults to 7183 here unless -Port is given. See docs/guides/splitter-analyzer.md.
 
 .PARAMETER Force
-Skips the Y/N and delete questions.
+Skips the delete question.
 
 .EXAMPLE
 ./scripts/run-local.ps1
 Starts NashaWeb on the local SQLite file.
-
-.EXAMPLE
-./scripts/run-local.ps1 -Import "./.nasha-data/logbook/amnesia-logs.csv"
-Dry-runs, asks, imports, then starts NashaWeb.
-
-.EXAMPLE
-./scripts/run-local.ps1 -Import "./.nasha-data/logbook/amnesia-logs.csv" -AssignOwners -ImportOnly
-Backfills owners after signing in once as each dev user.
 
 .EXAMPLE
 ./scripts/run-local.ps1 -Analyzer
@@ -64,10 +42,6 @@ Shows which database files would be deleted.
 #>
 [CmdletBinding(SupportsShouldProcess, ConfirmImpact = 'High')]
 param(
-    [ValidateNotNullOrEmpty()][string]$Import,
-    [switch]$AssignOwners,
-    [switch]$ImportOnly,
-    [switch]$SkipFlagged,
     [switch]$Reset,
     [switch]$BuildSite,
     [ValidateRange(1024, 65535)][int]$Port = 7180,
@@ -98,8 +72,6 @@ function Assert-Prerequisites {
     if ([version]($have -replace '[-+].*') -lt [version]($wanted -replace '[-+].*')) {
         Write-Warning "global.json wants .NET SDK $wanted (rolls forward to newer), but 'dotnet --version' is $have."
     }
-    if ($ImportOnly -and -not $Import) { throw '-ImportOnly needs -Import <csv>.' }
-    if ($AssignOwners -and -not $Import) { throw '-AssignOwners needs -Import <csv>.' }
 }
 
 function Assert-LocalOnlyShell {
@@ -185,35 +157,6 @@ function Assert-Exit([string]$What) {
     if ($LASTEXITCODE -ne 0) { throw "$What failed with exit code $LASTEXITCODE." }
 }
 
-function Confirm-Step([string]$Question) {
-    if ($Force) { return $true }
-    return (Read-Host "$Question [y/N]") -match '^(y|yes)$'
-}
-
-function Invoke-ImportStep([string]$CsvPath, [string[]]$ExtraFlags, [string]$Title) {
-    # Dry run first, always; --apply only after an explicit yes. --env local is hard-coded.
-    $base = @('run', '--project', (Join-Path $repoRoot 'Apps/NashaApp'), '--', 'import', 'projects', $CsvPath, '--env', 'local') + $ExtraFlags
-    Write-Host "`n== $Title (dry run) =="
-    & dotnet @base
-    Assert-Exit 'import dry run'
-    if (-not (Confirm-Step "Apply '$Title' to $localDir/nasha.db?")) { Write-Host 'Skipped.'; return }
-    $apply = $base + '--apply'
-    if ($SkipFlagged) { $apply += '--skip-flagged' }
-    & dotnet @apply
-    Assert-Exit 'import --apply'
-}
-
-function Invoke-Import {
-    $csv = [Environment]::ExpandEnvironmentVariables(($Import -replace '^~(?=$|[\\/])', $HOME))
-    if (-not (Test-Path -LiteralPath $csv -PathType Leaf)) { throw "CSV not found: $csv" }
-    $csv = (Resolve-Path -LiteralPath $csv).Path
-    Invoke-ImportStep $csv @() 'Import projects'
-    if ($AssignOwners) {
-        Write-Host 'Owners match the people recorded at sign-in: sign in once as each dev user (owner with name Navin, editor with Shannon''s name) through the chooser, then run again with -Import ... -AssignOwners.'
-        Invoke-ImportStep $csv @('--assign-owners') 'Assign owners'
-    }
-}
-
 function Write-Banner {
     $site = "http://localhost:$Port"
     Write-Host @"
@@ -234,19 +177,16 @@ Assert-LocalOnlyShell
 Set-LocalEnvironment
 try {
     if ($Reset) { Invoke-Reset }
-    # -WhatIf previews the reset only; it must never build, import or start anything.
+    # -WhatIf previews the reset only; it must never build or start anything.
     if ($WhatIfPreference) { return }
-    if ($Import) { Invoke-Import }
-    if (-not $ImportOnly) {
-        Build-Site
-        if ($Analyzer) { Build-AnalyzerPage }
-        Write-Banner
-        # Build with -m:1 first: MSBuild's worker-node socket hangs `dotnet run` inside the Claude sandbox (CLAUDE.md).
-        & dotnet build (Join-Path $repoRoot 'Apps/NashaWeb') -m:1 --nologo -v:q
-        Assert-Exit 'dotnet build'
-        & dotnet run --no-build --project (Join-Path $repoRoot 'Apps/NashaWeb')
-        Assert-Exit 'NashaWeb'
-    }
+    Build-Site
+    if ($Analyzer) { Build-AnalyzerPage }
+    Write-Banner
+    # Build with -m:1 first: MSBuild's worker-node socket hangs `dotnet run` inside the Claude sandbox (CLAUDE.md).
+    & dotnet build (Join-Path $repoRoot 'Apps/NashaWeb') -m:1 --nologo -v:q
+    Assert-Exit 'dotnet build'
+    & dotnet run --no-build --project (Join-Path $repoRoot 'Apps/NashaWeb')
+    Assert-Exit 'NashaWeb'
 }
 finally {
     Restore-Environment

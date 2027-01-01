@@ -35,10 +35,6 @@ public class DomainPurityFacts
     private static readonly Dictionary<string, string> _allowedExceptions =
         new()
         {
-            // StringReader over text already in memory: no file or network access.
-            ["Logbook/Domain/ProjectSheetImport.cs|System.IO"] =
-                "Parses CSV text with StringReader; no I/O.",
-
             // Plain records declared next to IPeopleDirectory (People/Storage);
             // they belong in People/Domain, which is a code move.
             [

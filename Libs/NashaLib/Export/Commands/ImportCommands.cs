@@ -36,7 +36,6 @@ internal static class ImportCommands
 {
     public const string PeopleMapVerb = "people-map";
 
-    // Added to the one `import` command that already has `projects`.
     public static void AddTo(Command import, NashaCli cli)
     {
         ArgumentNullException.ThrowIfNull(import);

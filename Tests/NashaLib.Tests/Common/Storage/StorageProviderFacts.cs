@@ -10,8 +10,7 @@
  * Abstract
  *
  *      Nasha:Storage:Provider: Memory by default in Local, Sqlite only in
- *      Local, Cosmos in Test and Prod, an unknown value refused; and
- *      `import projects --env local` seeding the SQLite file NashaWeb reads.
+ *      Local, Cosmos in Test and Prod, an unknown value refused.
  *
  * Author
  *
@@ -405,120 +404,6 @@ public sealed class StorageProviderFacts : IDisposable
         Assert.Equal(
             ".nasha-data/localdb/nasha.db",
             StorageOptions.DefaultSqlitePath
-        );
-    }
-
-    // The CLI end to end: the same settings NashaApp reads, a CSV on disk, and
-    // a store a new process opens afterwards.
-    [Fact]
-    public async Task ImportProjectsWithLocalAndSqliteSeedsTheFileAFreshStoreReads()
-    {
-        string csv = Path.Combine(_file.Folder, "projects.csv");
-        System.IO.Directory.CreateDirectory(_file.Folder);
-        await File.WriteAllTextAsync(
-            csv,
-            "Date,Task,Priority,Assigned,Status,Notes\n"
-                + "2025-Nov-18,Replace the test hatch,P1,Pat,In progress,started\n"
-                + "2025-Nov-24,Replace the test hatch,P1,Pat,In progress,sealed\n"
-                + "2025-Nov-20,Check the test faucet,P2,Sam,Investigate,\n",
-            CancellationToken.None
-        );
-        FakeConsole console = new(isInputInteractive: false);
-        NashaCli cli = new(environment =>
-        {
-            IConfigurationRoot configuration = new ConfigurationBuilder()
-                .AddInMemoryCollection(
-                    new Dictionary<string, string?>
-                    {
-                        [
-                            $"{StorageOptions.SectionName}:{nameof(StorageOptions.Provider)}"
-                        ] = "Sqlite",
-                        [
-                            $"{StorageOptions.SectionName}:{nameof(StorageOptions.SqlitePath)}"
-                        ] = _file.DatabasePath,
-                        [NashaOptions.EnvironmentKey] = environment.ToString(),
-                    }
-                )
-                .Build();
-            return new ServiceCollection()
-                .AddSingleton<INashaConsole>(console)
-                .AddNashaLib(configuration)
-                // As Program.cs does; Local never asks it for a token.
-                .AddSingleton<Azure.Core.TokenCredential>(
-                    new FakeTokenCredential(
-                        "11111111-1111-1111-1111-111111111111"
-                    )
-                )
-                .AddNashaStorage(configuration)
-                .AddNashaCommands()
-                .AddSingleton(new ServiceIdentity("NashaApp", "1"))
-                .BuildServiceProvider(
-                    new ServiceProviderOptions
-                    {
-                        ValidateOnBuild = true,
-                        ValidateScopes = true,
-                    }
-                );
-        });
-
-        using StringWriter help = new StringWriter();
-        using StringWriter errors = new StringWriter();
-        int exitCode = await cli.InvokeAsync(
-            ["import", "projects", csv, "--env", "local", "--apply"],
-            new InvocationConfiguration
-            {
-                Output = help,
-                Error = errors,
-                ProcessTerminationTimeout = null,
-            },
-            CancellationToken.None
-        );
-
-        Assert.True(
-            exitCode == ExitCodes.Success,
-            console.OutWriter + console.ErrorWriter.ToString() + errors + help
-        );
-        Assert.Contains(
-            "2 projects created",
-            console.OutWriter.ToString(),
-            StringComparison.Ordinal
-        );
-        Assert.True(File.Exists(_file.DatabasePath));
-        using ServiceProvider web = Build("Local", "Sqlite");
-        ILogbookStore store = web.GetRequiredService<ILogbookStore>();
-        IReadOnlyList<Versioned<Project>> projects =
-            await store.ListProjectsAsync(
-                Vessels.Nasha,
-                CancellationToken.None
-            );
-        Assert.Equal(
-            ["Check the test faucet", "Replace the test hatch"],
-            projects
-                .Select(project => project.Value.Title)
-                .Order(StringComparer.Ordinal)
-        );
-        Versioned<Project> hatch = projects.Single(project =>
-            project.Value.Title == "Replace the test hatch"
-        );
-        Assert.Equal(
-            2,
-            (
-                await store.ListNotesAsync(
-                    Vessels.Nasha,
-                    hatch.Value.Id,
-                    CancellationToken.None
-                )
-            )
-                .Value
-                .Count
-        );
-        Assert.Equal(
-            2,
-            (
-                await new SqliteAuditLog(_file.NewDatabase()).ReadAllAsync(
-                    CancellationToken.None
-                )
-            ).Count
         );
     }
 }

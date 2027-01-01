@@ -320,8 +320,8 @@ public static class LogbookIds
     public static string NewId() => Guid.CreateVersion7().ToString("N");
 }
 
-// The sheet importer is not a person: its records carry this fixed actor
-// instead of an object id, and display as "Import".
+// Records written by a one-off verb carry this fixed actor instead of a
+// person's object id, and display as "Import".
 public static class ImportActor
 {
     public const string Id = "import";

@@ -52,7 +52,7 @@ None of them is committed.
 With `NASHA_OWNER_OBJECT_ID` set:
 
 - Bicep grants Cosmos DB Built-in Data Contributor on the `nasha` database (`/dbs/nasha`, not the account).
-- Bicep also grants Storage Blob Data Contributor on the `audit` container (not the account), `principalType` User, so `NashaApp import projects --env prod` works.
+- Bicep also grants Storage Blob Data Contributor on the `audit` container (not the account), `principalType` User, so the `NashaApp logbook` verbs work with `--env prod`.
 - Bicep also grants the Owner Storage Blob Data Reader on the storage account (`ownerExportReaderRole` in `Infra/modules/storage.bicep`), so `NashaApp export --env prod` can read `media`, `raw` and `site` and list the containers. Run the `what-if` and confirm before deploying ([export design section 13](../architecture/export/export-and-backups.md#13-azure-changes-to-confirm)).
 - Bicep also grants the Owner Storage Blob Data Contributor on the `media` and `raw` containers (`ownerMediaRole`, `ownerRawRole`), so `NashaApp import --env prod --apply` can restore files; the import reads the Owner's permissions on those containers (ARM, no test blob) before it writes any document.
 - This closes the gap where both were made by hand.

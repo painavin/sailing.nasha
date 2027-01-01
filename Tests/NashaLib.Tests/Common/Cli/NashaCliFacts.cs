@@ -467,7 +467,7 @@ public class NashaCliFacts
     }
 
     [Fact]
-    public void ImportProjectsOnlyCountsAsWritingWithApply()
+    public void ImportAndTheOneOffVerbsOnlyCountAsWritingWithApply()
     {
         NashaCli cli = new Harness(isInputInteractive: false).Cli;
 
@@ -479,8 +479,6 @@ public class NashaCliFacts
             ).WritesFor(parse);
         }
 
-        Assert.False(Writes("import", "projects", "x.csv"));
-        Assert.True(Writes("import", "projects", "x.csv", "--apply"));
         Assert.True(Writes("import", "x"));
         Assert.True(Writes("import", "files", "x", "--apply"));
         Assert.True(Writes("import", "people-map", "x"));

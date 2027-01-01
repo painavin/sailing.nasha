@@ -1,6 +1,6 @@
 # Developer setup: a Mac from scratch to a local run
 
-> Last updated: 2026-12-31 (the local audit table has a `parent_id` column; earlier: 2026-12-30 (docs review: the site's address `www.svnasha.com`, closed item numbers removed, links and statuses corrected). Earlier: 2026-12-25 (the dev sign-in `email` parameter; the export, import and verify verbs); earlier: 2026-12-21 (the Stats page description; earlier: 2026-12-20, scripts moved to Tests/Scripts; earlier: 2026-12-17; CSharpier owns C# layout; §5b boat registrations and settings; earlier: 2026-12-11; §4 the serverless end-to-end harness, default API stubs and `spec-impact.sh`; earlier: 2026-12-09; §3 trying uploads from the site; §3 photos and PDFs locally, Local data in SQLite and the PowerShell equivalents; §3 Test storage settings and §4 the live Cosmos store facts).)
+> Last updated: 2026-12-31 (the local seed step uses the archive import; the local audit table has a `parent_id` column; earlier: 2026-12-30 (docs review: the site's address `www.svnasha.com`, closed item numbers removed, links and statuses corrected). Earlier: 2026-12-25 (the dev sign-in `email` parameter; the export, import and verify verbs); earlier: 2026-12-21 (the Stats page description; earlier: 2026-12-20, scripts moved to Tests/Scripts; earlier: 2026-12-17; CSharpier owns C# layout; §5b boat registrations and settings; earlier: 2026-12-11; §4 the serverless end-to-end harness, default API stubs and `spec-impact.sh`; earlier: 2026-12-09; §3 trying uploads from the site; §3 photos and PDFs locally, Local data in SQLite and the PowerShell equivalents; §3 Test storage settings and §4 the live Cosmos store facts).)
 > Goes with [tech-stack.md](../architecture/tech-stack.md), which owns the tool choices and versions (§8), the repo layout and ports (§2), and CI (§7). Project rules are in [CLAUDE.md](../../.claude/CLAUDE.md).
 
 This guide gets a Mac from nothing to a running NashaWeb, site dev server and NashaFn, and explains the CI checks.
@@ -106,7 +106,7 @@ NashaWeb runs **no timers**; to run a scheduled job once, use `NashaApp job run 
 
 **One command (PowerShell 7):**
 - [`scripts/run-local.ps1`](../../scripts/run-local.ps1) sets `Nasha__Environment=Local` and `Nasha__Storage__Provider=Sqlite` for that run only (your shell is restored afterwards), builds the site if `dist/` is stale, prints the sign-in URLs and the database path, and starts NashaWeb.
-- `./scripts/run-local.ps1` starts it; `-Import "./.nasha-data/logbook/amnesia-logs.csv"` first imports the CSV (dry run, a Y/N question, then `--apply`; `-ImportOnly` stops there); `-AssignOwners` adds the owner backfill after you have signed in once as each dev user; `-Reset` deletes `.nasha-data/localdb/nasha.db*` (`-WhatIf` previews); `-BuildSite`, `-Port` and `-Force` do what they say.
+- `./scripts/run-local.ps1` starts it; `-Reset` deletes `.nasha-data/localdb/nasha.db*` (`-WhatIf` previews); `-BuildSite`, `-Port` and `-Force` do what they say.
 - It refuses to run when `Nasha__Environment` is Test or Prod, and unsets the Cosmos and blob endpoints for the run.
 - `Get-Help ./scripts/run-local.ps1 -Full` lists everything.
 
@@ -127,12 +127,12 @@ The provider values and defaults are in [storage §1](../architecture/common/sto
 - **Where:** `.nasha-data/localdb/nasha.db` under the repo root (gitignored), whatever folder you start from, so both programs open the same file; plus `nasha.db-wal` and `nasha.db-shm` while it's open.
   - Change it with `Nasha__Storage__SqlitePath` (relative paths are under the repo root).
 - **Run it:** the VS Code launch configuration **NashaWeb (SQLite)**, or the bash and PowerShell commands below.
-- **Seed it:** `NashaApp import projects <file.csv> --env local --apply` with the same setting writes the projects, notes and audit entries into that file, and NashaWeb shows them ([import guide](import-projects.md)).
+- **Seed it:** `NashaApp import <archive-folder> --env local --apply` with the same setting writes an exported archive into that file, and NashaWeb shows it ([export and backups](../architecture/export/export-and-backups.md)).
   - Dev sign-in records each sample user in the people list, as in Azure.
-- **Status migration:** `NashaApp logbook migrate-statuses [--apply] --env local` rewrites projects stored as `InProgress` or `Testing` as `Active` in that file ([import guide](import-projects.md)); a local file that still holds them fails on read until it has been run.
+- **Status migration:** `NashaApp logbook migrate-statuses [--apply] --env local` rewrites projects stored as `InProgress` or `Testing` as `Active` in that file ([logbook maintenance guide](logbook-maintenance.md)); a local file that still holds them fails on read until it has been run.
   - Try it on a copy of the file, pointed at with `Nasha__Storage__SqlitePath`.
-- **People:** `NashaApp logbook people --env local` lists them and `NashaApp logbook retire-person --person <email> [--apply] --env local` marks one as former ([import guide](import-projects.md#retiring-a-person-logbook-retire-person-and-logbook-people)); try both on a copy of the file.
-- **Logbook check:** `NashaApp logbook verify --env local` is a read-only consistency report over that file ([import guide](import-projects.md#checking-the-logbook-logbook-verify)).
+- **People:** `NashaApp logbook people --env local` lists them and `NashaApp logbook retire-person --person <email> [--apply] --env local` marks one as former ([logbook maintenance guide](logbook-maintenance.md#retiring-a-person-logbook-retire-person-and-logbook-people)); try both on a copy of the file.
+- **Logbook check:** `NashaApp logbook verify --env local` is a read-only consistency report over that file ([logbook maintenance guide](logbook-maintenance.md#checking-the-logbook-logbook-verify)).
 - **Audit search:** the local `audit_log` table has a `parent_id` column and indexes since 2026-12-31; a file made before that fails on the first audit write, so delete it (below) once. `GET /api/audit` and the `search_audit_log` tool then search that table as the Owner ([audit search](../architecture/common/audit-search.md)); the Cosmos index and `NashaApp audit reindex` exist only in Test and Prod.
 - **Wipe it:** stop NashaWeb, then delete the file (below). It's recreated empty on the next start.
 - **What it can't prove:** Cosmos request charges (RU) and throttling (429), the indexing policy and the composite index, the exact ETag format (SQLite's is a random quoted GUID), partition behaviour, and Azure latency.
@@ -141,7 +141,6 @@ The provider values and defaults are in [storage §1](../architecture/common/sto
 
 ```bash
 Nasha__Environment=Local Nasha__Storage__Provider=Sqlite dotnet run --project Apps/NashaWeb
-Nasha__Storage__Provider=Sqlite dotnet run --project Apps/NashaApp -- import projects ~/sheet.csv --env local --apply
 rm -f .nasha-data/localdb/nasha.db*       # wipe
 ```
 A database made before the GPS fix rename (2026-12-11) keeps an unused old `fixes` table and its old GPS fixes are not read: wipe it as above and reimport with `NashaApp tracking import-garmin --apply`.
@@ -152,10 +151,9 @@ A database made before the GPS fix rename (2026-12-11) keeps an unused old `fixe
 $env:Nasha__Environment = "Local"
 $env:Nasha__Storage__Provider = "Sqlite"
 dotnet run --project Apps/NashaWeb
-dotnet run --project Apps/NashaApp -- import projects ~/sheet.csv --env local --apply
 Remove-Item .nasha-data/localdb/nasha.db* -ErrorAction SilentlyContinue   # wipe, with NashaWeb stopped
 
-# Production import ([import guide](import-projects.md)); the endpoints are your Cosmos and blob account endpoints
+# Production NashaApp verbs ([logbook maintenance guide](logbook-maintenance.md)); the endpoints are your Cosmos and blob account endpoints
 $env:NASHA_OWNER_OBJECT_ID = az ad signed-in-user show --query id -o tsv
 $env:Nasha__Storage__CosmosEndpoint = "https://<cosmos-account>.documents.azure.com:443/"
 $env:Nasha__Storage__BlobEndpoint = "https://<storage-account>.blob.core.windows.net/"

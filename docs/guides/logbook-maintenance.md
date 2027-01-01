@@ -1,142 +1,18 @@
-# Importing the old projects sheet
+# Logbook maintenance verbs
 
-> Last updated: 2026-12-20 (check 2 knows the setting and test-alarm documents; one-off `import projects` plus the `logbook` verbs `carry-over-costs`, `migrate-statuses`, `verify`, `clean-pending`, `reassign-person`, `retire-person` and `people`, each with its own section). A one-off: delete this guide and the verb once the import has been run in production and checked.
+> Last updated: 2026-12-31 (the guide is now only the `logbook` verbs `carry-over-costs`, `migrate-statuses`, `verify`, `clean-pending`, `reassign-person`, `retire-person` and `people`, each with its own section).
 > Part of project tracking ([architecture §8](../architecture/logbook/logbook.md)).
-> Code: `Libs/NashaLib/Logbook/Commands/ImportProjectsCommand.cs` (the verb) and `Libs/NashaLib/Logbook/Domain/ProjectSheetImport.cs` (the pure mapping).
+> Code: `Libs/NashaLib/Logbook/Commands/`.
 
-## Usage
+## Running a verb
 
-```bash
-NashaApp import projects <file.csv> [--apply] [--skip-flagged] [--all] [--ids] [--assign-owners] [--vessel nasha] [--env local|test|prod]
-```
-
-- **Dry run by default.** It prints:
-  - a summary (rows, projects, notes, flagged);
-  - counts by status and priority;
-  - how each sheet name matched the people list;
-  - a one-line-per-project table of every project in file order (created day in the boat's time zone, status, priority, note count, name cut to the terminal width, 100 columns when there is none);
-  - and a block of flagged rows.
-
-  It writes nothing and reads no store.
-  Plain text only, so redirects stay clean.
-- `--all` prints each project's notes under its line (date, then the body wrapped to the terminal width); `--ids` adds the project and note ids, hidden otherwise.
-- `--apply` writes through `ILogbookStore` with the same `LogbookRules` as the API, and appends one audit entry per project touched (actor `import`).
-  If any row is flagged, `--apply` refuses; `--skip-flagged` leaves the flagged projects out and imports the rest.
-- **Safe to run twice.** Project and note ids are SHA-256 hashes of the vessel, the normalised task name and the row's date, status and text, so a second `--apply` creates nothing new.
-  An existing project is never changed; only its missing notes are added (audited as `project.update`).
-- **`--assign-owners` backfills each project's owner.** It imports nothing: for projects that already exist and have no `assignedTo`, it sets it from the sheet's Assigned column, matched by first name exactly as the summary line does (one match only; none and several are left alone and reported with the reason).
-  Dry run first: it prints these counts:
-  - how many projects would be assigned;
-  - how many already have an owner;
-  - how many aren't imported yet;
-  - how many have no name in the sheet;
-  - how many are unmatched (by name, with why).
-
-  `--apply` writes each with the project's If-Match and appends one `project.update` audit entry (fields `assignedTo`, actor `import`) per project changed. It never overwrites an existing owner, so hand edits survive, never creates or changes anything else (the project's updated time is left as it was, so Recently updated doesn't reorder), and a second run finds nothing to do.
-
-  Project ids and the task normalisation are unchanged. Flagged rows don't block it; flagged projects are simply not backfilled.
+- **Dry run by default.** A verb that can write does nothing without `--apply`.
 - `--env prod` asks you to type `prod` first (a dry run too). NashaApp signs in with the Azure CLI (`AzureCliCredential`, your own `az login`; one registration in `Apps/NashaApp/Program.cs` shared by the guard and the Cosmos and Blob clients), so `az` must be installed and signed in.
   - Only **`--apply`** also checks the sign-in: after the prompt, the guard reads the `oid` of your token and compares it with `NASHA_OWNER_OBJECT_ID`; a missing variable, a different identity or an unreadable token refuses the run, and neither id is printed.
   - Set it in your shell, never in the repo: `export NASHA_OWNER_OBJECT_ID=$(az ad signed-in-user show --query id -o tsv)`.
-- Production import needs two data roles for your own sign-in: Cosmos DB Built-in Data Contributor on the `nasha` database, and Storage Blob Data Contributor on the `audit` container.
+- Production needs two data roles for your own sign-in: Cosmos DB Built-in Data Contributor on the `nasha` database, and Storage Blob Data Contributor on the `audit` container.
   Bicep grants both when `NASHA_OWNER_OBJECT_ID` is set at deploy time ([deploy runbook §3](deploy.md#3-inputs-that-never-go-in-git)).
-- Slow steps print a progress line first (`Checking your Azure sign-in...`, `Reading the people list...`, then `Done.`).
-  - Getting the token and reading the people list each give up after 30 seconds with a message saying what to check (`az login`, the role assignments on the Cosmos account, the endpoints).
-  - Test and prod need `Nasha__Storage__CosmosEndpoint` and `Nasha__Storage__BlobEndpoint` in the environment (`StorageOptions`). Local uses an empty in-memory store, so a Local run is a dry run in effect, unless `Nasha__Storage__Provider=Sqlite`: then `--env local --apply` writes `.nasha-data/localdb/nasha.db`, which NashaWeb shows ([dev-setup §3](dev-setup.md#local-data-in-sqlite)).
-  - `scripts/run-local.ps1 -Import <csv>` does the dry run, the question and the apply against that file for you ([dev-setup §3](dev-setup.md#nashaweb-built-site-and-api-in-one-process)).
-- The file path may start with `~` or use `$VAR` / `${VAR}` (an unset variable is left as typed); it is made absolute from the current directory (`CliPaths`), and "File not found" names the expanded path.
-- The CSV stays outside the repo and is never committed.
-
-Sample (made-up data):
-
-```text
-Dry run summary
-  Rows      3
-  Projects  2
-  Notes     3
-  Flagged   0
-
-By status
-  Complete  1
-  Planned   1
-
-By priority
-  High    1
-  Normal  1
-
-Assigned in the sheet: Navin (no match), Shannon (no match)
-
-Created     Status    Priority  Notes  Name
-2025-11-18  Complete  High          2  Fix the hatch latch
-2025-11-20  Planned   Normal        1  New faucet
-
-2 projects, 3 notes
-
-Flagged rows
-No flagged rows.
-
-Dry run: nothing was written. Add --apply to write.
-```
-
-Backfilling owners on projects that were imported earlier (dry run first, then the same command with `--apply`):
-
-```bash
-export NASHA_OWNER_OBJECT_ID=$(az ad signed-in-user show --query id -o tsv)
-dotnet run --project Apps/NashaApp -- import projects ~/sheet.csv --assign-owners --env prod
-dotnet run --project Apps/NashaApp -- import projects ~/sheet.csv --assign-owners --apply --env prod
-```
-
-```powershell
-$env:NASHA_OWNER_OBJECT_ID = az ad signed-in-user show --query id -o tsv
-dotnet run --project Apps/NashaApp -- import projects ~/sheet.csv --assign-owners --env prod
-dotnet run --project Apps/NashaApp -- import projects ~/sheet.csv --assign-owners --apply --env prod
-```
-
-```text
-Dry run: owner backfill
-  Would assign           1
-  Already have an owner  0
-  Not imported yet       0
-  No name in the sheet   0
-  Unmatched              1
-  Unmatched: 'Shannon' on 1 project(s): ambiguous by first name among the recorded people.
-Dry run: nothing was written. Add --apply to write.
-```
-
-## Mapping
-
-The sheet's header is `Date,Task,Priority,Assigned,Status,Notes`, read with CsvHelper (quotes, doubled quotes and embedded newlines; a BOM is ignored).
-
-| Sheet | Becomes |
-|---|---|
-| Each distinct Task (every run of whitespace, newlines and tabs included, becomes one space, then trimmed; compared case-insensitively) | One project, and the project id is hashed from that normalised name, so it must never change after the first `--apply`. Title is the normalised text as first written; category `Imported` (`LogbookOptions.ImportedCategory`, in the default categories) |
-| Each row | One note on that project; the text is the Notes column, or `Status: <sheet status>` when it is empty |
-| Date, e.g. `2025-Nov-18` | Noon in the boat's time zone (`LogbookOptions.BoatTimeZone`), stored as UTC: the note's date. Further rows of a project on the same date get +1 second each, in file order, so they list in file order |
-| Earliest and latest row dates | Project `CreatedAt` and `UpdatedAt` |
-| Status of the latest-dated row (a later row in the file wins a tie) | Project status, below |
-| Priority of that same row | Project priority, below; the first note starts with `Priority in the sheet: P1` |
-| Assigned | The first note gets `Assigned in the sheet: Shannon`. The summary also says whether each name matched one person in the people list, none, or several (see the notes below the table). The import itself sets no owner; `--assign-owners` (below) does that afterwards |
-| (author) | Fixed actor `import`, shown as `Import` (`ImportActor`) |
-
-Notes on the rows above:
-
-- **Assigned:** the sheet name against the first word of the display name, split on space, dot, underscore, hyphen or plus, case-insensitive: `navin.pai` and `Navin Pai` both match Navin.
-
-| Sheet status | Project status |
-|---|---|
-| Completed | Complete |
-| In progress | Active |
-| Scheduled, Investigate | Planned |
-| Parts Ordered, Parts Available, Looking for Parts | Blocked, with the reason `Parts ordered`, `Parts available`, `Looking for parts` |
-
-| Sheet priority | Project priority |
-|---|---|
-| P0, P1 | High |
-| P2, P3 | Normal |
-| P4 | Low |
-
-**Flagged, never guessed:** an unknown status or priority on any row, a date that isn't `yyyy-MMM-dd`, a row with no task, or a project that fails `LogbookRules` (for example a note over the length limit).
-A flagged row's whole project is left out.
+- Test and prod need `Nasha__Storage__CosmosEndpoint` and `Nasha__Storage__BlobEndpoint` in the environment (`StorageOptions`). Local uses an empty in-memory store, so a Local run reads nothing, unless `Nasha__Storage__Provider=Sqlite`: then `--env local --apply` writes `.nasha-data/localdb/nasha.db`, which NashaWeb shows ([dev-setup §3](dev-setup.md#local-data-in-sqlite)).
 
 ## Carrying over the old actual costs
 
@@ -156,7 +32,7 @@ NashaApp logbook carry-over-costs [--apply] [--vessel nasha] [--env local|test|p
   - Projects whose stored cost is zero or null are cleaned without a note.
 - **Safe to run twice**, and after an interruption: a note that exists is not added again and the project is still cleaned.
   A project without the legacy property is never touched.
-- Locally it needs `Nasha__Storage__Provider=Sqlite` (the memory store has nothing to read); `--env prod` asks you to type `prod`, signs in with the Azure CLI and checks `NASHA_OWNER_OBJECT_ID` exactly like the import above.
+- Locally it needs `Nasha__Storage__Provider=Sqlite` (the memory store has nothing to read); `--env prod` asks you to type `prod`, signs in with the Azure CLI and checks `NASHA_OWNER_OBJECT_ID` as in [Running a verb](#running-a-verb).
 - It is not in `scripts/run-local.ps1`.
 
 ```bash
@@ -199,7 +75,7 @@ NashaApp logbook migrate-statuses [--apply] [--vessel nasha] [--env local|test|p
 - `--apply` rewrites each legacy project as `Active` (If-Match), keeps the project's updated stamp so "Recently updated" doesn't reorder, and appends one audit entry per project (actor `import`, changed field `status`).
   Notes, tasks and everything else are untouched.
 - **Safe to run twice**: a project already `Active` is skipped, so a rerun changes nothing and its dry run shows zeros.
-- Locally it needs `Nasha__Storage__Provider=Sqlite`; `--env prod` asks you to type `prod`, signs in with the Azure CLI and checks `NASHA_OWNER_OBJECT_ID` exactly like the import above.
+- Locally it needs `Nasha__Storage__Provider=Sqlite`; `--env prod` asks you to type `prod`, signs in with the Azure CLI and checks `NASHA_OWNER_OBJECT_ID` as in [Running a verb](#running-a-verb).
 - **Order:** dry run, then `--apply`; `logbook verify` check 1 then passes.
   Run it before `carry-over-costs` on an old copy, which reads projects through the typed store.
 
@@ -236,7 +112,7 @@ Delete this section and the verb once no old local database or restore can still
 ## Checking the logbook (`logbook verify`)
 
 A read-only report on the stored logbook documents.
-It has no `--apply` and never writes (not even an audit entry); run it after the import, after the two migrations above, and whenever the data looks odd.
+It has no `--apply` and never writes (not even an audit entry); run it after the two migrations above, and whenever the data looks odd.
 Code: `Libs/NashaLib/Logbook/Commands/VerifyCommand.cs` (the verb) and `Libs/NashaLib/Logbook/Domain/VerifyRules.cs` (the pure checks).
 
 ```bash
@@ -263,7 +139,7 @@ Person ids are object ids, so keep a pasted report out of the repo.
   `--env prod` asks you to type `prod` and signs in with the Azure CLI, like the other verbs.
   Being read-only it skips the owner-identity check that `--apply` runs need.
 - Limit: Cosmos documents with no `vesselId` at all sit in a different partition and can't be listed by this query; check 2 catches a wrong `vesselId` and a wrong type, not a missing partition key.
-- A project that was imported as Complete has no `completedDate` (the importer doesn't set one), so check 7 counts it in an informational line (never a problem): the app reads the completion time as the last update.
+- A Complete project written by the `import` actor has no `completedDate`, so check 7 counts it in an informational line (never a problem): the app reads the completion time as the last update.
 
 ```bash
 export Nasha__Storage__Provider=Sqlite

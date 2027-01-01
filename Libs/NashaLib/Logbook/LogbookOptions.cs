@@ -37,10 +37,6 @@ public sealed class LogbookOptions
 {
     public const string SectionName = NashaOptions.SectionName + ":Logbook";
 
-    // The category the one-off sheet import gives every project
-    // (`NashaApp import projects`).
-    public const string ImportedCategory = "Imported";
-
     // PLACEHOLDER categories for Navin to edit.
     public static readonly IReadOnlyList<string> DefaultCategories =
     [
@@ -57,7 +53,7 @@ public sealed class LogbookOptions
         "Appliance",
         "Tender",
         "Miscellaneous",
-        ImportedCategory,
+        "Livability",
     ];
 
     // App role values (RoleRules site names): whoever holds one can be assigned
@@ -91,16 +87,8 @@ public sealed class LogbookOptions
     // The "remind me before" days of a job that sets none.
     public int RemindDays { get; set; } = DefaultRemindDays;
 
-    // A stored list keeps "Imported", so projects from the sheet import stay
-    // valid whatever the owner removes.
     public IReadOnlyList<string> EffectiveCategories =>
-        Categories.Count == 0 ? DefaultCategories
-        : Categories.Contains(
-            ImportedCategory,
-            StringComparer.OrdinalIgnoreCase
-        )
-            ? Categories
-        : [.. Categories, ImportedCategory];
+        Categories.Count == 0 ? DefaultCategories : Categories;
 
     public IReadOnlyList<string> EffectiveAssignableRoles =>
         AssignableRoles.Count > 0 ? AssignableRoles : DefaultAssignableRoles;

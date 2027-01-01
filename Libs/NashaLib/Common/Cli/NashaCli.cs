@@ -171,19 +171,15 @@ public sealed class NashaCli
         root.Options.Remove(root.Options.OfType<VersionOption>().Single());
 
         root.Subcommands.Add(VersionCommand.Build(this));
-        root.Subcommands.Add(ImportProjectsCommand.Build(this));
         root.Subcommands.Add(LogbookCommands.Build(this));
         root.Subcommands.Add(AuditCommands.Build(this));
         root.Subcommands.Add(UsersCommands.Build(this));
         root.Subcommands.Add(TrackingCommands.Build(this));
         root.Subcommands.Add(SettingsCommands.Build(this));
         root.Subcommands.Add(ExportCommands.Build(this));
-        ImportCommands.AddTo(
-            root.Subcommands.Single(command =>
-                command.Name == ImportProjectsCommand.Name
-            ),
-            this
-        );
+        Command import = new("import", "Import an archive.");
+        ImportCommands.AddTo(import, this);
+        root.Subcommands.Add(import);
         root.Subcommands.Add(ArchiveVerifyCommands.Build(this));
         return root;
     }

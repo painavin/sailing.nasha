@@ -152,7 +152,7 @@ Tests: `Tests/NashaLib.Tests/Logbook/` and `Hosts/`, including:
 - **Blocked:** a project with status `Blocked` must say why in `blockedReason` (waiting for parts, a rigger, the weather); any other status has none: a `blockedReason` of `""` is accepted and stored as `null`, anything else is a 400.
   Other optional text (`description`, a task's `notes` and `assignedTo`) is stored as `null` when sent empty.
 - **Categories** come from `Nasha:Logbook:Categories` (`LogbookOptions`) and match exactly (case-sensitive).
-  - The defaults, when nothing is configured, are Electrical, Plumbing, Rigging, Engines, Electronics, Hull, Interior, Safety, Housekeeping, Exterior, Appliance, Tender, Miscellaneous and Imported (`LogbookOptions.DefaultCategories`, placeholders for Navin to edit).
+  - The defaults, when nothing is configured, are Electrical, Plumbing, Rigging, Engines, Electronics, Hull, Interior, Safety, Housekeeping, Exterior, Appliance, Tender, Miscellaneous and Livability (`LogbookOptions.DefaultCategories`, placeholders for Navin to edit).
   - Money's `currency` is a three-letter upper-case ISO 4217 code (`USD` by default), and budget and cost can't be negative.
 
 ## 5. Project notes, what a project spent, note authors
@@ -169,7 +169,7 @@ Tests: `Tests/NashaLib.Tests/Logbook/` and `Hosts/`, including:
 - **What a project spent** is not stored: `money.spent` is the sum of all the project's notes' costs (a missing cost counts as nothing; `null` when no note has one, which the site shows as $0).
   - It is computed on read from the `NoteTallies` projection (`projectId`, `attachments`, `cost` of the shown projects' notes; `NoteTally.Cost`), so the list and the detail get it with no extra query, and the dashboard reads one such projection over the open and panel projects (Crew skip it).
   - The same projection serves Cosmos, SQLite and memory.
-  - `ProjectMoney` stores only `budget` and `currency`; an old document's `money.actualCost` is ignored on read and dropped the next time the project is written, a client's `actualCost` or `spent` in a request is ignored, and `NashaApp logbook carry-over-costs` ([import guide](../../guides/import-projects.md)) turns existing ones into notes.
+  - `ProjectMoney` stores only `budget` and `currency`; an old document's `money.actualCost` is ignored on read and dropped the next time the project is written, a client's `actualCost` or `spent` in a request is ignored, and `NashaApp logbook carry-over-costs` ([logbook maintenance guide](../../guides/logbook-maintenance.md)) turns existing ones into notes.
 - **Note authors:** the note stores the author's object id (`stamp.createdBy`) and whether they wrote it as Owner or Editor (`authorRole`).
   - Responses carry `authorName`: the author's display name from the people list, by object id (compared as object ids, so case and GUID format don't matter); once the list no longer has them, "Owner" or "Editor" from `authorRole`.
   - `authorRole` is Owner for a caller with the Owner role, else Editor.
@@ -183,7 +183,7 @@ Tests: `Tests/NashaLib.Tests/Logbook/` and `Hosts/`, including:
   - `Active` was `InProgress` and `Testing` was retired: testing is a task, and the project's creator completes it when the testing task is done.
   - The compatibility window is gone: the stores read a stored status strictly, so a document still holding `InProgress`, `Testing` or any unknown name fails loudly on read, and a status filter matches exactly the names it lists.
   - The API accepts only the five names (`status` or `view=InProgress|Testing` is a 400).
-  - Run `NashaApp logbook verify` (check 1 reports retired and unknown names) and, for a local database or a restore that predates the rename, `NashaApp logbook migrate-statuses` ([import guide](../../guides/import-projects.md)), which rewrites the raw documents.
+  - Run `NashaApp logbook verify` (check 1 reports retired and unknown names) and, for a local database or a restore that predates the rename, `NashaApp logbook migrate-statuses` ([logbook maintenance guide](../../guides/logbook-maintenance.md)), which rewrites the raw documents.
 - **The project list in sections (the site uses the views below).**
   - `GET projects` without `view` still returns five sections, and `?section=` pages one.
   - Every project is in exactly one, so the page never shows one twice and the totals add up to the project count.

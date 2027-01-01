@@ -160,7 +160,7 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 
 | Setting | Key | Kind | Default | Range or choices | Unit | Status | Who may edit | What it does | Used by | Notes | Design |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| <a id="nasha-logbook-categories"></a>Project categories | `Nasha:Logbook:Categories` | Value | Electrical, Plumbing, Rigging, Engines, Electronics, Hull, Interior, Safety, Housekeeping, Exterior, Appliance, Tender, Miscellaneous, Imported | up to 100 items | - | Wired | Owner | The list people pick from. "Imported" is kept for imported projects. | LogbookApi | - | LogbookOptions.Categories; logbook/logbook.md section 1 |
+| <a id="nasha-logbook-categories"></a>Project categories | `Nasha:Logbook:Categories` | Value | Electrical, Plumbing, Rigging, Engines, Electronics, Hull, Interior, Safety, Housekeeping, Exterior, Appliance, Tender, Miscellaneous, Livability | up to 100 items | - | Wired | Owner | The list people pick from. | LogbookApi | - | LogbookOptions.Categories; logbook/logbook.md section 1 |
 
 ### People
 

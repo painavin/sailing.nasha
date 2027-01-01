@@ -301,4 +301,63 @@ public sealed class ExportImportRoundTripFacts
             Directory.Delete(root, recursive: true);
         }
     }
+
+    // Documents go in by SQL and the archive path never calls LogbookRules,
+    // so a category outside the current list must survive unchanged.
+    [Theory]
+    [InlineData("Retired category")]
+    [InlineData("Livability")]
+    public async Task AProjectKeepsItsCategoryWhateverTheCurrentCategoryList(
+        string category
+    )
+    {
+        Assert.DoesNotContain(
+            "Retired category",
+            new LogbookOptions().EffectiveCategories
+        );
+        string root = Path.Combine(
+            Path.GetTempPath(),
+            $"nasha-trip-{Guid.NewGuid():N}"
+        );
+        Directory.CreateDirectory(root);
+        try
+        {
+            JsonObject original = ProjectDoc();
+            original["category"] = category;
+            original["description"] = "Check the chafe";
+            string id = (string)original["id"]!;
+            using ServiceProvider source = Build(
+                Path.Combine(root, "a"),
+                new FakeConsole(true)
+            );
+            await InsertAsync(source, original);
+            await InsertAsync(source, PersonDoc());
+            string archive = Path.Combine(root, "archive");
+            ExportHarness.Succeeded(
+                await source
+                    .GetRequiredService<ExportCommand>()
+                    .RunAsync(ArchivePartNames.Documents, archive, false, None)
+            );
+
+            FakeConsole console = new(true);
+            using ServiceProvider target = Build(
+                Path.Combine(root, "b"),
+                console
+            );
+            Result imported = await target
+                .GetRequiredService<ImportCommand>()
+                .RunAsync([archive], Options(true), None);
+            Assert.True(imported.IsSuccess, console.OutWriter.ToString());
+
+            JsonObject arrived = JsonNode
+                .Parse((await BodyAsync(target, id))!)!
+                .AsObject();
+            Assert.Equal(category, (string?)arrived["category"]);
+            Assert.True(JsonNode.DeepEquals(original, arrived));
+        }
+        finally
+        {
+            Directory.Delete(root, recursive: true);
+        }
+    }
 }

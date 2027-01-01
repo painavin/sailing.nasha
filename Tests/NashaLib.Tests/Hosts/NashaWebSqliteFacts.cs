@@ -9,9 +9,8 @@
  *
  * Abstract
  *
- *      NashaWeb in Local with Nasha:Storage:Provider=Sqlite shows what
- *      `NashaApp import projects --env local --apply` wrote to the same file,
- *      and dev sign-in records its users in that file's people list.
+ *      NashaWeb in Local with Nasha:Storage:Provider=Sqlite shows the
+ *      projects already in the same file, and dev sign-in records its users in that file's people list.
  *
  * Author
  *
@@ -70,18 +69,41 @@ public sealed class NashaWebSqliteFacts : IDisposable
             .AddNashaCommands()
             .BuildServiceProvider();
 
-        Result result = await services
-            .GetRequiredService<ImportProjectsCommand>()
-            .RunTextAsync(
-                "Date,Task,Priority,Assigned,Status,Notes\n2025-Nov-18,Replace the demo hatch,P1,Pat,In progress,started\n2025-Nov-20,Check the demo faucet,P2,Sam,Investigate,\n",
-                new ImportProjectsOptions("demo.csv") { Apply = true },
+        ILogbookStore store = services.GetRequiredService<ILogbookStore>();
+        DateTimeOffset now = DateTimeOffset.Parse("2025-11-18T12:00:00Z");
+        AuditStamp stamp = new("seed", now, "seed", now);
+        foreach (
+            (string title, ProjectStatus status) in new[]
+            {
+                ("Replace the demo hatch", ProjectStatus.Active),
+                ("Check the demo faucet", ProjectStatus.Planned),
+            }
+        )
+        {
+            Result<Versioned<Project>> created = await store.CreateProjectAsync(
+                new Project(
+                    LogbookIds.NewId(),
+                    Vessels.Nasha,
+                    title,
+                    null,
+                    "Rigging",
+                    ProjectPriority.Normal,
+                    status,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    stamp
+                ),
                 CancellationToken.None
             );
-        Assert.True(result.IsSuccess, result.Error?.Message);
+            Assert.True(created.IsSuccess, created.Error?.Message);
+        }
     }
 
     [Fact]
-    public async Task NashaWebListsTheImportedProjectsAndRecordsTheDevSignIn()
+    public async Task NashaWebListsTheSeededProjectsAndRecordsTheDevSignIn()
     {
         await SeedAsync();
         Result<WebApplication> built = NashaWeb.Program.TryBuild(

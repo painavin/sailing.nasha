@@ -46,7 +46,6 @@ public static class NashaCommandServices
         // Each verb's action resolves its verb class by type
         // (NashaCli.SetVerbAction).
         services.AddTransient<VersionCommand>();
-        services.AddTransient<ImportProjectsCommand>();
         services.AddTransient<CarryOverCostsCommand>();
         services.AddTransient<CleanPendingCommand>();
         services.AddTransient<OrphanScanner>();

@@ -122,7 +122,7 @@ Examples of NashaApp verbs:
      - A missing or unknown value also refuses: `NashaEnvironment` has no zero value and is parsed by name only.
    - NashaApp commands that touch production need `--env prod`, Navin's own Azure sign-in with Azure permissions (no keys), and an interactive confirmation.
      - The confirmation is `Libs/NashaLib/Common/Cli/ProductionGuard.cs`, and redirected input is refused.
-     - A verb registered with `writes: true` (today `import projects`, only with `--apply`) also checks, on Prod, after the typed prompt, that the Azure sign-in's `oid` equals `NASHA_OWNER_OBJECT_ID` (a local sanity check, never printed; Azure RBAC is the real authorization; see [import-projects](../guides/import-projects.md)).
+     - A verb registered with `writes: true` (for example `logbook migrate-statuses`, only with `--apply`) also checks, on Prod, after the typed prompt, that the Azure sign-in's `oid` equals `NASHA_OWNER_OBJECT_ID` (a local sanity check, never printed; Azure RBAC is the real authorization; see [logbook maintenance](../guides/logbook-maintenance.md)).
      - Roles are Entra app roles held in Entra; `NashaApp users` is only a front end to Entra for them, never a store of its own.
      - Its verbs name no `--env`: they act on the real svnasha tenant with the Owner's own Azure CLI sign-in in a separate profile folder.
    - **How every verb gets the guard:**

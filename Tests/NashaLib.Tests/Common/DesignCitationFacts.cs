@@ -60,13 +60,6 @@ public sealed partial class DesignCitationFacts
         "Tests/NashaLib.Tests/Common/DesignCitationFacts.cs",
     ];
 
-    // The import sheet's own priority column (P1 to P4) is data, not a
-    // requirement.
-    private static readonly string[] _idSkipFiles =
-    [
-        "docs/guides/import-projects.md",
-    ];
-
     private static readonly string[] _extensions =
     [
         ".cs",
@@ -360,10 +353,6 @@ public sealed partial class DesignCitationFacts
         foreach ((string relative, string[] lines) in Scanned(root))
         {
             bool markdown = relative.EndsWith(".md", StringComparison.Ordinal);
-            bool idsAllowed = _idSkipFiles.Contains(
-                relative,
-                StringComparer.Ordinal
-            );
             for (int lineIdx = 0; lineIdx < lines.Length; lineIdx++)
             {
                 string line = lines[lineIdx];
@@ -381,7 +370,7 @@ public sealed partial class DesignCitationFacts
                     || trimmed.StartsWith("{/*", StringComparison.Ordinal);
                 if (
                     RetiredCitation().IsMatch(line)
-                    || (prose && !idsAllowed && RequirementId().IsMatch(line))
+                    || (prose && RequirementId().IsMatch(line))
                 )
                 {
                     found.Add(

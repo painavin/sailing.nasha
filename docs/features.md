@@ -356,7 +356,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
   - Testing is a task, not a project status, and `InProgress` is called `Active` (2026-12-09): production had nothing to migrate, so a tolerance for the old names would only hide bad data; every store reads a stored status strictly; rejected keeping Testing, a compatibility window, accepting old words from old clients, a change-feed migration.
   - Web links (2026-12-09): Navin wants how-to videos and manuals next to the work, without uploads and without tracking visitors who never press Play; the only third-party origin the site allows is `youtube-nocookie.com`.
   - Empty note text with an attachment, and `logbook verify` not treating a Complete project without a completed date as a problem, are conveniences (2026-12-09).
-- **Design:** [logbook](architecture/logbook/logbook.md), [site-design, logbook pages](architecture/site/site-design.md#8-logbook-pages), runbook-style guide [import projects](guides/import-projects.md).
+- **Design:** [logbook](architecture/logbook/logbook.md), [site-design, logbook pages](architecture/site/site-design.md#8-logbook-pages), runbook-style guide [logbook maintenance verbs](guides/logbook-maintenance.md).
 - **Code:**
 
   ```text
@@ -373,7 +373,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 - **What:** **Dashboard:** active, planned, blocked, completed, high-priority and recently updated projects (later also upcoming and overdue maintenance, active alarms and boat status).
   - The landing page is one list pane with seven count tiles, paged by the server with exact totals and an opaque cursor; the tiles filter the pane; Cancelled is a count-only panel.
   - **Search** across projects, tasks, logs, documents and notes; results come only from areas the person's role can see. Search reads note text, matches every word across a project, its tasks and its notes, never reads Money, and returns every match.
-- **Why:** One list pane (2026-12-09): Navin asked that 92 imported projects not all load every time, with accurate counts and endless scroll.
+- **Why:** One list pane (2026-12-09): Navin asked that 92 projects not all load every time, with accurate counts and endless scroll.
   - Rejected: a stacked layout of sections, a single list loading everything, keyset paging with composite indexes (breaks until the index is deployed), counters on the project document (can drift between two writes), a server-side person filter, one request per section merged in the browser, a Show select beside the tiles, adding Cancelled to the Completed tile.
   - Search (2026-12-12): at this boat's size it is the simplest thing certainly the same in every store; rejected per-word `CONTAINS` queries, a search index now, searching Money so Editors can find "$400" (a probe for hidden data).
 - **Design:** [logbook](architecture/logbook/logbook.md), [site-design, logbook pages](architecture/site/site-design.md#8-logbook-pages).

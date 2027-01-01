@@ -1,7 +1,7 @@
 # People
 
 > Feature: [People administration](../../features.md#people-administration), [Roles and area access](../../features.md#roles-and-area-access), [Sign-in and account](../../features.md#sign-in-and-account).
-> Last updated: 2026-12-30 (the registration lists the callbacks of both domains; docs review: the site's address `www.svnasha.com`, closed item numbers removed, links and statuses corrected). Earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; earlier: 2026-12-15. The people part of the logbook API (moved from `architecture.md` section 8), plus how people are administered. Roles themselves are Entra app roles: [people, security model](../people/people.md#5-sign-in-and-how-roles-reach-the-api). Operations: [section 4](#4-operations-the-owners-step-by-step))
+> Last updated: 2026-12-31 (links to the logbook maintenance guide; the registration lists the callbacks of both domains; docs review: the site's address `www.svnasha.com`, closed item numbers removed, links and statuses corrected). Earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; earlier: 2026-12-15. The people part of the logbook API (moved from `architecture.md` section 8), plus how people are administered. Roles themselves are Entra app roles: [people, security model](../people/people.md#5-sign-in-and-how-roles-reach-the-api). Operations: [section 4](#4-operations-the-owners-step-by-step))
 
 ## 1. The people list and person keys
 
@@ -31,7 +31,7 @@ Code: `Libs/NashaLib/People/` (records in `Domain/`, stores in `Storage/`, the E
   - A sign-in **carries the stored alarm channels over** into what it writes, and a change to them alone never makes a sign-in rewrite the record; the alert routes (`/api/alerts/*`, who may call them, the Pushover subscribe flow and the Owner's alert list) are in [alarm delivery](../notify/alarm-delivery.md).
   - A person editing their own display name is a later feature, as is a view of who has signed in.
   - **Former people:**
-    - `PersonRecord.LeftAt` (optional UTC; absent in older documents) marks someone who has left, set only by `NashaApp logbook retire-person` ([import guide](../../guides/import-projects.md#retiring-a-person-logbook-retire-person-and-logbook-people)).
+    - `PersonRecord.LeftAt` (optional UTC; absent in older documents) marks someone who has left, set only by `NashaApp logbook retire-person` ([logbook maintenance guide](../../guides/logbook-maintenance.md#retiring-a-person-logbook-retire-person-and-logbook-people)).
     - `PortalPerson.LeftAt` carries it to `LogbookPeople`, which keeps their name for every lookup but leaves them out of `Assignable`.
     - A sign-in has no `LeftAt`, so `NeedsWrite` is true for a former person and the rewrite clears it.
     - Nothing deletes a person document, and `users remove` touches Entra only, so names on old work survive an account's removal (`FormerPersonFacts`).
@@ -54,11 +54,11 @@ Code: `Libs/NashaLib/People/` (records in `Domain/`, stores in `Storage/`, the E
   - `LogbookSettingsResponse.currentAssignee` is the caller's own `{ key, name }` (derived with `PersonKeys.For`, never an object id), or null when they aren't assignable.
 - **Two sign-ins, one human:** people are keyed by object id, so a second account is a second person.
   - `NashaApp logbook reassign-person` moves `assignedTo` (and, with `--include-authors`, the stamps' `createdBy`/`updatedBy`) to the new id and can retire the old `person:{oid}` document; nothing merges on sign-in.
-  - Audit action `person.retire` records the retirement; `--merge` removes the old record for one human's two sign-ins and audits `person.merge` ([import guide](../../guides/import-projects.md#moving-one-persons-work-to-another-sign-in-logbook-reassign-person)).
+  - Audit action `person.retire` records the retirement; `--merge` removes the old record for one human's two sign-ins and audits `person.merge` ([logbook maintenance guide](../../guides/logbook-maintenance.md#moving-one-persons-work-to-another-sign-in-logbook-reassign-person)).
 
 ## 2. Administering people: `NashaApp users`
 
-- **Where:** verbs in NashaApp (`Libs/NashaLib/People/Commands/Users*.cs`, logic in `Libs/NashaLib/People/`): testable against a fake `IEntraDirectory`, the same dry-run, `--apply` and guard pattern as `import projects`, and the roles themselves stay in Entra (NashaApp stores no roles).
+- **Where:** verbs in NashaApp (`Libs/NashaLib/People/Commands/Users*.cs`, logic in `Libs/NashaLib/People/`): testable against a fake `IEntraDirectory`, the same dry-run, `--apply` and guard pattern as `logbook migrate-statuses`, and the roles themselves stay in Entra (NashaApp stores no roles).
 - **Credential:** the Owner's own sign-in through `Azure.Identity`'s `AzureCliCredential`, in a separate profile folder (`~/.azure-svnasha`, `AZURE_CONFIG_DIR`, set only while the token is fetched, under a lock, by `ProfileCredential`) so the svnasha tenant login never disturbs the `sub-free` login.
   - Never an app secret, key or certificate, and no app permission is granted to any application; the token's `tid` must equal the tenant named by `--tenant` or `NASHA_ENTRA_TENANT_ID` (never committed), and Graph's own organization id is checked too.
   - The verbs have no `--env`; they only ever act on the real tenant, show its name and the signed-in admin's name, and `users remove` needs the person's exact email typed. There is no second confirmation: `--apply` alone confirms.
@@ -297,11 +297,11 @@ NashaApp logbook retire-person --person a@b.co --env prod --apply
 NashaApp logbook people --env prod                                   # who is current or former, and what points at them
 ```
 
-If the old account was the **same person** (two sign-ins, for example a code account and a Google one), do not retire them: run `NashaApp logbook reassign-person --from <old> --to <keeper> --merge --apply --env prod` to move everything and remove the old record, after signing out of the old account in every browser ([import guide](../../guides/import-projects.md#merging-two-sign-ins-of-one-person---merge)).
+If the old account was the **same person** (two sign-ins, for example a code account and a Google one), do not retire them: run `NashaApp logbook reassign-person --from <old> --to <keeper> --merge --apply --env prod` to move everything and remove the old record, after signing out of the old account in every browser ([logbook maintenance guide](../../guides/logbook-maintenance.md#merging-two-sign-ins-of-one-person---merge)).
 
 Add `--erase` only if the person asks for their data to be removed: the name becomes "Former crew member" and the stored email is deleted, for good (ids, assignments and authorship stay).
 It asks you to type `erase` and the first 8 characters of their id.
-Details: [import guide](../../guides/import-projects.md#retiring-a-person-logbook-retire-person-and-logbook-people).
+Details: [logbook maintenance guide](../../guides/logbook-maintenance.md#retiring-a-person-logbook-retire-person-and-logbook-people).
 If they sign in again, they are current again.
 
 ### Safety rules

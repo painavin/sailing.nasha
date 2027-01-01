@@ -107,7 +107,7 @@ Update this section at the end of each working session: one short paragraph, not
 | [Developer setup](guides/dev-setup.md) | Setting up a Mac, running NashaWeb, the site, NashaFn and the tests, and what CI checks |
 | [Splitter analyzer](guides/splitter-analyzer.md) | Local-only tool to inspect the Leg and Stay splitter |
 | [Writing end-to-end specs](guides/e2e-specs.md) | Rules for Playwright specs, the shared helpers and `spec-impact.sh` |
-| [Importing the old projects sheet](guides/import-projects.md) | `NashaApp import projects` and the `logbook` verbs |
+| [Logbook maintenance verbs](guides/logbook-maintenance.md) | The `NashaApp logbook` verbs: verify, migrations, cleanups, retiring and merging people |
 | [Public files guide](guides/public-files.md) | How the Owner adds, replaces and deletes site photos and documents, and strips location from a photo first |
 | [Deploying and publishing](guides/deploy.md) | Routine Bicep deploys, rebuilding from nothing, DNS, rollback |
 | [Refreshing the basemap, GeoNames and Seamap files](guides/basemap-refresh.md) | The recurring chore as a checklist: commands in order, what to check, choosing the file in Settings |
