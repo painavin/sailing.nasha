@@ -308,6 +308,13 @@ describe('money', () => {
         percentSpent: 72,
         spentWithoutBudget: 0,
         currency: 'USD',
+        completed: {
+          budget: 0,
+          spent: 0,
+          left: 0,
+          percentSpent: 0,
+          spentWithoutBudget: 0,
+        },
       },
     ]);
   });
@@ -333,8 +340,43 @@ describe('money', () => {
         percentSpent: 34,
         spentWithoutBudget: 4135,
         currency: 'USD',
+        completed: {
+          budget: 0,
+          spent: 0,
+          left: 0,
+          percentSpent: 0,
+          spentWithoutBudget: 0,
+        },
       },
     ]);
+  });
+
+  it('totals completed projects apart from open ones', () => {
+    const dashboard = {
+      ...sampleDashboard('owner'),
+      money: [
+        {
+          currency: 'EUR',
+          budget: 0,
+          spent: 0,
+          projectCount: 0,
+          spentWithoutBudget: 0,
+          completedBudget: 1000,
+          completedSpent: 1250,
+          completedProjectCount: 1,
+          completedSpentWithoutBudget: 75,
+        },
+      ],
+    };
+    const [total] = moneyTotals(dashboard);
+    expect(total?.completed).toEqual({
+      budget: 1000,
+      spent: 1250,
+      left: -250,
+      percentSpent: 125,
+      spentWithoutBudget: 75,
+    });
+    expect(total?.budget).toBe(0);
   });
 
   it('has nothing to total for Crew, because the API sends no money', () => {

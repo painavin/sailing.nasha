@@ -369,7 +369,8 @@ public partial class LogbookApiFacts
         Assert.Equal(0, inNewYork.OverdueTaskCount);
     }
 
-    // The money tile is for Money readers only; open projects, per currency.
+    // The money card is for Money readers only: open and Complete projects,
+    // per currency; Cancelled projects are in neither.
     [Theory]
     [InlineData(LogbookCaller.Crew, false)]
     [InlineData(LogbookCaller.Editor, true)]
@@ -389,14 +390,43 @@ public partial class LogbookApiFacts
             fixture,
             F.ProjectRequest(new ProjectMoney(80m, "EUR"))
         );
-        await CreateAsync(
+        ProjectResponse done = await CreateAsync(
             fixture,
             F.ProjectRequest(new ProjectMoney(9999m)) with
             {
                 Status = ProjectStatus.Complete,
             }
         );
+        ProjectResponse doneNoBudget = await CreateAsync(
+            fixture,
+            F.ProjectRequest() with
+            {
+                Status = ProjectStatus.Complete,
+            }
+        );
+        ProjectResponse doneEuro = await CreateAsync(
+            fixture,
+            F.ProjectRequest(new ProjectMoney(300m, "EUR")) with
+            {
+                Status = ProjectStatus.Complete,
+            }
+        );
+        ProjectResponse cancelled = await CreateAsync(
+            fixture,
+            F.ProjectRequest(new ProjectMoney(700m)) with
+            {
+                Status = ProjectStatus.Cancelled,
+            }
+        );
         await CreateAsync(fixture, F.ProjectRequest());
+        ProjectResponse job = await CreateAsync(
+            fixture,
+            F.ProjectRequest(new ProjectMoney(40m)) with
+            {
+                Kind = ProjectKind.Maintenance,
+                Maintenance = new MaintenanceRequest { RepeatDays = 30 },
+            }
+        );
 
         // What was spent is the sum of the notes' costs.
         foreach (
@@ -404,6 +434,11 @@ public partial class LogbookApiFacts
             {
                 (first, 250m),
                 (euro, 20m),
+                (done, 9000m),
+                (doneNoBudget, 75m),
+                (doneEuro, 100m),
+                (cancelled, 600m),
+                (job, 30m),
             }
         )
         {
@@ -432,7 +467,7 @@ public partial class LogbookApiFacts
         {
             Assert.Null(dashboard.Money);
             Assert.DoesNotContain(
-                "1500",
+                "9999",
                 JsonSerializer.Serialize(dashboard, _web),
                 StringComparison.Ordinal
             );
@@ -441,10 +476,104 @@ public partial class LogbookApiFacts
 
         Assert.Equal(
             [
-                new DashboardMoneyResponse("EUR", 80m, 20m, 1, 0m),
-                new DashboardMoneyResponse("USD", 1500m, 250m, 2, 0m),
+                new DashboardMoneyResponse("EUR", 80m, 20m, 1, 0m)
+                {
+                    CompletedBudget = 300m,
+                    CompletedSpent = 100m,
+                    CompletedProjectCount = 1,
+                },
+                new DashboardMoneyResponse("USD", 1500m, 250m, 2, 0m)
+                {
+                    CompletedBudget = 9999m,
+                    CompletedSpent = 9000m,
+                    CompletedProjectCount = 1,
+                    CompletedSpentWithoutBudget = 75m,
+                },
             ],
             dashboard.Money!
         );
+    }
+
+    // Completing a project moves its spending from the open figures to the
+    // completed ones; a currency with only completed projects still shows.
+    [Fact]
+    public async Task CompletingAProjectMovesItToTheCompletedMoney()
+    {
+        F fixture = new();
+        ProjectResponse project = await CreateAsync(
+            fixture,
+            F.ProjectRequest(new ProjectMoney(400m, "GBP")) with
+            {
+                Status = ProjectStatus.Active,
+            }
+        );
+        await fixture.Api.CreateNoteAsync(
+            F.Owner,
+            new CreateNoteCommand(
+                new ProjectRef(Vessels.Nasha, project.Id),
+                F.NoteRequest() with
+                {
+                    Cost = 150m,
+                }
+            ),
+            None
+        );
+
+        DashboardMoneyResponse before = Assert.Single(
+            (await fixture.Api.GetDashboardAsync(F.Owner, Vessels.Nasha, None))
+                .Value
+                .Money!
+        );
+        Assert.Equal(
+            new DashboardMoneyResponse("GBP", 400m, 150m, 1, 0m),
+            before
+        );
+
+        await fixture.Api.UpdateProjectAsync(
+            F.Owner,
+            new UpdateProjectCommand(
+                new ProjectRef(Vessels.Nasha, project.Id),
+                F.ProjectRequest(new ProjectMoney(400m, "GBP")) with
+                {
+                    Status = ProjectStatus.Complete,
+                },
+                project.Etag
+            ),
+            None
+        );
+
+        DashboardMoneyResponse after = Assert.Single(
+            (await fixture.Api.GetDashboardAsync(F.Owner, Vessels.Nasha, None))
+                .Value
+                .Money!
+        );
+        Assert.Equal(
+            new DashboardMoneyResponse("GBP", 0m, 0m, 0, 0m)
+            {
+                CompletedBudget = 400m,
+                CompletedSpent = 150m,
+                CompletedProjectCount = 1,
+            },
+            after
+        );
+    }
+
+    // Lookout can't read the logbook, so no caller below Crew gets money.
+    [Theory]
+    [InlineData(LogbookCaller.Lookout)]
+    [InlineData(LogbookCaller.Guest)]
+    [InlineData(LogbookCaller.Anonymous)]
+    public async Task CallersWithoutTheLogbookGetNoMoney(LogbookCaller caller)
+    {
+        F fixture = new();
+        await CreateAsync(fixture, F.ProjectRequest(new ProjectMoney(1m)));
+
+        Result<DashboardResponse> result = await fixture.Api.GetDashboardAsync(
+            F.As(caller),
+            Vessels.Nasha,
+            None
+        );
+
+        Assert.True(result.IsFailure || result.Value.Money is null);
     }
 }

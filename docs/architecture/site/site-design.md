@@ -1,7 +1,7 @@
 # SV Nasha — Site design
 
 > Feature: [Brand and themes](../../features.md#brand-and-themes), [Tabs and header](../../features.md#tabs-and-header), [Landing page and Our Story](../../features.md#landing-page-and-our-story).
-> Last updated: 2027-01-01 (the project's Money box shows Remaining and its bar only for a project with a budget). Earlier: 2026-12-31 (the logbook's 403 note, section on failures). Earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; the logbook Maintenance view; the logbook Projects and Maintenance buttons; the Boat page card and the Locker pages) (§8 the tab bar arrows and reduced motion; earlier: the logbook search box, Where we are one view, header account from /.auth/me)
+> Last updated: 2027-01-01 (the Money card's Open and Completed sections and grand total; the project's Money box shows Remaining and its bar only for a project with a budget). Earlier: 2026-12-31 (the logbook's 403 note, section on failures). Earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; the logbook Maintenance view; the logbook Projects and Maintenance buttons; the Boat page card and the Locker pages) (§8 the tab bar arrows and reduced motion; earlier: the logbook search box, Where we are one view, header account from /.auth/me)
 
 The look of the public site: brand tokens, type, the light and dark themes, the interim brand assets, the header with its tabs and account menu, and the tab pages.
 It follows page 4 of Shannon's PDF (never pages 6 and 7) and light and dark on every page ([brand and themes](../../features.md#brand-and-themes)).
@@ -623,7 +623,7 @@ The colours are the tokens in §2; `logbook.css` adds D's status and alert token
   - From 640 px a 12-column grid with four tiles over three (spans of 3 and 4, so no row is short).
   - From 1100 px one row of seven.
 - The Cancelled tile is drawn quiet (the `--lb-surface-2` fill and muted count; contrast is checked by axe in both themes).
-- The Money panel is a `group` named "Money, open projects" with its own **Money** heading, per-currency totals for open projects and a bar, and is not drawn at all for Crew.
+- The Money panel is a `group` named "Money" with its own **Money** heading and, per currency, an **Open projects** section, a **Completed projects** section (each a labelled `group` with an `h3`, and bars labelled "N% of open budgets spent" and "N% of completed budgets spent") and a **Spent in total** line when both sections have spending ([logbook section 8](../logbook/logbook.md#8-dashboard)). It is not drawn at all for Crew.
 
 | Pair (logbook) | Light | Dark |
 |---|---|---|

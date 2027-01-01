@@ -373,6 +373,20 @@ public class McpReadToolFacts
         await AssertSameForEveryRoleAsync(
             server,
             "get_logbook_dashboard",
+            new() { ["kind"] = "Project" },
+            async principal =>
+                McpToolResults.From(
+                    await logbook.GetDashboardAsync(
+                        principal,
+                        Vessels.Nasha,
+                        "Project",
+                        default
+                    )
+                )
+        );
+        await AssertSameForEveryRoleAsync(
+            server,
+            "get_logbook_dashboard",
             new() { ["kind"] = "Maintenance" },
             async principal =>
                 McpToolResults.From(

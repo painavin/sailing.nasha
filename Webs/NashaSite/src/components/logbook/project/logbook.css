@@ -572,7 +572,24 @@
   height: 1px;
 }
 .lb-money-row {
-  display: block;
+  display: grid;
+  gap: 0.85rem;
+}
+.lb-money-section {
+  display: grid;
+  gap: 0.5rem;
+}
+.lb-money .lb-money-section h3 {
+  margin: 0;
+  font-weight: 600;
+}
+.lb-money .lb-money-done {
+  border-top: 1px solid var(--nasha-line);
+  padding-top: 0.75rem;
+}
+.lb-money .lb-money-grand {
+  border-top: 1px solid var(--nasha-line);
+  padding-top: 0.75rem;
 }
 .lb-list h2:focus-visible {
   outline: 2px solid var(--nasha-accent);

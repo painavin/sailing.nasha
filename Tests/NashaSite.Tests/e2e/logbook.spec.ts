@@ -164,6 +164,130 @@ async function mockLogbook(
   return calls;
 }
 
+// The money card's sections: the dashboard answer is replaced by one with
+// open and completed figures.
+const MONEY_BOTH = [
+  {
+    currency: 'USD',
+    budget: 2500,
+    spent: 850,
+    projectCount: 1,
+    spentWithoutBudget: 0,
+    completedBudget: 1000,
+    completedSpent: 1250,
+    completedProjectCount: 1,
+    completedSpentWithoutBudget: 75,
+  },
+];
+
+const moneyOverride =
+  (money: unknown[]): Handler =>
+  (route, _method, path) => {
+    if (path !== `${API}/logbook/dashboard`) {
+      return false;
+    }
+    void json(route, 200, { ...sampleDashboard('owner'), money });
+    return true;
+  };
+
+test.describe('logbook money card sections', () => {
+  const card = (page: Page) =>
+    page.getByRole('group', { name: 'Money', exact: true });
+
+  test('shows open, completed and the grand total for an Owner', async ({
+    page,
+  }) => {
+    await mockLogbook(page, 'owner', moneyOverride(MONEY_BOTH));
+    await page.goto('/logbook/');
+
+    await expect(card(page)).toBeVisible();
+    await expect(card(page).getByRole('heading', { level: 3 })).toHaveText([
+      'Open projects',
+      'Completed projects',
+    ]);
+    const open = card(page).getByRole('group', { name: 'Open projects' });
+    await expect(open).toContainText('$850');
+    await expect(
+      open.getByRole('img', { name: /of open budgets spent/ }),
+    ).toBeVisible();
+    const done = card(page).getByRole('group', {
+      name: 'Completed projects',
+    });
+    await expect(done).toContainText('$1,250');
+    await expect(done).toContainText('$75');
+    await expect(done).toContainText('spent total');
+    await expect(
+      done.getByRole('img', { name: '125% of completed budgets spent' }),
+    ).toBeVisible();
+    // 850 + 1250 + 75
+    await expect(card(page)).toContainText('Spent in total');
+    await expect(card(page)).toContainText('$2,175');
+  });
+
+  test('hides the completed section and the grand total when nothing is completed', async ({
+    page,
+  }) => {
+    await mockLogbook(
+      page,
+      'owner',
+      moneyOverride([
+        {
+          ...MONEY_BOTH[0],
+          completedBudget: 0,
+          completedSpent: 0,
+          completedSpentWithoutBudget: 0,
+        },
+      ]),
+    );
+    await page.goto('/logbook/');
+
+    await expect(card(page).getByRole('heading', { level: 3 })).toHaveText([
+      'Open projects',
+    ]);
+    await expect(card(page)).not.toContainText('Spent in total');
+  });
+
+  test('gives Crew no money card', async ({ page }) => {
+    await mockLogbook(page, 'crew');
+    await page.goto('/logbook/');
+
+    await expect(
+      page.getByRole('link', { name: 'Watermaker install' }).first(),
+    ).toBeVisible();
+    await expect(page.locator('[data-money]')).toHaveCount(0);
+  });
+
+  test('fits a 375 px screen without sideways scrolling', async ({ page }) => {
+    await page.setViewportSize({ width: 375, height: 800 });
+    await mockLogbook(page, 'owner', moneyOverride(MONEY_BOTH));
+    await page.goto('/logbook/');
+
+    await expect(card(page)).toBeVisible();
+    const overflow = await card(page).evaluate(
+      (element) => element.scrollWidth > element.clientWidth,
+    );
+    expect(overflow).toBe(false);
+    const pageOverflow = await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth >
+        document.documentElement.clientWidth,
+    );
+    expect(pageOverflow).toBe(false);
+  });
+
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`axe finds no serious or critical violations in the card (${colorScheme})`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+      await mockLogbook(page, 'owner', moneyOverride(MONEY_BOTH));
+      await page.goto('/logbook/');
+      await expect(card(page)).toBeVisible();
+      await expectNoBlockingAxeViolations(page);
+    });
+  }
+});
+
 test.describe('logbook landing page', () => {
   // The one list: a table of the projects the selected tile picks.
   const rows = (page: Page) =>
@@ -189,13 +313,13 @@ test.describe('logbook landing page', () => {
     ).toBeVisible();
     await expect(page.getByRole('combobox', { name: 'Show' })).toHaveCount(0);
     await expect(
-      page.getByRole('group', { name: 'Money, open projects' }),
+      page.getByRole('group', { name: 'Money', exact: true }),
     ).toBeVisible();
     // Money sits in the side pane, directly above Recently updated, not among
     // the tiles.
     const side = page.locator('.lb-pane');
     await expect(
-      side.getByRole('group', { name: 'Money, open projects' }),
+      side.getByRole('group', { name: 'Money', exact: true }),
     ).toBeVisible();
     await expect(side.getByRole('heading', { level: 2 })).toHaveText([
       'Money',
@@ -246,7 +370,7 @@ test.describe('logbook landing page', () => {
       page.getByRole('link', { name: 'Watermaker install' }).first(),
     ).toBeVisible();
     await expect(
-      page.getByRole('group', { name: 'Money, open projects' }),
+      page.getByRole('group', { name: 'Money', exact: true }),
     ).toHaveCount(0);
     await expect(
       page.getByRole('columnheader', { name: /budget/i }),
@@ -888,7 +1012,7 @@ test.describe('logbook remembers its list', () => {
     await expect(rowLink(page, OLD)).toBeVisible({ timeout: 1000 });
     await expect(page.getByText('Loading the logbook…')).toHaveCount(0);
     await expect(
-      page.getByRole('group', { name: 'Money, open projects' }),
+      page.getByRole('group', { name: 'Money', exact: true }),
     ).toBeVisible();
     // Then the real answer replaces it, and a polite status says so.
     await expect(rowLink(page, NEW)).toBeVisible({ timeout: 6000 });
@@ -1068,7 +1192,7 @@ test.describe('logbook remembers its list', () => {
     await mockLogbook(page, 'owner');
     await page.goto('/logbook/');
     await expect(
-      page.getByRole('group', { name: 'Money, open projects' }),
+      page.getByRole('group', { name: 'Money', exact: true }),
     ).toBeVisible();
     await rowLink(page, OLD).click();
     await expect(
@@ -1086,7 +1210,7 @@ test.describe('logbook remembers its list', () => {
     await expect(rowLink(page, OLD)).toBeVisible();
 
     await expect(
-      page.getByRole('group', { name: 'Money, open projects' }),
+      page.getByRole('group', { name: 'Money', exact: true }),
     ).toHaveCount(0);
     expect(await stored(page, 'sawMoney')).toBeNull();
     expect(

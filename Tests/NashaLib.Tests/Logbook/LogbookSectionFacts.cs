@@ -814,7 +814,7 @@ public class LogbookSectionFacts
     }
 
     [Fact]
-    public async Task DashboardMoneyCoversOpenProjectsAndIsHiddenFromCrew()
+    public async Task DashboardMoneyCoversOpenAndCompletedProjectsAndIsHiddenFromCrew()
     {
         F fixture = new();
         await AddAsync(
@@ -845,7 +845,12 @@ public class LogbookSectionFacts
         ).Value;
 
         Assert.Equal(
-            new DashboardMoneyResponse("USD", 150m, 15m, 2, 0m),
+            new DashboardMoneyResponse("USD", 150m, 15m, 2, 0m)
+            {
+                CompletedBudget = 1000m,
+                CompletedSpent = 900m,
+                CompletedProjectCount = 1,
+            },
             Assert.Single(editor.Money!)
         );
         Assert.Null(crew.Money);
@@ -883,7 +888,10 @@ public class LogbookSectionFacts
         ).Value;
 
         Assert.Equal(
-            new DashboardMoneyResponse("USD", 2500m, 850m, 1, 4135m),
+            new DashboardMoneyResponse("USD", 2500m, 850m, 1, 4135m)
+            {
+                CompletedSpentWithoutBudget = 700m,
+            },
             Assert.Single(editor.Money!)
         );
         Assert.Null(crew.Money);

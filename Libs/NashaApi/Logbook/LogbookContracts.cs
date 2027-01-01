@@ -498,17 +498,27 @@ public sealed record DashboardPanelResponse(
     IReadOnlyList<ProjectResponse> Projects
 );
 
-// Prototype D's money tile, over open projects, one entry per currency
-// (security section 1: Money readers only). Budget, Spent and ProjectCount
-// count only projects with a budget above 0; SpentWithoutBudget is what the
-// other open projects' notes cost.
+// The money card, one entry per currency (security section 1: Money readers
+// only). Budget, Spent and ProjectCount count only open projects with a budget
+// above 0; SpentWithoutBudget is what the other open projects' notes cost. The
+// Completed fields are the same three figures over Complete projects.
+// Cancelled projects are in neither.
 public sealed record DashboardMoneyResponse(
     string Currency,
     decimal Budget,
     decimal Spent,
     int ProjectCount,
     decimal SpentWithoutBudget
-);
+)
+{
+    public decimal CompletedBudget { get; init; }
+
+    public decimal CompletedSpent { get; init; }
+
+    public int CompletedProjectCount { get; init; }
+
+    public decimal CompletedSpentWithoutBudget { get; init; }
+}
 
 // Every panel, in DashboardPanel order. OverdueTaskCount counts the tasks (the
 // OverdueTasks panel counts their projects). Money is null for anyone who can't

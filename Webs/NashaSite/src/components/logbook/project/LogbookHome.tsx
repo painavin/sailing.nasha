@@ -82,12 +82,14 @@ import {
   defaultDirection,
   doneCount,
   formatMoney,
+  hasMoney,
   nextRenewals,
   renewalDueText,
   isOpen,
   loadedAnnouncement,
   makeContext,
   moneyTotals,
+  sectionSpent,
   nextTask,
   parseListReturn,
   parseListState,
@@ -108,6 +110,7 @@ import {
   visibleInPane,
   type Context,
   type ListState,
+  type MoneySection,
   type MoneyTotals,
   type RecentProject,
   type SortKey,
@@ -1556,6 +1559,164 @@ function ProjectTable({
   );
 }
 
+interface MoneySectionViewProps {
+  section: MoneySection;
+  currency: string;
+  // "open" or "completed": the bar's label reads "N% of open budgets spent".
+  barWord: string;
+}
+
+// One section's lines: budgeted (spent, of budget, left, bar), spent without a
+// budget, and the total when both show. Spending past the budget reads
+// "$50 over budget" in every section.
+function MoneySectionLines({
+  section,
+  currency,
+  barWord,
+}: MoneySectionViewProps) {
+  return (
+    <>
+      {section.budget > 0 && (
+        <>
+          <span className="lb-row">
+            <span>
+              <span className="lb-n lb-num">
+                {formatMoney(section.spent, currency)}
+              </span>{' '}
+              <span className="lb-s">spent</span>
+            </span>
+            <span className="lb-s">
+              of {formatMoney(section.budget, currency)} budgeted ·{' '}
+              {section.left < 0
+                ? `${formatMoney(-section.left, currency)} over budget`
+                : `${formatMoney(section.left, currency)} left`}
+            </span>
+          </span>
+          <Bar
+            percent={section.percentSpent}
+            label={`${String(section.percentSpent)}% of ${barWord} budgets spent`}
+          />
+        </>
+      )}
+      {section.spentWithoutBudget > 0 && (
+        <>
+          <span className="lb-row">
+            <span>
+              <span className="lb-n lb-num">
+                {formatMoney(section.spentWithoutBudget, currency)}
+              </span>{' '}
+              <span className="lb-s">spent without a budget</span>
+            </span>
+          </span>
+          <Bar percent={100} />
+        </>
+      )}
+      {section.budget > 0 && section.spentWithoutBudget > 0 && (
+        <span className="lb-row">
+          <span>
+            <span className="lb-n lb-num">
+              {formatMoney(sectionSpent(section), currency)}
+            </span>{' '}
+            <span className="lb-s">spent total</span>
+          </span>
+        </span>
+      )}
+    </>
+  );
+}
+
+// The money card: per currency, an open section, a completed section and, when
+// both have spending, a grand total over the two.
+function MoneyCard({ totals }: { totals: readonly MoneyTotals[] }) {
+  const several = totals.length > 1;
+  const shown = totals.filter(
+    (total) => hasMoney(total) || hasMoney(total.completed),
+  );
+  return (
+    <section
+      className="lb-panel lb-money"
+      role="group"
+      aria-label="Money"
+      data-money="true"
+    >
+      <div className="lb-panel-head">
+        <h2>
+          <Icon name="lock" /> Money
+        </h2>
+      </div>
+      <div className="lb-money-body">
+        {shown.length === 0 ? (
+          <p className="lb-muted">No budgets set on projects yet.</p>
+        ) : (
+          shown.map((total) => {
+            const suffix = several ? ` · ${total.currency}` : '';
+            const open = hasMoney(total);
+            const done = hasMoney(total.completed);
+            return (
+              <span key={total.currency} className="lb-money-row">
+                {open && (
+                  <span
+                    className="lb-money-section"
+                    role="group"
+                    aria-labelledby={`lb-money-open-${total.currency}`}
+                  >
+                    <h3
+                      id={`lb-money-open-${total.currency}`}
+                      className="lb-count"
+                    >
+                      {`Open projects${suffix}`}
+                    </h3>
+                    <MoneySectionLines
+                      section={total}
+                      currency={total.currency}
+                      barWord="open"
+                    />
+                  </span>
+                )}
+                {done && (
+                  <span
+                    className="lb-money-section lb-money-done"
+                    role="group"
+                    aria-labelledby={`lb-money-done-${total.currency}`}
+                  >
+                    <h3
+                      id={`lb-money-done-${total.currency}`}
+                      className="lb-count"
+                    >
+                      {`Completed projects${suffix}`}
+                    </h3>
+                    <MoneySectionLines
+                      section={total.completed}
+                      currency={total.currency}
+                      barWord="completed"
+                    />
+                  </span>
+                )}
+                {open &&
+                  done &&
+                  sectionSpent(total) > 0 &&
+                  sectionSpent(total.completed) > 0 && (
+                    <span className="lb-row lb-money-grand">
+                      <span>
+                        <span className="lb-n lb-num">
+                          {formatMoney(
+                            sectionSpent(total) + sectionSpent(total.completed),
+                            total.currency,
+                          )}
+                        </span>{' '}
+                        <span className="lb-s">{`Spent in total${suffix}`}</span>
+                      </span>
+                    </span>
+                  )}
+              </span>
+            );
+          })
+        )}
+      </div>
+    </section>
+  );
+}
+
 interface PaneProps {
   kind: ProjectKind;
   recent: readonly RecentProject[];
@@ -1595,81 +1756,7 @@ function Pane({ kind, recent, renewals, totals, ctx, now, onOpen }: PaneProps) {
           </ul>
         </section>
       )}
-      {totals !== null && (
-        <section
-          className="lb-panel lb-money"
-          role="group"
-          aria-label="Money, open projects"
-          data-money="true"
-        >
-          <div className="lb-panel-head">
-            <h2>
-              <Icon name="lock" /> Money
-            </h2>
-            <span className="lb-count">open projects</span>
-          </div>
-          <div className="lb-money-body">
-            {totals.length === 0 ? (
-              <p className="lb-muted">No budgets set on open projects yet.</p>
-            ) : (
-              totals.map((total) => (
-                <span key={total.currency} className="lb-money-row">
-                  {total.budget > 0 && (
-                    <>
-                      <span className="lb-row">
-                        <span>
-                          <span className="lb-n lb-num">
-                            {formatMoney(total.spent, total.currency)}
-                          </span>{' '}
-                          <span className="lb-s">spent</span>
-                        </span>
-                        <span className="lb-s">
-                          of {formatMoney(total.budget, total.currency)}{' '}
-                          budgeted · {formatMoney(total.left, total.currency)}{' '}
-                          left
-                        </span>
-                      </span>
-                      <Bar
-                        percent={total.percentSpent}
-                        label={`${String(total.percentSpent)}% of open budgets spent`}
-                      />
-                    </>
-                  )}
-                  {total.spentWithoutBudget > 0 && (
-                    <>
-                      <span className="lb-row">
-                        <span>
-                          <span className="lb-n lb-num">
-                            {formatMoney(
-                              total.spentWithoutBudget,
-                              total.currency,
-                            )}
-                          </span>{' '}
-                          <span className="lb-s">spent without a budget</span>
-                        </span>
-                      </span>
-                      <Bar percent={100} />
-                    </>
-                  )}
-                  {total.budget > 0 && total.spentWithoutBudget > 0 && (
-                    <span className="lb-row">
-                      <span>
-                        <span className="lb-n lb-num">
-                          {formatMoney(
-                            total.spent + total.spentWithoutBudget,
-                            total.currency,
-                          )}
-                        </span>{' '}
-                        <span className="lb-s">spent total</span>
-                      </span>
-                    </span>
-                  )}
-                </span>
-              ))
-            )}
-          </div>
-        </section>
-      )}
+      {totals !== null && <MoneyCard totals={totals} />}
       <section className="lb-panel" aria-labelledby="lb-recent-h">
         <div className="lb-panel-head">
           <h2 id="lb-recent-h">Recently updated</h2>

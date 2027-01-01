@@ -1070,6 +1070,14 @@ export interface components {
             projectCount: number | string;
             /** Format: double */
             spentWithoutBudget: number | string;
+            /** Format: double */
+            completedBudget?: number | string;
+            /** Format: double */
+            completedSpent?: number | string;
+            /** Format: int32 */
+            completedProjectCount?: number | string;
+            /** Format: double */
+            completedSpentWithoutBudget?: number | string;
         };
         /** @enum {unknown} */
         DashboardPanel: "Active" | "Planned" | "Blocked" | "HighPriority" | "Completed" | "OverdueTasks" | "RecentlyUpdated" | "Cancelled";

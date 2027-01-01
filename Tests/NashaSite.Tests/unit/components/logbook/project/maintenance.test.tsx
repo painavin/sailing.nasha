@@ -261,7 +261,7 @@ describe('the Maintenance list', () => {
     expect(html).not.toContain('New project');
     expect(html).not.toContain('Spent of budget');
     expect(html).not.toContain('Next task');
-    expect(html).not.toContain('Money, open projects');
+    expect(html).not.toContain('aria-label="Money"');
   });
 
   it('says there are no jobs yet, and offers the first to an editor', () => {
