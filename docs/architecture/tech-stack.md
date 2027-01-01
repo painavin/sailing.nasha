@@ -1,7 +1,7 @@
 # SV Nasha: technology, tools and dev setup
 
 > Feature: [Hosting and cost](../features.md#hosting-and-cost), [Ways of working](../features.md#ways-of-working).
-> Last updated: 2026-12-31 (the site's address is `www.svnasha.com`, the second name `sailingnasha.com`; SV is Sailing Vessel; earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; earlier: the float plan overdue alarm is dropped; earlier: 2026-12-20 (the `@tiptap/extension-heading` dependency for the post blocks; Tests/Scripts; earlier: 2026-12-17; the photo carousel; earlier: 2026-12-14 §10 trials list; 2026-12-11: §3 map data is self-hosted PMTiles, §5 telemetry has no TTL; 2026-12-08: §6 names: the availability test).
+> Last updated: 2027-01-01 (the GitHub repository is renamed `svnasha`; earlier: 2026-12-31 (the site's address is `www.svnasha.com`, the second name `sailingnasha.com`; SV is Sailing Vessel; earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; earlier: the float plan overdue alarm is dropped; earlier: 2026-12-20 (the `@tiptap/extension-heading` dependency for the post blocks; Tests/Scripts; earlier: 2026-12-17; the photo carousel; earlier: 2026-12-14 §10 trials list; 2026-12-11: §3 map data is self-hosted PMTiles, §5 telemetry has no TTL; 2026-12-08: §6 names: the availability test).)
 > It goes with [features](../features.md).
 > Each row is marked as one of:
 > - **Decided**: agreed in discussion.
@@ -261,7 +261,7 @@ Notes on the rows above:
 
 | Item | Choice | Status |  |
 |---|---|---|  |
-| Hosting the code | GitHub: `painavin/sailing.nasha` (private) | Decided |  |
+| Hosting the code | GitHub: `painavin/svnasha` (private) | Decided |  |
 | Pipelines | **GitHub Actions**, signing in to Azure through **OIDC as `svnasha-id-github`, so GitHub stores no secrets** (it holds only the client, tenant and subscription IDs as variables). Details in the list below the table. | Decided (in place for the site, 2026-12-07) |  |
 | Dependencies and security | **Dependabot** (free on private repos), `pnpm audit`, **gitleaks** for leaked secrets. CodeQL isn't available because it needs GitHub Advanced Security on a private repo. Details in the list below the table. | Decided (in place) |  |
 | Lint and format | .NET: CSharpier at a width of 80 (layout; `dotnet csharpier check .`), and `dotnet format style` and `analyzers` (rules), with `TreatWarningsAsErrors` and nullable reference types on. Front end: ESLint (typescript-eslint) and Prettier at a width of 80 (the site and its tests). | Decided (in place: `.github/workflows/ci.yml`) |  |

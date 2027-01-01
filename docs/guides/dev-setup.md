@@ -1,6 +1,6 @@
 # Developer setup: a Mac from scratch to a local run
 
-> Last updated: 2026-12-31 (the local seed step uses the archive import; the local audit table has a `parent_id` column; earlier: 2026-12-30 (docs review: the site's address `www.svnasha.com`, closed item numbers removed, links and statuses corrected). Earlier: 2026-12-25 (the dev sign-in `email` parameter; the export, import and verify verbs); earlier: 2026-12-21 (the Stats page description; earlier: 2026-12-20, scripts moved to Tests/Scripts; earlier: 2026-12-17; CSharpier owns C# layout; §5b boat registrations and settings; earlier: 2026-12-11; §4 the serverless end-to-end harness, default API stubs and `spec-impact.sh`; earlier: 2026-12-09; §3 trying uploads from the site; §3 photos and PDFs locally, Local data in SQLite and the PowerShell equivalents; §3 Test storage settings and §4 the live Cosmos store facts).)
+> Last updated: 2027-01-01 (the GitHub repository is renamed `svnasha`; earlier: 2026-12-31 (the local seed step uses the archive import; the local audit table has a `parent_id` column; earlier: 2026-12-30 (docs review: the site's address `www.svnasha.com`, closed item numbers removed, links and statuses corrected). Earlier: 2026-12-25 (the dev sign-in `email` parameter; the export, import and verify verbs); earlier: 2026-12-21 (the Stats page description; earlier: 2026-12-20, scripts moved to Tests/Scripts; earlier: 2026-12-17; CSharpier owns C# layout; §5b boat registrations and settings; earlier: 2026-12-11; §4 the serverless end-to-end harness, default API stubs and `spec-impact.sh`; earlier: 2026-12-09; §3 trying uploads from the site; §3 photos and PDFs locally, Local data in SQLite and the PowerShell equivalents; §3 Test storage settings and §4 the live Cosmos store facts).))
 > Goes with [tech-stack.md](../architecture/tech-stack.md), which owns the tool choices and versions (§8), the repo layout and ports (§2), and CI (§7). Project rules are in [CLAUDE.md](../../.claude/CLAUDE.md).
 
 This guide gets a Mac from nothing to a running NashaWeb, site dev server and NashaFn, and explains the CI checks.
@@ -32,8 +32,8 @@ brew install nvm
 Clone the repo, then install the .NET SDK and Node versions it pins:
 
 ```bash
-gh repo clone painavin/sailing.nasha ~/projects/sailing.nasha
-cd ~/projects/sailing.nasha
+gh repo clone painavin/svnasha ~/projects/svnasha
+cd ~/projects/svnasha
 
 # .NET SDK: install the version global.json asks for into ~/.dotnet
 curl -fsSL https://dot.net/v1/dotnet-install.sh -o /tmp/dotnet-install.sh
@@ -61,7 +61,7 @@ cd Webs/NashaSite && pnpm --version && cd ../..
 ## 2. Build the .NET solution
 
 ```bash
-cd ~/projects/sailing.nasha
+cd ~/projects/svnasha
 dotnet restore Nasha.sln
 dotnet build Nasha.sln -m:1
 ```

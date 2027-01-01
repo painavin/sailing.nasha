@@ -1,6 +1,6 @@
 # Runbook: deploying and publishing SV Nasha
 
-> Last updated: 2026-12-31 (budget start date fixed) (§4.4 the audit search container and the first reindex; the Entra domain value is the svnasha tenant's, for sailingnasha.com; earlier: the email move is finished, so a deploy has no stages; §3 the alert email rule; the second domain's parameters are named `primary...`; the connector client id is recorded in §3; earlier: 2026-12-30 (Bicep sets the alarm email settings, so a deploy no longer wipes them; earlier: svnasha.com first; the code's own address is `www.svnasha.com`; the site's address is `www.svnasha.com`; the connector client id is printed by its script; earlier: 2026-12-29 (the connector settings in §3); earlier: 2026-12-25 (§3 the Owner's Reader role for the export; §5.6 the verbs are `export settings` and `import settings`; earlier: 2026-12-21 (§4 the deploy script `scripts/deploy-infra.ps1`; earlier: 2026-12-20 (the .nasha-data paths follow its folder layout; earlier 2026-12-19: linked-auth note; earlier: 2026-12-10; §4.2 the basemap container, role, egress alert and upload; 2026-12-09: §4 storage settings come before the API that needs them, §4.1 the media container and CORS, locking the audit log, and the outside health check, deferred).
+> Last updated: 2027-01-01 (the GitHub repository is renamed `svnasha`; earlier: 2026-12-31 (budget start date fixed) (§4.4 the audit search container and the first reindex; the Entra domain value is the svnasha tenant's, for sailingnasha.com; earlier: the email move is finished, so a deploy has no stages; §3 the alert email rule; the second domain's parameters are named `primary...`; the connector client id is recorded in §3; earlier: 2026-12-30 (Bicep sets the alarm email settings, so a deploy no longer wipes them; earlier: svnasha.com first; the code's own address is `www.svnasha.com`; the site's address is `www.svnasha.com`; the connector client id is printed by its script; earlier: 2026-12-29 (the connector settings in §3); earlier: 2026-12-25 (§3 the Owner's Reader role for the export; §5.6 the verbs are `export settings` and `import settings`; earlier: 2026-12-21 (§4 the deploy script `scripts/deploy-infra.ps1`; earlier: 2026-12-20 (the .nasha-data paths follow its folder layout; earlier 2026-12-19: linked-auth note; earlier: 2026-12-10; §4.2 the basemap container, role, egress alert and upload; 2026-12-09: §4 storage settings come before the API that needs them, §4.1 the media container and CORS, locking the audit log, and the outside health check, deferred).)
 > How to operate the Azure infrastructure: routine Bicep deploys, rebuilding from nothing, rolling back and recovering.
 > Day-to-day publishing of the site and the API (CI's `publish-site`, `publish-fn` and `verify-live`, `scripts/publish.sh`, the sandbox domains) is in [dev-setup §5a](dev-setup.md#5a-publishing-the-site-and-the-api) and isn't repeated here.
 > Names come and [tech-stack §6](../architecture/tech-stack.md#6-azure-layout); CI/CD from [tech-stack §7](../architecture/tech-stack.md#7-cicd-and-code-quality).
@@ -104,7 +104,7 @@ scripts/deploy-infra.ps1 -Create             # 2. only after approval: asks for 
 The same steps by hand (bash), for reference:
 
 ```bash
-cd ~/projects/sailing.nasha
+cd ~/projects/svnasha
 az login
 # §3: export the variables
 az deployment sub what-if --subscription sub-free --location eastus2 --name svnasha-site \
@@ -442,10 +442,10 @@ Uses `NashaApp export settings` and `import settings` ([admin settings §11](../
 Created by [`githubIdentity.bicep`](../../Infra/modules/githubIdentity.bicep).
 CI signs in with OIDC; the publish jobs are described in [dev-setup §5a](dev-setup.md#5a-publishing-the-site-and-the-api).
 
-- **Federated credential** `github-main`, subject `repo:painavin@18041711/sailing.nasha@1486463148:ref:refs/heads/main`. GitHub now puts the owner and repo IDs in the subject, so a renamed or recreated repo can't inherit the trust.
-  - The older `repo:painavin/sailing.nasha:...` form fails with `AADSTS700213`. The value comes from the `githubRepository` parameter; if the repo is ever recreated, get the new form with:
+- **Federated credential** `github-main`, subject `repo:painavin@18041711/svnasha@1495111412:ref:refs/heads/main`. GitHub now puts the owner and repo IDs in the subject, so a renamed or recreated repo can't inherit the trust.
+  - The older `repo:painavin/<name>:...` form fails with `AADSTS700213`. The name is part of the subject, so **renaming the repo (GitHub, 2027-01-01: `sailing.nasha` to `svnasha`) breaks CI's Azure sign-in until `githubRepository` is updated and `scripts/deploy-infra.ps1` is applied**; do that before the next push. The value comes from the `githubRepository` parameter; if the repo is ever recreated, get the new form with:
   ```bash
-  gh api repos/painavin/sailing.nasha --jq '.owner.login + "@" + (.owner.id|tostring) + "/" + .name + "@" + (.id|tostring)'
+  gh api repos/painavin/svnasha --jq '.owner.login + "@" + (.owner.id|tostring) + "/" + .name + "@" + (.id|tostring)'
   ```
 - **Only pushes to `main`** are trusted.
   Pull-request and `workflow_dispatch` runs never publish (the publish jobs also check for a push to `main`).

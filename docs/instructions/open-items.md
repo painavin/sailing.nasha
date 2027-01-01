@@ -93,6 +93,12 @@
 - Agent findings: (1) a real download from production is the check (storage host allowed in the sandbox); (2) the link lifetime is the `MediaOptions` read lifetime, and the description says "minutes" (the answer has `expiresAt`); (3) a downloaded photo keeps its GPS data (EXIF), warned about in the description only.
 - **Waits on:** Navin: push, deploy, try it.
 
+### 253. CI's Azure sign-in trusts the old repository name (Navin, 2027-01-01)
+
+- The GitHub repository is now `painavin/svnasha`. The federated credential `github-main` on `svnasha-id-github` still has the subject `repo:painavin@18041711/sailing.nasha@1495111412:ref:refs/heads/main`; the new one is `.../svnasha@1495111412`. `Infra/main.bicep` (`githubRepository`) and the docs are updated (uncommitted); the local `origin` now points at the new name.
+- **Until the credential is updated, CI's publish jobs fail to sign in to Azure (`AADSTS700213`), so do not push first.**
+- **Waits on:** Navin: commit the change, run the what-if then the deploy (`scripts/deploy-infra.ps1`), then push.
+
 ## Future todo
 
 Ideas that are not wanted now, one line each. Move one back to Open (with its details) when Navin asks for it.
