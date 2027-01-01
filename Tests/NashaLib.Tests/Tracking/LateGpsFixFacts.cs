@@ -115,7 +115,7 @@ public sealed class LateGpsFixFacts
         TrackingRun run = (await harness.RunStore.GetAsync(Vessels.Nasha, None))
             .Value!
             .Run;
-        Assert.Equal((2, true), (run.LateGpsFixes, run.PositionsPending));
+        Assert.Equal((2, true), (run.LateGpsFixes, run.Owed));
     }
 
     [Fact]

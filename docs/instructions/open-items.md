@@ -18,12 +18,6 @@
 
 ## Open
 
-### 231. Audit log you can search: an index, an Owner route and an assistant tool (Navin, 2026-12-31)
-
-- Today the audit log is write only: one immutable append blob per vessel per UTC day, no index and no read side, so "when was project X last changed" or "show me every time it was modified" means reading blobs by hand. Wanted: (1) a coverage review: a list of realistic questions, each checked against what an entry records today, writers fixed where an entry lacks context (for example a note or task entry recording its project), and the missing actions (post create and update, person create and update, device certificates, commands, alarm responses) proposed to Navin, not added; (2) a rebuildable Cosmos `audit` container as the index (the blobs stay the record), written after the blob append, with a rebuild command; (3) an Owner-only search route (404 below Owner); (4) the Owner-only read tool `search_audit_log`. Navin deploys the Bicep change after a preview.
-- **Built** on branch `agent/audit-search`, staged in `main` (2026-12-31, not committed). The command is `NashaApp audit reindex` (the word "rebuild" is forbidden in code by a test). Design in [audit-search](../architecture/common/audit-search.md). **Navin runs, in order:** `scripts/deploy-infra.ps1` preview (expect one Create: the `audit` container) then deploy; push to `main`; `NashaApp audit reindex --env prod` (dry run), then `--apply`; check the Cosmos path after the first `--apply` (it has never run against a real container); delete any old local SQLite file once (no `parent_id` column). Entries written before this change cannot answer "everything under project X".
-- **Waits on:** Navin: the deploy and reindex steps.
-
 ### 232. The Owner's end-of-Leg mark and the Reprocess loss confirmation (Claude, 2026-12-31)
 
 - The mark that ends a Leg is not counted in a Reprocess's "Owner choices lost" confirmation, and a Leg that changes its start loses the mark silently. Decide whether the confirmation should count the mark and whether a Leg that moves its start should keep or warn.
@@ -49,31 +43,43 @@
 - `GapHours` is used by the cleaner (a gate not compared across a gap) and by the splitter (the gap speed rule), and the settings catalog text still says a gap "ends a segment", which it never does. Fix the label and the doc lines; no behaviour changes. The generated settings reference is regenerated, not edited by hand.
 - **Waits on:** Navin: the go-ahead.
 
-### 238. Audit log: which missing actions to add, and the promise wording (Claude, 2026-12-31)
-
-- The feature promises every edit, command, role change and device certificate, but not written today: post create and update (only publish, take-down and delete are), person create and update, alarm acknowledgements and escalations, device certificates and boat commands (not built yet). Role changes are in Entra's own log, kept 7 days on the free tier. The agent recommends adding post and person entries (field names only) and alarm acknowledgements, writing the certificate and command entries when those are built, and changing the wording to: "an audit log of every edit the site stores, every command sent to the boat and every device certificate issued or revoked; role changes are in Entra's own log" (already in the features note for acceptance).
-- **Waits on:** Navin: decision, then an agent.
-
-### 239. Audit log: should a Stay kind entry carry the Stay's id? (Claude, 2026-12-31)
-
-- The entry's target is `segments:nasha` on purpose (no id, time or value), so "when did this Stay's kind change" answers when but not which Stay. Adding the id is a privacy choice.
-- **Waits on:** Navin: decision.
-
-### 240. Audit log: one filter for "what was deleted" (Claude, 2026-12-31)
-
-- There is no single delete filter; "what was deleted this month" is six queries. Option: an action suffix or a `delete` flag on the search.
-- **Waits on:** Navin: decision.
-
 ### 241. Tidy Tests/Scripts: group the scripts by category and delete the ones no longer needed (Navin, 2026-12-31)
 
 - `Tests/Scripts` held 24 files, many of them finished one-offs; the 11 finished one-offs were deleted on 2026-12-31 (`trial1-get-token-and-call.sh` and `seamap-extract.ps1` stay: docs still use them). Still wanted: one script per category that takes an action argument (for example `entra.ps1 sign-in|list-domains|create-connector-client`), read-only or preview by default, typed `yes` before a change; Every doc, guide and comment that names a moved or deleted script is updated in the same change (`docs/guides/deploy.md`, `basemap-refresh.md`, `people.md`, `mcp-connector.md` and others; search for each file name first). Proposed grouping: `entra.ps1` (sign-in, list-domains, create-connector-client), `email.ps1` (check, verify), `prod-checks.ps1` (audit-counts, future-gps-fixes, verify-logbook, reprocess-stays), `basemap.ps1` (geonames-pmtiles, geonames-upload).
 - **Waits on:** Navin: the go-ahead on the grouping, then an agent.
 
-### 242. Claude Code cannot sign in to the connector: the browser lands on the site's 404 page (Navin, 2026-12-31)
+### 243. Ending the newest Leg on production stores the mark but makes no Stay (Navin, 2026-12-31)
 
-- `claude mcp add --transport http --client-id <svnasha-mcp-client> ... https://www.svnasha.com/api/mcp` fails: first with a 405 on dynamic client registration, then (after the localhost redirect was added to the client) with the site's 404 page in the browser. Suspected cause: Claude Code does not use the `resource_metadata` address in our 401 (`/api/mcp/resource-metadata`, which works) or cannot read the Entra authorization server's metadata, so it falls back to `https://www.svnasha.com/authorize` and `/register`, which do not exist. The standard addresses `/.well-known/oauth-protected-resource/api/mcp` and `/.well-known/oauth-authorization-server` on `www.svnasha.com` are also 404. Checked 2026-12-31: Entra's own metadata is fine (the path-inserted RFC 8414 address `https://svnasha.ciamlogin.com/.well-known/oauth-authorization-server/<tenant>/oauth21/2026-08` answers 200 with an authorization endpoint, S256 and no registration endpoint), so the gap is on our host. Fix: serve the protected-resource metadata at the standard address `/.well-known/oauth-protected-resource/api/mcp` (and `/.well-known/oauth-protected-resource`) on `www.svnasha.com`, the same document as `/api/mcp/resource-metadata`; add `/.well-known/oauth-authorization-server` only if that is not enough. Also consider answering a `GET /api/mcp` with the same 401 instead of 405.
-- **Built** on `agent/connector-well-known` (2 commits, not staged): the standard well-known addresses on both hosts, an SWA rewrite rule, and a 401 for a tokenless GET or DELETE on `/api/mcp`. The SWA rewrite could not be verified locally: after the site and Functions deploy, `curl https://www.svnasha.com/.well-known/oauth-protected-resource/api/mcp` must return the JSON, then retry `claude mcp add`. The new vitest was not run.
+- On production, Navin pressed "End this Leg here" on the newest Leg (`segment:nasha:leg:1751724900000`, 2025-07-05 14:15 to 2025-07-06 18:21 UTC, 812 GPS fixes, the last GPS fix of the log). The audit log shows `tracking.leg.end` at 2027-01-01 01:14:13 UTC and a queued `tracking.process.run` eight seconds later (fields `source:queue`, `lifetimeStats` only). Afterwards the segment list shows the Leg with `endedByOwner: true` but still `open: true`, and no Stay after it. Expected (#229): the run closes the Leg and adds a hidden, open Laid up Stay starting at the Leg's last GPS fix. Suspects: the queued run does nothing when there is no new GPS fix (an earlier exit before the code that lowers the floor for a marked open Leg in `PassageLogProcessor`), or the splitter finds no GPS fix after the cut when the mark sits on the last GPS fix. The #229 tests used synthetic logs, not this shape (a Leg ending at the last GPS fix of the log, 18 months old).
+- **Fixed** on `agent/leg-end-no-stay` (commit 2a6de8c9, not staged). Cause: the route queued a stats-only run (`RequestNowAsync` sets only `StatsPending`), so the passage log step never ran. The route now asks for the positions step too (`RequestPositionsNowAsync`). Production does not heal by itself: after the deploy press Process positions on the Process card, or Reopen then End this Leg here again.
+- **Waits on:** Navin: stage into `main`, deploy, press Process positions.
+
+### 244. Assistant write tools, exposure 1 to 3 (Navin, 2026-12-31)
+
+- Build the write tools of levels 1 to 3 in the plan in [mcp-tools.md](../architecture/common/mcp-tools.md) section 8: `create_note`, `create_task`, `create_spare`, `create_project`, `create_reading`, `update_task`, `update_note`, `update_spare`, `update_spare_stock`, `set_process_failure_acknowledged`, `update_project`, `update_reading_series`, `update_latest_reading`, `set_stay_kind`, `set_leg_end`. Each is one thin tool that forwards to the one existing API call as the caller, exactly as the read tools do (role check, limits, audit and refusals stay the API's); no new API and no logic in the tool. Levels 4 to 6 stay in the plan.
+- **Built** on `agent/mcp-write-tools` (commit df1a43a9, not staged): 15 thin tools, each forwarding to the API method its route calls as the caller, no idempotency key (Navin's decision), `ifMatch` passed through on the three updates, `audience` left off `update_reading_series` (see #249). Needs a deploy and a try in Claude before rows 1 to 15 leave the plan.
 - **Waits on:** Navin: stage into `main`, deploy, try.
+
+### 246. One run step list: a queued run always does both steps (Navin, 2026-12-31)
+
+- Replaces the #243 follow-up. Today a queued run may do only the passage log step, only the lifetime stats step, or both (`ProcessSteps`, `ProcessRunner.LeaseFor`, the two flags `PositionsPending` and `StatsPending`, `RequestNowAsync` and `RequestPositionsNowAsync`), and a request that names the wrong steps fails silently (the end-of-Leg route did). Make every queued run do both steps, with one "a run is owed" flag and one way to request a run; the hand steps of the CLI (`tracking process`, `tracking stats --apply`) keep running one step on purpose. The processors stay separate classes. Checks: a run with nothing new stays cheap, and a failure in the passage log step must not lose the stats recount (the run stays owed).
+- **Done** on `agent/leg-end-no-stay` (commit a941289c, on top of the #243 commit 2a6de8c9; not staged). One request method `RequestAsync(vesselId, lateGpsFixes, ct, immediate)`, one `Owed` flag on the run record (an old record with either old flag reads as owed), queued runs always do both steps, an early exit when nothing is newer than the floor.
+- **Waits on:** Navin: stage the branch into `main` (it carries #243 too), deploy, press Process positions.
+
+### 247. A waiting delayed run makes an immediate request wait too (Claude, 2026-12-31)
+
+- The immediate and delayed run messages share one `Requested` flag. If a delayed message (from new GPS fixes) is already waiting, a Stay kind change or an end-of-Leg mark does not get its own immediate message and waits for the delayed one. Decide whether an immediate request should always queue its own message. Also `RequestAsync` now has four parameters (`vesselId`, `lateGpsFixes`, `ct`, `immediate`), which CLAUDE.md says should be an options class; a small change if wanted.
+- **Waits on:** Navin: decision.
+
+### 248. Tracking writes audit before refusing, and a second tracking write answers Busy (Claude, 2026-12-31)
+
+- Found by the write-tools agent. `OwnerEndApi` and `StayKindApi` write their audit entry and take the run lock before the store refuses, so a refused `set_leg_end` on a Stay (or `set_stay_kind` on a Leg) leaves an audit line with no change. Also in its tests a `set_stay_kind` right after a `set_leg_end` (or the reverse) answered "Processing is running, try again" from the run lock; the test clock was frozen, so it may be an artefact, but it should be checked against a real clock. Decide whether the audit entry should be written only after a successful change, and check the Busy answer.
+- **Waits on:** Navin: decision, then an agent.
+
+### 249. `update_reading_series` leaves `audience` out (Claude, 2026-12-31)
+
+- The API's series request can set a series' audience to Public, which the recorded rule forbids an assistant to do, so the tool has no `audience` argument (a series keeps its audience, a new one starts as Crew). Confirm this, or choose a tool-level refusal of Public (which is logic in the tool).
+- **Waits on:** Navin: decision.
 
 ## Future todo
 

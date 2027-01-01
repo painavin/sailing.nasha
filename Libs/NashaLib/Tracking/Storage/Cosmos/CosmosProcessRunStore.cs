@@ -135,6 +135,18 @@ internal static class ProcessRunDocument
             body[name] = value?.DeepClone();
         }
 
+        // A record written before the two flags became one: either set means
+        // a run is owed.
+        bool oldFlag =
+            body["positionsPending"]?.GetValue<bool>() == true
+            || body["statsPending"]?.GetValue<bool>() == true;
+        body.Remove("positionsPending");
+        body.Remove("statsPending");
+        if (oldFlag)
+        {
+            body["owed"] = true;
+        }
+
         TrackingRun run;
         try
         {

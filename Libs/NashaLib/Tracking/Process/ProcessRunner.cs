@@ -114,7 +114,7 @@ public sealed class ProcessRunner(
                 vesselId,
                 request,
                 startedAt,
-                StepFields(lease.Steps),
+                _runFields,
                 cancellationToken
             );
             summary = await RunStepsAsync(
@@ -406,17 +406,13 @@ public sealed class ProcessRunner(
                 request,
                 handSteps,
                 run,
-                takeover,
                 new LockLease(store, timeProvider, vesselId, holderId, now)
             );
             TrackingRun taken = run with
             {
-                PositionsPending =
-                    !lease.Steps.HasFlag(ProcessSteps.PassageLog)
-                    && run.PositionsPending,
-                StatsPending =
-                    !lease.Steps.HasFlag(ProcessSteps.Stats)
-                    && run.StatsPending,
+                // Only a run of both steps settles what is owed; a hand step
+                // leaves the flag for the next queued run.
+                Owed = lease.Steps != ProcessSteps.Both && run.Owed,
                 State = ProcessRunState.Running,
                 StartedAt = now,
                 FinishedAt = null,
@@ -473,42 +469,26 @@ public sealed class ProcessRunner(
         );
     }
 
-    // A hand step does what it says; the button, a reprocess and a queue run with
-    // positions pending do both steps; a queue run with only a recount owed
-    // does the stats alone. A run an earlier crash left Running did not finish
-    // its passage log, so its taker does it.
+    // A hand step does what it says; every other run does both steps.
     private static RunTicket LeaseFor(
         ProcessRunRequest request,
         ProcessSteps? handSteps,
         TrackingRun run,
-        bool takeover,
         LockLease holder
-    )
-    {
-        ProcessSteps steps = handSteps
-            ?? (
-                request.Reprocess
-                || request.Source != ProcessRunSource.Queue
-                || run.PositionsPending
-                || takeover
-                    ? ProcessSteps.Both
-                    : ProcessSteps.Stats
-            );
-        return new RunTicket(
-            steps,
+    ) =>
+        new(
+            handSteps ?? ProcessSteps.Both,
             request.Reprocess,
             run.LateGpsFixes,
             request,
             holder
         );
-    }
 
-    private static string[] StepFields(ProcessSteps steps) =>
-        steps switch
-        {
-            ProcessSteps.Stats => ["lifetimeStats"],
-            _ => ["passageLog", "lifetimeStats"],
-        };
+    private static readonly string[] _runFields =
+    [
+        "passageLog",
+        "lifetimeStats",
+    ];
 
     // Counted by the Reprocess's own check; the ingest's count of the same
     // arrivals is at most this, so the larger one stands.
@@ -592,17 +572,9 @@ public sealed class ProcessRunner(
         List<ProcessStepSummary> steps = new();
         bool noGpsFixes = false;
 
-        // Step 1: only a stats recount skips it, so a failing passage log can
-        // never block one. Both steps run to the end: nothing cancels them
-        // but the host.
-        ProcessStepSummary first = lease.Steps.HasFlag(ProcessSteps.PassageLog)
-            ? await PassageLogAsync(cancellationToken)
-            : new ProcessStepSummary(
-                PassageLogStep,
-                ProcessStepStatus.Skipped,
-                "Not needed: only the lifetime stats were asked for.",
-                Counts()
-            );
+        // Step 1, then step 2: a failed passage log ends the run (it stays
+        // owed); nothing cancels a step but the host.
+        ProcessStepSummary first = await PassageLogAsync(cancellationToken);
         steps.Add(first);
         if (first.Status == ProcessStepStatus.Failed)
         {
@@ -825,8 +797,7 @@ public sealed class ProcessRunner(
 
     // Re-reads so a flag set by arriving GPS fixes during the run is kept; if
     // the lease was taken over meanwhile it isn't ours to release. A step the
-    // run planned but did not finish stays owed: PositionsPending or
-    // StatsPending is set again. A reprocess that finished clears the late
+    // run planned but did not finish stays owed: Owed is set again. A reprocess that finished clears the late
     // GPS fixes it counted at its start.
     private async Task ReleaseAsync(
         string vesselId,
@@ -874,14 +845,6 @@ public sealed class ProcessRunner(
                 HolderId = null,
                 LastSummary = summary ?? stored.Run.LastSummary,
             };
-            if (
-                planned.HasFlag(ProcessSteps.PassageLog)
-                && !done.HasFlag(ProcessSteps.PassageLog)
-            )
-            {
-                idle = idle with { PositionsPending = true };
-            }
-
             if (lease.Reprocess && done.HasFlag(ProcessSteps.PassageLog))
             {
                 idle = idle with
@@ -927,12 +890,9 @@ public sealed class ProcessRunner(
                 }
             }
 
-            if (
-                planned.HasFlag(ProcessSteps.Stats)
-                && !done.HasFlag(ProcessSteps.Stats)
-            )
+            if ((planned & ~done) != ProcessSteps.None)
             {
-                idle = idle with { StatsPending = true };
+                idle = idle with { Owed = true };
             }
 
             Result<bool> written = await store.TryWriteAsync(

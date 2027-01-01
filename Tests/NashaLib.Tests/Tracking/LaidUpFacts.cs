@@ -636,12 +636,8 @@ public sealed class LaidUpApiAndPublicFacts
         public Task RequestAsync(
             string vesselId,
             int lateGpsFixes,
-            CancellationToken cancellationToken
-        ) => Task.CompletedTask;
-
-        public Task RequestNowAsync(
-            string vesselId,
-            CancellationToken cancellationToken
+            CancellationToken cancellationToken,
+            bool immediate = false
         ) => Task.CompletedTask;
     }
 

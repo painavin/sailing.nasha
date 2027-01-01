@@ -163,14 +163,11 @@ public sealed record TrackingRun(string VesselId, ProcessRunState State)
 
     public DateTimeOffset? RequestedAt { get; init; }
 
-    // New GPS fixes arrived (or a run stopped part way), so the passage log has
-    // work; what exactly is unprocessed is derived from the data, never kept
-    // here.
-    public bool PositionsPending { get; init; }
-
-    // A recount of the lifetime stats is still owed (a Stay kind changed, or a
-    // run stopped before the stats step).
-    public bool StatsPending { get; init; }
+    // A run is owed: new GPS fixes arrived, the Owner changed something a run
+    // applies, or a run stopped before it finished. What is unprocessed is
+    // derived from the data, never kept here. Every queued run does both
+    // steps.
+    public bool Owed { get; init; }
 
     // GPS fixes written that are older than the newest stored segment: ordinary
     // processing does not reprocess them, only a Reprocess does.
@@ -216,8 +213,8 @@ public sealed record HandStep<T>(
     public Func<T, int>? LateDuringRun { get; init; }
 }
 
-// The steps a run does: a Stay kind change needs only the stats; new GPS fixes
-// need the passage log (what is unprocessed) and then the stats.
+// The steps of a run. A queued run always does both; a hand run (the command
+// line) does the one it names.
 [Flags]
 public enum ProcessSteps
 {

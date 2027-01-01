@@ -149,8 +149,7 @@ public sealed class RunLock(
                     StartedAt = now,
                     FinishedAt = null,
                     LeaseUntil = now + ProcessOptions.Lease,
-                    PositionsPending = run.PositionsPending || crashedRun,
-                    StatsPending = run.StatsPending || crashedRun,
+                    Owed = run.Owed || crashedRun,
                 },
                 read.Value?.ETag,
                 cancellationToken

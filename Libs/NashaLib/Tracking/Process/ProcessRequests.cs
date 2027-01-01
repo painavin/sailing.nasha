@@ -34,18 +34,17 @@ namespace NashaLib.Tracking;
 
 public interface IProcessRequests
 {
-    // New GPS fixes were written; lateGpsFixes of them are at or before the end
-    // of the newest stored segment (only a Reprocess reprocesses those). What is
-    // unprocessed is derived from the data.
+    // A run is owed: new GPS fixes were written (lateGpsFixes of them are at or
+    // before the end of the newest stored segment; only a Reprocess reprocesses
+    // those), or the Owner changed something a run applies. What is unprocessed
+    // is derived from the data. The message waits the process delay, or is
+    // visible at once when immediate (an Owner's own change).
     Task RequestAsync(
         string vesselId,
         int lateGpsFixes,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        bool immediate = false
     );
-
-    // For an Owner's own change (a Stay kind): only the stats recount is owed,
-    // queued at once and not after the batching wait for new GPS fixes.
-    Task RequestNowAsync(string vesselId, CancellationToken cancellationToken);
 
     // An Owner pressed Process positions or Reprocess: record the request on the
     // run record and queue ONE message, visible at once. The run happens in the
@@ -115,7 +114,8 @@ public sealed class ManualProcessRequests(IProcessRunStore? store = null)
     public async Task RequestAsync(
         string vesselId,
         int lateGpsFixes,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        bool immediate = false
     )
     {
         if (store is null || lateGpsFixes <= 0)
@@ -142,7 +142,7 @@ public sealed class ManualProcessRequests(IProcessRunStore? store = null)
                 vesselId,
                 before with
                 {
-                    PositionsPending = true,
+                    Owed = true,
                     LateGpsFixes = before.LateGpsFixes + lateGpsFixes,
                 },
                 read.Value?.ETag,
@@ -165,11 +165,6 @@ public sealed class ManualProcessRequests(IProcessRunStore? store = null)
             "The run record kept changing; the late GPS fixes could not be recorded."
         );
     }
-
-    public Task RequestNowAsync(
-        string vesselId,
-        CancellationToken cancellationToken
-    ) => Task.CompletedTask;
 
     // The command line runs its steps itself; a button press never reaches this
     // implementation.
@@ -205,30 +200,19 @@ public sealed class ProcessRequests(
     public Task RequestAsync(
         string vesselId,
         int lateGpsFixes,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        bool immediate = false
     ) =>
         MergeAsync(
             vesselId,
-            options.CurrentValue.Delay,
+            immediate ? TimeSpan.Zero : options.CurrentValue.Delay,
             press: false,
             run =>
                 run with
                 {
-                    PositionsPending = true,
+                    Owed = true,
                     LateGpsFixes = run.LateGpsFixes + lateGpsFixes,
                 },
-            cancellationToken
-        );
-
-    public Task RequestNowAsync(
-        string vesselId,
-        CancellationToken cancellationToken
-    ) =>
-        MergeAsync(
-            vesselId,
-            TimeSpan.Zero,
-            press: false,
-            run => run with { StatsPending = true },
             cancellationToken
         );
 
@@ -249,8 +233,7 @@ public sealed class ProcessRequests(
             run =>
                 run with
                 {
-                    PositionsPending = true,
-                    StatsPending = true,
+                    Owed = true,
                     RequestedBy = press.Actor,
                     ReprocessRequested =
                         run.ReprocessRequested || press.Reprocess,

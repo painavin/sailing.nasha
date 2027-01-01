@@ -131,7 +131,12 @@ public sealed class StayKindApi(
         // Also when the kind was already set: if the recount failed to queue
         // the first time, a retry must still queue it (the request is
         // idempotent).
-        await processRequests.RequestNowAsync(Vessels.Nasha, cancellationToken);
+        await processRequests.RequestAsync(
+            Vessels.Nasha,
+            0,
+            cancellationToken,
+            immediate: true
+        );
         return new StayKindResponse(kind, ValueSource.Owner);
     }
 }

@@ -161,7 +161,12 @@ public sealed class OwnerEndApi(
 
         // Also on a repeat: if the run failed to queue the first time, a retry
         // must still queue it.
-        await processRequests.RequestNowAsync(Vessels.Nasha, cancellationToken);
+        await processRequests.RequestAsync(
+            Vessels.Nasha,
+            0,
+            cancellationToken,
+            immediate: true
+        );
         return new OwnerEndResponse(ended);
     }
 }

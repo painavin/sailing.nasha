@@ -134,13 +134,8 @@ public sealed class ProcessApiFacts
             .Value!
             .Run;
         Assert.Equal(
-            (true, true, true, false),
-            (
-                record.PressRequested,
-                record.PositionsPending,
-                record.StatsPending,
-                record.ReprocessRequested
-            )
+            (true, true, false),
+            (record.PressRequested, record.Owed, record.ReprocessRequested)
         );
         Assert.False(record.Requested);
         Assert.Equal(LogbookApiFixture.Owner.User!.Value, record.RequestedBy);
@@ -515,8 +510,14 @@ public sealed class ProcessApiFacts
         await api.RequestAsync(LogbookApiFixture.Owner, _plain, None);
 
         await harness.Handler.HandleAsync(Vessels.Nasha, 1, None);
+        harness.GpsFixReads.ResetCounts();
         await harness.Handler.HandleAsync(Vessels.Nasha, 1, None);
 
+        // The second run does both steps but has nothing new: no GPS fix read.
+        Assert.Equal(
+            (0, 0),
+            (harness.GpsFixReads.Queries, harness.GpsFixReads.GpsFixesRead)
+        );
         List<AuditEntry> runs = ((InMemoryAuditLog)harness.Audit)
             .Entries.Where(audit =>
                 audit.Action == AuditActions.TrackingProcessRun
@@ -524,7 +525,6 @@ public sealed class ProcessApiFacts
             .ToList();
         Assert.Equal(2, runs.Count);
         Assert.Contains("passageLog", runs[0].ChangedFields);
-        Assert.DoesNotContain("passageLog", runs[1].ChangedFields);
     }
 
     [Fact]

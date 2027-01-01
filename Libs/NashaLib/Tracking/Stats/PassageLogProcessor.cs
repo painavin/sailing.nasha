@@ -553,6 +553,13 @@ public sealed class PassageLogProcessor(
             floor = newest.Start.AddMilliseconds(-1);
         }
 
+        // Nothing newer than the newest segment (and no Owner mark): no read
+        // at all, so an owed run that has no new GPS fix stays cheap.
+        if (bounds.Newest <= floor)
+        {
+            return (Chunk?)null;
+        }
+
         DateTimeOffset baseline = new[] { floor, coveredUntil, from }.Max();
         while (true)
         {

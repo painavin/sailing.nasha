@@ -920,17 +920,11 @@ public sealed class StayKindApiFacts
         public Task RequestAsync(
             string vesselId,
             int lateGpsFixes,
-            CancellationToken cancellationToken
-        ) =>
-            throw new InvalidOperationException(
-                "A kind change must not wait for the batching delay."
-            );
-
-        public Task RequestNowAsync(
-            string vesselId,
-            CancellationToken cancellationToken
+            CancellationToken cancellationToken,
+            bool immediate = false
         )
         {
+            Assert.True(immediate, "A kind change is not batched.");
             if (FailNext)
             {
                 FailNext = false;

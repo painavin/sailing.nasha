@@ -257,7 +257,7 @@ public sealed class RunSafetyFacts
             .Run;
         Assert.Equal(
             (5, true, false),
-            (run.LateGpsFixes, run.PositionsPending, run.Requested)
+            (run.LateGpsFixes, run.Owed, run.Requested)
         );
     }
 }

@@ -194,7 +194,7 @@ public sealed class LocalSplitterGuardFacts
     [Fact]
     public void TheUnknownStateIsNeverCalledPendingInTheAnalyzerOrItsDocs()
     {
-        // The architecture page has unrelated uses (PositionsPending, the stats
+        // The architecture page has unrelated uses (the owed flag, the stats
         // value), so only the phrases for this state are banned there.
         string[] everywhere =
         [

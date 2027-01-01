@@ -346,6 +346,123 @@ public sealed class OwnerEndRunFacts
         Assert.Null(stored[2].OwnerEndAt);
     }
 
+    // A long Leg built over several runs holds a checkpoint; it ends in
+    // motion at the last GPS fix of the log.
+    private async Task<(SyntheticTrack Track, Segment Leg)> LongLegAsync()
+    {
+        SyntheticTrack track = new SyntheticTrack().Start().Sail(2400);
+        await _gpsFixes.WriteAsync(track.GpsFixes, None);
+        Assert.True((await RunAsync()).IsSuccess);
+        int written = track.GpsFixes.Count;
+        track.Sail(1600);
+        await _gpsFixes.WriteAsync(track.GpsFixes.Skip(written).ToList(), None);
+        Assert.True((await RunAsync()).IsSuccess);
+        Segment leg = Assert.Single(await StoredAsync());
+        Assert.True(leg.Open);
+        Assert.NotNull(leg.Checkpoint);
+        return (track, leg);
+    }
+
+    private async Task AssertMarkedAsync(SyntheticTrack track)
+    {
+        List<Segment> stored = await StoredAsync();
+        Assert.Equal(
+            [(SegmentKind.Leg, false), (SegmentKind.Stay, true)],
+            stored.Select(segment => (segment.Kind, segment.Open))
+        );
+        Assert.Equal(track.GpsFixes[^1].Time, stored[0].End);
+        Assert.Equal(track.GpsFixes[^1].Time, stored[1].Start);
+        Assert.Equal(
+            (StayKind.LaidUp, ValueSource.Owner, false),
+            (
+                stored[1].StayKind!.Value,
+                stored[1].StayKindSource!.Value,
+                stored[1].PublicVisible
+            )
+        );
+    }
+
+    [Fact]
+    public async Task ALongCheckpointedLegEndingAtTheLastGpsFixGetsItsStayFromTheQueuedRun()
+    {
+        (SyntheticTrack track, Segment leg) = await LongLegAsync();
+
+        await MarkAsync(leg);
+
+        await AssertMarkedAsync(track);
+    }
+
+    [Fact]
+    public async Task ALongCheckpointedLegIsClosedByAReprocessWithTheMark()
+    {
+        (SyntheticTrack track, Segment leg) = await LongLegAsync();
+        Assert.True(
+            (
+                await new OwnerLegEnd(_segments).SetAsync(
+                    Vessels.Nasha,
+                    leg.Id,
+                    true,
+                    None
+                )
+            ).IsSuccess
+        );
+
+        Assert.True((await RunAsync(reprocess: true)).IsSuccess);
+
+        await AssertMarkedAsync(track);
+    }
+
+    [Fact]
+    public async Task ALongCheckpointedLegWithNewGpsFixesAfterTheMarkIsClosedAndFollowedByAStayAndALeg()
+    {
+        (SyntheticTrack track, Segment leg) = await LongLegAsync();
+        Assert.True(
+            (
+                await new OwnerLegEnd(_segments).SetAsync(
+                    Vessels.Nasha,
+                    leg.Id,
+                    true,
+                    None
+                )
+            ).IsSuccess
+        );
+        int written = track.GpsFixes.Count;
+        track.Silence(TimeSpan.FromDays(2)).Sail(120);
+        await _gpsFixes.WriteAsync(track.GpsFixes.Skip(written).ToList(), None);
+
+        Assert.True((await RunAsync()).IsSuccess);
+
+        List<Segment> stored = await StoredAsync();
+        Assert.Equal(
+            [
+                (SegmentKind.Leg, false),
+                (SegmentKind.Stay, false),
+                (SegmentKind.Leg, true),
+            ],
+            stored.Select(segment => (segment.Kind, segment.Open))
+        );
+    }
+
+    [Fact]
+    public async Task UndoOnALongCheckpointedMarkedLegReopensItWithNoStay()
+    {
+        (SyntheticTrack track, Segment leg) = await LongLegAsync();
+        await MarkAsync(leg);
+
+        Result<bool> undone = await new OwnerLegEnd(_segments).SetAsync(
+            Vessels.Nasha,
+            leg.Id,
+            false,
+            None
+        );
+        Assert.True(undone.Value);
+        await RunAsync();
+
+        Segment reopened = Assert.Single(await StoredAsync());
+        Assert.Equal((SegmentKind.Leg, true), (reopened.Kind, reopened.Open));
+        Assert.Null(reopened.OwnerEndAt);
+    }
+
     [Fact]
     public async Task UndoClearsTheMarkDeletesTheStayAndReopensTheLeg()
     {
@@ -540,14 +657,11 @@ public sealed class OwnerEndApiFacts
         public Task RequestAsync(
             string vesselId,
             int lateGpsFixes,
-            CancellationToken cancellationToken
-        ) => throw new InvalidOperationException();
-
-        public Task RequestNowAsync(
-            string vesselId,
-            CancellationToken cancellationToken
+            CancellationToken cancellationToken,
+            bool immediate = false
         )
         {
+            Assert.True(immediate, "The Owner's mark is not batched.");
             Count++;
             return Task.CompletedTask;
         }

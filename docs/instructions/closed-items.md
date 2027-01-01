@@ -4,6 +4,11 @@
 
 | # | Item | Closed |
 |---|---|---|
+| 240 | A single "deleted" filter for the audit search. Closed by Navin: not wanted; a delete is asked for per action (`project.delete`, `task.delete`, `note.delete`, `post.delete`, `inventory.delete`). | 2026-12-31 |
+| 239 | The Stay kind audit entry carrying the Stay's id. Closed by Navin: left as it is (no id, time or value; a privacy choice). | 2026-12-31 |
+| 238 | Which missing audit actions to add (post create and update, person create and update, alarm acknowledgements and escalations, certificates, boat commands) and the promise wording. Closed by Navin: nothing added now; the features note holds the agent's proposed wording. | 2026-12-31 |
+| 231 | The audit log can be searched: an index in a Cosmos `audit` container, an Owner-only `GET /api/audit`, the assistant tool `search_audit_log`, a command-line `audit reindex` (dry run by default), and a project id on note, task and attachment entries. Deployed and tried on production by Navin on 2026-12-31. | 2026-12-31 |
+| 242 | Claude Code can sign in to the connector: the protected-resource metadata is served at the standard well-known addresses on both hosts (a Static Web Apps rewrite forwards them), a tokenless GET or DELETE on `/api/mcp` answers 401 with the metadata pointer, and the connector client registers the localhost callback. Tried by Navin: Claude Code is connected as Owner. | 2026-12-31 |
 | 233 | One future-time limit: a GPS fix more than 15 minutes ahead of the clock is rejected at ingest and at the Garmin import; the public builder's untrusted-time handling is removed; a read-only script counts stored GPS fixes dated ahead of their last write. | 2026-12-31 |
 | 230 | A Stay follows the same privacy rules as a Leg: with the rules off the newest and open Stay are published like the newest and open Leg; with the rules on both are withheld. | 2026-12-31 |
 | 229 | The Owner can end the newest Leg by hand: a button on its card ("End this Leg here", "Reopen this Leg" to undo), an Owner-only route, a stored mark that every run and Reprocess keeps, and a Laid up Stay that starts at the Leg's last GPS fix, open and hidden. No automatic rule. | 2026-12-31 |

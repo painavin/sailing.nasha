@@ -22,8 +22,11 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
+using NashaApi.Apis;
+using NashaApi.Helpers;
 using NashaLib.Common;
 using NashaLib.Tracking;
 using Xunit;
@@ -52,8 +55,24 @@ public sealed class ProcessModesFacts
         return harness;
     }
 
+    // One GPS fix after the seeded track, so the next run has a read to do.
+    private static async Task AddNewerGpsFixAsync(ProcessHarness harness)
+    {
+        SyntheticTrack track = new SyntheticTrack()
+            .Start()
+            .Stay(840)
+            .Sail(120)
+            .Stay(1320);
+        int seeded = track.GpsFixes.Count;
+        track.Stay(10);
+        await harness.GpsFixes.WriteAsync(
+            track.GpsFixes.Skip(seeded).ToList(),
+            None
+        );
+    }
+
     [Fact]
-    public async Task ANewGpsFixRequestSetsPositionsPendingAndAddsTheLateCountWithOneMessage()
+    public async Task ANewGpsFixRequestSetsOwedAndAddsTheLateCountWithOneMessage()
     {
         ProcessHarness harness = new();
 
@@ -64,32 +83,32 @@ public sealed class ProcessModesFacts
         TrackingRun run = await RecordAsync(harness);
         Assert.Equal(
             (true, true, 5),
-            (run.PositionsPending, run.Requested, run.LateGpsFixes)
+            (run.Owed, run.Requested, run.LateGpsFixes)
         );
         Assert.Single(harness.Queue.Sent);
     }
 
     [Fact]
-    public async Task AStatsOnlyRequestRecordsNoPositionsAndAGpsFixRequestThenAddsThemWithoutAnotherMessage()
+    public async Task AnImmediateRequestQueuesAtOnceAndALaterGpsFixRequestAddsItsLateCountWithoutAnotherMessage()
     {
         ProcessHarness harness = new();
 
-        await harness.Requests.RequestNowAsync(Vessels.Nasha, None);
-        TrackingRun statsOnly = await RecordAsync(harness);
-        await harness.Requests.RequestAsync(Vessels.Nasha, 0, None);
-        TrackingRun both = await RecordAsync(harness);
-
-        Assert.Equal(
-            (true, false),
-            (statsOnly.StatsPending, statsOnly.PositionsPending)
+        await harness.Requests.RequestAsync(
+            Vessels.Nasha,
+            0,
+            None,
+            immediate: true
         );
-        Assert.Equal((true, true), (both.StatsPending, both.PositionsPending));
+        await harness.Requests.RequestAsync(Vessels.Nasha, 2, None);
+
+        TrackingRun run = await RecordAsync(harness);
+        Assert.Equal((true, 2), (run.Owed, run.LateGpsFixes));
         Assert.Single(harness.Queue.Sent);
         Assert.Equal(TimeSpan.Zero, harness.Queue.Sent[0].Delay);
     }
 
     [Fact]
-    public async Task AStayKindChangeRecountsTheNightsAndReadsNoGpsFixAtAll()
+    public async Task AStayKindChangeRecountsTheNightsThroughARunOfBothStepsThatReadsNoGpsFix()
     {
         ProcessHarness harness = await SeededAndProcessedAsync();
         Segment stay = (
@@ -110,7 +129,12 @@ public sealed class ProcessModesFacts
             StayKind.Anchor,
             None
         );
-        await harness.Requests.RequestNowAsync(Vessels.Nasha, None);
+        await harness.Requests.RequestAsync(
+            Vessels.Nasha,
+            0,
+            None,
+            immediate: true
+        );
 
         await harness.Handler.HandleAsync(Vessels.Nasha, 1, None);
 
@@ -124,53 +148,152 @@ public sealed class ProcessModesFacts
                 .NightsAtAnchor > atAnchorBefore
         );
         ProcessRunSummary summary = (await RecordAsync(harness)).LastSummary!;
-        Assert.Equal(ProcessStepStatus.Skipped, summary.Steps[0].Status);
-        Assert.Equal(ProcessStepStatus.Done, summary.Steps[1].Status);
-        Assert.False((await RecordAsync(harness)).StatsPending);
+        Assert.All(summary.Steps, step =>
+            Assert.Equal(ProcessStepStatus.Done, step.Status)
+        );
+        Assert.False((await RecordAsync(harness)).Owed);
     }
 
-    [Fact]
-    public async Task AFailingPassageLogDoesNotBlockAStatsOnlyRecount()
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task TheOwnerEndingTheNewestLegGetsItsStayFromTheQueuedRunEvenWithNoNewGpsFix(
+        bool ended
+    )
     {
-        ProcessHarness harness = await SeededAndProcessedAsync();
-        harness.GpsFixReads.ReadError = Error.Conflict(
-            "The GPS fix store is busy."
+        ProcessHarness harness = new();
+        SyntheticTrack track = new SyntheticTrack()
+            .Start()
+            .Stay(840)
+            .Sail(2400);
+        await harness.GpsFixes.WriteAsync(track.GpsFixes, None);
+        await harness.Runner.RunAsync(Vessels.Nasha, harness.Request(), None);
+        Segment leg = (
+            await harness.Segments.ListAsync(
+                Vessels.Nasha,
+                new SegmentRange(),
+                None
+            )
+        ).Value.Single(segment => segment.Kind == SegmentKind.Leg);
+        OwnerEndApi api = new(
+            new OwnerLegEnd(harness.Segments),
+            new NoAnswerCache(),
+            harness.Requests,
+            harness.Audit,
+            new RunLock(harness.RunStore, harness.Audit, harness.Time),
+            new RoleGuard(),
+            harness.Time
         );
-        await harness.Requests.RequestNowAsync(Vessels.Nasha, None);
-
-        ProcessHandling handled = await harness.Handler.HandleAsync(
-            Vessels.Nasha,
-            1,
-            None
+        Assert.True(
+            (
+                await api.SetAsync(
+                    LogbookApiFixture.Owner,
+                    leg.Id,
+                    new OwnerEndRequest(true),
+                    None
+                )
+            ).IsSuccess
         );
-
-        Assert.Equal(ProcessHandling.Handled, handled);
-        Assert.Equal(
-            ProcessRunStatus.Done,
-            (await RecordAsync(harness)).LastSummary!.Status
-        );
-    }
-
-    [Fact]
-    public async Task ARequestForGpsFixesAfterAStatsOnlyOneRunsBothSteps()
-    {
-        ProcessHarness harness = await SeededAndProcessedAsync();
-        await harness.Requests.RequestNowAsync(Vessels.Nasha, None);
-        await harness.Requests.RequestAsync(Vessels.Nasha, 0, None);
+        if (!ended)
+        {
+            await api.SetAsync(
+                LogbookApiFixture.Owner,
+                leg.Id,
+                new OwnerEndRequest(false),
+                None
+            );
+        }
 
         await harness.Handler.HandleAsync(Vessels.Nasha, 1, None);
 
-        TrackingRun run = await RecordAsync(harness);
-        Assert.All(run.LastSummary!.Steps, step =>
-            Assert.Equal(ProcessStepStatus.Done, step.Status)
+        List<Segment> stored =
+        [
+            .. (
+                await harness.Segments.ListAsync(
+                    Vessels.Nasha,
+                    new SegmentRange(),
+                    None
+                )
+            ).Value.OrderBy(segment => segment.Start),
+        ];
+        Segment last = stored[^1];
+        Assert.Equal(
+            ended ? (SegmentKind.Stay, true) : (SegmentKind.Leg, true),
+            (last.Kind, last.Open)
         );
-        Assert.Equal((false, false), (run.PositionsPending, run.StatsPending));
+        Assert.Equal(
+            ended,
+            stored.Any(segment =>
+                segment.Kind == SegmentKind.Leg && !segment.Open
+            )
+        );
+    }
+
+    private sealed class NoAnswerCache : IPublicAnswerCache
+    {
+        public void Clear() { }
+    }
+
+    [Fact]
+    public async Task AFailingPassageLogKeepsTheStayKindRecountOwedAndTheRetryDoesIt()
+    {
+        ProcessHarness harness = await SeededAndProcessedAsync();
+        Segment stay = (
+            await harness.Segments.ListAsync(
+                Vessels.Nasha,
+                new SegmentRange(),
+                None
+            )
+        ).Value.First(segment => segment.Kind == SegmentKind.Stay);
+        int atAnchorBefore = (
+            await harness.StatsStore.GetAsync(Vessels.Nasha, None)
+        )
+            .Value!
+            .NightsAtAnchor;
+        await harness.Segments.SetStayKindAsync(
+            Vessels.Nasha,
+            stay.Id,
+            StayKind.Anchor,
+            None
+        );
+        await AddNewerGpsFixAsync(harness);
+        harness.GpsFixReads.ReadError = Error.Conflict(
+            "The GPS fix store is busy."
+        );
+        await harness.Requests.RequestAsync(
+            Vessels.Nasha,
+            0,
+            None,
+            immediate: true
+        );
+        await Assert.ThrowsAsync<ProcessStepFailedException>(() =>
+            harness.Handler.HandleAsync(Vessels.Nasha, 1, None)
+        );
+
+        Assert.True((await RecordAsync(harness)).Owed);
+        Assert.Equal(
+            atAnchorBefore,
+            (await harness.StatsStore.GetAsync(Vessels.Nasha, None))
+                .Value!
+                .NightsAtAnchor
+        );
+
+        harness.GpsFixReads.ReadError = null;
+        await harness.Handler.HandleAsync(Vessels.Nasha, 2, None);
+
+        Assert.False((await RecordAsync(harness)).Owed);
+        Assert.True(
+            (await harness.StatsStore.GetAsync(Vessels.Nasha, None))
+                .Value!
+                .NightsAtAnchor > atAnchorBefore
+        );
     }
 
     [Fact]
     public async Task APassageLogThatFailsStaysOwedAndTheRetryDoesIt()
     {
         ProcessHarness harness = await SeededAndProcessedAsync();
+        await AddNewerGpsFixAsync(harness);
         harness.GpsFixReads.ReadError = Error.Conflict(
             "The GPS fix store is busy."
         );
@@ -179,7 +302,7 @@ public sealed class ProcessModesFacts
             harness.Handler.HandleAsync(Vessels.Nasha, 1, None)
         );
 
-        Assert.True((await RecordAsync(harness)).PositionsPending);
+        Assert.True((await RecordAsync(harness)).Owed);
 
         harness.GpsFixReads.ReadError = null;
         await harness.Handler.HandleAsync(Vessels.Nasha, 2, None);
@@ -187,7 +310,7 @@ public sealed class ProcessModesFacts
         TrackingRun done = await RecordAsync(harness);
         Assert.Equal(
             (false, ProcessRunStatus.Done),
-            (done.PositionsPending, done.LastSummary!.Status)
+            (done.Owed, done.LastSummary!.Status)
         );
     }
 
@@ -210,7 +333,7 @@ public sealed class ProcessModesFacts
         await harness.Handler.HandleAsync(Vessels.Nasha, 1, None);
 
         TrackingRun run = await RecordAsync(harness);
-        Assert.Equal((true, true), (run.PositionsPending, run.Requested));
+        Assert.Equal((true, true), (run.Owed, run.Requested));
         Assert.Equal(2, harness.Queue.Sent.Count);
     }
 
@@ -239,7 +362,7 @@ public sealed class ProcessModesFacts
             ProcessStepStatus.Skipped,
             run.LastSummary!.Steps[0].Status
         );
-        Assert.False(run.PositionsPending);
+        Assert.False(run.Owed);
     }
 
     [Fact]
@@ -339,6 +462,30 @@ public sealed class ProcessModesFacts
         Assert.Equal(2, (await RecordAsync(harness)).LateGpsFixes);
     }
 
+    [Theory]
+    [InlineData("positionsPending", true)]
+    [InlineData("statsPending", true)]
+    [InlineData("statsPending", false)]
+    public void AStoredRecordWithEitherOldFlagSetReadsAsOwed(
+        string oldFlag,
+        bool value
+    )
+    {
+        JsonObject document = ProcessRunDocument.ToDocument(
+            Vessels.Nasha,
+            new TrackingRun(Vessels.Nasha, ProcessRunState.Idle)
+        );
+        document.Remove("owed");
+        document[oldFlag] = value;
+
+        TrackingRun read = ProcessRunDocument.FromDocument(
+            Vessels.Nasha,
+            document
+        );
+
+        Assert.Equal(value, read.Owed);
+    }
+
     [Fact]
     public async Task ALongRunOnAFakeClockIsNeverStoppedAndCoversEveryGpsFix()
     {
@@ -363,7 +510,7 @@ public sealed class ProcessModesFacts
         Assert.All(run.LastSummary.Steps, step =>
             Assert.Equal(ProcessStepStatus.Done, step.Status)
         );
-        Assert.Equal((false, false), (run.PositionsPending, run.StatsPending));
+        Assert.False(run.Owed);
         Assert.Empty(harness.Queue.Sent);
         Assert.Equal(
             await LastGpsFixTimeAsync(harness),

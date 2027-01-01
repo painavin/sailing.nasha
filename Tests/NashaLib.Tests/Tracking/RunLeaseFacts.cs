@@ -587,12 +587,8 @@ public sealed class RunLeaseFacts
         public Task RequestAsync(
             string vesselId,
             int lateGpsFixes,
-            CancellationToken cancellationToken
-        ) => Task.CompletedTask;
-
-        public Task RequestNowAsync(
-            string vesselId,
-            CancellationToken cancellationToken
+            CancellationToken cancellationToken,
+            bool immediate = false
         ) => Task.CompletedTask;
     }
 
@@ -802,8 +798,7 @@ public sealed class RunLeaseFacts
         Assert.True(edit.IsSuccess);
         TrackingRun after = await RecordAsync(runs);
         Assert.Equal(ProcessRunState.Idle, after.State);
-        Assert.True(after.PositionsPending);
-        Assert.True(after.StatsPending);
+        Assert.True(after.Owed);
         Assert.Contains(audit.Entries, entry =>
             entry.Action == AuditActions.TrackingProcessTakeover
         );
