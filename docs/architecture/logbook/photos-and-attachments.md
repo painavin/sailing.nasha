@@ -1,7 +1,7 @@
 # Photos and PDF attachments
 
 > Feature: [Photos and PDF attachments](../../features.md#photos-and-pdf-attachments).
-> Last updated: 2026-12-20 (section 5: the strip is best effort). Privacy-relevant: have a reviewer read section 5 before any Public or Crew photo path is built. The attachment rules of the logbook API (moved from `architecture.md` section 8) and the browser pipeline. Cleaning up: [section 6](#6-operations).
+> Last updated: 2027-01-01 (section 4: assistant uploads and downloads); earlier: 2026-12-20 (section 5: the strip is best effort). Privacy-relevant: have a reviewer read section 5 before any Public or Crew photo path is built. The attachment rules of the logbook API (moved from `architecture.md` section 8) and the browser pipeline. Cleaning up: [section 6](#6-operations).
 
 Code: `Libs/NashaLib/Common/Media/` (stores, SAS and local stand-ins, shared with posts: [post-media, section 6](../content/post-media.md#6-the-move-shared-media-code-leaves-logbook)), `Libs/NashaApi/Logbook/LogbookApi.Media.cs` (the routes), `Webs/NashaSite/src/components/logbook/attach/` (the Attach control and `photo.ts`, `photo-exif.ts`).
 
@@ -54,6 +54,8 @@ Code: `Libs/NashaLib/Common/Media/` (stores, SAS and local stand-ins, shared wit
   - **Files are not sent with the note:** `ProjectNoteRequest.attachments` with anything in it is a 400 on `attachments` ("Add a photo or a PDF with the note's upload route, after the note exists; links can be sent here."; an empty list is none), and photos and PDFs go through the upload routes above.
 
 ## 4. Not built
+
+Assistants upload a photo or PDF without the browser pipeline ([the two upload tools](../common/mcp-tools.md#9-the-write-tools-built)): no shrinking or re-encoding, no capture and no money flag; the same server checks at complete apply. An assistant downloads a file through `get_attachment_download`, which gives the same short-lived read link as the site; a photo can still carry GPS data, so the tool says never to share it.
 
 A gallery view, automatic thumbnails, expiry dates for documents, and audio or video.
 

@@ -57,6 +57,7 @@ public class McpToolGateFacts
         ["list_projects"] = Role.Crew,
         ["get_project"] = Role.Crew,
         ["list_project_notes"] = Role.Crew,
+        ["get_attachment_download"] = Role.Crew,
         ["get_logbook_dashboard"] = Role.Crew,
         ["search_logbook"] = Role.Crew,
         ["list_spares"] = Role.Crew,
@@ -82,6 +83,8 @@ public class McpToolGateFacts
         ["update_latest_reading"] = Role.Editor,
         ["set_stay_kind"] = Role.Owner,
         ["set_leg_end"] = Role.Owner,
+        ["create_attachment_upload"] = Role.Editor,
+        ["complete_attachment_upload"] = Role.Editor,
         // Test-only, in TestMcpHosts.cs: the tools above Public are the Owner-only visit tools and this one.
         ["test_crew"] = Role.Crew,
     };
@@ -96,6 +99,12 @@ public class McpToolGateFacts
         ["get_timelapse_year"] = new() { ["year"] = 2031 },
         ["get_project"] = new() { ["projectId"] = "none" },
         ["list_project_notes"] = new() { ["projectId"] = "none" },
+        ["get_attachment_download"] = new()
+        {
+            ["projectId"] = "none",
+            ["noteId"] = "none",
+            ["attachmentId"] = "none",
+        },
         ["search_logbook"] = new() { ["q"] = "winch" },
         ["list_latest_visits"] = new() { ["before"] = "2031-06-01T00:00:00Z" },
         // The write tools: arguments that name nothing that exists, so the
@@ -150,6 +159,21 @@ public class McpToolGateFacts
             ["minimum"] = 1,
         },
         ["update_spare_stock"] = new() { ["spareId"] = "none", ["delta"] = 1 },
+        ["create_attachment_upload"] = new()
+        {
+            ["projectId"] = "none",
+            ["noteId"] = "none",
+            ["kind"] = "Photo",
+            ["fileName"] = "a.jpg",
+            ["contentType"] = "image/jpeg",
+            ["sizeBytes"] = 10,
+        },
+        ["complete_attachment_upload"] = new()
+        {
+            ["projectId"] = "none",
+            ["noteId"] = "none",
+            ["attachmentId"] = "none",
+        },
         ["set_process_failure_acknowledged"] = new()
         {
             ["at"] = "2031-06-01T00:00:00Z",
@@ -190,6 +214,7 @@ public class McpToolGateFacts
         "get_timelapse_year",
         "get_project",
         "list_project_notes",
+        "get_attachment_download",
         "list_projects",
         "get_logbook_dashboard",
         "search_logbook",
@@ -211,6 +236,8 @@ public class McpToolGateFacts
         "update_latest_reading",
         "set_stay_kind",
         "set_leg_end",
+        "create_attachment_upload",
+        "complete_attachment_upload",
     ];
 
     // The role names a token carries: none is the Public caller.

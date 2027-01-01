@@ -81,6 +81,18 @@
 - The API's series request can set a series' audience to Public, which the recorded rule forbids an assistant to do, so the tool has no `audience` argument (a series keeps its audience, a new one starts as Crew). Confirm this, or choose a tool-level refusal of Public (which is logic in the tool).
 - **Waits on:** Navin: decision.
 
+### 251. Let an assistant add photos and PDFs to a logbook note (Navin, 2027-01-01)
+
+- Built and staged in main (not committed): `create_attachment_upload` and `complete_attachment_upload`, Editor, exposure 1, forwarding to `RequestUploadAsync` and `CompleteUploadAsync`; a tool may return the write-only upload address and nothing else of that kind. Video needs nothing: a YouTube link goes in a note's `links`.
+- Agent findings: (1) a Pending file never completed stays until `logbook clean-pending` removes it, and repeating the first call adds another Pending file (no idempotency key, as decided); (2) the client must PUT with the returned headers (`x-ms-blob-type`) and needs network access to the storage host, so the first real try on production is the check; (3) a photo over the limit fails at the first tool; the description now names the Largest photo setting and its default, and the refusal names the current limit.
+- **Waits on:** Navin: push, deploy, then try it from Claude Code with the storage host allowed
+
+### 252. A tool to download a logbook attachment (Navin, 2027-01-01)
+
+- Built and folded into the #251 commit: `get_attachment_download`, a read tool forwarding to `GetAttachmentReadAsync` (Crew and up; Money files hidden; Pending or link a 404). A tool may now return the write-only upload address and this one short-lived read address. The address is never stored or audited.
+- Agent findings: (1) a real download from production is the check (storage host allowed in the sandbox); (2) the link lifetime is the `MediaOptions` read lifetime, and the description says "minutes" (the answer has `expiresAt`); (3) a downloaded photo keeps its GPS data (EXIF), warned about in the description only.
+- **Waits on:** Navin: push, deploy, try it.
+
 ## Future todo
 
 Ideas that are not wanted now, one line each. Move one back to Open (with its details) when Navin asks for it.

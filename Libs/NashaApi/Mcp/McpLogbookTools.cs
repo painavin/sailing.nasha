@@ -123,6 +123,44 @@ public sealed class McpLogbookTools(LogbookApi logbookApi)
         );
 
     [
+        McpServerTool(Name = "get_attachment_download", ReadOnly = true),
+        McpToolAccess(McpToolAreas.Connector, Role.Crew),
+        Description(
+            "A short-lived read-only link (url, expiresAt) to ONE "
+                + "attachment file of a note, as JSON. Fetch it yourself "
+                + "(for example curl -o); it expires in minutes. Get the "
+                + "attachment id from list_project_notes. A note photo "
+                + "can carry GPS data (EXIF): never pass the link or the "
+                + "file on, post it or share it publicly. A file that is "
+                + "not Ready, a link, and a Money receipt you may not "
+                + "read are 'not found'. vesselId defaults to 'nasha'. "
+                + "Read only."
+        )
+    ]
+    public Task<CallToolResult> GetAttachmentDownload(
+        RequestContext<CallToolRequestParams> context,
+        CancellationToken cancellationToken,
+        string projectId,
+        string noteId,
+        string attachmentId,
+        string? vesselId = null
+    ) =>
+        McpToolCalls.AsCallerAsync(context, async principal =>
+            McpToolResults.From(
+                await logbookApi.GetAttachmentReadAsync(
+                    principal,
+                    new AttachmentRef(
+                        vesselId ?? Vessels.Nasha,
+                        projectId,
+                        noteId,
+                        attachmentId
+                    ),
+                    cancellationToken
+                )
+            )
+        );
+
+    [
         McpServerTool(Name = "get_logbook_dashboard", ReadOnly = true),
         McpToolAccess(McpToolAreas.Connector, Role.Crew),
         Description(

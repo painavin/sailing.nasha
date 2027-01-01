@@ -63,6 +63,7 @@ public class McpReadToolFacts
         ["list_projects"] = Role.Crew,
         ["get_project"] = Role.Crew,
         ["list_project_notes"] = Role.Crew,
+        ["get_attachment_download"] = Role.Crew,
         ["get_logbook_dashboard"] = Role.Crew,
         ["search_logbook"] = Role.Crew,
         ["list_spares"] = Role.Crew,

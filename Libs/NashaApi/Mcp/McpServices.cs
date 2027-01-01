@@ -74,6 +74,7 @@ public static class McpServices
             .WithTools<McpAuditTools>()
             .WithTools<McpLogbookWriteTools>()
             .WithTools<McpInventoryWriteTools>()
+            .WithTools<McpAttachmentWriteTools>()
             .WithTools<McpReadingsWriteTools>()
             .WithTools<McpTrackingWriteTools>()
             .WithRequestFilters(filters =>

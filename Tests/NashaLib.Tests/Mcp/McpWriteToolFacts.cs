@@ -61,6 +61,8 @@ public class McpWriteToolFacts
         ["update_latest_reading"] = Role.Editor,
         ["set_stay_kind"] = Role.Owner,
         ["set_leg_end"] = Role.Owner,
+        ["create_attachment_upload"] = Role.Editor,
+        ["complete_attachment_upload"] = Role.Editor,
     };
 
     private static readonly HashSet<string> _notIdempotent =
@@ -71,6 +73,7 @@ public class McpWriteToolFacts
         "create_project",
         "create_reading",
         "update_spare_stock",
+        "create_attachment_upload",
     ];
 
     private static readonly string[] _roles =
@@ -182,9 +185,24 @@ public class McpWriteToolFacts
             ["kind"] = "Marina",
         },
         ["set_leg_end"] = new() { ["segmentId"] = "none", ["ended"] = true },
+        ["create_attachment_upload"] = new()
+        {
+            ["projectId"] = "none",
+            ["noteId"] = "none",
+            ["kind"] = "Photo",
+            ["fileName"] = "a.jpg",
+            ["contentType"] = "image/jpeg",
+            ["sizeBytes"] = 10,
+        },
+        ["complete_attachment_upload"] = new()
+        {
+            ["projectId"] = "none",
+            ["noteId"] = "none",
+            ["attachmentId"] = "none",
+        },
     };
 
-    private static NashaPrincipal PrincipalOf(string role)
+    internal static NashaPrincipal PrincipalOf(string role)
     {
         IdentityKey.TryParse(TestMcpTokens.Oid, out IdentityKey? user);
         RoleRules.TryParseSiteRoleName(role, out Role parsed);
