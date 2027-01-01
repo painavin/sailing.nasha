@@ -11,11 +11,15 @@ $repo = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
 
 $names = @(
     'Nasha__Storage__CosmosEndpoint', 'Nasha__Storage__BlobEndpoint',
-    'Nasha__SecretStore__VaultName', 'NASHA_OWNER_OBJECT_ID'
+    'Nasha__SecretStore__VaultName', 'NASHA_OWNER_OBJECT_ID',
+    'AZURE_CONFIG_DIR'
 )
 $saved = @{}
 foreach ($name in $names) { $saved[$name] = [Environment]::GetEnvironmentVariable($name) }
 try {
+    # The Azure resources trust the subscription's tenant: use the default
+    # az profile, not the svnasha-tenant one (sign-in-svnasha.ps1).
+    $env:AZURE_CONFIG_DIR = $null
     $env:Nasha__Storage__CosmosEndpoint = 'https://svnasha-cosmos.documents.azure.com:443/'
     $env:Nasha__Storage__BlobEndpoint = 'https://svnashastorage.blob.core.windows.net/'
     $env:Nasha__SecretStore__VaultName = 'svnasha-kv'

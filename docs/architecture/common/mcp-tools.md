@@ -167,45 +167,49 @@ The tool classes take the API classes by constructor injection (the SDK resolves
 
 | # | Tool | Would call | Exposure | What can go wrong | Notes |
 |---|---|---|---|---|---|
-| 1 | `create_note` | `POST .../projects/{id}/notes` | 1 Low | A wrong or unwanted note in a private project | Text only; no photos; delete is a later row |
-| 2 | `create_task` | `POST .../projects/{id}/tasks` | 1 Low | An extra task on a private project |  |
-| 3 | `create_spare` | `POST .../inventory` | 1 Low | An extra item |  |
-| 4 | `create_project` | `POST .../projects` | 1 Low | An extra private project; renewals set a due date | Renewals set a due date, so check them; money fields stay Editor and above, as the API |
-| 5 | `add_reading` | `POST /api/readings/series/{id}/readings` | 2 Low to medium | A wrong counter value moves a due date | Correctable (`reading.correct`); counters only at first |
-| 6 | `update_task` | `PUT .../tasks/{id}` | 2 Low to medium | A task wrongly done or moved | Status and due date only at first |
-| 7 | `update_note` | `PUT .../notes/{id}` | 2 Low to medium | Text overwritten | Last write wins, as the site |
-| 8 | `use_spare` | `POST .../inventory/{id}/use` | 2 Low to medium | A wrong stock count | Counts correct with `update_spare` |
-| 9 | `update_spare` | `PUT .../inventory/{id}` | 2 Low to medium | A wrong name, place or count |  |
-| 10 | `acknowledge_process_failure` | `POST` the process-failure acknowledge route | 2 Low to medium | Clears the failure notice for a failed Reprocess | An existing route the first plan missed |
-| 11 | `update_project` | `PUT .../projects/{id}` | 3 Medium | Money, renewals and due dates changed | The project carries money and the renewals that feed the due list |
-| 12 | `save_reading_series` | `PUT /api/readings/series/{id}` | 3 Medium | A series' definition changes what maintenance reads | Renames and units affect every reading under it |
-| 13 | `correct_reading` | the reading-correct route | 3 Medium | A history value rewritten | Correction is audited by name only |
-| 14 | `set_stay_kind` | `PUT /api/tracking/passages/{id}/kind` | 3 Medium | A Stay's kind changes the night counters, and the kind is public | Marina counts nights, Laid up does not |
-| 15 | `set_leg_end` | `PUT /api/tracking/passages/{id}/owner-end` | 3 Medium | Closes the newest Leg and makes a hidden Laid up Stay | One route: `ended: true` ends the Leg, `false` reopens it and removes the Stay |
-| 16 | `save_post` | `PUT` the post route (one route: draft, save, publish, unpublish by `state`) | 4 High | A state flip publishes to the public site at once | One tool because the API has one route; at first the tool refuses any state but draft, and the restriction is lifted later |
-| 17 | `set_passage_visibility` | `PUT /api/tracking/passages/{id}/visibility` | 4 High | Shows or hides a Leg or Stay to the public | Follows the privacy rules, delay and zones |
-| 18 | `process_positions` | `POST` the process route (one route; a flag asks for a Reprocess) | 4 High | Recomputes every Leg and Stay and the public answer; costs time | Reprocess keeps the Owner's choices but asks for confirmation when it would lose any |
-| 19 | `delete_task` | `DELETE .../tasks/{id}` | 5 Very high | Private data lost | Deletes are Very high by Navin's rule (2026-12-31); recoverable only from the Cosmos backup |
-| 20 | `delete_note` | `DELETE .../notes/{id}` | 5 Very high | Private text lost | As above |
-| 21 | `delete_spare` | `DELETE .../inventory/{id}` | 5 Very high | An item and its history lost | As above |
-| 22 | `delete_project` | `DELETE .../projects/{id}` | 5 Very high | A whole project, its tasks, notes and attachments lost | The most destructive private write; needs a confirm argument |
-| 23 | `remove_reading_series` | `DELETE /api/readings/series/{id}` | 5 Very high | A series and its readings lost | As above |
-| 24 | `delete_post` | `DELETE` the post route | 5 Very high | A published post gone | As above; a published post gone from the public site |
-| 25 | `set_setting` and `reset_setting` | `PUT` and `DELETE /api/settings/{key}` | 5 Very high | One site-wide setting, some of them privacy (the delay, zones, the hold-back) or alarm thresholds | Sensitive rows stay refused; each row's own confirmation rule applies. The alarm (`setting.alarm.*`) and alert recipient settings are Blocked by the recorded rule and CLAUDE.md: the tool refuses those keys |
-| 26 | `set_alert_email` and `clear_alert_email` | `PUT` and `DELETE` the person-email route | 5 Very high | Changes where a person's alerts go and holds personal data | Changing who receives alerts is Blocked by the recorded rule; decide per tool |
-| 27 | `set_person_pushover` | the person-Pushover route | 5 Very high | Another person's alert channel | Blocked as above until decided |
-| 28 | `subscribe_alerts` and `unsubscribe_alerts` | the Pushover subscribe and unsubscribe routes | 5 Very high | The caller's own alert channel changes | Own subscription only |
-| 29 | `start_test_alarm` | `POST` the test-alarm route | 5 Very high | Fires a real test alert to real people | Never without the person present; decide whether it is ever a tool |
-| 30 | `send_boat_command` | no route yet | 6 Blocked | No API exists, so no tool | A boat command tool arrives only after its API, expiry and id, and after the recorded rule changes |
+| 1 | `create_note` | `POST vessels/{vesselId}/projects/{projectId}/notes` | 1 Low | A wrong or unwanted note in a private project | Text only |
+| 2 | `create_task` | `POST .../projects/{projectId}/tasks` | 1 Low | An extra task on a private project |  |
+| 3 | `create_spare` | `POST vessels/{vesselId}/inventory` | 1 Low | An extra item |  |
+| 4 | `create_project` | `POST vessels/{vesselId}/projects` | 1 Low | An extra private project; renewals set a due date | Money fields stay Editor and above, as the API |
+| 5 | `create_reading` | `POST vessels/{vesselId}/readings/series/{seriesId}/readings` | 2 Low to medium | A wrong counter value moves a due date | Counters only at first |
+| 6 | `update_task` | `PUT .../projects/{projectId}/tasks/{taskId}` | 2 Low to medium | A task wrongly done or moved |  |
+| 7 | `update_note` | `PUT .../projects/{projectId}/notes/{noteId}` | 2 Low to medium | Text overwritten | Last write wins, as the site |
+| 8 | `update_spare` | `PUT vessels/{vesselId}/inventory/{spareId}` | 2 Low to medium | A wrong name, place or count |  |
+| 9 | `update_spare_stock` | `POST .../inventory/{spareId}/use` | 2 Low to medium | A wrong stock count or To buy flag | The route changes the count and/or the To buy flag; the site's Use button |
+| 10 | `set_process_failure_acknowledged` | `POST tracking/process/failure/acknowledge` | 2 Low to medium | Clears the notice of a failed Reprocess |  |
+| 11 | `update_project` | `PUT vessels/{vesselId}/projects/{projectId}` | 3 Medium | Money, renewals and due dates changed | The project carries money and the renewals that feed the due list |
+| 12 | `update_reading_series` | `PUT vessels/{vesselId}/readings/series/{seriesId}` | 3 Medium | A series' definition changes what maintenance reads | One route creates or updates a series; renames and units affect every reading under it |
+| 13 | `update_latest_reading` | `PUT .../readings/series/{seriesId}/latest` | 3 Medium | The newest reading rewritten | The API corrects only the newest reading, so the tool does too |
+| 14 | `set_stay_kind` | `PUT tracking/stays/{segmentId}/kind` | 3 Medium | A Stay's kind changes the night counters, and the kind is public | Marina counts nights, Laid up does not |
+| 15 | `set_leg_end` | `PUT tracking/passages/{segmentId}/owner-end` | 3 Medium | Closes the newest Leg and makes a hidden Laid up Stay | `ended: false` reopens it and removes the Stay |
+| 16 | `update_post` | `PUT vessels/{vesselId}/posts/{postId}` | 4 High | A state flip publishes to the public site at once | One route saves, publishes and unpublishes by `state`, so one tool; at first it refuses any state but draft, and the limit is lifted later |
+| 17 | `set_passage_visibility` | `PUT tracking/passages/{segmentId}/visibility` | 4 High | Shows or hides a Leg or Stay to the public | Follows the privacy rules, delay and zones |
+| 18 | `create_process_run` | `POST tracking/process` | 4 High | Recomputes every Leg and Stay and the public answer; costs time | One route; a flag asks for a Reprocess, which asks for confirmation when it would lose Owner choices |
+| 19 | `delete_task` | `DELETE .../projects/{projectId}/tasks/{taskId}` | 5 Very high | Private data lost | Every delete is Very high (Navin, 2026-12-31) and takes a `confirm`; recoverable only from the Cosmos backup |
+| 20 | `delete_note` | `DELETE .../projects/{projectId}/notes/{noteId}` | 5 Very high | Private text lost | As above |
+| 21 | `delete_attachment` | `DELETE the attachment route under a project` | 5 Very high | A file or photo lost | As above |
+| 22 | `delete_spare` | `DELETE vessels/{vesselId}/inventory/{spareId}` | 5 Very high | An item and its history lost | As above |
+| 23 | `delete_project` | `DELETE vessels/{vesselId}/projects/{projectId}` | 5 Very high | A whole project, its tasks, notes and attachments lost | The most destructive private write |
+| 24 | `delete_reading_series` | `DELETE vessels/{vesselId}/readings/series/{seriesId}` | 5 Very high | A series and its readings lost | As above |
+| 25 | `delete_post` | `DELETE vessels/{vesselId}/posts/{postId}` | 5 Very high | A published post gone | As above |
+| 26 | `set_setting` | `PUT settings/{key}` | 5 Very high | One site-wide setting, some of them privacy (the delay, zones, the hold-back) or alarm thresholds | The alarm (`setting.alarm.*`) and alert recipient keys are Blocked by the recorded rule and CLAUDE.md: the tool refuses them |
+| 27 | `delete_setting` | `DELETE settings/{key}` | 5 Very high | Resets one setting to its default | As above, and the same refused keys |
+| 28 | `set_alert_email` | `PUT alerts/people/{personId}/email` | 5 Very high | Changes where a person's alerts go and holds personal data | Changing who receives alerts is Blocked by the recorded rule until Navin decides |
+| 29 | `delete_alert_email` | `DELETE alerts/people/{personId}/email` | 5 Very high | Removes where a person's alerts go | As above |
+| 30 | `delete_person_pushover` | `DELETE alerts/people/{personId}/pushover` | 5 Very high | Removes a person's Pushover subscription | As above |
+| 31 | `create_test_alarm` | `POST alerts/test (body `confirm`)` | 5 Very high | Fires a real test alert to real people | Never without the person present; decide whether it is ever a tool |
+| 32 | `send_boat_command` | `no route yet` | 6 Blocked | No API exists, so no tool | Planned only after its API (expiry, id, audit) exists and the recorded rule changes |
 
-**Not candidates for a tool:** file and photo upload (attachments, post media: the tool takes text only), the visit beacon and the client log (they serve the site's pages), `RolesApi` (the Entra sign-in extension), and anything that would return a token or a secret.
+Routes are under `/api/`. Every row is one method on one route, checked against the endpoint code on 2026-12-31, and every name starts `create_`, `update_`, `delete_` or `set_` (section 1).
+
+**Not candidates for a tool:** file and photo upload and its renew and complete calls (attachments, post media: the tool takes text only), the Pushover subscribe, unsubscribe and return routes (a browser flow through Pushover's own page), `PUT alerts/pushover-token` (writes a secret), the visit beacon and the client log (they serve the site's pages), `RolesApi` (the Entra sign-in extension), the local development media route, and anything that would return a token or a secret. `POST alerts/check-subscribers` (Owner) changes nothing: it asks Pushover whether each stored key is valid, so it is a candidate for a read tool, `check_alert_subscribers`, not a write.
 
 **Rules for every write tool, whatever the row**
 - It forwards to the one API call as the caller. The API's role check and limits decide, and the gate hides the tool below that role.
 - Every `delete_` and `remove_` tool is exposure 5 (Navin, 2026-12-31) and takes a `confirm` argument the assistant must set on purpose.
 - It is a separate tool from any read, named `create_`, `update_`, `delete_` or `set_` (section 1).
 - It declares itself a write in the tool's own description (not read-only; destructive where it deletes), so the client asks the person to approve each call.
-- It takes a client-supplied idempotency key where the write can repeat (`create_*`, `add_reading`, `use_spare`), so a retry changes nothing twice.
+- It takes a client-supplied idempotency key where the write can repeat (`create_*` and `update_spare_stock`), so a retry changes nothing twice.
 - Every call is audited twice: `mcp.tool-call` from the gate and the API's own audit entry for the change.
 - A role test that every role below the API's role cannot see or call it, a retry test, and a test that a refused call changes nothing.
 - A row leaves this list, with its row number kept in the sentence that built it, only when it is built, deployed and tried (as the read tools were).

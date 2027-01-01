@@ -65,8 +65,8 @@ param deployBudget bool = true
 @description('Monthly budget in USD: the Visual Studio credit.')
 param budgetAmount int = 150
 
-@description('Budget start: the first of the current month. Azure requires the first of a month within the current period.')
-param budgetStartDate string = utcNow('yyyy-MM-01')
+@description('Budget start: the first of a month. Azure cannot change it on an existing budget, so it is fixed, never taken from the clock.')
+param budgetStartDate string = '2026-12-01'
 
 var isProd = environment == 'prod'
 var suffix = isProd ? '' : '-${environment}'
