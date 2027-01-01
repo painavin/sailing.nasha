@@ -67,6 +67,21 @@ public class McpToolGateFacts
         ["get_visit_stats"] = Role.Owner,
         ["list_latest_visits"] = Role.Owner,
         ["search_audit_log"] = Role.Owner,
+        ["create_note"] = Role.Editor,
+        ["create_task"] = Role.Editor,
+        ["create_spare"] = Role.Editor,
+        ["create_project"] = Role.Editor,
+        ["create_reading"] = Role.Editor,
+        ["update_task"] = Role.Editor,
+        ["update_note"] = Role.Editor,
+        ["update_spare"] = Role.Editor,
+        ["update_spare_stock"] = Role.Editor,
+        ["set_process_failure_acknowledged"] = Role.Owner,
+        ["update_project"] = Role.Editor,
+        ["update_reading_series"] = Role.Owner,
+        ["update_latest_reading"] = Role.Editor,
+        ["set_stay_kind"] = Role.Owner,
+        ["set_leg_end"] = Role.Owner,
         // Test-only, in TestMcpHosts.cs: the tools above Public are the Owner-only visit tools and this one.
         ["test_crew"] = Role.Crew,
     };
@@ -83,6 +98,88 @@ public class McpToolGateFacts
         ["list_project_notes"] = new() { ["projectId"] = "none" },
         ["search_logbook"] = new() { ["q"] = "winch" },
         ["list_latest_visits"] = new() { ["before"] = "2031-06-01T00:00:00Z" },
+        // The write tools: arguments that name nothing that exists, so the
+        // API refuses or writes to a throwaway store.
+        ["create_note"] = new() { ["projectId"] = "none", ["text"] = "t" },
+        ["create_task"] = new()
+        {
+            ["projectId"] = "none",
+            ["name"] = "t",
+            ["status"] = "ToDo",
+        },
+        ["create_spare"] = new()
+        {
+            ["name"] = "Gate spare",
+            ["category"] = "Engines",
+            ["onHand"] = 1,
+            ["minimum"] = 1,
+        },
+        ["create_project"] = new()
+        {
+            ["title"] = "Gate project",
+            ["category"] = "Rigging",
+            ["priority"] = "Normal",
+            ["status"] = "Planned",
+        },
+        ["create_reading"] = new()
+        {
+            ["seriesId"] = "none",
+            ["value"] = 1,
+            ["at"] = "2031-06-01T00:00:00Z",
+        },
+        ["update_task"] = new()
+        {
+            ["projectId"] = "none",
+            ["taskId"] = "none",
+            ["name"] = "t",
+            ["status"] = "ToDo",
+            ["ifMatch"] = "x",
+        },
+        ["update_note"] = new()
+        {
+            ["projectId"] = "none",
+            ["noteId"] = "none",
+            ["text"] = "t",
+            ["ifMatch"] = "x",
+        },
+        ["update_spare"] = new()
+        {
+            ["spareId"] = "none",
+            ["name"] = "t",
+            ["category"] = "Engines",
+            ["minimum"] = 1,
+        },
+        ["update_spare_stock"] = new() { ["spareId"] = "none", ["delta"] = 1 },
+        ["set_process_failure_acknowledged"] = new()
+        {
+            ["at"] = "2031-06-01T00:00:00Z",
+        },
+        ["update_project"] = new()
+        {
+            ["projectId"] = "none",
+            ["title"] = "t",
+            ["category"] = "Rigging",
+            ["priority"] = "Normal",
+            ["status"] = "Planned",
+            ["ifMatch"] = "x",
+        },
+        ["update_reading_series"] = new()
+        {
+            ["seriesId"] = "none",
+            ["name"] = "t",
+            ["unit"] = "h",
+        },
+        ["update_latest_reading"] = new()
+        {
+            ["seriesId"] = "none",
+            ["value"] = 1,
+        },
+        ["set_stay_kind"] = new()
+        {
+            ["segmentId"] = "none",
+            ["kind"] = "Marina",
+        },
+        ["set_leg_end"] = new() { ["segmentId"] = "none", ["ended"] = true },
     };
 
     // Tools whose API refuses or finds nothing for some callers.
@@ -101,6 +198,19 @@ public class McpToolGateFacts
         "get_alert_status",
         "list_alert_people",
         "get_readings",
+        "create_note",
+        "create_task",
+        "create_reading",
+        "update_task",
+        "update_note",
+        "update_spare",
+        "update_spare_stock",
+        "set_process_failure_acknowledged",
+        "update_project",
+        "update_reading_series",
+        "update_latest_reading",
+        "set_stay_kind",
+        "set_leg_end",
     ];
 
     // The role names a token carries: none is the Public caller.

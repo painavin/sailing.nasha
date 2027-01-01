@@ -1,7 +1,7 @@
 # AI assistant connector (MCP)
 
 > Feature: [AI assistant connector](../../features.md#ai-assistant-connector).
-> Last updated: 2026-12-31 (the standard well-known metadata addresses; GET and DELETE without a token answer 401). Twenty-four read-only tools that forward to the site's API classes ([the tools](mcp-tools.md)), every tool gated by the caller's site roles; in the svnasha tenant. The first five tools are deployed and confirmed in Claude.ai; the 14 read tools are deployed and tested (Navin, 2026-12-30); `list_spares` is built.
+> Last updated: 2026-12-31 (fifteen write tools of exposure levels 1 to 3 built, not yet deployed or tried; nothing above level 3 and no delete exists). Earlier: 2026-12-31 (the standard well-known metadata addresses; GET and DELETE without a token answer 401). Twenty-four read tools and fifteen write tools that forward to the site's API classes ([the tools](mcp-tools.md)), every tool gated by the caller's site roles; in the svnasha tenant. The first five tools are deployed and confirmed in Claude.ai; the 14 read tools are deployed and tested (Navin, 2026-12-30); `list_spares` is built.
 
 An MCP server so an assistant such as Claude can call tools on the site. The tools forward to the API classes the site uses ([mcp-tools](mcp-tools.md)); the connector adds the sign-in, the token check, hosting on both hosts, the role gate and the audit.
 
@@ -27,11 +27,13 @@ An MCP server so an assistant such as Claude can call tools on the site. The too
 | `list_timelapse_years`, `get_timelapse_year` | Public | The season timelapse data, no video. |
 | `get_latest_gps_fix`, `list_track_segments` | the API's (Crew and above) | The newest GPS fix and the track. |
 | `list_projects`, `get_project`, `list_project_notes`, `get_logbook_dashboard`, `search_logbook` | the API's | The logbook and maintenance (`kind=Maintenance`). |
-| `list_spares` | the API's (Crew and above) | The spares and supplies, read only. |
-| `list_settings` | the API's (Editor and above) | The site's settings, read only; sensitive values hidden. |
+| `list_spares` | the API's (Crew and above) | The spares and supplies (a read; never changes stock). |
+| `list_settings` | the API's (Editor and above) | The site's settings (a read); sensitive values hidden. |
 | `list_people` | the API's (Editor and above) | The people with their roles, names only. |
 | `get_alert_status`, `list_alert_people` | the API's (Crew; Owner) | The caller's own Pushover status; the alert people with masked emails and no person id. |
 | `get_visit_stats`, `list_latest_visits` | the API's (Owner) | The visit counts. |
+| `create_note`, `create_task`, `create_project`, `create_spare`, `create_reading`, `update_task`, `update_note`, `update_project`, `update_spare`, `update_spare_stock`, `update_latest_reading` | the API's (Editor and above) | **Writes** of exposure levels 1 to 3: each forwards to one write route as the caller ([mcp-tools §9](mcp-tools.md#9-the-write-tools-built)). |
+| `update_reading_series`, `set_process_failure_acknowledged`, `set_stay_kind`, `set_leg_end` | the API's (Owner) | **Writes**, Owner only, as above. |
 
 Each tool forwards to its API class as the caller and mirrors the API's arguments, limits and errors; what comes back depends on the caller's roles as on the site. All the rules are in [mcp-tools](mcp-tools.md). Code: `McpDataTools.cs`, `McpPostTools.cs`, `McpWhoAmITool.cs`, `McpSiteTools.cs`, `McpReadingsTools.cs`, `McpTrackingTools.cs`, `McpLogbookTools.cs`, `McpInventoryTools.cs`, `McpSettingsTools.cs`, `McpPeopleTools.cs`, `McpAlertTools.cs`, `McpVisitTools.cs`, `McpToolCalls.cs`, `McpPrincipal.cs`, `McpToolResults.cs`, the claim reading in `McpScopes.cs`.
 
@@ -68,7 +70,7 @@ Setting one of the first two without the other, a value that is not a GUID, or (
 
 ## 5. Not built
 
-- No write tools, no photos or files, no alerts tool (see [mcp-tools §6](mcp-tools.md#6-not-built)).
+- No write tool above exposure level 3 (the fifteen of levels 1 to 3 are built, [mcp-tools §9](mcp-tools.md#9-the-write-tools-built); the rest of the plan is [§8](mcp-tools.md#8-write-tools-the-plan)), no delete, no photos or files, no alerts tool (see [mcp-tools §6](mcp-tools.md#6-not-built)).
 - No rate limit on the endpoint (described in section 7).
 - The 14 read tools were deployed and tested under their earlier names (Navin, 2026-12-30), and the renamed and new tools are not deployed yet; the first five tools run in production and work in Claude.ai, which also shows the Static Web Apps proxy forwards `Authorization` on `/api/mcp`.
 - Every deploy must keep the `NASHA_MCP_*` values exported (section 3), or the settings clear and every call is refused.

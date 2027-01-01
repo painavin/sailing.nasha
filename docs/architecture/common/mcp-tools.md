@@ -1,18 +1,18 @@
 # AI assistant connector: the tools
 
 > Feature: [AI assistant connector](../../features.md#ai-assistant-connector).
-> Last updated: 2026-12-31 (`search_audit_log` added: twenty-four read tools; section 8: the plan for the write tools, todo, none built; every delete is exposure 5, every create exposure 1). Earlier: 2026-12-30 (`list_settings`, `list_people`, `get_alert_status` and `list_alert_people` added, every read tool named `get_`, `list_` or `search_`; the planning sections 8 and 9 are removed; the read tools for site info, readings, timelapse, position, logbook, maintenance and visits). Built; the first five tools are deployed, the 14 read tools are deployed and tested (Navin, 2026-12-30); `list_spares` is built. The connector itself (sign-in, token check, role gate, audit) is in [mcp-connector](mcp-connector.md).
+> Last updated: 2026-12-31 (section 9: the write tools of exposure levels 1 to 3, fifteen, built and not yet deployed or tried; section 8 keeps the plan for rows 16 onward; no idempotency key, Navin). Earlier: 2026-12-31 (`search_audit_log` added: twenty-four read tools; section 8: the plan for the write tools, todo, none built; every delete is exposure 5, every create exposure 1). Earlier: 2026-12-30 (`list_settings`, `list_people`, `get_alert_status` and `list_alert_people` added, every read tool named `get_`, `list_` or `search_`; the planning sections 8 and 9 are removed; the read tools for site info, readings, timelapse, position, logbook, maintenance and visits). Built; the first five tools are deployed, the 14 read tools are deployed and tested (Navin, 2026-12-30); `list_spares` is built. The connector itself (sign-in, token check, role gate, audit) is in [mcp-connector](mcp-connector.md).
 
 The tools. Each one **forwards the call to the API class the site already uses and mirrors that API exactly**: the same parameters, the same limits, the same answer for the caller's roles. A tool adds no rule and removes none.
 
 ## 1. Design in short
 
-- **Twenty-four read tools:** the five first ones (`get_lifetime_stats`, `list_public_passages`, `list_posts`, `get_post`, `whoami`) and nineteen more by area (section 2). All 14 first read tools are deployed and tested (Navin, 2026-12-30); `list_spares`, `list_settings`, `list_people`, `get_alert_status`, `list_alert_people` and `search_audit_log` are new. `ping` and `ping_crew` are removed. No tool writes.
-- **Naming rule (Navin, 2026-12-30).** Read tools start `get_` (one thing), `list_` (many) or `search_` (a search). Write tools will be separate tools, because the role gate is per tool, and will start `create_`, `update_`, `delete_` or `set_`: a read and a write never share a name (`get_readings` now, `set_readings` later). `whoami` is the one deliberate exception: it has no write counterpart and will never have one.
+- **Twenty-four read tools:** the five first ones (`get_lifetime_stats`, `list_public_passages`, `list_posts`, `get_post`, `whoami`) and nineteen more by area (section 2). All 14 first read tools are deployed and tested (Navin, 2026-12-30); `list_spares`, `list_settings`, `list_people`, `get_alert_status`, `list_alert_people` and `search_audit_log` are new. `ping` and `ping_crew` are removed. **Fifteen write tools** (exposure levels 1 to 3 of section 8) are built, described in [section 9](#9-the-write-tools-built); no tool above level 3 exists and none deletes.
+- **Naming rule (Navin, 2026-12-30).** Read tools start `get_` (one thing), `list_` (many) or `search_` (a search). Write tools are separate tools, because the role gate is per tool, and start `create_`, `update_`, `delete_` or `set_`: a read and a write never share a name (`get_readings` and `create_reading`). `whoami` is the one deliberate exception: it has no write counterpart and will never have one.
 - **One tool, one API call.** A tool method turns its arguments into the API's own request record, calls the API class and returns the API's own response record as JSON text. No second role layer and no filtering of our own.
 - **Who is calling** comes from the token: a small adapter, `McpPrincipal`, builds the `NashaPrincipal` the API classes already take, from `oid` and `roles` (section 3). The API class's `RoleGuard` does the checks, so an Owner in a Claude chat gets what the site shows an Owner, and a person with no role gets what the site shows a signed-in person with no role.
 - **Same parameters as the routes.** `list_posts` takes `kind`, `excludeKind`, `state`, `cursor` and `limit` like `GET vessels/{vesselId}/journal`; paging is the API's opaque cursor, so a caller pages as the site does.
-- **The gate stays as a first filter.** `McpToolGate` still hides tools the caller's roles cannot use and audits every call (`mcp.tool-call`). Each tool is declared with the lowest role its API allows: the visit tools and the audit search Owner, the settings and people tools Editor, the alert list Owner, the alert status and the position, logbook and spares tools Crew, the rest Public. Below that role the tool is hidden and a call is "Unknown tool"; at or above it the API still decides what comes back, including money (Editor and Owner) and its own refusals.
+- **The gate stays as a first filter.** `McpToolGate` still hides tools the caller's roles cannot use and audits every call (`mcp.tool-call`). Each tool is declared with the lowest role its API allows: the visit tools and the audit search Owner, the settings and people tools Editor, the write tools the role of their route (section 9), the alert list Owner, the alert status and the position, logbook and spares tools Crew, the rest Public. Below that role the tool is hidden and a call is "Unknown tool"; at or above it the API still decides what comes back, including money (Editor and Owner) and its own refusals.
 - **Each person has their own rate bucket.** The API classes limit by a client key. The tool passes the caller's `oid` as the key, so the limits that already exist (public stats, public passages) apply per person, not to every Claude user at once.
 
 ## 2. The tools
@@ -35,7 +35,7 @@ The tools. Each one **forwards the call to the API class the site already uses a
 | `list_project_notes` | `LogbookApi.ListNotesAsync` (`GET .../notes`) | `vesselId`, `projectId` | Crew (the logbook area's read role; the gate hides it below Crew) |
 | `get_logbook_dashboard` | `LogbookApi.GetDashboardAsync` (`GET vessels/{v}/logbook/dashboard`) | `vesselId`, `kind` | Crew (the logbook area's read role; the gate hides it below Crew) |
 | `search_logbook` | `LogbookApi.SearchAsync` (`GET vessels/{v}/logbook/search`) | `vesselId`, `q`, `kind` | Crew (the logbook area's read role; the gate hides it below Crew) |
-| `list_spares` | `InventoryApi.ListAsync` (`GET vessels/{v}/inventory`) | `vesselId`, `view` (All, LowStock, ToBuy, RecentlyUsed), `q` | Crew (the logbook area's read role; the gate hides it below Crew). Never changes stock; no write or use tool |
+| `list_spares` | `InventoryApi.ListAsync` (`GET vessels/{v}/inventory`) | `vesselId`, `view` (All, LowStock, ToBuy, RecentlyUsed), `q` | Crew (the logbook area's read role; the gate hides it below Crew). Never changes stock; the count changes through `update_spare_stock` (section 9) |
 | `list_settings` | `SettingsApi.ListAsync` (`GET /api/settings`) | none | Editor (the gate hides it below Editor; the API also refuses) |
 | `list_people` | `SettingsApi.PeopleAsync` (`GET /api/settings/people`) | `role`, `search`, `take`, `after` | Editor (the API's own role for this read) |
 | `get_alert_status` | `AlertsApi.GetStatusAsync` (`GET /api/alerts/pushover/me`) | none | Crew (the location roles, as the API says) |
@@ -102,6 +102,8 @@ No new rule. The matrix is the API's, as the site shows it (areas in [security](
 | `get_alert_status` | not listed | the caller's own status | same | same | same |
 | `list_alert_people` | not listed | not listed | not listed | not listed | the alert people |
 | `get_visit_stats`, `list_latest_visits` | not listed | not listed | not listed | not listed | the counts |
+| the Editor write tools (section 9: the logbook, spares and readings writes except `update_reading_series`) | not listed | not listed | not listed | the API's answer | the API's answer |
+| `update_reading_series`, `set_process_failure_acknowledged`, `set_stay_kind`, `set_leg_end` | not listed | not listed | not listed | not listed | the API's answer |
 
 The rows for `list_posts` and `get_post` are whatever `PostRules` says; the tests (section 7) compare each answer with the API's, so this table cannot drift.
 
@@ -115,7 +117,7 @@ The rows for `list_posts` and `get_post` are whatever `PostRules` says; the test
 
 ## 6. Not built
 
-- No write tools (the plan, ordered by exposure, is [section 8](#8-write-tools-the-plan-todo)), no photos or files (no attachment read links, no photo bytes), no routes that change anything.
+- No write tool above exposure level 3 and no delete (the plan, ordered by exposure, is [section 8](#8-write-tools-the-plan); the fifteen built are in [section 9](#9-the-write-tools-built)), no photos or files (no attachment read links, no photo bytes), no routes that change anything.
 - **Alerts: two read tools, no alarm history.** `get_alert_status` (`AlertsApi.GetStatusAsync`: the caller's own subscription and since when) and `list_alert_people` (`ListPeopleAsync`: name, roles, Pushover subscribed, the masked email the page shows, place on the list, eligible). The tool drops each person's id (`McpAlertTools.Hidden`), because it is only needed to act on a person. Never tools: subscribe and unsubscribe, the Pushover return, set or clear an email, the subscriber check (it calls Pushover) and the Pushover token and its status. Alarm history has no read route yet; when one exists it is a later tool.
 - **Live boat status: no tool.** No read API class reports it beyond the latest GPS fix. `ProcessApi.LastAsync` (the Owner's processing job) and `HealthApi` are operations, not the boat's status.
 - **`list_settings`** forwards to `SettingsApi.ListAsync` as the caller, so the service's row filtering applies unchanged: an Editor gets only the rows marked for Editors, the Owner every row. The tool then drops the value and default of every `Sensitive` row (alarm thresholds and recipients, privacy zones, the contact form target), so a chat never holds them ([settings §4](../settings/settings.md)). It has no write, reset or action counterpart.
@@ -143,6 +145,10 @@ Libs/NashaApi/Mcp/McpPeopleTools.cs      the people list (`list_people`)
 Libs/NashaApi/Mcp/McpAlertTools.cs       get_alert_status, list_alert_people
 Libs/NashaApi/Mcp/McpVisitTools.cs       get_visit_stats, list_latest_visits
 Libs/NashaApi/Mcp/McpPingTools.cs        deleted
+Libs/NashaApi/Mcp/McpLogbookWriteTools.cs   create_note, create_task, create_project, update_task, update_note, update_project
+Libs/NashaApi/Mcp/McpInventoryWriteTools.cs create_spare, update_spare, update_spare_stock
+Libs/NashaApi/Mcp/McpReadingsWriteTools.cs  create_reading, update_reading_series, update_latest_reading
+Libs/NashaApi/Mcp/McpTrackingWriteTools.cs  set_process_failure_acknowledged, set_stay_kind, set_leg_end
 Libs/NashaApi/Mcp/McpServices.cs         WithTools for the new classes
 ```
 
@@ -153,35 +159,36 @@ The tool classes take the API classes by constructor injection (the SDK resolves
 - `McpPrincipalFacts`: oid and roles to principal; no role is Guest alone; a bad oid is refused; unknown role names dropped.
 - `McpToolFacts`, on both hosts with signed test tokens, a seeded post store (a public, a crew, a private-audience and a draft post): for each of Guest, Crew, Lookout, Editor and Owner, the tool's answer equals the API class's answer for the same principal (`list_posts` with a cursor page and `limit`; `get_post` for each post; `state` refused below Editor; a hidden post is not found; `get_lifetime_stats`, `list_public_passages`, `whoami`).
 - `McpReadToolFacts`, one test per area on a test host (the audit search included: the API's answer for each role, read-only, hidden below Owner): for each of Guest, Crew, Lookout, Editor and Owner the tool's text and `isError` equal what the API class answers for the same principal (site info, readings with and without a series, timelapse, position and segments with a seeded GPS fix, the logbook tools on a seeded project, `list_spares` on a seeded spare (an unknown view and an unknown vessel are error results), `list_settings` (the rows each role gets and no value on a sensitive row), `list_people` and the two alert tools (the API's answer for each role, no person id, and no alerts tool that subscribes, sends, checks Pushover or touches a token), visits); a caller below a tool's lowest role does not see the tool and a call is "Unknown tool" (position and logbook below Crew, settings below Editor, visits below Owner); the readings and site limiters are keyed on the caller's `oid`.
+- `McpWriteToolFacts` (section 9): every write tool says it writes and is not read-only and not destructive; a role below the API's role neither sees nor can call it, on both hosts, and nothing is written; a successful call reaches the API as the caller (the API's own audit entry carries the caller's object id, not a service identity); a refusal (stale etag, unknown project, a count below 0, a Leg where a Stay is needed) is a tool error and the stored data is unchanged. `McpToolGateFacts` names the write tools in its matrix.
 - An API error comes back as `isError` with the API's message and nothing more.
 - The two limiters key on the caller: two different people do not share a bucket.
 - `McpToolGateFacts` and `McpConnectorFacts`: the matrix names every tool and calls each one the caller may use (an API refusal is a tool error, not an exception) (`ping` and `ping_crew` out; a test-only Crew tool stays for the gate); `whoami`'s text assertions move to the `MeResponse` shape; every tool still declares `McpToolAccess`; every call is still audited.
 
-## 8. Write tools: the plan (todo)
+## 8. Write tools: the plan
 
 **One tool per API route, and no tool without a route** (Navin, 2026-12-31): a write tool mirrors one existing write route exactly, as each read tool mirrors one read route. A route that takes a `state` or a flag is one tool, not several. A tool that has no API yet (a boat command) is not planned until its API exists.
 
-**Nothing here is built.** It lists every write the site's API has that an assistant could make, ordered from the lowest exposure to the highest, so that the tools are built in this order as confidence in the connector grows (Navin, 2026-12-31: all the tools will be built in time). Each row is one tool that forwards to one API call as the caller, exactly as the read tools do, so the API's role check, limits, audit entry and refusals apply unchanged. The API class and method for each are confirmed when the tool is built; the route shown is the write the tool would call.
+**Rows 1 to 15 are built ([section 9](#9-the-write-tools-built)) and are not yet deployed or tried; rows 16 onward are not built.** It lists every write the site's API has that an assistant could make, ordered from the lowest exposure to the highest, so that the tools are built in this order as confidence in the connector grows (Navin, 2026-12-31: all the tools will be built in time). Each row is one tool that forwards to one API call as the caller, exactly as the read tools do, so the API's role check, limits, audit entry and refusals apply unchanged. The API class and method for each are confirmed when the tool is built; the route shown is the write the tool would call.
 
 **Exposure** is how much harm a wrong or careless call can do: who sees the result (private or public), whether it changes computed answers (due dates, counters, public passages), whether it can be undone, whether it touches people's contact data or notifies someone, and whether it reaches the boat. The levels: **1 Low** (every create: it adds a new private record and touches nothing existing), **2 Low to medium** (changes a private record or a value that feeds a due date), **3 Medium** (changes money, counters or what the night counters read), **4 High** (changes what the public sees), **5 Very high** (every delete, whatever it deletes; site-wide settings and privacy, people's contact data, anything that notifies someone), **6 Blocked** (the recorded rule in [features](../../features.md#ai-assistant-connector) says never: boat commands, weakening safety alarms, changing who receives alerts, making anything Public; changing that rule is Navin's decision, as a dated note that keeps the old rule under "Was:").
 
 | # | Tool | Would call | Exposure | What can go wrong | Notes |
 |---|---|---|---|---|---|
-| 1 | `create_note` | `POST vessels/{vesselId}/projects/{projectId}/notes` | 1 Low | A wrong or unwanted note in a private project | Text only |
-| 2 | `create_task` | `POST .../projects/{projectId}/tasks` | 1 Low | An extra task on a private project |  |
-| 3 | `create_spare` | `POST vessels/{vesselId}/inventory` | 1 Low | An extra item |  |
-| 4 | `create_project` | `POST vessels/{vesselId}/projects` | 1 Low | An extra private project; renewals set a due date | Money fields stay Editor and above, as the API |
-| 5 | `create_reading` | `POST vessels/{vesselId}/readings/series/{seriesId}/readings` | 2 Low to medium | A wrong counter value moves a due date | Counters only at first |
-| 6 | `update_task` | `PUT .../projects/{projectId}/tasks/{taskId}` | 2 Low to medium | A task wrongly done or moved |  |
-| 7 | `update_note` | `PUT .../projects/{projectId}/notes/{noteId}` | 2 Low to medium | Text overwritten | Last write wins, as the site |
-| 8 | `update_spare` | `PUT vessels/{vesselId}/inventory/{spareId}` | 2 Low to medium | A wrong name, place or count |  |
-| 9 | `update_spare_stock` | `POST .../inventory/{spareId}/use` | 2 Low to medium | A wrong stock count or To buy flag | The route changes the count and/or the To buy flag; the site's Use button |
-| 10 | `set_process_failure_acknowledged` | `POST tracking/process/failure/acknowledge` | 2 Low to medium | Clears the notice of a failed Reprocess |  |
-| 11 | `update_project` | `PUT vessels/{vesselId}/projects/{projectId}` | 3 Medium | Money, renewals and due dates changed | The project carries money and the renewals that feed the due list |
-| 12 | `update_reading_series` | `PUT vessels/{vesselId}/readings/series/{seriesId}` | 3 Medium | A series' definition changes what maintenance reads | One route creates or updates a series; renames and units affect every reading under it |
-| 13 | `update_latest_reading` | `PUT .../readings/series/{seriesId}/latest` | 3 Medium | The newest reading rewritten | The API corrects only the newest reading, so the tool does too |
-| 14 | `set_stay_kind` | `PUT tracking/stays/{segmentId}/kind` | 3 Medium | A Stay's kind changes the night counters, and the kind is public | Marina counts nights, Laid up does not |
-| 15 | `set_leg_end` | `PUT tracking/passages/{segmentId}/owner-end` | 3 Medium | Closes the newest Leg and makes a hidden Laid up Stay | `ended: false` reopens it and removes the Stay |
+| 1 | `create_note` | `POST vessels/{vesselId}/projects/{projectId}/notes` | 1 Low | A wrong or unwanted note in a private project | Built, not yet deployed or tried. Text only |
+| 2 | `create_task` | `POST .../projects/{projectId}/tasks` | 1 Low | An extra task on a private project | Built, not yet deployed or tried. |
+| 3 | `create_spare` | `POST vessels/{vesselId}/inventory` | 1 Low | An extra item | Built, not yet deployed or tried. |
+| 4 | `create_project` | `POST vessels/{vesselId}/projects` | 1 Low | An extra private project; renewals set a due date | Built, not yet deployed or tried. Money fields stay Editor and above, as the API |
+| 5 | `create_reading` | `POST vessels/{vesselId}/readings/series/{seriesId}/readings` | 2 Low to medium | A wrong counter value moves a due date | Built, not yet deployed or tried. Counters only at first |
+| 6 | `update_task` | `PUT .../projects/{projectId}/tasks/{taskId}` | 2 Low to medium | A task wrongly done or moved | Built, not yet deployed or tried. |
+| 7 | `update_note` | `PUT .../projects/{projectId}/notes/{noteId}` | 2 Low to medium | Text overwritten | Built, not yet deployed or tried. Last write wins, as the site |
+| 8 | `update_spare` | `PUT vessels/{vesselId}/inventory/{spareId}` | 2 Low to medium | A wrong name, place or count | Built, not yet deployed or tried. |
+| 9 | `update_spare_stock` | `POST .../inventory/{spareId}/use` | 2 Low to medium | A wrong stock count or To buy flag | Built, not yet deployed or tried. The route changes the count and/or the To buy flag; the site's Use button |
+| 10 | `set_process_failure_acknowledged` | `POST tracking/process/failure/acknowledge` | 2 Low to medium | Clears the notice of a failed Reprocess | Built, not yet deployed or tried. |
+| 11 | `update_project` | `PUT vessels/{vesselId}/projects/{projectId}` | 3 Medium | Money, renewals and due dates changed | Built, not yet deployed or tried. The project carries money and the renewals that feed the due list |
+| 12 | `update_reading_series` | `PUT vessels/{vesselId}/readings/series/{seriesId}` | 3 Medium | A series' definition changes what maintenance reads | Built, not yet deployed or tried. One route creates or updates a series; renames and units affect every reading under it |
+| 13 | `update_latest_reading` | `PUT .../readings/series/{seriesId}/latest` | 3 Medium | The newest reading rewritten | Built, not yet deployed or tried. The API corrects only the newest reading, so the tool does too |
+| 14 | `set_stay_kind` | `PUT tracking/stays/{segmentId}/kind` | 3 Medium | A Stay's kind changes the night counters, and the kind is public | Built, not yet deployed or tried. Marina counts nights, Laid up does not |
+| 15 | `set_leg_end` | `PUT tracking/passages/{segmentId}/owner-end` | 3 Medium | Closes the newest Leg and makes a hidden Laid up Stay | Built, not yet deployed or tried. `ended: false` reopens it and removes the Stay |
 | 16 | `update_post` | `PUT vessels/{vesselId}/posts/{postId}` | 4 High | A state flip publishes to the public site at once | One route saves, publishes and unpublishes by `state`, so one tool; at first it refuses any state but draft, and the limit is lifted later |
 | 17 | `set_passage_visibility` | `PUT tracking/passages/{segmentId}/visibility` | 4 High | Shows or hides a Leg or Stay to the public | Follows the privacy rules, delay and zones |
 | 18 | `create_process_run` | `POST tracking/process` | 4 High | Recomputes every Leg and Stay and the public answer; costs time | One route; a flag asks for a Reprocess, which asks for confirmation when it would lose Owner choices |
@@ -209,7 +216,38 @@ Routes are under `/api/`. Every row is one method on one route, checked against 
 - Every `delete_` and `remove_` tool is exposure 5 (Navin, 2026-12-31) and takes a `confirm` argument the assistant must set on purpose.
 - It is a separate tool from any read, named `create_`, `update_`, `delete_` or `set_` (section 1).
 - It declares itself a write in the tool's own description (not read-only; destructive where it deletes), so the client asks the person to approve each call.
-- It takes a client-supplied idempotency key where the write can repeat (`create_*` and `update_spare_stock`), so a retry changes nothing twice.
+- **No idempotency key is built** (Navin, 2026-12-31): the API has no client-supplied id, so repeating a `create_*` call or `update_spare_stock` repeats the write, and each tool's description says so. If the API gains one, the tools pass it through in the same change.
 - Every call is audited twice: `mcp.tool-call` from the gate and the API's own audit entry for the change.
-- A role test that every role below the API's role cannot see or call it, a retry test, and a test that a refused call changes nothing.
+- A role test that every role below the API's role cannot see or call it, and a test that a refused call changes nothing (no retry test: there is no key).
 - A row leaves this list, with its row number kept in the sentence that built it, only when it is built, deployed and tried (as the read tools were).
+
+## 9. The write tools (built)
+
+Fifteen tools, rows 1 to 15 of section 8, built 2026-12-31 and **not yet deployed or tried**. Each is **one API route**: the tool builds the API's own request record from its arguments and calls the method the route's endpoint calls, as the caller (`McpToolCalls.AsCallerAsync`), and returns the API's record as JSON text or its refusal as a tool error ([section 2](#2-the-tools)). A tool holds no rule, limit, validation, role decision or audit entry of its own. The API's role check, limits, validation and audit entry apply; the gate hides the tool below the route's role and audits `mcp.tool-call`, so each write is audited twice (the gate's line and the API's).
+
+Every tool description starts "WRITES" and says what it changes; every tool is not read-only and not destructive (nothing here deletes). `vesselId` is optional and defaults to `nasha` on every tool that has it. Updates are full replacements as on the site: send every field.
+
+| Tool | Forwards to (route) | Lowest role | Arguments (required first) | Idempotent hint |
+|---|---|---|---|---|
+| `create_note` | `LogbookApi.CreateNoteAsync` (`POST .../projects/{projectId}/notes`) | Editor | `projectId`, `text`; `cost`, `links`, `vesselId` | no |
+| `create_task` | `LogbookApi.CreateTaskAsync` (`POST .../projects/{projectId}/tasks`) | Editor | `projectId`, `name`, `status`; `dueDate`, `assignedTo`, `notes`, `vesselId` | no |
+| `create_project` | `LogbookApi.CreateProjectAsync` (`POST vessels/{v}/projects`) | Editor | `title`, `category`, `priority`, `status`; `description`, `blockedReason`, `startDate`, `completedDate`, `dueDate`, `money`, `assignedTo`, `kind`, `maintenance`, `vesselId` | no |
+| `update_task` | `LogbookApi.UpdateTaskAsync` (`PUT .../tasks/{taskId}`) | Editor | `projectId`, `taskId`, `name`, `status`, `ifMatch`; `dueDate`, `assignedTo`, `notes`, `vesselId` | yes |
+| `update_note` | `LogbookApi.UpdateNoteAsync` (`PUT .../notes/{noteId}`) | Editor | `projectId`, `noteId`, `text`, `ifMatch`; `cost`, `links`, `vesselId` | yes |
+| `update_project` | `LogbookApi.UpdateProjectAsync` (`PUT vessels/{v}/projects/{projectId}`) | Editor | `projectId`, `title`, `category`, `priority`, `status`, `ifMatch`; the optional fields of `create_project` | yes |
+| `create_spare` | `InventoryApi.CreateAsync` (`POST vessels/{v}/inventory`) | Editor | `name`, `category`, `onHand`, `minimum`; `location`, `partNumber`, `fits`, `notes`, `critical`, `toBuy`, `vesselId` | no |
+| `update_spare` | `InventoryApi.UpdateAsync` (`PUT .../inventory/{spareId}`) | Editor | `spareId`, `name`, `category`, `minimum`; `location`, `partNumber`, `fits`, `notes`, `critical`, `vesselId` | yes |
+| `update_spare_stock` | `InventoryApi.UseAsync` (`POST .../inventory/{spareId}/use`) | Editor | `spareId`; `delta`, `toBuy`, `vesselId` | no |
+| `create_reading` | `ReadingsApi.AddReadingAsync` (`POST .../readings/series/{seriesId}/readings`) | Editor | `seriesId`, `value`, `at`; `acceptLower`, `vesselId` | no |
+| `update_latest_reading` | `ReadingsApi.CorrectLatestAsync` (`PUT .../series/{seriesId}/latest`) | Editor | `seriesId`, `value`; `vesselId` | yes |
+| `update_reading_series` | `ReadingsApi.SaveSeriesAsync` (`PUT .../readings/series/{seriesId}`) | Owner (the API's `ManageSeries`) | `seriesId`, `name`, `unit`; `feed`, `kind`, `category`, `vesselId` | yes |
+| `set_process_failure_acknowledged` | `ProcessApi.AcknowledgeFailureAsync` (`POST tracking/process/failure/acknowledge`) | Owner | `at` | yes |
+| `set_stay_kind` | `StayKindApi.SetAsync` (`PUT tracking/stays/{segmentId}/kind`) | Owner | `segmentId`, `kind` | yes |
+| `set_leg_end` | `OwnerEndApi.SetAsync` (`PUT tracking/passages/{segmentId}/owner-end`) | Owner | `segmentId`, `ended` | yes |
+
+- **Arguments are the route's request record, flat.** Enums are their names (`ProjectStatus`, `ProjectPriority`, `ProjectTaskStatus`, `StayKind`, `SeriesKind`, `SeriesCategory`); `money`, `maintenance`, `links` and `feed` are the API's own nested records (`ProjectMoney`, `MaintenanceRequest`, `NoteLinkRequest`, `FeedRequest`). `ifMatch` is the etag the caller read (`get_project` gives a project's and its tasks', `list_project_notes` a note's): the route's `If-Match` header is the `IfMatch` field of the API's command, and the API refuses a stale or empty one.
+- **Money** on `create_project`, `update_project`, `create_note` and `update_note` keeps the API's rule: the tool passes `money` and `cost` through and the API refuses a caller who may not edit the Money area.
+- **No idempotency key** (Navin, 2026-12-31): the API has no client-supplied id, so the tools take none; repeating a `create_*` call, `create_reading` or `update_spare_stock` repeats the write, and the description says so. The other updates are marked idempotent (the same replacement; an update carrying an etag is refused the second time).
+- **`update_reading_series` has no `audience` argument.** The API's `SeriesRequest` can set a series' audience, including Public; the recorded rule says an assistant never changes visibility to Public, so the tool leaves the field out: a series keeps its audience and a new one starts as Crew. This is the one place where a tool has fewer arguments than its route.
+- **`create_note` and `create_project` take no files.** A note's attachments and `filesFollow` are not passed (photos and PDFs go through upload routes, which are not tools, section 8); links are.
+- **The recorded rule holds** ([features](../../features.md#ai-assistant-connector)): none of the fifteen sends a boat command, turns off or weakens a safety alarm, changes who receives alerts or changes visibility to Public. `set_stay_kind` and `set_leg_end` change a Stay's kind and close or reopen a Leg through the API's own Owner-only code; `set_leg_end` on a Stay, or any of the three tracking writes while a processing run holds the run lock, is the API's refusal. The API audits a tracking attempt before it refuses it (`OwnerEndApi`, `StayKindApi`), so a refused `set_leg_end` can still leave an API audit line; the stored data is unchanged.

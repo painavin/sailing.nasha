@@ -75,6 +75,13 @@ public class McpReadToolFacts
         ["search_audit_log"] = Role.Owner,
     };
 
+    private static readonly string[] _readPrefixes =
+    [
+        "get_",
+        "list_",
+        "search_",
+    ];
+
     private static NashaPrincipal PrincipalOf(string role)
     {
         IdentityKey.TryParse(TestMcpTokens.Oid, out IdentityKey? user);
@@ -621,17 +628,15 @@ public class McpReadToolFacts
             || tool.Name.StartsWith("send", StringComparison.Ordinal)
             || tool.Name.StartsWith("check", StringComparison.Ordinal)
         );
-        // The naming rule: reads are get_, list_ or search_; whoami is the
-        // one exception (test_crew is the test project's own tool).
+        // The naming rule: reads are get_, list_ or search_, writes are
+        // create_, update_ or set_; whoami is the one exception.
         Assert.All(listed, tool =>
             Assert.True(
                 tool.Name is "whoami" or "test_crew"
-                    || tool.Name.StartsWith("get_", StringComparison.Ordinal)
-                    || tool.Name.StartsWith("list_", StringComparison.Ordinal)
-                    || tool.Name.StartsWith(
-                        "search_",
-                        StringComparison.Ordinal
-                    ),
+                    || _readPrefixes.Any(prefix =>
+                        tool.Name.StartsWith(prefix, StringComparison.Ordinal)
+                    )
+                    || McpWriteToolFacts.Names.Contains(tool.Name),
                 tool.Name
             )
         );

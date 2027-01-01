@@ -20,6 +20,7 @@ using System;
 using System.Text.Json;
 using ModelContextProtocol.Protocol;
 using NashaLib.Common;
+using Result = NashaLib.Common.Result;
 
 namespace NashaApi.Mcp;
 
@@ -34,6 +35,15 @@ public static class McpToolResults
         ArgumentNullException.ThrowIfNull(result);
 
         return result.IsSuccess ? Json(result.Value) : Failed(result.Error);
+    }
+
+    public static CallToolResult From(Result result)
+    {
+        ArgumentNullException.ThrowIfNull(result);
+
+        return result.IsSuccess
+            ? Text("Done.", isError: false)
+            : Failed(result.Error);
     }
 
     public static CallToolResult Json<T>(T value) =>
