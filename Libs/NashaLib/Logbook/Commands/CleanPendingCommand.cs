@@ -315,7 +315,10 @@ internal sealed class CleanPendingCommand(
                     "note",
                     entry.Note.Id,
                     ["attachments"]
-                ),
+                )
+                {
+                    ParentId = entry.ProjectId,
+                },
                 cancellationToken
             );
             return Result.Success();

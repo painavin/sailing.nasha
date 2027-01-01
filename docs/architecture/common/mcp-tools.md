@@ -1,18 +1,18 @@
 # AI assistant connector: the tools
 
 > Feature: [AI assistant connector](../../features.md#ai-assistant-connector).
-> Last updated: 2026-12-31 (section 8: the plan for the write tools, todo, none built). Earlier: 2026-12-30 (`list_settings`, `list_people`, `get_alert_status` and `list_alert_people` added, every read tool named `get_`, `list_` or `search_`; the planning sections 8 and 9 are removed; the read tools for site info, readings, timelapse, position, logbook, maintenance and visits). Built; the first five tools are deployed, the 14 read tools are deployed and tested (Navin, 2026-12-30); `list_spares` is built. The connector itself (sign-in, token check, role gate, audit) is in [mcp-connector](mcp-connector.md).
+> Last updated: 2026-12-31 (`search_audit_log` added: twenty-four read tools; section 8: the plan for the write tools, todo, none built; every delete is exposure 5, every create exposure 1). Earlier: 2026-12-30 (`list_settings`, `list_people`, `get_alert_status` and `list_alert_people` added, every read tool named `get_`, `list_` or `search_`; the planning sections 8 and 9 are removed; the read tools for site info, readings, timelapse, position, logbook, maintenance and visits). Built; the first five tools are deployed, the 14 read tools are deployed and tested (Navin, 2026-12-30); `list_spares` is built. The connector itself (sign-in, token check, role gate, audit) is in [mcp-connector](mcp-connector.md).
 
 The tools. Each one **forwards the call to the API class the site already uses and mirrors that API exactly**: the same parameters, the same limits, the same answer for the caller's roles. A tool adds no rule and removes none.
 
 ## 1. Design in short
 
-- **Twenty-three read tools:** the five first ones (`get_lifetime_stats`, `list_public_passages`, `list_posts`, `get_post`, `whoami`) and eighteen more by area (section 2). All 14 first read tools are deployed and tested (Navin, 2026-12-30); `list_spares`, `list_settings`, `list_people`, `get_alert_status` and `list_alert_people` are new. `ping` and `ping_crew` are removed. No tool writes.
+- **Twenty-four read tools:** the five first ones (`get_lifetime_stats`, `list_public_passages`, `list_posts`, `get_post`, `whoami`) and nineteen more by area (section 2). All 14 first read tools are deployed and tested (Navin, 2026-12-30); `list_spares`, `list_settings`, `list_people`, `get_alert_status`, `list_alert_people` and `search_audit_log` are new. `ping` and `ping_crew` are removed. No tool writes.
 - **Naming rule (Navin, 2026-12-30).** Read tools start `get_` (one thing), `list_` (many) or `search_` (a search). Write tools will be separate tools, because the role gate is per tool, and will start `create_`, `update_`, `delete_` or `set_`: a read and a write never share a name (`get_readings` now, `set_readings` later). `whoami` is the one deliberate exception: it has no write counterpart and will never have one.
 - **One tool, one API call.** A tool method turns its arguments into the API's own request record, calls the API class and returns the API's own response record as JSON text. No second role layer and no filtering of our own.
 - **Who is calling** comes from the token: a small adapter, `McpPrincipal`, builds the `NashaPrincipal` the API classes already take, from `oid` and `roles` (section 3). The API class's `RoleGuard` does the checks, so an Owner in a Claude chat gets what the site shows an Owner, and a person with no role gets what the site shows a signed-in person with no role.
 - **Same parameters as the routes.** `list_posts` takes `kind`, `excludeKind`, `state`, `cursor` and `limit` like `GET vessels/{vesselId}/journal`; paging is the API's opaque cursor, so a caller pages as the site does.
-- **The gate stays as a first filter.** `McpToolGate` still hides tools the caller's roles cannot use and audits every call (`mcp.tool-call`). Each tool is declared with the lowest role its API allows: the visit tools Owner, the settings and people tools Editor, the alert list Owner, the alert status and the position, logbook and spares tools Crew, the rest Public. Below that role the tool is hidden and a call is "Unknown tool"; at or above it the API still decides what comes back, including money (Editor and Owner) and its own refusals.
+- **The gate stays as a first filter.** `McpToolGate` still hides tools the caller's roles cannot use and audits every call (`mcp.tool-call`). Each tool is declared with the lowest role its API allows: the visit tools and the audit search Owner, the settings and people tools Editor, the alert list Owner, the alert status and the position, logbook and spares tools Crew, the rest Public. Below that role the tool is hidden and a call is "Unknown tool"; at or above it the API still decides what comes back, including money (Editor and Owner) and its own refusals.
 - **Each person has their own rate bucket.** The API classes limit by a client key. The tool passes the caller's `oid` as the key, so the limits that already exist (public stats, public passages) apply per person, not to every Claude user at once.
 
 ## 2. The tools
@@ -42,6 +42,7 @@ The tools. Each one **forwards the call to the API class the site already uses a
 | `list_alert_people` | `AlertsApi.ListPeopleAsync` (`GET /api/alerts/people`) | none | Owner |
 | `get_visit_stats` | `VisitStatsApi.GetAsync` (`GET /api/stats/visits`) | none | Owner (the gate hides it below Owner; the API also says not found) |
 | `list_latest_visits` | `VisitStatsApi.GetLatestAsync` (`GET /api/stats/visits/latest`) | `before` | Owner (as above) |
+| `search_audit_log` | `AuditSearchApi.SearchAsync` (`GET /api/audit`) | `from`, `to`, `action`, `actionPrefix`, `targetType`, `targetId`, `parentId`, `relatedTo`, `actor`, `pageSize`, `cursor` | Owner (the gate hides it below Owner; the API also says not found) |
 
 
 - **`limit`** is a number in the tool (the route reads text); the tool sends it as text to the same API field.
@@ -53,6 +54,7 @@ The tools. Each one **forwards the call to the API class the site already uses a
 - **`get_readings`**: the API gives each role its own series list (the public one for a person with no role, cached for anonymous callers only; the tool is never anonymous); `series` adds that series' history, paged by the history's own `nextCursor`. Money in the logbook answers is redacted below Editor by the API, not by the tool.
 - **`get_latest_gps_fix` and `list_track_segments`**: the API refuses a caller below the location roles ([GPS fix privacy](../tracking/gps-fix-privacy.md)) and the tool passes the refusal on; the public never gets a current position through the connector. A test asserts it.
 - **`get_visit_stats` and `list_latest_visits`**: declared Owner, so they are not listed for anyone below Owner and a call is "Unknown tool" (the API's "Not found." is the second line of defence). The store holds no visitor id, no IP address and nothing personal ([visit telemetry](visit-telemetry.md)).
+- **`search_audit_log`**: the audit log newest first, one page at a time; `nextCursor` goes back as `cursor`. Entries hold names of fields, never values, and the actor is an object id or a fixed label, never an email. It only reads: it cannot write, reindex or delete, and the reindex is a command line only ([audit search](audit-search.md)). The call is audited like every call (`mcp.tool-call`); the read itself is not.
 - **Answers are JSON text**, the same record the route returns, written with the web defaults the hosts use (camel case). The tool descriptions, written for the model, say what the answer holds and how to page.
 - **Errors** are the API's `Error`: the tool returns a tool result with `isError: true` and the error's message (`NotFound`, `Forbidden`, `Validation`, `RateLimited`), never an exception and never a hint of what a hidden thing was. Infrastructure failures stay exceptions (the SDK answers an error).
 - **Not tools:** photo bytes and read links (text only for now) and the post editor routes. See section 6.
@@ -150,55 +152,57 @@ The tool classes take the API classes by constructor injection (the SDK resolves
 
 - `McpPrincipalFacts`: oid and roles to principal; no role is Guest alone; a bad oid is refused; unknown role names dropped.
 - `McpToolFacts`, on both hosts with signed test tokens, a seeded post store (a public, a crew, a private-audience and a draft post): for each of Guest, Crew, Lookout, Editor and Owner, the tool's answer equals the API class's answer for the same principal (`list_posts` with a cursor page and `limit`; `get_post` for each post; `state` refused below Editor; a hidden post is not found; `get_lifetime_stats`, `list_public_passages`, `whoami`).
-- `McpReadToolFacts`, one test per area on a test host: for each of Guest, Crew, Lookout, Editor and Owner the tool's text and `isError` equal what the API class answers for the same principal (site info, readings with and without a series, timelapse, position and segments with a seeded GPS fix, the logbook tools on a seeded project, `list_spares` on a seeded spare (an unknown view and an unknown vessel are error results), `list_settings` (the rows each role gets and no value on a sensitive row), `list_people` and the two alert tools (the API's answer for each role, no person id, and no alerts tool that subscribes, sends, checks Pushover or touches a token), visits); a caller below a tool's lowest role does not see the tool and a call is "Unknown tool" (position and logbook below Crew, settings below Editor, visits below Owner); the readings and site limiters are keyed on the caller's `oid`.
+- `McpReadToolFacts`, one test per area on a test host (the audit search included: the API's answer for each role, read-only, hidden below Owner): for each of Guest, Crew, Lookout, Editor and Owner the tool's text and `isError` equal what the API class answers for the same principal (site info, readings with and without a series, timelapse, position and segments with a seeded GPS fix, the logbook tools on a seeded project, `list_spares` on a seeded spare (an unknown view and an unknown vessel are error results), `list_settings` (the rows each role gets and no value on a sensitive row), `list_people` and the two alert tools (the API's answer for each role, no person id, and no alerts tool that subscribes, sends, checks Pushover or touches a token), visits); a caller below a tool's lowest role does not see the tool and a call is "Unknown tool" (position and logbook below Crew, settings below Editor, visits below Owner); the readings and site limiters are keyed on the caller's `oid`.
 - An API error comes back as `isError` with the API's message and nothing more.
 - The two limiters key on the caller: two different people do not share a bucket.
 - `McpToolGateFacts` and `McpConnectorFacts`: the matrix names every tool and calls each one the caller may use (an API refusal is a tool error, not an exception) (`ping` and `ping_crew` out; a test-only Crew tool stays for the gate); `whoami`'s text assertions move to the `MeResponse` shape; every tool still declares `McpToolAccess`; every call is still audited.
 
 ## 8. Write tools: the plan (todo)
 
+**One tool per API route, and no tool without a route** (Navin, 2026-12-31): a write tool mirrors one existing write route exactly, as each read tool mirrors one read route. A route that takes a `state` or a flag is one tool, not several. A tool that has no API yet (a boat command) is not planned until its API exists.
+
 **Nothing here is built.** It lists every write the site's API has that an assistant could make, ordered from the lowest exposure to the highest, so that the tools are built in this order as confidence in the connector grows (Navin, 2026-12-31: all the tools will be built in time). Each row is one tool that forwards to one API call as the caller, exactly as the read tools do, so the API's role check, limits, audit entry and refusals apply unchanged. The API class and method for each are confirmed when the tool is built; the route shown is the write the tool would call.
 
-**Exposure** is how much harm a wrong or careless call can do: who sees the result (private or public), whether it changes computed answers (due dates, counters, public passages), whether it can be undone, whether it touches people's contact data or notifies someone, and whether it reaches the boat. The levels: **1 Low** (adds private text, easy to undo), **2 Low to medium** (changes a private record or a value that feeds a due date), **3 Medium** (deletes private data, or changes money or counters), **4 High** (changes what the public sees), **5 Very high** (site-wide settings and privacy, people's contact data, anything that notifies someone), **6 Blocked** (the recorded rule in [features](../../features.md#ai-assistant-connector) says never: boat commands, weakening safety alarms, changing who receives alerts, making anything Public; changing that rule is Navin's decision, as a dated note that keeps the old rule under "Was:").
+**Exposure** is how much harm a wrong or careless call can do: who sees the result (private or public), whether it changes computed answers (due dates, counters, public passages), whether it can be undone, whether it touches people's contact data or notifies someone, and whether it reaches the boat. The levels: **1 Low** (every create: it adds a new private record and touches nothing existing), **2 Low to medium** (changes a private record or a value that feeds a due date), **3 Medium** (changes money, counters or what the night counters read), **4 High** (changes what the public sees), **5 Very high** (every delete, whatever it deletes; site-wide settings and privacy, people's contact data, anything that notifies someone), **6 Blocked** (the recorded rule in [features](../../features.md#ai-assistant-connector) says never: boat commands, weakening safety alarms, changing who receives alerts, making anything Public; changing that rule is Navin's decision, as a dated note that keeps the old rule under "Was:").
 
 | # | Tool | Would call | Exposure | What can go wrong | Notes |
 |---|---|---|---|---|---|
 | 1 | `create_note` | `POST .../projects/{id}/notes` | 1 Low | A wrong or unwanted note in a private project | Text only; no photos; delete is a later row |
-| 2 | `create_task` | `POST .../projects/{id}/tasks` | 1 Low | An extra task on a private project | |
-| 3 | `add_reading` | `POST /api/readings/series/{id}/readings` | 2 Low to medium | A wrong counter value moves a due date | Correctable (`reading.correct`); counters only at first |
-| 4 | `update_task` | `PUT .../tasks/{id}` | 2 Low to medium | A task wrongly done or moved | Status and due date only at first |
-| 5 | `update_note` | `PUT .../notes/{id}` | 2 Low to medium | Text overwritten | Last write wins, as the site |
-| 6 | `use_spare` | `POST .../inventory/{id}/use` | 2 Low to medium | A wrong stock count | Counts correct with `update_spare` |
-| 7 | `create_spare` | `POST .../inventory` | 2 Low to medium | A duplicate item | |
-| 8 | `update_spare` | `PUT .../inventory/{id}` | 2 Low to medium | A wrong name, place or count | |
-| 9 | `create_project` | `POST .../projects` | 2 Low to medium | An extra private project; renewals set a due date | Money fields stay Editor and above, as the API |
-| 10 | `update_project` | `PUT .../projects/{id}` | 3 Medium | Money, renewals and due dates changed | The project carries money and the renewals that feed the due list |
-| 11 | `delete_task` | `DELETE .../tasks/{id}` | 3 Medium | Private data lost | Recoverable only from the Cosmos backup |
-| 12 | `delete_note` | `DELETE .../notes/{id}` | 3 Medium | Private text lost | As above |
-| 13 | `delete_spare` | `DELETE .../inventory/{id}` | 3 Medium | An item and its history lost | |
-| 14 | `delete_project` | `DELETE .../projects/{id}` | 3 Medium | A whole project, its tasks, notes and attachments lost | The most destructive private write; consider a confirm argument |
-| 15 | `save_reading_series` | `PUT /api/readings/series/{id}` | 3 Medium | A series' definition changes what maintenance reads | Renames and units affect every reading under it |
-| 16 | `remove_reading_series` | `DELETE /api/readings/series/{id}` | 3 Medium | A series and its readings lost | |
-| 17 | `correct_reading` | the reading-correct route | 3 Medium | A history value rewritten | Correction is audited by name only |
-| 18 | `set_stay_kind` | `PUT /api/tracking/passages/{id}/kind` | 3 Medium | A Stay's kind changes the night counters, and the kind is public | Marina counts nights, Laid up does not |
-| 19 | `end_leg` (and `reopen_leg`) | `PUT /api/tracking/passages/{id}/owner-end` | 3 Medium | Closes the newest Leg and makes a hidden Laid up Stay | Undo is the same route with `ended: false` |
-| 20 | `create_post` and `update_post` (drafts) | `PUT` the post route with a draft state | 4 High | A draft is private, but a state flip publishes | Draft state only; the publish rows are separate tools |
-| 21 | `set_passage_visibility` | `PUT /api/tracking/passages/{id}/visibility` | 4 High | Shows or hides a Leg or Stay to the public | Follows the privacy rules, delay and zones |
-| 22 | `process_positions` and `reprocess_positions` | `POST` the process route | 4 High | Recomputes every Leg and Stay and the public answer; costs time | Reprocess keeps the Owner's choices but asks for confirmation when it would lose any |
-| 23 | `publish_post` and `unpublish_post` | `PUT` the post route with a state | 4 High | Puts writing on the public site or takes it off | A separate tool per state; the public sees it at once |
-| 24 | `delete_post` | `DELETE` the post route | 4 High | A published post gone | |
-| 25 | `set_setting` and `reset_setting` | `PUT` and `DELETE /api/settings/{key}` | 5 Very high | One site-wide setting, some of them privacy (the delay, zones, the hold-back) or alarm thresholds | Sensitive rows stay refused; each row's own confirmation rule applies; the alarm and recipient rows stay Blocked below |
+| 2 | `create_task` | `POST .../projects/{id}/tasks` | 1 Low | An extra task on a private project |  |
+| 3 | `create_spare` | `POST .../inventory` | 1 Low | An extra item |  |
+| 4 | `create_project` | `POST .../projects` | 1 Low | An extra private project; renewals set a due date | Renewals set a due date, so check them; money fields stay Editor and above, as the API |
+| 5 | `add_reading` | `POST /api/readings/series/{id}/readings` | 2 Low to medium | A wrong counter value moves a due date | Correctable (`reading.correct`); counters only at first |
+| 6 | `update_task` | `PUT .../tasks/{id}` | 2 Low to medium | A task wrongly done or moved | Status and due date only at first |
+| 7 | `update_note` | `PUT .../notes/{id}` | 2 Low to medium | Text overwritten | Last write wins, as the site |
+| 8 | `use_spare` | `POST .../inventory/{id}/use` | 2 Low to medium | A wrong stock count | Counts correct with `update_spare` |
+| 9 | `update_spare` | `PUT .../inventory/{id}` | 2 Low to medium | A wrong name, place or count |  |
+| 10 | `acknowledge_process_failure` | `POST` the process-failure acknowledge route | 2 Low to medium | Clears the failure notice for a failed Reprocess | An existing route the first plan missed |
+| 11 | `update_project` | `PUT .../projects/{id}` | 3 Medium | Money, renewals and due dates changed | The project carries money and the renewals that feed the due list |
+| 12 | `save_reading_series` | `PUT /api/readings/series/{id}` | 3 Medium | A series' definition changes what maintenance reads | Renames and units affect every reading under it |
+| 13 | `correct_reading` | the reading-correct route | 3 Medium | A history value rewritten | Correction is audited by name only |
+| 14 | `set_stay_kind` | `PUT /api/tracking/passages/{id}/kind` | 3 Medium | A Stay's kind changes the night counters, and the kind is public | Marina counts nights, Laid up does not |
+| 15 | `set_leg_end` | `PUT /api/tracking/passages/{id}/owner-end` | 3 Medium | Closes the newest Leg and makes a hidden Laid up Stay | One route: `ended: true` ends the Leg, `false` reopens it and removes the Stay |
+| 16 | `save_post` | `PUT` the post route (one route: draft, save, publish, unpublish by `state`) | 4 High | A state flip publishes to the public site at once | One tool because the API has one route; at first the tool refuses any state but draft, and the restriction is lifted later |
+| 17 | `set_passage_visibility` | `PUT /api/tracking/passages/{id}/visibility` | 4 High | Shows or hides a Leg or Stay to the public | Follows the privacy rules, delay and zones |
+| 18 | `process_positions` | `POST` the process route (one route; a flag asks for a Reprocess) | 4 High | Recomputes every Leg and Stay and the public answer; costs time | Reprocess keeps the Owner's choices but asks for confirmation when it would lose any |
+| 19 | `delete_task` | `DELETE .../tasks/{id}` | 5 Very high | Private data lost | Deletes are Very high by Navin's rule (2026-12-31); recoverable only from the Cosmos backup |
+| 20 | `delete_note` | `DELETE .../notes/{id}` | 5 Very high | Private text lost | As above |
+| 21 | `delete_spare` | `DELETE .../inventory/{id}` | 5 Very high | An item and its history lost | As above |
+| 22 | `delete_project` | `DELETE .../projects/{id}` | 5 Very high | A whole project, its tasks, notes and attachments lost | The most destructive private write; needs a confirm argument |
+| 23 | `remove_reading_series` | `DELETE /api/readings/series/{id}` | 5 Very high | A series and its readings lost | As above |
+| 24 | `delete_post` | `DELETE` the post route | 5 Very high | A published post gone | As above; a published post gone from the public site |
+| 25 | `set_setting` and `reset_setting` | `PUT` and `DELETE /api/settings/{key}` | 5 Very high | One site-wide setting, some of them privacy (the delay, zones, the hold-back) or alarm thresholds | Sensitive rows stay refused; each row's own confirmation rule applies. The alarm (`setting.alarm.*`) and alert recipient settings are Blocked by the recorded rule and CLAUDE.md: the tool refuses those keys |
 | 26 | `set_alert_email` and `clear_alert_email` | `PUT` and `DELETE` the person-email route | 5 Very high | Changes where a person's alerts go and holds personal data | Changing who receives alerts is Blocked by the recorded rule; decide per tool |
 | 27 | `set_person_pushover` | the person-Pushover route | 5 Very high | Another person's alert channel | Blocked as above until decided |
 | 28 | `subscribe_alerts` and `unsubscribe_alerts` | the Pushover subscribe and unsubscribe routes | 5 Very high | The caller's own alert channel changes | Own subscription only |
 | 29 | `start_test_alarm` | `POST` the test-alarm route | 5 Very high | Fires a real test alert to real people | Never without the person present; decide whether it is ever a tool |
-| 30 | `send_boat_command` (every boat command) | the command routes, not built yet | 6 Blocked | Acts on the real boat | Blocked by the recorded rule; expiry, id and audit as the site's commands would apply if ever allowed |
-| 31 | Alarm rule changes (`setting.alarm.*`) and alert recipient changes | the alarm and recipient settings | 6 Blocked | A weakened or redirected safety alarm | Blocked by the recorded rule and CLAUDE.md |
+| 30 | `send_boat_command` | no route yet | 6 Blocked | No API exists, so no tool | A boat command tool arrives only after its API, expiry and id, and after the recorded rule changes |
 
 **Not candidates for a tool:** file and photo upload (attachments, post media: the tool takes text only), the visit beacon and the client log (they serve the site's pages), `RolesApi` (the Entra sign-in extension), and anything that would return a token or a secret.
 
 **Rules for every write tool, whatever the row**
 - It forwards to the one API call as the caller. The API's role check and limits decide, and the gate hides the tool below that role.
+- Every `delete_` and `remove_` tool is exposure 5 (Navin, 2026-12-31) and takes a `confirm` argument the assistant must set on purpose.
 - It is a separate tool from any read, named `create_`, `update_`, `delete_` or `set_` (section 1).
 - It declares itself a write in the tool's own description (not read-only; destructive where it deletes), so the client asks the person to approve each call.
 - It takes a client-supplied idempotency key where the write can repeat (`create_*`, `add_reading`, `use_spare`), so a retry changes nothing twice.

@@ -72,6 +72,7 @@ public class McpReadToolFacts
         ["list_alert_people"] = Role.Owner,
         ["get_visit_stats"] = Role.Owner,
         ["list_latest_visits"] = Role.Owner,
+        ["search_audit_log"] = Role.Owner,
     };
 
     private static NashaPrincipal PrincipalOf(string role)
@@ -730,6 +731,77 @@ public class McpReadToolFacts
         );
         Assert.True(other.IsError);
         Assert.Equal(TextOf(otherApi), TextOf(other));
+    }
+
+    [Fact]
+    public async Task AuditSearchIsOwnerOnlyHiddenBelowAndAnswersWhatTheApiAnswers()
+    {
+        await using McpTestHost server = await McpTestHost.StartAsync("web");
+        IAuditLog log = Api<IAuditLog>(server);
+        for (int entryIdx = 0; entryIdx < 3; entryIdx++)
+        {
+            await log.AppendAsync(
+                new AuditEntry(
+                    TestMcpTokens.Now.AddMinutes(-entryIdx),
+                    TestMcpTokens.Oid,
+                    Vessels.Nasha,
+                    AuditActions.ProjectUpdate,
+                    "project",
+                    $"p{entryIdx}",
+                    ["status"]
+                ),
+                default
+            );
+        }
+
+        // The gate audits each call as an mcp-tool, so ask for projects only.
+        Dictionary<string, object?> arguments = new()
+        {
+            ["targetType"] = "project",
+            ["pageSize"] = "2",
+        };
+        AuditSearchApi api = Api<AuditSearchApi>(server);
+        await AssertSameForEveryRoleAsync(
+            server,
+            "search_audit_log",
+            arguments,
+            async principal =>
+                McpToolResults.From(
+                    await api.SearchAsync(
+                        principal,
+                        new AuditSearchRequest
+                        {
+                            TargetType = "project",
+                            PageSize = "2",
+                        },
+                        default
+                    )
+                )
+        );
+
+        await using McpClient owner = await server.ConnectAsync(
+            TestMcpTokens.Bearer(new McpTokenRequest { Roles = ["owner"] })
+        );
+        IList<McpClientTool> listed = await owner.ListToolsAsync();
+        McpClientTool tool = Assert.Single(listed, listed =>
+            listed.Name == "search_audit_log"
+        );
+        Assert.True(tool.ProtocolTool.Annotations?.ReadOnlyHint);
+        CallToolResult bad = await owner.CallToolAsync(
+            "search_audit_log",
+            new Dictionary<string, object?> { ["cursor"] = "garbage" }
+        );
+        Assert.True(bad.IsError);
+
+        await using McpClient editor = await server.ConnectAsync(
+            TestMcpTokens.Bearer(new McpTokenRequest { Roles = ["editor"] })
+        );
+        Assert.DoesNotContain(await editor.ListToolsAsync(), listed =>
+            listed.Name == "search_audit_log"
+        );
+        await Assert.ThrowsAsync<McpProtocolException>(() =>
+            editor.CallToolAsync("search_audit_log").AsTask()
+        );
     }
 
     [Fact]

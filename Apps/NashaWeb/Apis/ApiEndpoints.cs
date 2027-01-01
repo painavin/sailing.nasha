@@ -158,6 +158,7 @@ public static class ApiEndpoints
             .Produces(StatusCodes.Status429TooManyRequests);
 
         api.MapVisitsApis();
+        api.MapAuditApis();
         api.MapLogbookApis();
         api.MapInventoryApis();
         api.MapContentApis();

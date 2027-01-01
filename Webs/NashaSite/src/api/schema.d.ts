@@ -100,6 +100,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/audit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["SearchAudit"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/stats/lifetime": {
         parameters: {
             query?: never;
@@ -982,6 +998,21 @@ export interface components {
             url: string;
             /** Format: date-time */
             expiresAt: string;
+        };
+        AuditEntryResponse: {
+            entryId: string;
+            /** Format: date-time */
+            at: string;
+            actor: string;
+            action: string;
+            targetType: string;
+            targetId: string;
+            parentId: null | string;
+            changedFields: string[];
+        };
+        AuditSearchResponse: {
+            entries: components["schemas"]["AuditEntryResponse"][];
+            nextCursor: null | string;
         };
         ClientLogRequest: {
             event?: null | string;
@@ -2282,6 +2313,56 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["VisitLatestPage"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    SearchAudit: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                action?: string;
+                actionPrefix?: string;
+                targetType?: string;
+                targetId?: string;
+                parentId?: string;
+                relatedTo?: string;
+                actor?: string;
+                pageSize?: string;
+                cursor?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AuditSearchResponse"];
                 };
             };
             /** @description Bad Request */

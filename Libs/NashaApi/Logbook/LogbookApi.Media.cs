@@ -168,6 +168,9 @@ public sealed partial class LogbookApi
                     capture is null ? null : "capture",
                 ])
             )
+            {
+                ParentId = target.ProjectId,
+            }
         );
         return new UploadAttachmentResponse(
             ToResponse(attachment, roles),
@@ -226,6 +229,9 @@ public sealed partial class LogbookApi
                 target.NoteId,
                 ["attachments"]
             )
+            {
+                ParentId = target.ProjectId,
+            }
         );
         NoteAttachment file = stored.Value.Attachments.First(candidate =>
             candidate.Id == target.AttachmentId
@@ -349,6 +355,9 @@ public sealed partial class LogbookApi
                     target.NoteId,
                     ["attachments"]
                 )
+                {
+                    ParentId = target.ProjectId,
+                }
             );
             return Error.Validation("attachments", problem.Message);
         }
@@ -387,6 +396,9 @@ public sealed partial class LogbookApi
                 target.NoteId,
                 ["attachments"]
             )
+            {
+                ParentId = target.ProjectId,
+            }
         );
         return ToResponse(
             ready.Value,
@@ -509,6 +521,9 @@ public sealed partial class LogbookApi
                 target.NoteId,
                 ["attachments"]
             )
+            {
+                ParentId = target.ProjectId,
+            }
         );
         return ToResponse(
             removed.Value,
@@ -702,6 +717,9 @@ public sealed partial class LogbookApi
                 target.NoteId,
                 _noFields
             )
+            {
+                ParentId = target.ProjectId,
+            }
         );
         return new Versioned<ProjectNote>(left, stored.Value.ETag);
     }

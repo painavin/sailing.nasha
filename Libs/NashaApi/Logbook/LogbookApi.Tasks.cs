@@ -107,6 +107,9 @@ public sealed partial class LogbookApi
                 task.Id,
                 TaskChanges(null, task)
             )
+            {
+                ParentId = task.ProjectId,
+            }
         );
         return ToResponse(created.Value, people);
     }
@@ -199,6 +202,9 @@ public sealed partial class LogbookApi
                 task.Id,
                 TaskChanges(before, task)
             )
+            {
+                ParentId = task.ProjectId,
+            }
         );
         return ToResponse(replaced.Value, people);
     }
@@ -250,6 +256,9 @@ public sealed partial class LogbookApi
                 target.TaskId,
                 _noFields
             )
+            {
+                ParentId = target.ProjectId,
+            }
         );
         return Result.Success();
     }

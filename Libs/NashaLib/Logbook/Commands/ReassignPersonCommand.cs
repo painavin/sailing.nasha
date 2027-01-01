@@ -680,7 +680,13 @@ internal sealed class ReassignPersonCommand(
                 change.Type,
                 change.RecordId,
                 change.Fields
-            ),
+            )
+            {
+                ParentId =
+                    change.Type == CosmosDocumentMapping.ProjectType
+                        ? null
+                        : (string?)change.Body["projectId"],
+            },
             cancellationToken
         );
         return Result.Success();

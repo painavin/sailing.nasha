@@ -16,12 +16,13 @@
  *      docs/architecture/settings/settings.md section 4
  *      docs/architecture/tracking/gps-fix-privacy.md section 6
  *      docs/architecture/notify/alarm-delivery.md section 6
+ *      docs/architecture/common/audit-search.md section 2
  *
  * Abstract
  *
  *      The audit log: append only. In Azure it is the write-once `audit` blob
  *      container; locally, a list. Callers append after a successful write, and
- *      a failed append fails the request.
+ *      a failed append fails the request. Reading it back is IAuditSearch.
  *
  * Author
  *
@@ -31,6 +32,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 using NashaLib.Settings;
@@ -49,6 +51,12 @@ public sealed record AuditEntry(
     IReadOnlyList<string> ChangedFields
 )
 {
+    // The project a note, task or attachment belongs to, so a search for the
+    // project finds its children. Null for everything else, and for entries
+    // written before this field existed.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ParentId { get; init; }
+
     // Throws: an entry outside these is a bug in its caller, and the request
     // must fail with it.
     public void EnsureValid()
@@ -63,6 +71,7 @@ public sealed record AuditEntry(
         ArgumentNullException.ThrowIfNull(ChangedFields);
         if (
             (TargetId?.Length ?? 0) > AuditLimits.MaxTargetIdLength
+            || (ParentId?.Length ?? 0) > AuditLimits.MaxTargetIdLength
             || ChangedFields.Count > AuditLimits.MaxChangedFields
             || ChangedFields.Any(field =>
                 string.IsNullOrEmpty(field)
@@ -100,6 +109,27 @@ public static class AuditLimits
         "characters"
     )]
     public const int MaxFieldNameLength = 100;
+
+    [FixedLimit(
+        FixedLimitArea.Audit,
+        "Entries in one page of an audit search when no size is asked for",
+        "entries"
+    )]
+    public const int DefaultSearchPageSize = 50;
+
+    [FixedLimit(
+        FixedLimitArea.Audit,
+        "Most entries one page of an audit search may hold",
+        "entries"
+    )]
+    public const int MaxSearchPageSize = 200;
+
+    [FixedLimit(
+        FixedLimitArea.Audit,
+        "Longest paging cursor an audit search accepts",
+        "characters"
+    )]
+    public const int MaxCursorLength = 200;
 }
 
 public static class AuditActions

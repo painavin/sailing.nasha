@@ -8,13 +8,16 @@
  *      docs/architecture/common/security.md section 1
  *      docs/architecture/common/storage.md section 2
  *      docs/architecture/boat/vessels.md section 2
+ *      docs/architecture/common/audit-search.md section 3
  *
  * Abstract
  *
  *      The audit log in Azure: the write-once `audit` container, one append
  *      blob per vessel and UTC day (`nasha/2026/12/08.jsonl`), one JSON line
  *      per entry. The container's immutability policy lets blocks be appended
- *      but never changed or deleted. Every failure throws.
+ *      but never changed or deleted. Every blob failure throws. The search
+ *      index copy is written after the blob; if it fails the entry is still
+ *      recorded, the failure is logged as an error and a reindex repairs it.
  *
  * Author
  *
@@ -33,12 +36,14 @@ using Azure;
 using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
 using Azure.Storage.Blobs.Specialized;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 using NashaLib.Logbook;
 using NashaLib.Settings;
 
 namespace NashaLib.Common;
 
-internal sealed class BlobAuditLog : IAuditLog
+internal sealed partial class BlobAuditLog : IAuditLog
 {
     public const string ContentType = "application/x-ndjson";
 
@@ -59,10 +64,20 @@ internal sealed class BlobAuditLog : IAuditLog
         StringComparer.Ordinal
     );
 
-    public BlobAuditLog(BlobContainerClient container)
+    private readonly IAuditIndex? _index;
+
+    private readonly ILogger _logger;
+
+    public BlobAuditLog(
+        BlobContainerClient container,
+        IAuditIndex? index = null,
+        ILogger? logger = null
+    )
     {
         _container = container
             ?? throw new ArgumentNullException(nameof(container));
+        _index = index;
+        _logger = logger ?? NullLogger.Instance;
     }
 
     // Per vessel, so a sale's export (object ids replaced) reads only the
@@ -114,7 +129,22 @@ internal sealed class BlobAuditLog : IAuditLog
         ArgumentNullException.ThrowIfNull(entry);
         entry.EnsureValid();
 
-        byte[] line = LineFor(entry, LogbookIds.NewId());
+        string entryId = LogbookIds.NewId();
+        await AppendToBlobAsync(
+            entry,
+            LineFor(entry, entryId),
+            cancellationToken
+        );
+        await IndexAsync(entry, entryId, cancellationToken);
+    }
+
+    // The record: a failure here throws and fails the request.
+    private async Task AppendToBlobAsync(
+        AuditEntry entry,
+        byte[] line,
+        CancellationToken cancellationToken
+    )
+    {
         string day = BlobNameFor(entry);
         for (
             int part = _currentParts.TryGetValue(day, out int current)
@@ -145,6 +175,50 @@ internal sealed class BlobAuditLog : IAuditLog
             $"The audit log for {day} is full: {MaxPartsPerDay} parts of 50,000 entries."
         );
     }
+
+    // The blob is written, so the entry is recorded: an index failure is an
+    // error in the log (never the values), not a failed request.
+    private async Task IndexAsync(
+        AuditEntry entry,
+        string entryId,
+        CancellationToken cancellationToken
+    )
+    {
+        if (_index is null)
+        {
+            return;
+        }
+
+        try
+        {
+            await _index.UpsertAsync(
+                new AuditRecord(entryId, entry),
+                cancellationToken
+            );
+        }
+        catch (Exception exception)
+        {
+            LogIndexFailed(
+                _logger,
+                exception,
+                entry.Action,
+                entry.TargetType,
+                entry.TargetId
+            );
+        }
+    }
+
+    [LoggerMessage(
+        Level = LogLevel.Error,
+        Message = "Audit: the entry was recorded but its search copy was not written ({Action} of {TargetType} {TargetId}); run audit reindex"
+    )]
+    private static partial void LogIndexFailed(
+        ILogger logger,
+        Exception exception,
+        string action,
+        string targetType,
+        string targetId
+    );
 
     private static async Task AppendToPartAsync(
         AppendBlobClient blob,

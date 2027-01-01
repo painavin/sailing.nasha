@@ -21,7 +21,8 @@
 ### 231. Audit log you can search: an index, an Owner route and an assistant tool (Navin, 2026-12-31)
 
 - Today the audit log is write only: one immutable append blob per vessel per UTC day, no index and no read side, so "when was project X last changed" or "show me every time it was modified" means reading blobs by hand. Wanted: (1) a coverage review: a list of realistic questions, each checked against what an entry records today, writers fixed where an entry lacks context (for example a note or task entry recording its project), and the missing actions (post create and update, person create and update, device certificates, commands, alarm responses) proposed to Navin, not added; (2) a rebuildable Cosmos `audit` container as the index (the blobs stay the record), written after the blob append, with a rebuild command; (3) an Owner-only search route (404 below Owner); (4) the Owner-only read tool `search_audit_log`. Navin deploys the Bicep change after a preview.
-- **Waits on:** an agent.
+- **Built** on branch `agent/audit-search`, staged in `main` (2026-12-31, not committed). The command is `NashaApp audit reindex` (the word "rebuild" is forbidden in code by a test). Design in [audit-search](../architecture/common/audit-search.md). **Navin runs, in order:** `scripts/deploy-infra.ps1` preview (expect one Create: the `audit` container) then deploy; push to `main`; `NashaApp audit reindex --env prod` (dry run), then `--apply`; check the Cosmos path after the first `--apply` (it has never run against a real container); delete any old local SQLite file once (no `parent_id` column). Entries written before this change cannot answer "everything under project X".
+- **Waits on:** Navin: the deploy and reindex steps.
 
 ### 232. The Owner's end-of-Leg mark and the Reprocess loss confirmation (Claude, 2026-12-31)
 
@@ -47,6 +48,21 @@
 
 - `GapHours` is used by the cleaner (a gate not compared across a gap) and by the splitter (the gap speed rule), and the settings catalog text still says a gap "ends a segment", which it never does. Fix the label and the doc lines; no behaviour changes. The generated settings reference is regenerated, not edited by hand.
 - **Waits on:** Navin: the go-ahead.
+
+### 238. Audit log: which missing actions to add, and the promise wording (Claude, 2026-12-31)
+
+- The feature promises every edit, command, role change and device certificate, but not written today: post create and update (only publish, take-down and delete are), person create and update, alarm acknowledgements and escalations, device certificates and boat commands (not built yet). Role changes are in Entra's own log, kept 7 days on the free tier. The agent recommends adding post and person entries (field names only) and alarm acknowledgements, writing the certificate and command entries when those are built, and changing the wording to: "an audit log of every edit the site stores, every command sent to the boat and every device certificate issued or revoked; role changes are in Entra's own log" (already in the features note for acceptance).
+- **Waits on:** Navin: decision, then an agent.
+
+### 239. Audit log: should a Stay kind entry carry the Stay's id? (Claude, 2026-12-31)
+
+- The entry's target is `segments:nasha` on purpose (no id, time or value), so "when did this Stay's kind change" answers when but not which Stay. Adding the id is a privacy choice.
+- **Waits on:** Navin: decision.
+
+### 240. Audit log: one filter for "what was deleted" (Claude, 2026-12-31)
+
+- There is no single delete filter; "what was deleted this month" is six queries. Option: an action suffix or a `delete` flag on the search.
+- **Waits on:** Navin: decision.
 
 ## Future todo
 

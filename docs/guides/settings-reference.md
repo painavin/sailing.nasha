@@ -23,7 +23,7 @@ An anchor is the key in lower case with every character that is not a letter or 
 | [Advanced](#area-advanced) | 13 | 11 |
 | [About](#area-about) | 9 | 0 |
 
-Fixed constants that are not settings: [176 listed below](#constants-not-settings).
+Fixed constants that are not settings: [179 listed below](#constants-not-settings).
 
 ## Kinds
 
@@ -362,7 +362,7 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 
 These limits are **fixed in the code and are not settings**: the settings page does not show them, an owner cannot change them, and changing one is a code change. They are listed here so they can be tracked. Each value is read from the constant itself, so this list cannot drift. To list a new one, put `[FixedLimit(...)]` on the constant and run `NashaApp settings docs`.
 
-**176 constants.**
+**179 constants.**
 
 ### Privacy and public output
 
@@ -563,8 +563,11 @@ These limits are **fixed in the code and are not settings**: the settings page d
 
 | Constant | Value | What it does |
 |---|---|---|
+| `AuditLimits.DefaultSearchPageSize` | 50 entries | Entries in one page of an audit search when no size is asked for |
 | `AuditLimits.MaxChangedFields` | 50 fields | Most changed fields in one audit entry |
+| `AuditLimits.MaxCursorLength` | 200 characters | Longest paging cursor an audit search accepts |
 | `AuditLimits.MaxFieldNameLength` | 100 characters | Longest changed field name in an audit entry |
+| `AuditLimits.MaxSearchPageSize` | 200 entries | Most entries one page of an audit search may hold |
 | `AuditLimits.MaxTargetIdLength` | 200 characters | Longest target id in an audit entry |
 | `BlobAuditLog.MaxPartsPerDay` | 100 files | Most files one day of the audit log may spill into |
 | `TestAlarmLimits.MaxAuditName` | 40 characters | Longest person name written to the audit log for a test alarm |

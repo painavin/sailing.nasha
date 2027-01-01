@@ -62,8 +62,13 @@ internal sealed class SqliteDatabase
             action         TEXT NOT NULL,
             target_type    TEXT NOT NULL,
             target_id      TEXT NOT NULL,
+            parent_id      TEXT NULL,
             changed_fields TEXT NOT NULL
         );
+        CREATE INDEX IF NOT EXISTS audit_by_time ON audit_log (vessel_id, at DESC, entry_id DESC);
+        CREATE INDEX IF NOT EXISTS audit_by_target ON audit_log (vessel_id, target_id, at DESC);
+        CREATE INDEX IF NOT EXISTS audit_by_parent ON audit_log (vessel_id, parent_id, at DESC);
+        CREATE INDEX IF NOT EXISTS audit_by_action ON audit_log (vessel_id, action, at DESC);
         CREATE TABLE IF NOT EXISTS gps_fixes (
             vessel_id TEXT NOT NULL,
             day       TEXT NOT NULL,

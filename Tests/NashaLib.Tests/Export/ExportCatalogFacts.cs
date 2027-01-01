@@ -105,7 +105,7 @@ public sealed partial class ExportCatalogFacts
         );
 
         Assert.Equal(
-            ["content", "logbook", "readings", "telemetry"],
+            ["audit", "content", "logbook", "readings", "telemetry"],
             declared.Order()
         );
         foreach (string name in declared)
@@ -218,6 +218,23 @@ public sealed partial class ExportCatalogFacts
         Assert.Equal(
             ["media", "raw", "site"],
             ExportCatalog.Included(CatalogStore.Blob).Order()
+        );
+    }
+
+    [Fact]
+    public void TheCosmosAuditIndexIsAnExcludedCopyOfTheBlobs()
+    {
+        Assert.Equal(
+            ["audit"],
+            ExportCatalog
+                .Entries.Where(entry =>
+                    entry.Store == CatalogStore.Cosmos && !entry.Included
+                )
+                .Select(entry => entry.Name)
+        );
+        Assert.Equal(
+            ["content", "logbook", "readings", "telemetry"],
+            ExportCatalog.Included(CatalogStore.Cosmos).Order()
         );
     }
 

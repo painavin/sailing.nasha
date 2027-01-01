@@ -173,6 +173,7 @@ public sealed class NashaCli
         root.Subcommands.Add(VersionCommand.Build(this));
         root.Subcommands.Add(ImportProjectsCommand.Build(this));
         root.Subcommands.Add(LogbookCommands.Build(this));
+        root.Subcommands.Add(AuditCommands.Build(this));
         root.Subcommands.Add(UsersCommands.Build(this));
         root.Subcommands.Add(TrackingCommands.Build(this));
         root.Subcommands.Add(SettingsCommands.Build(this));

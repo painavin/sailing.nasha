@@ -66,6 +66,7 @@ public class McpToolGateFacts
         ["list_alert_people"] = Role.Owner,
         ["get_visit_stats"] = Role.Owner,
         ["list_latest_visits"] = Role.Owner,
+        ["search_audit_log"] = Role.Owner,
         // Test-only, in TestMcpHosts.cs: the tools above Public are the Owner-only visit tools and this one.
         ["test_crew"] = Role.Crew,
     };

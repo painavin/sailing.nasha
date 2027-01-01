@@ -228,6 +228,7 @@ public static class NashaApiServices
         );
         services.AddSingleton<VisitsApi>();
         services.AddSingleton<VisitStatsApi>();
+        services.AddSingleton<AuditSearchApi>();
         // Request timing and the host-start line.
         services.AddSingleton(provider => new ProcessInfo(
             Process.GetCurrentProcess().StartTime.ToUniversalTime(),

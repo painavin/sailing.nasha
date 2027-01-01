@@ -48,6 +48,12 @@ public static class ExportCatalog
         new(CatalogStore.Cosmos, "content", true, null),
         new(CatalogStore.Cosmos, "readings", true, null),
         new(CatalogStore.Cosmos, "telemetry", true, null),
+        new(
+            CatalogStore.Cosmos,
+            "audit",
+            false,
+            "a copy of the audit blobs for searching; `NashaApp audit reindex` makes it again"
+        ),
         new(CatalogStore.Blob, "media", true, null),
         new(CatalogStore.Blob, "raw", true, null),
         new(CatalogStore.Blob, "site", true, null),

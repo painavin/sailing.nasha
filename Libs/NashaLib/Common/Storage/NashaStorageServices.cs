@@ -38,6 +38,7 @@ using Microsoft.Azure.Cosmos;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NashaLib.Inventory;
 using NashaLib.Logbook;
@@ -202,10 +203,43 @@ public static class NashaStorageServices
                 provider.GetRequiredService<TimeProvider>()
             )
         );
+        // The index write failure is logged as an error.
+        services.AddLogging();
+        // The blobs are the record; the Cosmos `audit` container is the copy
+        // searches read, written after the blob and filled again from it.
+        services.TryAddSingleton<CosmosAuditIndex>(
+            provider => new CosmosAuditIndex(
+                new CosmosAuditContainer(
+                    provider
+                        .GetRequiredService<CosmosClient>()
+                        .GetContainer(
+                            Options(provider).CosmosDatabase,
+                            StorageOptions.AuditIndexContainer
+                        )
+                )
+            )
+        );
+        services.TryAddSingleton<IAuditIndex>(provider =>
+            provider.GetRequiredService<CosmosAuditIndex>()
+        );
+        services.TryAddSingleton<IAuditSearch>(provider =>
+            provider.GetRequiredService<CosmosAuditIndex>()
+        );
+        services.TryAddSingleton<IAuditRecordSource>(
+            provider => new BlobAuditSource(
+                provider
+                    .GetRequiredService<BlobServiceClient>()
+                    .GetBlobContainerClient(StorageOptions.AuditContainer)
+            )
+        );
         services.TryAddSingleton<IAuditLog>(provider => new BlobAuditLog(
             provider
                 .GetRequiredService<BlobServiceClient>()
-                .GetBlobContainerClient(StorageOptions.AuditContainer)
+                .GetBlobContainerClient(StorageOptions.AuditContainer),
+            provider.GetRequiredService<IAuditIndex>(),
+            provider
+                .GetRequiredService<ILoggerFactory>()
+                .CreateLogger<BlobAuditLog>()
         ));
 
         // The Pushover token lives in Key Vault (read with
@@ -412,6 +446,10 @@ public static class NashaStorageServices
                     provider.GetRequiredService<SqliteDatabase>()
                 )
                 : new InMemoryAuditLog()
+        );
+        // Local searches the store the entries are written to.
+        services.TryAddSingleton<IAuditSearch>(provider =>
+            (IAuditSearch)provider.GetRequiredService<IAuditLog>()
         );
         // A `secrets` table in the local database (development
         // only), else memory; and the last test alarm.

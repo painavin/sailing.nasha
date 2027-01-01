@@ -196,6 +196,46 @@ resource telemetry 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/container
   }
 }
 
+// The searchable copy of the audit log (docs/architecture/common/audit-search.md
+// section 3). The write-once blobs stay the record; this is filled again from them
+// by `NashaApp audit reindex`. The document id is the entry's own id, so
+// a write is an upsert. Only the filter fields are indexed; ORDER BY at DESC,
+// id DESC needs the composite index. No time-to-live: it keeps what the blobs
+// keep. No throughput of its own: it shares the database's 1000 RU/s.
+resource audit 'Microsoft.DocumentDB/databaseAccounts/sqlDatabases/containers@2025-04-15' = {
+  parent: database
+  name: 'audit'
+  properties: {
+    resource: {
+      id: 'audit'
+      partitionKey: {
+        paths: ['/vesselId']
+        kind: 'Hash'
+        version: 2
+      }
+      indexingPolicy: {
+        indexingMode: 'consistent'
+        automatic: true
+        includedPaths: [
+          { path: '/at/?' }
+          { path: '/action/?' }
+          { path: '/targetType/?' }
+          { path: '/targetId/?' }
+          { path: '/parentId/?' }
+          { path: '/actor/?' }
+        ]
+        excludedPaths: [{ path: '/*' }]
+        compositeIndexes: [
+          [
+            { path: '/at', order: 'descending' }
+            { path: '/id', order: 'descending' }
+          ]
+        ]
+      }
+    }
+  }
+}
+
 resource functionApp 'Microsoft.Web/sites@2024-04-01' existing = if (!empty(functionAppName)) {
   name: functionAppName
 }
@@ -231,3 +271,4 @@ output logbookContainerName string = logbook.name
 output contentContainerName string = content.name
 output readingsContainerName string = readings.name
 output telemetryContainerName string = telemetry.name
+output auditContainerName string = audit.name

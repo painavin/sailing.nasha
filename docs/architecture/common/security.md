@@ -1,7 +1,7 @@
 # Security model
 
 > Feature: [Roles and area access](../../features.md#roles-and-area-access), [Sign-in and account](../../features.md#sign-in-and-account), [Audit log](../../features.md#audit-log), [Hosting and cost](../../features.md#hosting-and-cost).
-> Last updated: 2026-12-30 (the Logbook row lists spares and inventory; docs review: the site's address `www.svnasha.com`, closed item numbers removed, links and statuses corrected). Earlier: 2026-12-29 (the connector serves Public and every role, each tool gated by its roles; earlier: the connector needs a site role and an allowed client; a row for the AI assistant connector; earlier: 2026-12-21, the role order Public, Crew, Lookout, Editor, Owner; earlier: the Lookout's pages no longer name float plans; the Documents and Crew documents areas are gone; earlier: 2026-12-20; the cross-site check, section 6, with the cookie and header checks made on production on 2026-12-20; earlier 2026-12-15: moved here from the architecture overview: roles and area visibility, Azure access, deploys, local development and environments).
+> Last updated: 2026-12-31 (an Audit area row: the Owner reads the log back). Earlier: 2026-12-30 (the Logbook row lists spares and inventory; docs review: the site's address `www.svnasha.com`, closed item numbers removed, links and statuses corrected). Earlier: 2026-12-29 (the connector serves Public and every role, each tool gated by its roles; earlier: the connector needs a site role and an allowed client; a row for the AI assistant connector; earlier: 2026-12-21, the role order Public, Crew, Lookout, Editor, Owner; earlier: the Lookout's pages no longer name float plans; the Documents and Crew documents areas are gone; earlier: 2026-12-20; the cross-site check, section 6, with the cookie and header checks made on production on 2026-12-20; earlier 2026-12-15: moved here from the architecture overview: roles and area visibility, Azure access, deploys, local development and environments).
 > The cross-cutting security rules. Sign-in and how roles reach the API are in [people](../people/people.md#5-sign-in-and-how-roles-reach-the-api); the boat token is in [boat check-in](../boat/boat-checkin.md); the stores are in [storage](storage.md).
 
 ## 1. Roles and visibility by area and role
@@ -31,6 +31,7 @@ Roles are the same on every vessel, so the simulated vessel's data follows them 
   | Content | blog, journal and recipe posts (`Area.Content`) | everyone, then each post's audience (see below) | Editor, Owner | API: [posts API](../content/post-api.md) |
   | Readings | the boat's meters (counters, gauges, events) | each series' audience, Public up to Owner, set per series by the Owner ([readings](../readings/readings.md#4-who-may-do-what)) | Editor (add a reading), Owner (series) | API: `/api/readings` |
   | Position | the exact GPS fixes, tracks and the Live card | Crew, Lookout, Editor, Owner | (none) | `/api/tracking/latest`, `/api/tracking/segments` |
+  | Audit | the audit log read back: who did what to which thing and when, field names only ([audit search](audit-search.md)) | Owner, answered 404 to everyone else | (none: the log is written by the site's own code) | API: `GET /api/audit`; the assistant tool `search_audit_log` |
   | Alarm self-service | the person's own Pushover subscription | Crew, Lookout, Editor, Owner | the same person | `/alerts/*`, `/api/alerts/pushover/*` |
 
   Blog and journal posts are the one exception to "items carry no visibility of their own" (Navin, 2026-12-16): each post carries an **audience** (`public`, `crew`, `editor` or `owner`, each including the ones before it; a Lookout reads up to `crew`), chosen by the Editor. Drafts and unpublished posts are Editor and Owner only. Only Owner and Editor can create or change posts ([posts](../content/posts.md#4-who-may-do-what)).
@@ -78,6 +79,7 @@ A test environment can be added later without template changes.
 | Boat device credentials and token checks | [boat check-in](../boat/boat-checkin.md) |
 | AI assistant connector sign-in, scopes, per-tool role gate (Public and every role may connect), audit and token checks | [AI assistant connector](mcp-connector.md) |
 | The audit log container and its retention | [storage §2](storage.md#2-blob-storage-svnashastorage-keys-disabled-entra-only) |
+| Reading the audit log back (the Owner's search, its Cosmos copy, the reindex) | [audit search](audit-search.md) |
 | Location privacy rules | [GPS fix privacy](../tracking/gps-fix-privacy.md) |
 | Security headers, the content security policy | [site plumbing](../site/site-plumbing.md) |
 

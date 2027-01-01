@@ -60,7 +60,11 @@ public sealed class StorageOptions
     // GPS fixes.
     public const string TelemetryContainer = "telemetry";
 
+    // The write-once blob container that is the record.
     public const string AuditContainer = "audit";
+
+    // The Cosmos copy the audit search reads (filled again from the blobs).
+    public const string AuditIndexContainer = "audit";
 
     // The private container for photos and PDFs.
     public const string MediaContainer = "media";

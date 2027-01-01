@@ -187,6 +187,9 @@ public sealed partial class LogbookApi
                     links.Value.Count == 0 ? null : "links",
                 ])
             )
+            {
+                ParentId = note.ProjectId,
+            }
         );
         return ToResponse(
             created.Value,
@@ -330,6 +333,9 @@ public sealed partial class LogbookApi
                 note.Id,
                 changed
             )
+            {
+                ParentId = note.ProjectId,
+            }
         );
         return ToResponse(
             replaced.Value,
@@ -387,6 +393,9 @@ public sealed partial class LogbookApi
                 target.NoteId,
                 _noFields
             )
+            {
+                ParentId = target.ProjectId,
+            }
         );
         return Result.Success();
     }

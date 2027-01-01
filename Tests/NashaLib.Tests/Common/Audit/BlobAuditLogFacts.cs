@@ -7,6 +7,7 @@
  *
  *      docs/architecture/common/security.md section 1
  *      docs/architecture/common/storage.md section 2
+ *      docs/architecture/common/audit-search.md section 3
  *
  * Abstract
  *
@@ -27,6 +28,7 @@ using System.IO;
 using System.Linq;
 using System.Text;
 using System.Text.Json;
+using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using Azure;
@@ -34,6 +36,8 @@ using Azure.Core;
 using Azure.Storage.Blobs;
 using Azure.Storage.Blobs.Models;
 using Azure.Storage.Blobs.Specialized;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Testing;
 using NashaLib.Common;
 using Xunit;
 
@@ -319,6 +323,157 @@ public class BlobAuditLogFacts
             )
         );
         Assert.Empty(_container.Blobs);
+    }
+
+    private BlobAuditLog LogWith(IAuditIndex index, FakeLogger logger) =>
+        new(_container, index, logger);
+
+    [Fact]
+    public async Task TheIndexCopyIsWrittenAfterTheBlobWithTheSameEntryId()
+    {
+        RecordingIndex index = new(_container);
+
+        await LogWith(index, new FakeLogger())
+            .AppendAsync(
+                _entry with
+                {
+                    ParentId = "p1",
+                },
+                CancellationToken.None
+            );
+
+        AuditRecord copy = Assert.Single(index.Records);
+        Assert.Equal(1, index.BlobLinesWhenWritten);
+        string line = Assert.Single(
+            _container.Blobs["nasha/2026/12/08.jsonl"].Lines
+        );
+        using JsonDocument json = JsonDocument.Parse(line);
+        Assert.Equal(
+            json.RootElement.GetProperty("entryId").GetString(),
+            copy.EntryId
+        );
+        Assert.Equal(
+            "p1",
+            json.RootElement.GetProperty("parentId").GetString()
+        );
+        Assert.Equal("p1", copy.Entry.ParentId);
+    }
+
+    [Fact]
+    public async Task TheBlobLineIsTheSameWithOrWithoutAnIndex()
+    {
+        FakeAuditContainer other = new();
+        await new BlobAuditLog(other).AppendAsync(
+            _entry,
+            CancellationToken.None
+        );
+        await LogWith(new RecordingIndex(_container), new FakeLogger())
+            .AppendAsync(_entry, CancellationToken.None);
+
+        static JsonObject WithoutId(string line)
+        {
+            JsonObject json = JsonNode.Parse(line)!.AsObject();
+            json.Remove("entryId");
+            return json;
+        }
+
+        Assert.Equal(
+            WithoutId(other.Blobs["nasha/2026/12/08.jsonl"].Lines[0])
+                .ToJsonString(),
+            WithoutId(_container.Blobs["nasha/2026/12/08.jsonl"].Lines[0])
+                .ToJsonString()
+        );
+    }
+
+    [Fact]
+    public async Task AnIndexFailureLeavesTheRequestSuccessfulAndIsLoggedAsAnError()
+    {
+        FakeLogger logger = new();
+        RecordingIndex index = new(_container)
+        {
+            Failure = new InvalidOperationException("cosmos is down"),
+        };
+
+        await LogWith(index, logger)
+            .AppendAsync(
+                _entry with
+                {
+                    TargetId = "p-secret-free",
+                },
+                CancellationToken.None
+            );
+
+        Assert.Single(_container.Blobs["nasha/2026/12/08.jsonl"].Lines);
+        FakeLogRecord record = Assert.Single(logger.Collector.GetSnapshot());
+        Assert.Equal(LogLevel.Error, record.Level);
+        Assert.Contains(AuditActions.ProjectUpdate, record.Message);
+        Assert.Contains("p-secret-free", record.Message);
+        Assert.DoesNotContain("status", record.Message);
+        Assert.IsType<InvalidOperationException>(record.Exception);
+    }
+
+    [Fact]
+    public async Task ABlobFailureStillThrowsAndNothingIsIndexed()
+    {
+        _container.Blob("nasha/2026/12/08.jsonl").Failure =
+            new RequestFailedException(
+                403,
+                "This request is not authorized.",
+                "AuthorizationPermissionMismatch",
+                null
+            );
+        RecordingIndex index = new(_container);
+
+        await Assert.ThrowsAsync<RequestFailedException>(() =>
+            LogWith(index, new FakeLogger())
+                .AppendAsync(_entry, CancellationToken.None)
+        );
+
+        Assert.Empty(index.Records);
+    }
+
+    [Fact]
+    public async Task AParentIdIsInTheBlobLineOnlyWhenThereIsOne()
+    {
+        await Log.AppendAsync(_entry, CancellationToken.None);
+        await Log.AppendAsync(
+            _entry with
+            {
+                ParentId = "p1",
+            },
+            CancellationToken.None
+        );
+
+        List<string> lines = _container.Blobs["nasha/2026/12/08.jsonl"].Lines;
+        Assert.DoesNotContain("parentId", lines[0]);
+        Assert.Contains("\"parentId\":\"p1\"", lines[1]);
+    }
+
+    private sealed class RecordingIndex(FakeAuditContainer container)
+        : IAuditIndex
+    {
+        public List<AuditRecord> Records { get; } = [];
+
+        public int BlobLinesWhenWritten { get; private set; }
+
+        public Exception? Failure { get; init; }
+
+        public Task UpsertAsync(
+            AuditRecord record,
+            CancellationToken cancellationToken
+        )
+        {
+            BlobLinesWhenWritten = container.Blobs.Values.Sum(blob =>
+                blob.Lines.Count
+            );
+            if (Failure is not null)
+            {
+                throw Failure;
+            }
+
+            Records.Add(record);
+            return Task.CompletedTask;
+        }
     }
 
     private sealed class FakeAuditContainer : BlobContainerClient

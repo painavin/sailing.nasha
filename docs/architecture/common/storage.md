@@ -1,7 +1,7 @@
 # Storage: Cosmos DB and Blob Storage
 
 > Feature: [Hosting and cost](../../features.md#hosting-and-cost), [Audit log](../../features.md#audit-log), [Photos and PDF attachments](../../features.md#photos-and-pdf-attachments), [Basemap and place names](../../features.md#basemap-and-place-names), [GPS fix intake](../../features.md#gps-fix-intake).
-> Last updated: 2026-12-31 (the CORS note names `primaryDomainLive`; earlier: 2026-12-30 (the CORS origins list `svnasha.com` first; the blob container list follows Bicep: no `documents` container, no document metadata; earlier: 2026-12-21 (float plans are gone from the alarms container; the ship's log is gone from the container list; earlier: 2026-12-16, media stores now in Common/Media; moved here from the architecture overview: the Cosmos containers and the Blob containers).
+> Last updated: 2026-12-31 (the Cosmos `audit` container: a searchable copy of the audit blobs; the CORS note names `primaryDomainLive`; earlier: 2026-12-30 (the CORS origins list `svnasha.com` first; the blob container list follows Bicep: no `documents` container, no document metadata; earlier: 2026-12-21 (float plans are gone from the alarms container; the ship's log is gone from the container list; earlier: 2026-12-16, media stores now in Common/Media; moved here from the architecture overview: the Cosmos containers and the Blob containers).
 > The data model: what is stored where, how the stores are reached and which values are owned here. The overview is in [architecture](../architecture.md); the roles that guard the data are in [security](security.md).
 
 ## 1. Cosmos DB (`svnasha-cosmos`, database `nasha`, 1000 RU/s shared, free tier)
@@ -22,6 +22,7 @@ Containers group records **by owner on a sale**: boat records go with the boat, 
 | `alarms` | `/vesselId` | alarm instances, acknowledgements, escalation history | yes |
 | `content` | `/vesselId` | blog posts, journal entries, pages, series, later recipes | no |
 | `readings` | `/vesselId` | series of counters, gauges and events and their readings; the container's **default time-to-live is on**, and each reading document carries its own `ttl` (90 days), the series and meta documents none ([readings](../readings/readings.md#3-the-schema)) | yes |
+| `audit` | `/vesselId` | a searchable copy of the audit blobs, one document per entry (document id = the entry's own id); made again from the blobs by `NashaApp audit reindex`, so never the record and never exported ([audit search](audit-search.md)) | no (the alias-replaced export only) |
 | `people` | `/vesselId` | crew records and onboarding, consents, subscribers; **not** roles, which are Entra app roles ([security](security.md#1-roles-and-visibility-by-area-and-role)) | no |
 
 - `vesselId` values: `nasha` (the real boat) and **`sim`** (the simulated vessel, always Private, never in public pages or stats, deletable in one go; the simulator reports as `sim`, and its alarms are marked [SIM] on the phones).
@@ -85,7 +86,7 @@ Containers group records **by owner on a sale**: boat records go with the boat, 
   - `Memory` and `Sqlite` in Test or Prod, `Cosmos` in Local, and any unknown value are refused at startup.
   - The SQLite services are registered only on the Local path of `NashaStorageServices`.
   - `SqliteLogbookDocuments` implements the same `ILogbookDocuments` seam as `CosmosLogbookContainer`, so `CosmosLogbookStore` and `CosmosPeopleStore` run unchanged (documents are rows keyed by vessel and id, with a random quoted-GUID ETag).
-  - `SqliteAuditLog` keeps the audit entries in a table of the same file (same `AuditLimits` and one `entryId` per entry, no immutability).
+  - `SqliteAuditLog` keeps the audit entries in a table of the same file (same `AuditLimits` and one `entryId` per entry, no immutability), with indexes for the search ([audit search §2](audit-search.md#2-the-read-side)).
   - It doesn't model RU charges, throttling, indexing policy or Cosmos's ETag format ([dev-setup §3](../../guides/dev-setup.md#local-data-in-sqlite)).
 - **Telemetry volume** must fit the free tier alongside everything else: `telemetry` indexes only `/time` and `/source` and the container shares the database's 1000 RU/s ([position-data.md](../tracking/position-data.md)).
   The check-in interval and the recorded paths are set after **trial 4**.
@@ -102,7 +103,7 @@ Containers group records **by owner on a sale**: boat records go with the boat, 
 | `site` | photos for pages and the site's own documentation (`our-story/`, `docs/`, ...), changed by the Owner in Storage Explorer. Everything in it is public to a visitor of a page that asks for it; photos are stripped of location by the Owner before upload | Private; read by the browser with a short-lived read-only SAS from `GET /api/public-files/token` ([public files](../site/public-files.md)); written by the Owner (Storage Blob Data Contributor on this container) |
 | `raw` | raw position payloads: the KML, check-in body or poll response that GPS fixes came from, gzip, one blob per content hash named `raw/{source}/{yyyy}/{MM}/{hash}.{ext}.gz`, written once and never overwritten. **No immutability policy yet** (retention is open, [position data §10](../tracking/position-data.md#10-planned-not-built)). Declared in `Infra/modules/storage.bicep`; it exists in Azure once the infrastructure deploy in [the deploy runbook](../../guides/deploy.md) has run | Private; written and read only through `IRawPayloadStore` ([position-data §9](../tracking/position-data.md)) by `svnasha-fn` and the Owner's CLI |
 | `exports` | export packages and backups (planned: the container is not created; the export writes to a folder today) | Owner only |
-| `audit` | the audit log: one append blob per vessel and UTC day (`nasha/2026/12/08.jsonl`, `sim/...`), one JSON line per entry, under a **time-based immutability policy with protected append writes**, so entries can be added but never changed or deleted, even by `svnasha-fn` | written by `svnasha-fn` through `IAuditLog` (`Libs/NashaLib/Common/Audit/Blob/BlobAuditLog.cs`); read by the Owner |
+| `audit` | the audit log: one append blob per vessel and UTC day (`nasha/2026/12/08.jsonl`, `sim/...`), one JSON line per entry, under a **time-based immutability policy with protected append writes**, so entries can be added but never changed or deleted, even by `svnasha-fn` | written by `svnasha-fn` through `IAuditLog` (`Libs/NashaLib/Common/Audit/Blob/BlobAuditLog.cs`); read by the Owner, and searched through a copy of each entry in the Cosmos `audit` container ([audit search](audit-search.md)) |
 
 ### The processing queue
 
@@ -156,7 +157,7 @@ The key is a user-delegation key, which `svnasha-fn`'s Storage Blob Data Owner o
 
 **Audit lines** (`BlobAuditLog`):
 
-- Each line is the `AuditEntry` as JSON plus an `entryId` chosen before the first attempt.
+- Each line is the `AuditEntry` as JSON plus an `entryId` chosen before the first attempt. `parentId` (the project of a note, task or attachment) is written only when there is one.
 - A transient failure that the SDK retries after the append actually landed can write **the same line twice**; the two copies share their `entryId`, so readers drop the duplicate.
 - An append blob holds at most 50,000 blocks (one per entry), so a full day carries on in `08.1.jsonl`, `08.2.jsonl` and so on, up to `BlobAuditLog.MaxPartsPerDay` parts.
 - Entries are refused (a bug in the caller, so the request fails) when the vessel is unknown or they're over `AuditLimits` (`Libs/NashaLib/Common/Audit/IAuditLog.cs`; these values are owned here):
@@ -164,3 +165,4 @@ The key is a user-delegation key, which `svnasha-fn`'s Storage Blob Data Owner o
   - at most 50 `ChangedFields`,
   - each 1 to 100 characters.
 - The in-memory log applies the same checks.
+- After the blob is written, the entry is upserted into the Cosmos `audit` container (a searchable copy; the blob stays the record). If that fails the request still succeeds and an error is logged ([audit search §3](audit-search.md#3-the-index-in-azure)).
