@@ -75,8 +75,6 @@ public sealed class McpReadingsWriteTools(ReadingsApi readingsApi)
             )
         );
 
-    // audience is left out on purpose: the connector never makes anything
-    // Public, so a series keeps the audience it has (a new one starts Crew).
     [
         McpServerTool(
             Name = "update_reading_series",
@@ -91,8 +89,9 @@ public sealed class McpReadingsWriteTools(ReadingsApi readingsApi)
                 + "returns the series as JSON. A rename or new unit "
                 + "affects every reading under it and what maintenance "
                 + "reads. kind (Counter, Gauge, Event) is for a new "
-                + "series only. It cannot change who sees the series. "
-                + "Owner only. vesselId defaults to 'nasha'."
+                + "series only. audience (Crew, Lookout or Public) is who "
+                + "sees the series; left out it keeps the series' own (a "
+                + "new one starts Crew). Owner only. vesselId defaults to 'nasha'."
         )
     ]
     public Task<CallToolResult> UpdateReadingSeries(
@@ -104,6 +103,7 @@ public sealed class McpReadingsWriteTools(ReadingsApi readingsApi)
         FeedRequest? feed = null,
         SeriesKind? kind = null,
         SeriesCategory? category = null,
+        SeriesAudience? audience = null,
         string? vesselId = null
     ) => McpToolCalls.AsCallerAsync(context, async principal =>
         {
@@ -116,6 +116,7 @@ public sealed class McpReadingsWriteTools(ReadingsApi readingsApi)
                     {
                         Kind = kind,
                         Category = category,
+                        Audience = audience,
                     }
                 ),
                 cancellationToken

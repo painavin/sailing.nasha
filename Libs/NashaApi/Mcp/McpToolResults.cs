@@ -53,7 +53,20 @@ public static class McpToolResults
     {
         ArgumentNullException.ThrowIfNull(error);
 
-        return Text(error.Message, isError: true);
+        // The API's refusal in full: the message, then the per-field errors
+        // and (on a stale write) what is stored now, as its problem body has.
+        string text = error.Message;
+        if (error.FieldErrors is not null || error.Details is not null)
+        {
+            text +=
+                "\n"
+                + JsonSerializer.Serialize(
+                    new { errors = error.FieldErrors, current = error.Details },
+                    _json
+                );
+        }
+
+        return Text(text, isError: true);
     }
 
     private static CallToolResult Text(string text, bool isError) =>

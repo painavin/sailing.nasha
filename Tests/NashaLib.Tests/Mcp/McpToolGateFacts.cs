@@ -167,6 +167,7 @@ public class McpToolGateFacts
             ["fileName"] = "a.jpg",
             ["contentType"] = "image/jpeg",
             ["sizeBytes"] = 10,
+            ["isMoney"] = false,
         },
         ["complete_attachment_upload"] = new()
         {

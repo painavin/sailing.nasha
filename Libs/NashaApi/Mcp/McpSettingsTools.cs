@@ -11,7 +11,7 @@
  * Abstract
  *
  *      The settings read: forwards to SettingsApi as the caller, Editor and
- *      above. Sensitive rows never carry their values.
+ *      above.
  *
  * Author
  *
@@ -19,7 +19,6 @@
  *
  */
 using System.ComponentModel;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using ModelContextProtocol.Protocol;
@@ -39,9 +38,9 @@ public sealed class McpSettingsTools(SettingsApi settingsApi)
         Description(
             "The site's settings as JSON: the categories and each setting "
                 + "(key, label, help, value, default, unit, limits). What you "
-                + "may see depends on your role. Alarm and privacy-zone "
-                + "settings are listed without their values. Read only: it "
-                + "never changes a setting."
+                + "may see depends on your role, exactly as on the "
+                + "site's settings page. Read only: it never changes a "
+                + "setting."
         )
     ]
     public Task<CallToolResult> ListSettings(
@@ -50,35 +49,7 @@ public sealed class McpSettingsTools(SettingsApi settingsApi)
     ) =>
         McpToolCalls.AsCallerAsync(context, async principal =>
             McpToolResults.From(
-                Hidden(
-                    await settingsApi.ListAsync(principal, cancellationToken)
-                )
+                await settingsApi.ListAsync(principal, cancellationToken)
             )
         );
-
-    // The value and default of a sensitive row are never sent.
-    public static Result<SettingsResponse> Hidden(
-        Result<SettingsResponse> listed
-    )
-    {
-        if (listed.IsFailure)
-        {
-            return listed;
-        }
-
-        return new SettingsResponse(
-            listed.Value.Categories,
-            listed
-                .Value.Settings.Select(setting =>
-                    setting.Sensitive
-                        ? setting with
-                        {
-                            Value = null,
-                            Default = null,
-                        }
-                        : setting
-                )
-                .ToList()
-        );
-    }
 }

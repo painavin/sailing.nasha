@@ -18,7 +18,6 @@
  *
  */
 using System.ComponentModel;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using ModelContextProtocol.Protocol;
@@ -56,7 +55,7 @@ public sealed class McpAlertTools(AlertsApi alertsApi)
         McpServerTool(Name = "list_alert_people", ReadOnly = true),
         McpToolAccess(McpToolAreas.Connector, Role.Owner),
         Description(
-            "The people who can get boat alerts, as JSON: name, roles, "
+            "The people who can get boat alerts, as JSON: id, name, roles, "
                 + "whether subscribed to Pushover, masked email, place on "
                 + "the alert list and whether eligible. Read only: it "
                 + "never sends or changes anything."
@@ -68,29 +67,7 @@ public sealed class McpAlertTools(AlertsApi alertsApi)
     ) =>
         McpToolCalls.AsCallerAsync(context, async principal =>
             McpToolResults.From(
-                Hidden(
-                    await alertsApi.ListPeopleAsync(
-                        principal,
-                        cancellationToken
-                    )
-                )
+                await alertsApi.ListPeopleAsync(principal, cancellationToken)
             )
         );
-
-    // The person id is never sent; the email is already masked.
-    public static Result<AlertPeopleResponse> Hidden(
-        Result<AlertPeopleResponse> listed
-    )
-    {
-        if (listed.IsFailure)
-        {
-            return listed;
-        }
-
-        return new AlertPeopleResponse(
-            listed
-                .Value.People.Select(person => person with { PersonId = "" })
-                .ToList()
-        );
-    }
 }

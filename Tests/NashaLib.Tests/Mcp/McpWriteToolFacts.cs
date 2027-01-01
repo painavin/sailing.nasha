@@ -590,7 +590,7 @@ public class McpWriteToolFacts
     }
 
     [Fact]
-    public async Task ReadingWritesReachTheApiAndTheSeriesAudienceIsNeverAParameter()
+    public async Task ReadingWritesReachTheApiAndTheSeriesAudienceIsAParameter()
     {
         await using McpTestHost server = await McpTestHost.StartAsync("web");
         await using McpClient owner = await ConnectAsync(server, "owner");
@@ -600,7 +600,7 @@ public class McpWriteToolFacts
             await owner.ListToolsAsync(),
             tool => tool.Name == "update_reading_series"
         );
-        Assert.DoesNotContain(
+        Assert.Contains(
             "audience",
             seriesTool.ProtocolTool.InputSchema.ToString(),
             StringComparison.OrdinalIgnoreCase
@@ -619,8 +619,35 @@ public class McpWriteToolFacts
             )
         );
         Assert.Equal("Starboard engine", series["name"]!.GetValue<string>());
-        // A new series starts as Crew: the tool has no way to make it Public.
+        // Left out, a new series starts as Crew, as the API does.
         Assert.Equal("Crew", series["audience"]!.GetValue<string>());
+
+        JsonNode shared = JsonOf(
+            await owner.CallToolAsync(
+                "update_reading_series",
+                new Dictionary<string, object?>
+                {
+                    ["seriesId"] = "m-stbdeng1",
+                    ["name"] = "Starboard engine",
+                    ["unit"] = "h",
+                    ["audience"] = "Public",
+                }
+            )
+        );
+        Assert.Equal("Public", shared["audience"]!.GetValue<string>());
+        // Below Owner the tool is not offered, as for every Owner tool.
+        await Assert.ThrowsAsync<McpProtocolException>(async () =>
+            await editor.CallToolAsync(
+                "update_reading_series",
+                new Dictionary<string, object?>
+                {
+                    ["seriesId"] = "m-stbdeng1",
+                    ["name"] = "Starboard engine",
+                    ["unit"] = "h",
+                    ["audience"] = "Crew",
+                }
+            )
+        );
 
         JsonNode added = JsonOf(
             await editor.CallToolAsync(
@@ -645,7 +672,7 @@ public class McpWriteToolFacts
             )
         );
         Assert.Equal(121.5, corrected["value"]!.GetValue<double>());
-        Assert.Equal(3, ApiAudit(server).Count);
+        Assert.Equal(4, ApiAudit(server).Count);
         Assert.All(ApiAudit(server), entry =>
             Assert.Equal(TestMcpTokens.Oid, entry.Actor)
         );
@@ -661,7 +688,7 @@ public class McpWriteToolFacts
             }
         );
         Assert.True(unknown.IsError);
-        Assert.Equal(3, ApiAudit(server).Count);
+        Assert.Equal(4, ApiAudit(server).Count);
     }
 
     private static async Task<(Segment Stay, Segment Leg)> SeedSegmentsAsync(

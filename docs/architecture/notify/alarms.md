@@ -1,7 +1,7 @@
 # Alarms
 
 > Feature: [Alarm rules and escalation](../../features.md#alarm-rules-and-escalation), [Alarm delivery](../../features.md#alarm-delivery).
-> Last updated: 2026-12-21 (the maintenance "Records" alarm is dropped; the float plan overdue alarm is dropped; the float plan and the emergency information are Captain's Locker guides). Earlier: 2026-12-20. Safety-critical. The sending side is built ([alarm-delivery](alarm-delivery.md)); the alarm sources and the watchdog are **planned**: this document is the design they are built to, taken from the feature, not from code. Anything here marked "planned" does not exist yet. Every change to safety logic needs xUnit tests for a missed acknowledgement, a late or duplicate event, a clock jump, the boat going offline and a value on the threshold.
+> Last updated: 2027-01-01 (an assistant tool for alarms is decided when built); earlier: 2026-12-21 (the maintenance "Records" alarm is dropped; the float plan overdue alarm is dropped; the float plan and the emergency information are Captain's Locker guides). Earlier: 2026-12-20. Safety-critical. The sending side is built ([alarm-delivery](alarm-delivery.md)); the alarm sources and the watchdog are **planned**: this document is the design they are built to, taken from the feature, not from code. Anything here marked "planned" does not exist yet. Every change to safety logic needs xUnit tests for a missed acknowledgement, a late or duplicate event, a clock jump, the boat going offline and a value on the threshold.
 
 Code today: `Libs/NashaLib/Notify/Domain/EscalationMachine.cs` (not wired to any source), `Libs/NashaLib/Notify/Domain/TestAlarmMachine.cs` (the test alarm), `Libs/NashaLib/Notify/` (Pushover, recipients).
 
@@ -67,7 +67,7 @@ Thresholds are settings. Context reduces false alarms: for example, where shower
 
 ## 6. What must not happen
 
-An alarm is never weakened or disabled, and the people who receive alerts never change, as a side effect of other work. Assistants (a later MCP connector) can never turn off or weaken an alarm or change recipients. A broken alarm path must never go unnoticed: the weekly test alarm (the button is built, the timer is not) and a separate alert when nobody acknowledges a test close that loop ([alarm-delivery, the test alarm](alarm-delivery.md#10-the-test-alarm)).
+An alarm is never weakened or disabled, and the people who receive alerts never change, as a side effect of other work. An assistant tool that changes an alarm or its recipients is decided when it is built ([the tool plan](../common/mcp-tools.md#8-write-tools-the-plan)); none exists. A broken alarm path must never go unnoticed: the weekly test alarm (the button is built, the timer is not) and a separate alert when nobody acknowledges a test close that loop ([alarm-delivery, the test alarm](alarm-delivery.md#10-the-test-alarm)).
 
 ## 7. Known gaps in the sending path
 

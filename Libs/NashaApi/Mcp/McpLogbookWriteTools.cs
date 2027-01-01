@@ -46,8 +46,10 @@ public sealed class McpLogbookWriteTools(LogbookApi logbookApi)
         Description(
             "WRITES: adds a note to a logbook project or job and returns "
                 + "it as JSON. text is the note; cost (Editor and Owner "
-                + "only, as the site) and links are optional. No files or "
-                + "photos. Repeating the call adds another note. vesselId "
+                + "only, as the site) and links are optional. Files and "
+                + "photos go through create_attachment_upload; "
+                + "filesFollow true says they come next, so text may "
+                + "be blank. Repeating the call adds another note. vesselId "
                 + "defaults to 'nasha'."
         )
     ]
@@ -58,6 +60,7 @@ public sealed class McpLogbookWriteTools(LogbookApi logbookApi)
         string text,
         decimal? cost = null,
         IReadOnlyList<NoteLinkRequest>? links = null,
+        bool filesFollow = false,
         string? vesselId = null
     ) =>
         McpToolCalls.AsCallerAsync(context, async principal =>
@@ -70,6 +73,7 @@ public sealed class McpLogbookWriteTools(LogbookApi logbookApi)
                         {
                             Cost = cost,
                             Links = links,
+                            FilesFollow = filesFollow,
                         }
                     ),
                     cancellationToken

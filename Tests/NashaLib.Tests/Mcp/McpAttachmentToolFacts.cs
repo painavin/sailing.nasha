@@ -29,6 +29,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using System.Web;
 using Microsoft.Extensions.DependencyInjection;
+using ModelContextProtocol;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using NashaApi.Apis;
@@ -108,6 +109,7 @@ public class McpAttachmentToolFacts
             ["contentType"] = contentType,
             ["sizeBytes"] = size,
             ["caption"] = "Winch",
+            ["isMoney"] = false,
         };
 
     private static async Task<IReadOnlyList<ProjectNoteResponse>> NotesAsync(
@@ -182,6 +184,149 @@ public class McpAttachmentToolFacts
             Prefix,
             answer["upload"]!["url"]!.GetValue<string>(),
             StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
+    public async Task IsMoneyIsARequiredArgument()
+    {
+        await using McpTestHost server = await McpTestHost.StartAsync("web");
+        await using McpClient client = await ConnectAsync(server, "editor");
+        (string projectId, string noteId) = await SeedNoteAsync(client);
+        Dictionary<string, object?> request = RequestOf(projectId, noteId);
+        request.Remove("isMoney");
+
+        Assert.Contains(
+            "isMoney",
+            Assert
+                .Single(await client.ListToolsAsync(), tool =>
+                    tool.Name == "create_attachment_upload"
+                )
+                .ProtocolTool.InputSchema.GetProperty("required")
+                .ToString(),
+            StringComparison.Ordinal
+        );
+        await Assert.ThrowsAnyAsync<Exception>(async () =>
+            JsonOf(
+                await client.CallToolAsync("create_attachment_upload", request)
+            )
+        );
+        Assert.Empty(
+            Assert.Single(await NotesAsync(server, projectId)).Attachments
+        );
+    }
+
+    [Fact]
+    public async Task IsMoneyFromAMoneyEditorIsAMoneyFileCrewCannotSee()
+    {
+        await using McpTestHost server = await McpTestHost.StartAsync("web");
+        await using McpClient client = await ConnectAsync(server, "editor");
+        (string projectId, string noteId) = await SeedNoteAsync(client);
+        Dictionary<string, object?> request = RequestOf(projectId, noteId);
+        request["isMoney"] = true;
+
+        JsonNode answer = JsonOf(
+            await client.CallToolAsync("create_attachment_upload", request)
+        );
+
+        Assert.True(answer["attachment"]!["isMoney"]!.GetValue<bool>());
+        NoteAttachmentResponse stored = Assert.Single(
+            Assert.Single(await NotesAsync(server, projectId)).Attachments
+        );
+        Assert.True(stored.IsMoney);
+        Result<ProjectNoteListResponse> asCrew = await server
+            .Services.GetRequiredService<LogbookApi>()
+            .ListNotesAsync(
+                McpWriteToolFacts.PrincipalOf("crew"),
+                new ProjectRef(Vessels.Nasha, projectId),
+                default
+            );
+        Assert.Empty(Assert.Single(asCrew.Value.Notes).Attachments);
+    }
+
+    [Fact]
+    public async Task IsMoneyFromBelowEditorIsRefusedAndStoresNothing()
+    {
+        await using McpTestHost server = await McpTestHost.StartAsync("web");
+        await using McpClient editor = await ConnectAsync(server, "editor");
+        await using McpClient crew = await ConnectAsync(server, "crew");
+        (string projectId, string noteId) = await SeedNoteAsync(editor);
+        Dictionary<string, object?> request = RequestOf(projectId, noteId);
+        request["isMoney"] = true;
+
+        // The tool's role gate hides the tool below Editor; the API's own
+        // Money check (400) is the same Editor and Owner rule.
+        await Assert.ThrowsAsync<McpProtocolException>(async () =>
+            await crew.CallToolAsync("create_attachment_upload", request)
+        );
+        Assert.Empty(
+            Assert.Single(await NotesAsync(server, projectId)).Attachments
+        );
+    }
+
+    [Theory]
+    [InlineData("editor")]
+    [InlineData("owner")]
+    public async Task CaptureIsStoredAndNeverShownToCrew(string role)
+    {
+        await using McpTestHost server = await McpTestHost.StartAsync("web");
+        await using McpClient client = await ConnectAsync(server, role);
+        (string projectId, string noteId) = await SeedNoteAsync(client);
+        Dictionary<string, object?> request = RequestOf(projectId, noteId);
+        request["capture"] = new Dictionary<string, object?>
+        {
+            ["capturedAt"] = "2027-01-01T10:00:00Z",
+            ["latitude"] = 25.5,
+            ["longitude"] = -80.25,
+        };
+
+        JsonOf(await client.CallToolAsync("create_attachment_upload", request));
+
+        NoteAttachmentResponse stored = Assert.Single(
+            Assert.Single(await NotesAsync(server, projectId)).Attachments
+        );
+        Assert.Equal(25.5, stored.Capture!.Latitude);
+        Assert.Equal(-80.25, stored.Capture.Longitude);
+        Result<ProjectNoteListResponse> asCrew = await server
+            .Services.GetRequiredService<LogbookApi>()
+            .ListNotesAsync(
+                McpWriteToolFacts.PrincipalOf("crew"),
+                new ProjectRef(Vessels.Nasha, projectId),
+                default
+            );
+        Assert.All(Assert.Single(asCrew.Value.Notes).Attachments, attachment =>
+            Assert.Null(attachment.Capture)
+        );
+    }
+
+    [Theory]
+    [InlineData(25.5, null)]
+    [InlineData(95.0, 10.0)]
+    [InlineData(10.0, 190.0)]
+    public async Task AnInvalidCaptureIsTheApisErrorAndStoresNothing(
+        double? latitude,
+        double? longitude
+    )
+    {
+        await using McpTestHost server = await McpTestHost.StartAsync("web");
+        await using McpClient client = await ConnectAsync(server, "owner");
+        (string projectId, string noteId) = await SeedNoteAsync(client);
+        Dictionary<string, object?> request = RequestOf(projectId, noteId);
+        request["capture"] = new Dictionary<string, object?>
+        {
+            ["capturedAt"] = "2027-01-01T10:00:00Z",
+            ["latitude"] = latitude,
+            ["longitude"] = longitude,
+        };
+
+        CallToolResult refused = await client.CallToolAsync(
+            "create_attachment_upload",
+            request
+        );
+
+        Assert.True(refused.IsError);
+        Assert.Empty(
+            Assert.Single(await NotesAsync(server, projectId)).Attachments
         );
     }
 

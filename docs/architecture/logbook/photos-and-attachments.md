@@ -1,7 +1,7 @@
 # Photos and PDF attachments
 
 > Feature: [Photos and PDF attachments](../../features.md#photos-and-pdf-attachments).
-> Last updated: 2027-01-01 (section 4: assistant uploads and downloads); earlier: 2026-12-20 (section 5: the strip is best effort). Privacy-relevant: have a reviewer read section 5 before any Public or Crew photo path is built. The attachment rules of the logbook API (moved from `architecture.md` section 8) and the browser pipeline. Cleaning up: [section 6](#6-operations).
+> Last updated: 2027-01-01 (section 4: an assistant upload may carry `capture` and the Money flag); earlier: 2027-01-01 (section 4: assistant uploads and downloads); earlier: 2026-12-20 (section 5: the strip is best effort). Privacy-relevant: have a reviewer read section 5 before any Public or Crew photo path is built. The attachment rules of the logbook API (moved from `architecture.md` section 8) and the browser pipeline. Cleaning up: [section 6](#6-operations).
 
 Code: `Libs/NashaLib/Common/Media/` (stores, SAS and local stand-ins, shared with posts: [post-media, section 6](../content/post-media.md#6-the-move-shared-media-code-leaves-logbook)), `Libs/NashaApi/Logbook/LogbookApi.Media.cs` (the routes), `Webs/NashaSite/src/components/logbook/attach/` (the Attach control and `photo.ts`, `photo-exif.ts`).
 
@@ -55,7 +55,7 @@ Code: `Libs/NashaLib/Common/Media/` (stores, SAS and local stand-ins, shared wit
 
 ## 4. Not built
 
-Assistants upload a photo or PDF without the browser pipeline ([the two upload tools](../common/mcp-tools.md#9-the-write-tools-built)): no shrinking or re-encoding, no capture and no money flag; the same server checks at complete apply. An assistant downloads a file through `get_attachment_download`, which gives the same short-lived read link as the site; a photo can still carry GPS data, so the tool says never to share it.
+Assistants upload a photo or PDF without the browser pipeline ([the two upload tools](../common/mcp-tools.md#9-the-write-tools-built)): the server strips, shrinks and re-encodes nothing, and the assistant may send `capture` (when and where the photo was taken; kept for Editor and Owner only) and the Money flag (`isMoney`, required on every call, Money editors only for true), exactly as the route allows; the same server checks at complete apply. Was: no capture and no money flag. An assistant downloads a file through `get_attachment_download`, which gives the same short-lived read link as the site; a photo can still carry GPS data, so the tool says never to share it.
 
 A gallery view, automatic thumbnails, expiry dates for documents, and audio or video.
 

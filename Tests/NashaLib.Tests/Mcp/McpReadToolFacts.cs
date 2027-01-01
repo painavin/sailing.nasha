@@ -411,9 +411,7 @@ public class McpReadToolFacts
             null,
             async principal =>
                 McpToolResults.From(
-                    McpSettingsTools.Hidden(
-                        await settings.ListAsync(principal, default)
-                    )
+                    await settings.ListAsync(principal, default)
                 )
         );
     }
@@ -421,7 +419,7 @@ public class McpReadToolFacts
     [Theory]
     [InlineData("editor")]
     [InlineData("owner")]
-    public async Task ListSettingsKeepsTheRowsOfTheCallersRoleAndNoSensitiveValue(
+    public async Task ListSettingsKeepsTheRowsOfTheCallersRoleWithTheValuesTheApiGives(
         string role
     )
     {
@@ -457,57 +455,26 @@ public class McpReadToolFacts
             .Settings.Where(setting => setting.Sensitive)
             .ToList();
         Assert.Equal(role == "owner", sensitive.Count > 0);
-        Assert.All(sensitive, setting =>
-        {
-            Assert.Null(setting.Value);
-            Assert.Null(setting.Default);
-        });
-    }
-
-    [Fact]
-    public void HiddenDropsTheValueAndDefaultOfASensitiveRowOnly()
-    {
-        static SettingView Row(string key, bool sensitive) =>
-            new(
-                key,
-                "general",
-                "Site",
-                key,
-                "",
-                "text",
-                "setting",
-                JsonValue.Create("kept"),
-                JsonValue.Create("dflt"),
-                false,
-                "etag",
-                null,
-                null,
-                null,
-                null,
-                0,
-                false,
-                0,
-                "none",
-                true,
-                sensitive,
-                false,
-                false,
-                "none",
-                []
-            );
-
-        Result<SettingsResponse> listed = new SettingsResponse(
-            [],
-            [Row("plain", false), Row("secret", true)]
+        // Sensitive rows carry what the API gives, nothing stripped.
+        Result<SettingsResponse> expected = await Api<SettingsApi>(server)
+            .ListAsync(PrincipalOf(role), default);
+        Assert.Equal(
+            expected.Value.Settings.Select(setting =>
+                (
+                    setting.Key,
+                    setting.Value?.ToJsonString(),
+                    setting.Default?.ToJsonString()
+                )
+            ),
+            answer.Settings.Select(setting =>
+                (
+                    setting.Key,
+                    setting.Value?.ToJsonString(),
+                    setting.Default?.ToJsonString()
+                )
+            )
         );
-
-        SettingsResponse hidden = McpSettingsTools.Hidden(listed).Value;
-
-        Assert.Equal("kept", hidden.Settings[0].Value!.GetValue<string>());
-        Assert.Equal("dflt", hidden.Settings[0].Default!.GetValue<string>());
-        Assert.Null(hidden.Settings[1].Value);
-        Assert.Null(hidden.Settings[1].Default);
-        Assert.Equal("secret", hidden.Settings[1].Key);
+        Assert.All(sensitive, setting => Assert.NotNull(setting.Default));
     }
 
     [Fact]
@@ -531,9 +498,7 @@ public class McpReadToolFacts
             null,
             async principal =>
                 McpToolResults.From(
-                    McpAlertTools.Hidden(
-                        await alerts.ListPeopleAsync(principal, default)
-                    )
+                    await alerts.ListPeopleAsync(principal, default)
                 )
         );
     }
@@ -580,28 +545,27 @@ public class McpReadToolFacts
     }
 
     [Fact]
-    public void HiddenAlertPeopleNeverCarryAPersonId()
+    public async Task ListAlertPeopleCarriesThePersonIdTheApiReturns()
     {
-        Result<AlertPeopleResponse> listed = new AlertPeopleResponse([
-            new AlertPersonView(
-                "oid-1",
-                "Sam",
-                ["crew"],
-                new AlertPushoverView(true, null),
-                "s•••@example.com",
-                true,
-                1,
-                true
-            ),
-        ]);
-
-        AlertPersonView person = Assert.Single(
-            McpAlertTools.Hidden(listed).Value.People
+        await using McpTestHost server = await McpTestHost.StartAsync("web");
+        await using McpClient client = await server.ConnectAsync(
+            TestMcpTokens.Bearer(new McpTokenRequest { Roles = ["owner"] })
         );
 
-        Assert.Equal("", person.PersonId);
-        Assert.Equal("Sam", person.Name);
-        Assert.Equal("s•••@example.com", person.Email);
+        CallToolResult result = await client.CallToolAsync("list_alert_people");
+
+        Result<AlertPeopleResponse> expected = await Api<AlertsApi>(server)
+            .ListPeopleAsync(PrincipalOf("owner"), default);
+        AlertPeopleResponse? answer =
+            JsonSerializer.Deserialize<AlertPeopleResponse>(
+                TextOf(result),
+                JsonSerializerOptions.Web
+            );
+        Assert.NotNull(answer);
+        Assert.Equal(
+            expected.Value.People.Select(person => person.PersonId),
+            answer.People.Select(person => person.PersonId)
+        );
     }
 
     [Fact]

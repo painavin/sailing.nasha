@@ -78,20 +78,14 @@
 
 ### 249. `update_reading_series` leaves `audience` out (Claude, 2026-12-31)
 
-- The API's series request can set a series' audience to Public, which the recorded rule forbids an assistant to do, so the tool has no `audience` argument (a series keeps its audience, a new one starts as Crew). Confirm this, or choose a tool-level refusal of Public (which is logic in the tool).
-- **Waits on:** Navin: decision.
+- The tool was built without `audience` because of the first draft's rule against Public; Navin (2027-01-01) replaced that rule with "a tool passes the whole API request", and the docs say so. The argument still has to be added (with #255, same agent).
+- **Waits on:** agent (new one), then Navin: commit.
 
-### 251. Let an assistant add photos and PDFs to a logbook note (Navin, 2027-01-01)
+### 255. Assistant tools hide nothing the role allows (Navin, 2027-01-01)
 
-- Built and staged in main (not committed): `create_attachment_upload` and `complete_attachment_upload`, Editor, exposure 1, forwarding to `RequestUploadAsync` and `CompleteUploadAsync`; a tool may return the write-only upload address and nothing else of that kind. Video needs nothing: a YouTube link goes in a note's `links`.
-- Agent findings: (1) a Pending file never completed stays until `logbook clean-pending` removes it, and repeating the first call adds another Pending file (no idempotency key, as decided); (2) the client must PUT with the returned headers (`x-ms-blob-type`) and needs network access to the storage host, so the first real try on production is the check; (3) a photo over the limit fails at the first tool; the description now names the Largest photo setting and its default, and the refusal names the current limit.
-- **Waits on:** Navin: push, deploy, then try it from Claude Code with the storage host allowed
-
-### 252. A tool to download a logbook attachment (Navin, 2027-01-01)
-
-- Built and folded into the #251 commit: `get_attachment_download`, a read tool forwarding to `GetAttachmentReadAsync` (Crew and up; Money files hidden; Pending or link a 404). A tool may now return the write-only upload address and this one short-lived read address. The address is never stored or audited.
-- Agent findings: (1) a real download from production is the check (storage host allowed in the sandbox); (2) the link lifetime is the `MediaOptions` read lifetime, and the description says "minutes" (the answer has `expiresAt`); (3) a downloaded photo keeps its GPS data (EXIF), warned about in the description only.
-- **Waits on:** Navin: push, deploy, try it.
+- Navin's rule: a tool passes the API's whole request and returns its whole answer for the role. Three tools were stricter: `create_attachment_upload` left `isMoney` and `capture` off, so 19 invoice PDFs uploaded by an assistant (4 on the tables note, 15 on the dishwasher note) went into the Logbook area, readable by everyone who can read the logbook; `update_reading_series` has no `audience` (#249); `list_settings` strips Sensitive values (Navin: show all ten). With the agent: fix these, and audit every other tool against its API and lift any limit found.
+- No route changes a stored attachment's Money flag, so the 19 files have to be deleted on the site and uploaded again once the fix is deployed.
+- **Waits on:** agent, then Navin: stage, commit, deploy, delete and re-upload the 19 invoices.
 
 ## Future todo
 
@@ -105,3 +99,4 @@ Ideas that are not wanted now, one line each. Move one back to Open (with its de
 | 175 | Locker sections: a Section dropdown in the post editor (shown for the kind Guide), an optional `section` field on a guide, an ordered list of section names in Settings (for example Core tools, Checklists and guides, Skills videos, Case studies), a heading per section on `/locker/`, cards A to Z inside a section, guides with no or an unknown section under "More" ([locker](../architecture/site/locker.md)) |
 | 190 | Boat check-in ingest wired to Readings: build `/api/boat/checkin` (only the token validator and a trial echo exist) so it calls `ReadingsFeed.ApplyAsync`, `ApplyPointsAsync` and `ApplyRunsAsync` and returns `GetRecordedPathsAsync` with `recordedPathsVersion`; the boat gateway is built against that contract |
 | 202 | Connector rate limit (Functions host concurrency settings; per-caller needs API Management) and audit volume if read calls grow |
+| 256 | Project-owned attachments: a file is stored with the project and notes link to it, so several notes can share one file and deleting a note keeps it; design first; add project files (routes, UI, tools) beside the note attachments, migrate the existing files with an assistant (download, upload to the project, link, verify), then delete the originals and remove the note upload route and tool (Navin, 2027-01-01) |

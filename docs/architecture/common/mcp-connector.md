@@ -1,7 +1,7 @@
 # AI assistant connector (MCP)
 
 > Feature: [AI assistant connector](../../features.md#ai-assistant-connector).
-> Last updated: 2027-01-01 (`get_attachment_download`: twenty-five read tools). Earlier: 2027-01-01 (two upload tools for photos and PDFs on a note). Earlier: 2026-12-31 (fifteen write tools of exposure levels 1 to 3 built, not yet deployed or tried; nothing above level 3 and no delete exists). Earlier: 2026-12-31 (the standard well-known metadata addresses; GET and DELETE without a token answer 401). Twenty-five read tools and seventeen write tools that forward to the site's API classes ([the tools](mcp-tools.md)), every tool gated by the caller's site roles; in the svnasha tenant. The first five tools are deployed and confirmed in Claude.ai; the 14 read tools are deployed and tested (Navin, 2026-12-30); `list_spares` is built.
+> Last updated: 2027-01-01 (upload tool: `isMoney` required; earlier: no tool hides or strips what the API allows: settings and alert people as the API answers). Earlier: 2027-01-01 (`get_attachment_download`: twenty-five read tools). Earlier: 2027-01-01 (two upload tools for photos and PDFs on a note). Earlier: 2026-12-31 (fifteen write tools of exposure levels 1 to 3 built, not yet deployed or tried; nothing above level 3 and no delete exists). Earlier: 2026-12-31 (the standard well-known metadata addresses; GET and DELETE without a token answer 401). Twenty-five read tools and seventeen write tools that forward to the site's API classes ([the tools](mcp-tools.md)), every tool gated by the caller's site roles; in the svnasha tenant. The first five tools are deployed and confirmed in Claude.ai; the 14 read tools are deployed and tested (Navin, 2026-12-30); `list_spares` is built.
 
 An MCP server so an assistant such as Claude can call tools on the site. The tools forward to the API classes the site uses ([mcp-tools](mcp-tools.md)); the connector adds the sign-in, the token check, hosting on both hosts, the role gate and the audit.
 
@@ -29,9 +29,9 @@ An MCP server so an assistant such as Claude can call tools on the site. The too
 | `list_projects`, `get_project`, `list_project_notes`, `get_logbook_dashboard`, `search_logbook` | the API's | The logbook and maintenance (`kind=Maintenance`). |
 | `get_attachment_download` | the API's (Crew and above) | One short-lived read-only link to one attachment file of a note ([mcp-tools §2](mcp-tools.md#2-the-tools)). |
 | `list_spares` | the API's (Crew and above) | The spares and supplies (a read; never changes stock). |
-| `list_settings` | the API's (Editor and above) | The site's settings (a read); sensitive values hidden. |
+| `list_settings` | the API's (Editor and above) | The site's settings (a read), as the API answers for the caller's role. Was: sensitive values hidden. |
 | `list_people` | the API's (Editor and above) | The people with their roles, names only. |
-| `get_alert_status`, `list_alert_people` | the API's (Crew; Owner) | The caller's own Pushover status; the alert people with masked emails and no person id. |
+| `get_alert_status`, `list_alert_people` | the API's (Crew; Owner) | The caller's own Pushover status; the alert people as the API lists them (masked emails, person ids). Was: no person id. |
 | `get_visit_stats`, `list_latest_visits` | the API's (Owner) | The visit counts. |
 | `create_note`, `create_task`, `create_project`, `create_spare`, `create_reading`, `update_task`, `update_note`, `update_project`, `update_spare`, `update_spare_stock`, `update_latest_reading` | the API's (Editor and above) | **Writes** of exposure levels 1 to 3: each forwards to one write route as the caller ([mcp-tools §9](mcp-tools.md#9-the-write-tools-built)). |
 | `create_attachment_upload`, `complete_attachment_upload` | the API's (Editor and above) | **Writes**: a photo or PDF on a note goes to a write-only upload address the first tool returns; the assistant PUTs the file and calls the second ([mcp-tools §9](mcp-tools.md#9-the-write-tools-built)). |

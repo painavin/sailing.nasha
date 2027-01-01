@@ -55,7 +55,15 @@ public sealed class McpAttachmentWriteTools(LogbookApi logbookApi)
                 + "nothing shrinks or re-encodes it, so shrink it first, "
                 + "for example sips -Z 2048 on a Mac) or Document (PDF "
                 + "only). "
-                + "sizeBytes must be the exact size. Upload one file at a "
+                + "sizeBytes must be the exact size. You must state isMoney on "
+                + "every call: true for receipts, invoices and quotes "
+                + "(Money area; only Money editors may, otherwise the "
+                + "site refuses), false for everything else (Logbook "
+                + "area, visible to everyone who can read the logbook). "
+                + "Optional capture (capturedAt UTC, latitude -90 to 90, "
+                + "longitude -180 to 180; both coordinates or neither) is "
+                + "when and where the photo was taken, kept for Editor "
+                + "and Owner only. Upload one file at a "
                 + "time per note. No video: put YouTube links in a "
                 + "note's links. Repeating the call adds another pending "
                 + "file. vesselId defaults to 'nasha'."
@@ -70,7 +78,9 @@ public sealed class McpAttachmentWriteTools(LogbookApi logbookApi)
         string fileName,
         string contentType,
         long sizeBytes,
+        bool isMoney,
         string? caption = null,
+        AttachmentCapture? capture = null,
         string? vesselId = null
     ) =>
         McpToolCalls.AsCallerAsync(context, async principal =>
@@ -88,10 +98,11 @@ public sealed class McpAttachmentWriteTools(LogbookApi logbookApi)
                             fileName,
                             contentType,
                             sizeBytes,
-                            false
+                            isMoney
                         )
                         {
                             Caption = caption,
+                            Capture = capture,
                         }
                     ),
                     cancellationToken

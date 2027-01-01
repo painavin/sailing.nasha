@@ -121,7 +121,7 @@ public class McpToolFacts
             default
         );
         return result.IsFailure
-            ? (true, result.Error.Message)
+            ? (true, TextOf(McpToolResults.Failed(result.Error)))
             : (
                 false,
                 JsonSerializer.Serialize(
@@ -371,7 +371,7 @@ public class McpToolFacts
     [Theory]
     [InlineData("web")]
     [InlineData("fn")]
-    public async Task AnApiErrorComesBackAsAToolErrorWithItsMessageOnly(
+    public async Task AnApiErrorComesBackAsAToolErrorWithItsMessageAndFieldErrors(
         string host
     )
     {
@@ -393,7 +393,8 @@ public class McpToolFacts
             result
         );
         Assert.True(result.IsError);
-        Assert.DoesNotContain("{", TextOf(result), StringComparison.Ordinal);
+        // The field errors the route's problem body carries come with it.
+        Assert.Contains("\"errors\"", TextOf(result), StringComparison.Ordinal);
     }
 
     [Theory]
