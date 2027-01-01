@@ -1,7 +1,7 @@
 # Logbook API
 
 > Feature: [Projects, tasks and notes](../../features.md#projects-tasks-and-notes), [Logbook dashboard and search](../../features.md#logbook-dashboard-and-search).
-> Last updated: 2026-12-31 (the end-of-Leg route in the tracking routes; earlier: a signed-in caller without the role gets 404 on every logbook route, not 403, section 3). Earlier: 2026-12-30 (the money tile counts budgeted projects only, with spentWithoutBudget apart; docs review: the site's address `www.svnasha.com`, closed item numbers removed, links and statuses corrected). Earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; the project kind `Maintenance`: routes, lists, search and dashboard take a `kind`; a job's meter is a Readings counter; see [maintenance](maintenance.md)). Earlier: 2026-12-21 (the ship's log is dropped), 2026-12-19. Split out of `architecture.md` section 8 on 2026-12-15; the people part is in [people](../people/people.md) and the note attachments are in [photos-and-attachments](photos-and-attachments.md).
+> Last updated: 2026-12-31 (the default categories gain Appliance and Tender; earlier: the end-of-Leg route in the tracking routes; earlier: a signed-in caller without the role gets 404 on every logbook route, not 403, section 3). Earlier: 2026-12-30 (the money tile counts budgeted projects only, with spentWithoutBudget apart; docs review: the site's address `www.svnasha.com`, closed item numbers removed, links and statuses corrected). Earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; the project kind `Maintenance`: routes, lists, search and dashboard take a `kind`; a job's meter is a Readings counter; see [maintenance](maintenance.md)). Earlier: 2026-12-21 (the ship's log is dropped), 2026-12-19. Split out of `architecture.md` section 8 on 2026-12-15; the people part is in [people](../people/people.md) and the note attachments are in [photos-and-attachments](photos-and-attachments.md).
 
 ## 1. Overview and code
 
@@ -152,7 +152,7 @@ Tests: `Tests/NashaLib.Tests/Logbook/` and `Hosts/`, including:
 - **Blocked:** a project with status `Blocked` must say why in `blockedReason` (waiting for parts, a rigger, the weather); any other status has none: a `blockedReason` of `""` is accepted and stored as `null`, anything else is a 400.
   Other optional text (`description`, a task's `notes` and `assignedTo`) is stored as `null` when sent empty.
 - **Categories** come from `Nasha:Logbook:Categories` (`LogbookOptions`) and match exactly (case-sensitive).
-  - The defaults, when nothing is configured, are Electrical, Plumbing, Rigging, Engines, Electronics, Hull, Interior, Safety, Housekeeping, Exterior, Miscellaneous and Imported (`LogbookOptions.DefaultCategories`, placeholders for Navin to edit).
+  - The defaults, when nothing is configured, are Electrical, Plumbing, Rigging, Engines, Electronics, Hull, Interior, Safety, Housekeeping, Exterior, Appliance, Tender, Miscellaneous and Imported (`LogbookOptions.DefaultCategories`, placeholders for Navin to edit).
   - Money's `currency` is a three-letter upper-case ISO 4217 code (`USD` by default), and budget and cost can't be negative.
 
 ## 5. Project notes, what a project spent, note authors

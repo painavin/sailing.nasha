@@ -126,6 +126,8 @@ public sealed class SettingsWiringFacts
                 "Safety",
                 "Housekeeping",
                 "Exterior",
+                "Appliance",
+                "Tender",
                 "Miscellaneous",
                 "Imported",
             ],

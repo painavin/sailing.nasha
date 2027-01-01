@@ -54,6 +54,8 @@ public sealed class LogbookOptions
         "Safety",
         "Housekeeping",
         "Exterior",
+        "Appliance",
+        "Tender",
         "Miscellaneous",
         ImportedCategory,
     ];
