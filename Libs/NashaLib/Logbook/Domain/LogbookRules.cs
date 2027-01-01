@@ -464,7 +464,26 @@ public static class LogbookRules
             : Result.Success();
     }
 
-    // A Complete project without a completed date counts from its last update.
+    // A Complete project sent without a completed date is done when saved.
+    public static Project WithDefaultCompletedDate(
+        Project project,
+        DateTimeOffset now
+    )
+    {
+        ArgumentNullException.ThrowIfNull(project);
+
+        return
+            project.Status == ProjectStatus.Complete
+            && project.CompletedDate is null
+            ? project with
+            {
+                CompletedDate = now.ToUniversalTime(),
+            }
+            : project;
+    }
+
+    // Old Complete projects may have no completed date: they count from their
+    // last update.
     public static DateTimeOffset CompletedAt(Project project)
     {
         ArgumentNullException.ThrowIfNull(project);

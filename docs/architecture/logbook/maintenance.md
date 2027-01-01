@@ -1,7 +1,7 @@
 # Maintenance: jobs that come due, as projects
 
 > Feature: [Maintenance and renewals](../../features.md#maintenance-and-renewals).
-> Last updated: 2026-12-31 (a signed-in caller refused on the job routes gets 404, not 403, section 4; the Add reading button offers counters only, section 7; the New job dialog's axe and keyboard e2e tests; renewals: the `renewal` flag, the new date on completion, the Renewals card on the Maintenance view; a first job with a repeat rule and no due date gets one from the server, sections 3 and 6; the job form is decluttered, section 7; the role order Public, Crew, Lookout, Editor, Owner; built, meters from [Readings](../readings/readings.md); see [section 12](#12-whats-built)). Built on the [logbook](logbook.md) with as little new code as possible. Private (Crew read; Editor and Owner write); nothing is public and nothing sends a notification.
+> Last updated: 2027-01-01 (a job saved as Complete with no date done gets the save time; a job's notes and tasks move it up in recently updated, as for a project, [logbook section 5](logbook.md#5-project-notes-what-a-project-spent-note-authors); earlier: 2026-12-31, a signed-in caller refused on the job routes gets 404, not 403, section 4; the Add reading button offers counters only, section 7; the New job dialog's axe and keyboard e2e tests; renewals: the `renewal` flag, the new date on completion, the Renewals card on the Maintenance view; a first job with a repeat rule and no due date gets one from the server, sections 3 and 6; the job form is decluttered, section 7; the role order Public, Crew, Lookout, Editor, Owner; built, meters from [Readings](../readings/readings.md); see [section 12](#12-whats-built)). Built on the [logbook](logbook.md) with as little new code as possible. Private (Crew read; Editor and Owner write); nothing is public and nothing sends a notification.
 
 ## 1. The design in short
 
@@ -61,7 +61,7 @@ The logbook container, its partition (`/vesselId`), its stores (Cosmos, SQLite, 
 | `maintenance` | `dueReading` | The meter reading at which the job is due. Entered, or worked out when the previous job was completed. |
 | `maintenance` | `doneReading` | The meter's reading when the job was done, entered when the job is completed; needed when the job has `repeatUsage` ([section 5](#5-the-api)). It stays on the job as its history and is the base of the next due reading; it is **not written to the series** and no other job reads it. |
 | `Project` | `dueDate` | The existing field: the date the job is due. **A job that is open, has `repeatDays` and no due date gets one from the server when it is created or updated:** its start date, else now, plus `repeatDays` on the boat's calendar ([section 6](#6-the-due-rules)). A date the caller sends is never changed, a job with only `repeatUsage` gets none, and removing the rule later keeps the date. |
-| `Project` | `completedDate` | The existing field: the date the work was done (not later than today on the boat's calendar). |
+| `Project` | `completedDate` | The existing field: the date the work was done (not later than today on the boat's calendar). A job saved as Complete with none gets the save time ([logbook section 4](logbook.md#4-dates-blocked-projects-and-categories)). |
 | `Project` | `status` | All five statuses. `Blocked` needs its reason, as for any project (waiting for parts, say). `Cancelled` is shown as "Skipped". |
 | `ProjectNote` | `cost` | The existing note cost: Money-area data, `null` for Crew, summed into the job's "spent" as for a project. |
 

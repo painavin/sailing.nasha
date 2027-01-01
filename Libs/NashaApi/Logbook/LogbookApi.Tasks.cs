@@ -97,6 +97,12 @@ public sealed partial class LogbookApi
             return created.Error;
         }
 
+        await BumpProjectAsync(
+            task.VesselId,
+            task.ProjectId,
+            now,
+            cancellationToken
+        );
         await AppendAuditAsync(
             new AuditEntry(
                 now,
@@ -192,6 +198,12 @@ public sealed partial class LogbookApi
             return replaced.Error;
         }
 
+        await BumpProjectAsync(
+            task.VesselId,
+            task.ProjectId,
+            now,
+            cancellationToken
+        );
         await AppendAuditAsync(
             new AuditEntry(
                 now,

@@ -309,6 +309,26 @@ public partial class LogbookApiFacts
     }
 
     [Fact]
+    public async Task CompletingAJobWithoutADateMarksItDoneNow()
+    {
+        F fixture = new();
+        ProjectResponse job = await CreateJobAsync(fixture);
+
+        ProjectResponse done = (
+            await UpdateJobAsync(
+                fixture,
+                job,
+                Completed(JobRequest()) with
+                {
+                    CompletedDate = null,
+                }
+            )
+        ).Value;
+
+        Assert.Equal(F.Now, done.CompletedDate);
+    }
+
+    [Fact]
     public async Task CompletingAJobCreatesTheNextOneAndAuditsBoth()
     {
         F fixture = new();

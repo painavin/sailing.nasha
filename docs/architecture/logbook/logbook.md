@@ -1,7 +1,7 @@
 # Logbook API
 
 > Feature: [Projects, tasks and notes](../../features.md#projects-tasks-and-notes), [Logbook dashboard and search](../../features.md#logbook-dashboard-and-search).
-> Last updated: 2026-12-31 (the default categories gain Appliance and Tender; earlier: the end-of-Leg route in the tracking routes; earlier: a signed-in caller without the role gets 404 on every logbook route, not 403, section 3). Earlier: 2026-12-30 (the money tile counts budgeted projects only, with spentWithoutBudget apart; docs review: the site's address `www.svnasha.com`, closed item numbers removed, links and statuses corrected). Earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; the project kind `Maintenance`: routes, lists, search and dashboard take a `kind`; a job's meter is a Readings counter; see [maintenance](maintenance.md)). Earlier: 2026-12-21 (the ship's log is dropped), 2026-12-19. Split out of `architecture.md` section 8 on 2026-12-15; the people part is in [people](../people/people.md) and the note attachments are in [photos-and-attachments](photos-and-attachments.md).
+> Last updated: 2027-01-01 (a project saved as Complete with no completed date gets the save time, section 4; creating or editing a note or a task moves the project's `updatedAt`, section 5; earlier: 2026-12-31, the default categories gain Appliance and Tender; earlier: the end-of-Leg route in the tracking routes; earlier: a signed-in caller without the role gets 404 on every logbook route, not 403, section 3). Earlier: 2026-12-30 (the money tile counts budgeted projects only, with spentWithoutBudget apart; docs review: the site's address `www.svnasha.com`, closed item numbers removed, links and statuses corrected). Earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; the project kind `Maintenance`: routes, lists, search and dashboard take a `kind`; a job's meter is a Readings counter; see [maintenance](maintenance.md)). Earlier: 2026-12-21 (the ship's log is dropped), 2026-12-19. Split out of `architecture.md` section 8 on 2026-12-15; the people part is in [people](../people/people.md) and the note attachments are in [photos-and-attachments](photos-and-attachments.md).
 
 ## 1. Overview and code
 
@@ -155,6 +155,8 @@ Tests: `Tests/NashaLib.Tests/Logbook/` and `Hosts/`, including:
   - The defaults, when nothing is configured, are Electrical, Plumbing, Rigging, Engines, Electronics, Hull, Interior, Safety, Housekeeping, Exterior, Appliance, Tender, Miscellaneous and Livability (`LogbookOptions.DefaultCategories`, placeholders for Navin to edit).
   - Money's `currency` is a three-letter upper-case ISO 4217 code (`USD` by default), and budget and cost can't be negative.
 
+**Completed date default** (Navin, 2027-01-01): when a create or update saves a project as `Complete` with no `completedDate`, the server sets it to the save time (its clock, UTC; the site shows it in the boat's zone). A date the owner sends is kept and never overwritten by a later save; an update that keeps a project Complete with no date fills it, so an old one gets the time of that save. Leaving `Complete` is unchanged: the request's `completedDate` is stored as sent. One rule, `LogbookRules.WithDefaultCompletedDate`, used by both routes; maintenance jobs use the same routes, so it applies to them too (the site's job form already sends the day, so nothing is set twice). `LogbookRules.CompletedAt` still falls back to `updatedAt` for old data that has no date.
+
 ## 5. Project notes, what a project spent, note authors
 
 - A maintenance job is a project like any other for its notes, costs and spent totals ([maintenance](maintenance.md#3-what-changes-in-the-records)); nothing here changes for it.
@@ -175,6 +177,13 @@ Tests: `Tests/NashaLib.Tests/Logbook/` and `Hosts/`, including:
   - `authorRole` is Owner for a caller with the Owner role, else Editor.
   - The object id is never sent.
   - A note written by a former person keeps their name and adds `authorFormer: true` (null otherwise).
+
+**A note or task write moves the project up** (Navin, 2027-01-01). Creating or editing a note or a task sets the project's `stamp.updatedAt` to that write's time, so the project rises in `RecentlyUpdated` and in the list ordered by the Updated column (a maintenance job the same way). Was: only a project edit moved it, so an assistant's new notes left the project where it was.
+- **Not counted:** deleting a note or task, a finished attachment upload, and anything the server writes through the store itself (a reading-driven due date, the next job of a repeating series). There is no separate "last activity" field.
+- **How:** after the note or task is saved, `LogbookApi.BumpProjectAsync` (`Libs/NashaApi/Logbook/LogbookApi.ProjectBump.cs`) reads the project and replaces it with the later `updatedAt`, under the project's ETag, reading again on a 412 (three tries). It never moves `updatedAt` backwards, leaves `updatedBy` alone (no one is shown it for a project), adds no audit entry (the note's or task's entry is the record) and changes no visibility. Cost: one extra read and one small write per note or task write.
+- **If the bump fails** the note or task stays written and is returned as a success; the failure is logged as a warning and the project simply does not move up.
+- **ETags:** the bump changes the project's ETag. A project edit or delete that carries an ETag read before someone else's note or task write gets 412 and reloads, as for any concurrent change; the site reloads after its own writes.
+- A Complete project with no `completedDate` counts its completion from `updatedAt` ([section 8](#8-dashboard)), so a note on it moves that date; projects normally carry `completedDate`.
 
 ## 6. Project statuses, lists, views and paging
 
@@ -302,7 +311,7 @@ Tests: `Tests/NashaLib.Tests/Logbook/` and `Hosts/`, including:
 | `HighPriority` | priority `High` and still open (not `Complete` or `Cancelled`) | latest update |
 | `Completed` | status `Complete` | latest completion first (`completedDate`, else `updatedAt`) |
 | `OverdueTasks` | open projects with at least one overdue task: not `Done`, with a due day before today on the boat's calendar (due today isn't overdue) | priority, then latest update |
-| `RecentlyUpdated` | every project: a list, not a count | latest update first |
+| `RecentlyUpdated` | every project: a list, not a count | latest update first: the project's `updatedAt`, which a project edit and creating or editing one of its notes or tasks move ([section 5](#5-project-notes-what-a-project-spent-note-authors)) |
 | `Cancelled` | status `Cancelled`; a **count only** (`Projects` is empty, the panel is read with `Limit` 0), and Cancelled projects stay out of every other panel, the overdue count and the money totals | none |
 
 `overdueTaskCount` counts the overdue tasks themselves (the tile reads "N overdue tasks in M projects").

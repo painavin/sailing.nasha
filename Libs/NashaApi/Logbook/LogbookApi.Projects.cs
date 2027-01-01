@@ -705,7 +705,7 @@ public sealed partial class LogbookApi
         }
 
         Project project = MaintenanceRules.WithDefaultDueDate(
-            built.Value,
+            LogbookRules.WithDefaultCompletedDate(built.Value, now),
             now,
             BoatCalendarNow().Zone
         );
@@ -839,7 +839,7 @@ public sealed partial class LogbookApi
         }
 
         Project project = MaintenanceRules.WithDefaultDueDate(
-            built.Value,
+            LogbookRules.WithDefaultCompletedDate(built.Value, now),
             now,
             BoatCalendarNow().Zone
         );

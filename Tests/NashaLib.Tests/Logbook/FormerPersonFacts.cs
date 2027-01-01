@@ -203,6 +203,16 @@ public class FormerPersonApiFacts
             ),
             None
         );
+        // The task write above moved the project's ETag on.
+        string projectEtag = (
+            await fixture.Store.GetProjectAsync(
+                Vessels.Nasha,
+                seed.ProjectRef.ProjectId,
+                None
+            )
+        )
+            .Value
+            .ETag;
         Result<ProjectResponse> projectChange =
             await fixture.Api.UpdateProjectAsync(
                 F.Owner,
@@ -212,7 +222,7 @@ public class FormerPersonApiFacts
                     {
                         AssignedTo = former,
                     },
-                    seed.Project.ETag
+                    projectEtag
                 ),
                 None
             );

@@ -1,6 +1,6 @@
 # Open items
 
-> Last updated: 2026-12-31. The live list of what is still open, so a tangent never loses the main thread.
+> Last updated: 2027-01-01. The live list of what is still open, so a tangent never loses the main thread.
 
 ## How to use this list
 
@@ -92,6 +92,36 @@
 - Built in the main session (uncommitted): links look like the PDF rows (bordered card), two to a row, one on a phone (up to 30 rem wide); a YouTube card takes the full row while its player is open. `logbook.css` and one line in `photos-and-attachments.md`. The logbook specs pass, 117 of 117.
 - **Waits on:** Navin: look at it on the local server (`scripts/run-local.ps1`; the sandbox cannot bind a port), then commit.
 
+### 259. CI fails on one e2e spec: Back asks for the saved number of projects (Navin, 2027-01-01)
+
+- CI for the last push failed on one spec: `logbook.spec.ts` "Back asks for the saved number of projects in one request" (msedge, both tries: expected 30 rows, got 5); 554 others passed. It fails 5 of 6 runs locally with `--repeat-each=6`, so it is flaky and not CI-specific; CI was green one push earlier, and that push changed only CSS and docs. Cause not found yet: the page is back at `?tile=complete` in passing runs, and the failing run shows the default Active list.
+- Cause (agent): a spec race. The project page is static HTML that hydrates after first paint; the spec clicked "All projects" as soon as the heading showed, which takes the plain `/logbook/` link and draws the default list. Fixed in the spec only (it waits for the link's href to carry `?tile=complete`); 20 of 20 on repeat. Two other specs in that file have the same window but pass either way.
+- **Waits on:** Navin: stage `agent/fix-back-restore-flake` into main and commit.
+
+### 260. Writing a note or a task does not move a project up "recently updated" (Navin, 2027-01-01)
+
+- Navin saw that when an assistant writes through a tool, the project does not show in the recently updated list. From the code (not yet confirmed on a running site): the list and the Updated column sort by the project record's own `Stamp.UpdatedAt` (`ProjectSections.cs`, `LogbookApi.Dashboard.cs:342`), and creating or editing a note (`LogbookApi.Notes.cs`) or a task (`LogbookApi.Tasks.cs`) changes only the note's or task's own stamp. So it is the same from the site, not only from an assistant.
+- Navin chose (2027-01-01): option 1. Writing or editing a note or a task bumps the project's updated time. A finished upload, a deleted note and a separate activity time are not part of it.
+- Built (agent, commit `6d8ab350` on `agent/project-bump-on-write`): `BumpProjectAsync` after a note or task create or edit; `UpdatedAt` only, never backwards; a failed bump logs a warning and the write still succeeds; no audit entry; deletes and finished uploads do not bump. Full `Tests/NashaLib.Tests` 7812 passed, 0 failed, 47 skipped; build 0 warnings, 0 errors.
+- **Waits on:** Navin: stage `agent/project-bump-on-write` into main and commit; decisions in #262 and #263.
+
+### 261. Flaky spec: the New job dialog by keyboard, under one worker (Navin, 2027-01-01)
+
+- `logbook-maintenance.spec.ts:488` "the New job dialog works by keyboard and returns focus to its opener" failed once in a run of the logbook group with `--workers=1` and passed 10 of 10 alone. Not investigated.
+- **Waits on:** agent (after #259 is staged): find the cause and fix it.
+
+### 262. A Complete project with no completed date now moves its completion date when a note is written (Navin, 2027-01-01)
+
+- Found by the #260 agent: `LogbookRules.CompletedAt` falls back to `UpdatedAt` when `completedDate` is empty, so a note on such an old Complete project now changes its completion time. Projects normally carry `completedDate`; documented in `logbook.md`.
+- Checked on production (read only, 2027-01-01): 60 Complete projects, and 2 have no `completedDate`: "Drawer handle fix" (updated 2026-12-22) and "Remove tape residue from starboard step" (updated 2026-12-13). Those two would show a new completion date after a note or task is written.
+- Navin (2027-01-01): mark them incomplete, and marking a project Complete takes that day as its completed date when none is given. Done on production through `update_project`: both are now **Active** (Navin did not name a status; move them to Planned or Cancelled on the site if you prefer). The rule is built (agent, commit `108b3ae0` on `agent/project-bump-on-write`, after `6d8ab350`): `LogbookRules.WithDefaultCompletedDate` fills the server's time when a project is saved Complete with no completed date, on create and update, jobs included; an explicit date is kept. Full `Tests/NashaLib.Tests` 7819 passed, 0 failed, 47 skipped; build 0 warnings, 0 errors. The agent's suggested one-off script for the old projects is not needed: only these two had no date.
+- **Waits on:** Navin: stage `agent/project-bump-on-write` (both commits) into main and commit.
+
+### 263. A project edit can get 412 after someone else's note or task write (Navin, 2027-01-01)
+
+- Found by the #260 agent: the project edit and delete routes need `If-Match`, and a bump changes the project's ETag. Someone (or an assistant) writing a note while you have the project form open now makes your save fail with 412. The site reloads after its own writes, so ordinary use is unaffected. A fix would be on the site (reload on 412, or refresh the project's ETag after a note or task write), not on the server.
+- **Waits on:** Navin: watch whether it bites; if it does, an agent changes the site.
+
 ## Future todo
 
 Ideas that are not wanted now, one line each. Move one back to Open (with its details) when Navin asks for it.
@@ -105,3 +135,4 @@ Ideas that are not wanted now, one line each. Move one back to Open (with its de
 | 190 | Boat check-in ingest wired to Readings: build `/api/boat/checkin` (only the token validator and a trial echo exist) so it calls `ReadingsFeed.ApplyAsync`, `ApplyPointsAsync` and `ApplyRunsAsync` and returns `GetRecordedPathsAsync` with `recordedPathsVersion`; the boat gateway is built against that contract |
 | 202 | Connector rate limit (Functions host concurrency settings; per-caller needs API Management) and audit volume if read calls grow |
 | 256 | Project-owned attachments: a file is stored with the project and notes link to it, so several notes can share one file and deleting a note keeps it; design first; add project files (routes, UI, tools) beside the note attachments, migrate the existing files with an assistant (download, upload to the project, link, verify), then delete the originals and remove the note upload route and tool (Navin, 2027-01-01) |
+| 258 | Tools in Inventory: a kind on each item (Spare or Tool; existing items stay Spares) with a Spare/Tool choice in the form (a Tool hides Minimum and Critical), an All / Spares / Tools filter, Low stock and To buy ignore tools, the kind on `create_spare` and `update_spare`; links (URL and title) on an item; cost of tools still to decide (no cost in Inventory, a Money-area price and date that never adds to a project's spent, or a link to a purchase note); photos and PDFs on items later, in a shared `<vessel>/inventory/attachments` store with #256 (Navin, 2027-01-01) |

@@ -173,6 +173,12 @@ public sealed partial class LogbookApi
             note.Cost is not null,
             command.Request.FilesFollow
         );
+        await BumpProjectAsync(
+            note.VesselId,
+            note.ProjectId,
+            now,
+            cancellationToken
+        );
         await AppendAuditAsync(
             new AuditEntry(
                 now,
@@ -322,6 +328,12 @@ public sealed partial class LogbookApi
             attachments.Count,
             note.Cost is not null,
             filesFollow: false
+        );
+        await BumpProjectAsync(
+            note.VesselId,
+            note.ProjectId,
+            now,
+            cancellationToken
         );
         await AppendAuditAsync(
             new AuditEntry(
