@@ -10,9 +10,10 @@
  *
  * Abstract
  *
- *      The Inventory tab of the logbook: the four cards, the search, the
- *      sortable list with a minus and a plus on every row, and the To buy
- *      panel. Crew use the stock; Editors and the Owner add and edit items.
+ *      The Inventory tab of the logbook: the four cards, the search and the
+ *      All / Spares / Tools switch, the sortable list with a minus and a plus
+ *      on every row, and the To buy panel. Crew use the stock; Editors and the
+ *      Owner add and edit items, and see what the tools cost.
  *
  * Author
  *
@@ -31,9 +32,11 @@ import {
   signInWorked,
   writeFailure,
 } from '../logbook/data/session';
+import { formatMoney } from '../logbook/data/model';
 import { formatFullDay } from '../logbook/data/time';
 import { inventoryApi, type InventoryApi } from './inventory-api';
 import {
+  KIND_LABELS,
   VIEW_LABELS,
   replaceSpare,
   sortSpares,
@@ -43,6 +46,7 @@ import {
 import type {
   InventoryAnswer,
   InventoryView,
+  KindFilter,
   Spare,
   UseSpareBody,
 } from './inventory-types';
@@ -61,6 +65,7 @@ const COUNT_KEY: Record<InventoryView, keyof InventoryAnswer['counts']> = {
   ToBuy: 'toBuy',
   RecentlyUsed: 'recentlyUsed',
 };
+const KINDS: readonly KindFilter[] = ['All', 'Spare', 'Tool'];
 const SEARCH_DELAY_MS = 300;
 
 type Dialog =
@@ -82,6 +87,7 @@ export default function InventoryPage({
   const [api] = useState<InventoryApi>(() => injected ?? inventoryApi());
   const [settings, setSettings] = useState<Settings | null>(given ?? null);
   const [view, setView] = useState<InventoryView>('All');
+  const [kind, setKind] = useState<KindFilter>('All');
   const [query, setQuery] = useState('');
   const [q, setQ] = useState('');
   const [sort, setSort] = useState<Sort>({ key: 'name', descending: false });
@@ -130,7 +136,7 @@ export default function InventoryPage({
   useEffect(() => {
     const live = { on: true };
     const stillHere = () => live.on;
-    void api.list(view, q).then(async (result) => {
+    void api.list(view, q, kind).then(async (result) => {
       if (!live.on) {
         return;
       }
@@ -148,7 +154,7 @@ export default function InventoryPage({
     return () => {
       live.on = false;
     };
-  }, [api, view, q, refresh]);
+  }, [api, view, q, kind, refresh]);
 
   const canEdit = settings?.canEdit === true;
 
@@ -218,11 +224,23 @@ export default function InventoryPage({
               ? '\u00a0'
               : `${formatFullDay(new Date().toISOString(), timeZone)} · ${String(data.counts.all)} items`}
           </p>
-          {/* Same height as the Tasks for switch, so the tab row sits where
-              it does on Projects and Maintenance. */}
-          <div className="lb-seg lb-big inv-head-spacer" aria-hidden="true">
-            <span>Everyone</span>
-          </div>
+          <fieldset className="lb-seg lb-big inv-kinds">
+            <legend className="sr-only">Show</legend>
+            {KINDS.map((id) => (
+              <label key={id}>
+                <input
+                  type="radio"
+                  name="inv-kind"
+                  value={id}
+                  checked={kind === id}
+                  onChange={() => {
+                    setKind(id);
+                  }}
+                />
+                {KIND_LABELS[id]}
+              </label>
+            ))}
+          </fieldset>
         </div>
       </div>
       <FailureNote failure={failure} onReload={reload} />
@@ -259,6 +277,13 @@ export default function InventoryPage({
                 </button>
               ))}
             </div>
+            {data.toolsSpent !== undefined && data.toolsSpent !== null && (
+              <p className="inv-spent">
+                <span className="inv-spent-l">Tools spent</span>
+                <strong>{formatMoney(data.toolsSpent, 'USD', 2)}</strong>
+                <span className="sr-only"> (Editor and Owner only)</span>
+              </p>
+            )}
           </section>
           <div className="inv-split">
             <section className="lb-panel lb-list" aria-labelledby="inv-list-h">
@@ -326,6 +351,7 @@ export default function InventoryPage({
       )}
       {dialog?.kind === 'view' && (
         <SpareDetailsDialog
+          api={api}
           spare={dialog.spare}
           timeZone={timeZone}
           onClose={() => {
@@ -337,6 +363,7 @@ export default function InventoryPage({
         <SpareFormDialog
           key={dialog.kind === 'edit' ? dialog.spare.id : 'add'}
           api={api}
+          settings={settings}
           categories={settings.categories}
           locations={data?.locations ?? []}
           timeZone={timeZone}
@@ -344,6 +371,7 @@ export default function InventoryPage({
           toBuy={dialog.kind === 'add' && dialog.toBuy}
           onSaved={saved}
           onDeleted={saved}
+          onFilesChanged={reload}
           onClose={() => {
             setDialog(null);
           }}
@@ -420,6 +448,9 @@ function SpareTable({
           <tr key={spare.id}>
             <td className="inv-c-name">
               <strong>{spare.name}</strong>
+              {spare.kind === 'Tool' && (
+                <span className="inv-kind-tag">Tool</span>
+              )}
               {spare.critical && (
                 <span className="inv-critical" title="Critical spare">
                   <span aria-hidden="true">★ </span>Critical
@@ -464,10 +495,10 @@ function SpareTable({
               {spare.low && <span className="inv-low">Low</span>}
             </td>
             <td className="inv-c-min" data-label="Minimum">
-              {spare.minimum}
+              {spare.kind === 'Tool' ? '-' : spare.minimum}
             </td>
             <td className="inv-c-fits" data-label="Fits">
-              {spare.fits ?? ''}
+              {spare.kind === 'Tool' ? '-' : (spare.fits ?? '')}
             </td>
             <td className="inv-c-when">
               {formatFullDay(spare.updatedAt, timeZone)}

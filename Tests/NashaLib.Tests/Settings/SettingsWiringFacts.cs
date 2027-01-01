@@ -25,6 +25,7 @@ using Microsoft.Extensions.Time.Testing;
 using NashaApi.Apis;
 using NashaApi.Helpers;
 using NashaLib.Common;
+using NashaLib.Inventory;
 using NashaLib.Logbook;
 using NashaLib.Settings;
 using NashaLib.Tracking;
@@ -809,6 +810,7 @@ public sealed class SettingsWiringFacts
         FakeConsole console = new(isInputInteractive: false);
         CleanPendingCommand command = new(
             fixture.Store,
+            new InMemoryInventoryStore(),
             fixture.Media,
             fixture.Audit,
             console,

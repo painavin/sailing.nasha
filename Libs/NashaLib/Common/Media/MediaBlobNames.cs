@@ -31,8 +31,11 @@ public static class MediaBlobNames
 
     private const string PostsFolder = "posts";
 
+    // <vessel>/inventory/<item>/<attachment>: an inventory item's files.
+    public const string InventoryFolder = "inventory";
+
     public static bool IsValid(string? name) =>
-        IsNoteFile(name) || IsPostPhoto(name);
+        IsNoteFile(name) || IsPostPhoto(name) || IsInventoryFile(name);
 
     // A post or photo id from a request: the part of a name the server compares
     // before it touches storage.
@@ -52,6 +55,16 @@ public static class MediaBlobNames
         return parts is [string vessel, string note, string file]
             && Vessels.IsKnown(vessel)
             && IsHexId(note)
+            && IsHexId(file);
+    }
+
+    private static bool IsInventoryFile(string? name)
+    {
+        string[]? parts = name?.Split('/');
+        return parts
+                is [string vessel, InventoryFolder, string item, string file]
+            && Vessels.IsKnown(vessel)
+            && IsHexId(item)
             && IsHexId(file);
     }
 

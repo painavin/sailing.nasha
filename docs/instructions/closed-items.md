@@ -4,6 +4,18 @@
 
 | # | Item | Closed |
 |---|---|---|
+| 265 | The connector client script was thought not to register the Claude Code callback. It registers `http://localhost/callback` and Entra accepts any port there, so nothing was missing; the doc line was wrong and is corrected. | 2027-01-01 |
+| 258 | Tools in Inventory: a kind on each item (Spare or Tool; a Tool has no minimum), one price and purchase date in the Money area with a Tools spent total, and links, photos and PDFs on every item. Built, reviewed and checked (`scripts/check.sh` passed); committed in `main`, to be pushed and deployed by Navin. Closed by Navin. | 2027-01-01 |
+| 262 | Marking a project Complete with no completed date takes the server's save time as the date (create and update, jobs included; an explicit date is kept). The two old Complete projects with no date were set to Active. Closed by Navin. | 2027-01-01 |
+| 260 | Writing or editing a note or a task moves its project up in recently updated (`UpdatedAt` only, never backwards; deletes and finished uploads do not bump). Seen working on production. Closed by Navin. | 2027-01-01 |
+| 244 | Assistant write tools, exposure levels 1 to 3: fifteen thin tools forwarding to the API's own write calls as the caller. Closed by Navin. | 2027-01-01 |
+| 246 | One run step list: a queued run always does both steps (passage log and lifetime stats), with one "a run is owed" flag and one request method; the CLI's hand steps still run one step. | 2027-01-01 |
+| 243 | Ending the newest Leg on production now makes its Stay: the route asked only for a stats run; it now runs the positions step too. Production shows the Laid up Stay after the Leg. Closed by Navin. | 2027-01-01 |
+| 255 | Assistant tools hide nothing the role allows: `create_attachment_upload` takes `isMoney` and `capture`, `list_settings` shows Sensitive values, and the other tools were audited. Navin deleted and re-uploaded the invoices; the dishwasher note's 15 now read as Money files. | 2027-01-01 |
+| 249 | `update_reading_series` takes `audience`, as the API's request does. | 2027-01-01 |
+| 257 | Links on a note are bordered cards like the PDF rows, two to a row (one on a phone); a YouTube card takes the full row while its player is open. Closed by Navin. | 2027-01-01 |
+| 264 | The Money card on the Logbook landing page has Open projects and Completed projects sections (budgeted, spent without a budget, spent total) and a Spent in total line when both have spending; Cancelled projects stay out; over budget reads "$N over budget". | 2027-01-01 |
+| 259 | The flaky spec "Back asks for the saved number of projects" is fixed: it waits for the project page to hydrate before clicking All projects. CI green after the push. | 2027-01-01 |
 | 254 | The project page's Money box shows Remaining and its bar only for a project with a budget above 0; without one it shows Budget "Not set" and Spent so far. A spec covers both cases. | 2027-01-01 |
 | 253 | CI's Azure sign-in trusts the renamed repository: the federated credential subject, `githubRepository` in `Infra/main.bicep` and the docs use `svnasha`, the local folder and Claude Code's settings were moved by `Tests/Scripts/rename-local-folder.ps1`. Closed by Navin: CI green after the deploy. | 2027-01-01 |
 | 240 | A single "deleted" filter for the audit search. Closed by Navin: not wanted; a delete is asked for per action (`project.delete`, `task.delete`, `note.delete`, `post.delete`, `inventory.delete`). | 2026-12-31 |

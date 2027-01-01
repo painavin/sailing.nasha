@@ -10,8 +10,10 @@
  * Abstract
  *
  *      The Add item and Edit item dialog, in the declutter pattern of the job
- *      form: the few fields first, the rest under More details. Editing shows
- *      the last 10 changes and offers Delete.
+ *      form: the few fields first, the rest under More details. A Tool has
+ *      no minimum and, for Money readers, a price. The Files area sends the
+ *      item's files once the item is saved. Editing shows the last 10 changes
+ *      and offers Delete.
  *
  * Author
  *
@@ -19,18 +21,41 @@
  *
  */
 import {
+  useEffect,
   useId,
   useRef,
   useState,
+  type Dispatch,
   type ReactNode,
   type SubmitEvent,
 } from 'react';
 import { ConfirmDialog, FailureNote, Modal } from '../logbook/project/Dialogs';
 import { Field, focusFirstError } from '../logbook/project/Field';
-import { formatStamp } from '../logbook/data/time';
+import { formatMoney, plural } from '../logbook/data/model';
+import { formatFullDay, formatStamp } from '../logbook/data/time';
 import { writeFailure } from '../logbook/data/session';
 import type { FailureView } from '../logbook/data/forms';
+import type { Settings } from '../logbook/data/logbook-api';
+import {
+  ATTACHMENTS_PER_NOTE,
+  existingItems,
+  filesToUpload,
+  linksBody,
+  saveProblem,
+  validateLinkItems,
+  type AttachAction,
+  type LinkErrors,
+} from '../logbook/attach/attach';
+import { runAttachments } from '../logbook/attach/attach-run';
+import { useAttachItems } from '../logbook/attach/AttachPanel';
+import { mediaLimitsOf } from '../logbook/attach/limits';
 import type { InventoryApi } from './inventory-api';
+import {
+  SpareFilesArea,
+  SpareFilesView,
+  FILES_PREFIX,
+  targetOf,
+} from './SpareFiles';
 import {
   INVENTORY_LIMITS,
   SPARE_FIELDS,
@@ -47,6 +72,7 @@ import type { Spare } from './inventory-types';
 
 interface Props {
   api: InventoryApi;
+  settings: Settings;
   categories: readonly string[];
   locations: readonly string[];
   timeZone: string;
@@ -56,15 +82,66 @@ interface Props {
   toBuy?: boolean;
   onSaved: (spare: Spare) => void;
   onDeleted: (spareId: string) => void;
+  // A file was deleted on the server: the list behind is out of date.
+  onFilesChanged: () => void;
   onClose: () => void;
 }
 
+const kindLabel = (kind: string) => (kind === 'Tool' ? 'Tool' : 'Spare');
+
+function attachSummary(failed: number): FailureView {
+  return {
+    message: `The item is saved, but ${plural(failed, 'file')} couldn’t be added. Try again, or remove ${failed === 1 ? 'it' : 'them'} and close.`,
+    action: 'none',
+    fieldErrors: {},
+  };
+}
+
+// The item's own wording for the per-item limit, in place of the note's.
+function linkCheck(items: Parameters<typeof validateLinkItems>[0]): LinkErrors {
+  const found = validateLinkItems(items);
+  return found.total === undefined
+    ? found
+    : {
+        ...found,
+        total: `An item can have at most ${String(ATTACHMENTS_PER_NOTE)} attachments.`,
+      };
+}
+
+// The form hasn't redrawn yet, so find the field by its id.
+function focusLinkError(found: LinkErrors) {
+  const [key, row] = Object.entries(found.rows)[0] ?? [];
+  const target =
+    key === undefined
+      ? `${FILES_PREFIX}-button`
+      : `${FILES_PREFIX}-${row?.url === undefined ? 'title' : 'url'}-${key}`;
+  document.getElementById(target)?.focus();
+}
+
 export function SpareFormDialog(props: Props) {
-  const { api, categories, locations, timeZone, spare, toBuy = false } = props;
+  const { api, settings, categories, locations, timeZone, spare } = props;
+  const toBuy = props.toBuy ?? false;
   const adding = spare === null;
+  const canSeeMoney = settings.canSeeMoney;
   const [form, setForm] = useState<Form>(
-    spare === null ? emptySpareForm(categories[0] ?? '') : spareFormFrom(spare),
+    spare === null
+      ? emptySpareForm(categories[0] ?? '')
+      : spareFormFrom(spare, timeZone),
   );
+  const [items, dispatchItems] = useAttachItems(() =>
+    existingItems(spare?.attachments ?? []),
+  );
+  const latest = useRef(items);
+  useEffect(() => {
+    latest.current = items;
+  });
+  const [linkErrors, setLinkErrors] = useState<LinkErrors>({ rows: {} });
+  // Set once the item is stored: a second try sends only the files.
+  const [saved, setSaved] = useState<Spare | null>(null);
+  const [dropping, setDropping] = useState<string | null>(null);
+  const attachRef = useRef<HTMLButtonElement>(null);
+  const tool = form.kind === 'Tool';
+  const locked = saved !== null;
   const [errors, setErrors] = useState<SpareErrors>({});
   const [failure, setFailure] = useState<FailureView | null>(null);
   const [busy, setBusy] = useState(false);
@@ -86,31 +163,104 @@ export function SpareFormDialog(props: Props) {
     },
   });
 
+  const finish = async (stored: Spare) => {
+    setBusy(true);
+    const failed = await runAttachments({
+      target: targetOf(api, stored.id),
+      items: latest.current,
+      dispatch: dispatchItems,
+    });
+    setBusy(false);
+    if (failed === 0) {
+      props.onSaved(stored);
+    } else {
+      setFailure(attachSummary(failed));
+    }
+  };
+
+  // A confirmed delete of a file already on the item goes to the server at
+  // once; the reducer then forgets the row.
+  const listDispatch: Dispatch<AttachAction> = (action) => {
+    if (action.type === 'remove') {
+      const item = items.find((row) => row.key === action.key);
+      if (item?.existing != null && item.kind !== 'link') {
+        setDropping(item.key);
+        return;
+      }
+    }
+    dispatchItems(action);
+  };
+  const droppingItem = items.find((row) => row.key === dropping);
+
+  const dropFile = async () => {
+    const id = droppingItem?.existing?.id;
+    if (spare === null || droppingItem === undefined || id === undefined) {
+      return;
+    }
+    setBusy(true);
+    const result = await api.deleteAttachment(spare.id, id);
+    setBusy(false);
+    if (result.ok || result.kind === 'notFound') {
+      dispatchItems({ type: 'drop', key: droppingItem.key });
+      setDropping(null);
+      props.onFilesChanged();
+      attachRef.current?.focus();
+      return;
+    }
+    setFailure(writeFailure(result));
+  };
+
   const submit = async (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const found = validateSpare(form, adding);
+    setFailure(null);
+    if (saved !== null) {
+      await finish(saved);
+      return;
+    }
+    const found = validateSpare(form, adding, canSeeMoney);
+    const foundLinks = linkCheck(items);
     setErrors(found);
+    setLinkErrors(foundLinks);
     if (Object.keys(found).length > 0) {
       setMoreOpen(true);
-      setFailure(null);
       requestAnimationFrame(() => {
         focusFirstError(formRef.current);
       });
       return;
     }
+    if (
+      foundLinks.total !== undefined ||
+      Object.keys(foundLinks.rows).length > 0
+    ) {
+      focusLinkError(foundLinks);
+      return;
+    }
+    const problem = saveProblem(items);
+    if (problem !== null) {
+      setFailure({ message: problem.message, action: 'none', fieldErrors: {} });
+      attachRef.current?.focus();
+      return;
+    }
     setBusy(true);
+    const options = { timeZone, canSeeMoney, links: linksBody(items) };
     const result =
       spare === null
-        ? await api.create(createBodyFrom(form, toBuy))
-        : await api.update(spare.id, updateBodyFrom(form));
-    setBusy(false);
-    if (result.ok) {
+        ? await api.create(createBodyFrom(form, toBuy, options))
+        : await api.update(spare.id, updateBodyFrom(form, options));
+    if (!result.ok) {
+      setBusy(false);
+      const view = writeFailure(result, SPARE_FIELDS);
+      setErrors(view.fieldErrors);
+      setFailure(view);
+      return;
+    }
+    setSaved(result.data);
+    if (filesToUpload(latest.current).length === 0) {
+      setBusy(false);
       props.onSaved(result.data);
       return;
     }
-    const view = writeFailure(result, SPARE_FIELDS);
-    setErrors(view.fieldErrors);
-    setFailure(view);
+    await finish(result.data);
   };
 
   const remove = async () => {
@@ -141,140 +291,226 @@ export function SpareFormDialog(props: Props) {
           className="lb-form"
           onSubmit={(event) => void submit(event)}
         >
-          <Field id="sp-name" label="Name" error={errors.name}>
-            {(describedBy, invalid) => (
-              <input
-                type="text"
-                required
-                autoComplete="off"
-                {...text('name', describedBy, invalid)}
-              />
-            )}
-          </Field>
-          <div className="lb-form-row">
-            <Field id="sp-category" label="Category" error={errors.category}>
-              {(describedBy, invalid) => (
-                <select {...text('category', describedBy, invalid)}>
-                  {categories.map((category) => (
-                    <option key={category} value={category}>
-                      {category}
-                    </option>
-                  ))}
-                </select>
-              )}
-            </Field>
-            <Field id="sp-location" label="Location" error={errors.location}>
-              {(describedBy, invalid) => (
-                <>
+          <fieldset className="lb-form inv-lock" disabled={locked}>
+            <fieldset className="lb-seg lb-big inv-kind">
+              <legend>Kind</legend>
+              {(['Spare', 'Tool'] as const).map((kind) => (
+                <label key={kind}>
                   <input
-                    type="text"
-                    list={listId}
-                    autoComplete="off"
-                    {...text('location', describedBy, invalid)}
+                    type="radio"
+                    name="sp-kind"
+                    value={kind}
+                    checked={form.kind === kind}
+                    onChange={() => {
+                      set('kind', kind);
+                    }}
                   />
-                  <datalist id={listId}>
-                    {locations.map((place) => (
-                      <option key={place} value={place} />
-                    ))}
-                  </datalist>
-                </>
-              )}
-            </Field>
-          </div>
-          <div className="lb-form-row">
-            {adding && (
-              <Field id="sp-onHand" label="On hand" error={errors.onHand}>
-                {(describedBy, invalid) => (
-                  <input
-                    type="text"
-                    inputMode="numeric"
-                    autoComplete="off"
-                    {...text('onHand', describedBy, invalid)}
-                  />
-                )}
-              </Field>
-            )}
-            <Field
-              id="sp-minimum"
-              label="Minimum"
-              error={errors.minimum}
-              help="The least that should be aboard; 0 for no minimum."
-            >
+                  {kind}
+                </label>
+              ))}
+            </fieldset>
+            <Field id="sp-name" label="Name" error={errors.name}>
               {(describedBy, invalid) => (
                 <input
                   type="text"
-                  inputMode="numeric"
+                  required
                   autoComplete="off"
-                  {...text('minimum', describedBy, invalid)}
+                  {...text('name', describedBy, invalid)}
                 />
               )}
             </Field>
-          </div>
-          <Disclosure
-            id="sp-more"
-            label="More details"
-            open={moreOpen}
-            onToggle={setMoreOpen}
-          >
             <div className="lb-form-row">
-              <Field
-                id="sp-partNumber"
-                label="Part number"
-                error={errors.partNumber}
-              >
+              <Field id="sp-category" label="Category" error={errors.category}>
                 {(describedBy, invalid) => (
-                  <input
-                    type="text"
-                    autoComplete="off"
-                    {...text('partNumber', describedBy, invalid)}
-                  />
+                  <select {...text('category', describedBy, invalid)}>
+                    {categories.map((category) => (
+                      <option key={category} value={category}>
+                        {category}
+                      </option>
+                    ))}
+                  </select>
                 )}
               </Field>
-              <Field id="sp-fits" label="Fits" error={errors.fits}>
+              <Field id="sp-location" label="Location" error={errors.location}>
                 {(describedBy, invalid) => (
-                  <input
-                    type="text"
-                    autoComplete="off"
-                    {...text('fits', describedBy, invalid)}
-                  />
+                  <>
+                    <input
+                      type="text"
+                      list={listId}
+                      autoComplete="off"
+                      {...text('location', describedBy, invalid)}
+                    />
+                    <datalist id={listId}>
+                      {locations.map((place) => (
+                        <option key={place} value={place} />
+                      ))}
+                    </datalist>
+                  </>
                 )}
               </Field>
             </div>
-            <Field
-              id="sp-notes"
-              label="Notes"
-              error={errors.notes}
-              help="Write the unit or the supplier here if it matters."
-            >
-              {(describedBy, invalid) => (
-                <textarea
-                  rows={3}
-                  maxLength={INVENTORY_LIMITS.notes}
-                  {...text('notes', describedBy, invalid)}
-                />
+            <div className="lb-form-row">
+              {adding && (
+                <Field id="sp-onHand" label="On hand" error={errors.onHand}>
+                  {(describedBy, invalid) => (
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="off"
+                      {...text('onHand', describedBy, invalid)}
+                    />
+                  )}
+                </Field>
               )}
-            </Field>
-            <label className="lb-checkline">
-              <input
-                type="checkbox"
-                checked={form.critical}
-                onChange={(event) => {
-                  set('critical', event.target.checked);
-                }}
-              />
-              Critical spare (must never run out)
-            </label>
-          </Disclosure>
+              {!tool && (
+                <Field
+                  id="sp-minimum"
+                  label="Minimum"
+                  error={errors.minimum}
+                  help="The least that should be aboard; 0 for no minimum."
+                >
+                  {(describedBy, invalid) => (
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      autoComplete="off"
+                      {...text('minimum', describedBy, invalid)}
+                    />
+                  )}
+                </Field>
+              )}
+            </div>
+            <Disclosure
+              id="sp-more"
+              label="More details"
+              open={moreOpen}
+              onToggle={setMoreOpen}
+            >
+              <div className="lb-form-row">
+                <Field
+                  id="sp-partNumber"
+                  label="Part number"
+                  error={errors.partNumber}
+                >
+                  {(describedBy, invalid) => (
+                    <input
+                      type="text"
+                      autoComplete="off"
+                      {...text('partNumber', describedBy, invalid)}
+                    />
+                  )}
+                </Field>
+                <Field id="sp-fits" label="Fits" error={errors.fits}>
+                  {(describedBy, invalid) => (
+                    <input
+                      type="text"
+                      autoComplete="off"
+                      {...text('fits', describedBy, invalid)}
+                    />
+                  )}
+                </Field>
+              </div>
+              <Field
+                id="sp-notes"
+                label="Notes"
+                error={errors.notes}
+                help="Write the unit or the supplier here if it matters."
+              >
+                {(describedBy, invalid) => (
+                  <textarea
+                    rows={3}
+                    maxLength={INVENTORY_LIMITS.notes}
+                    {...text('notes', describedBy, invalid)}
+                  />
+                )}
+              </Field>
+              {tool && canSeeMoney && (
+                <div className="lb-form-row">
+                  <Field
+                    id="sp-paid"
+                    label="Paid (USD)"
+                    error={errors.paid}
+                    help="The whole amount paid for the item."
+                  >
+                    {(describedBy, invalid) => (
+                      <input
+                        type="text"
+                        inputMode="decimal"
+                        autoComplete="off"
+                        {...text('paid', describedBy, invalid)}
+                      />
+                    )}
+                  </Field>
+                  <Field
+                    id="sp-purchasedAt"
+                    label="Purchase date"
+                    error={errors.purchasedAt}
+                  >
+                    {(describedBy, invalid) => (
+                      <input
+                        type="date"
+                        {...text('purchasedAt', describedBy, invalid)}
+                      />
+                    )}
+                  </Field>
+                </div>
+              )}
+              {!tool && (
+                <label className="lb-checkline">
+                  <input
+                    type="checkbox"
+                    checked={form.critical}
+                    onChange={(event) => {
+                      set('critical', event.target.checked);
+                    }}
+                  />
+                  Critical spare (must never run out)
+                </label>
+              )}
+            </Disclosure>
+          </fieldset>
+          <SpareFilesArea
+            items={items}
+            dispatch={listDispatch}
+            canSeeMoney={canSeeMoney}
+            limits={mediaLimitsOf(settings)}
+            linkErrors={linkErrors}
+            locked={locked}
+            busy={busy}
+            attachRef={attachRef}
+            onRetry={() => {
+              if (saved !== null) {
+                void finish(saved);
+              }
+            }}
+          />
           {spare !== null && <History spare={spare} timeZone={timeZone} />}
           <FailureNote failure={failure} />
           <div className="lb-actions">
             <button type="submit" className="lb-btn lb-primary" disabled={busy}>
-              {busy ? 'Saving…' : adding ? 'Add item' : 'Save changes'}
+              {busy
+                ? 'Saving…'
+                : locked
+                  ? 'Try again'
+                  : adding
+                    ? 'Add item'
+                    : 'Save changes'}
             </button>
-            <button type="button" className="lb-btn" onClick={props.onClose}>
-              Cancel
+            <button
+              type="button"
+              className="lb-btn"
+              disabled={busy}
+              onClick={() => {
+                if (saved === null) {
+                  props.onClose();
+                } else {
+                  props.onSaved(saved);
+                }
+              }}
+            >
+              {locked ? 'Close' : 'Cancel'}
             </button>
-            {spare !== null && (
+            {spare !== null && !locked && (
               <button
                 type="button"
                 className="lb-btn inv-delete"
@@ -288,6 +524,20 @@ export function SpareFormDialog(props: Props) {
           </div>
         </form>
       </Modal>
+      {droppingItem !== undefined && (
+        <ConfirmDialog
+          title="Delete this file?"
+          body={`${droppingItem.fileName} is removed from ${spare?.name ?? 'the item'}.`}
+          confirmLabel="Delete file"
+          busy={busy}
+          failure={failure}
+          onConfirm={() => void dropFile()}
+          onCancel={() => {
+            setDropping(null);
+            setFailure(null);
+          }}
+        />
+      )}
       {confirming && spare !== null && (
         <ConfirmDialog
           title="Delete this item?"
@@ -306,19 +556,35 @@ export function SpareFormDialog(props: Props) {
 }
 
 export function SpareDetailsDialog(props: {
+  api: InventoryApi;
   spare: Spare;
   timeZone: string;
   onClose: () => void;
 }) {
-  const { spare, timeZone } = props;
+  const { api, spare, timeZone } = props;
+  const tool = spare.kind === 'Tool';
+  // The server leaves the price and date null for anyone but Money readers.
   const rows: [string, string | null | undefined][] = [
+    ['Kind', kindLabel(spare.kind ?? 'Spare')],
     ['Category', spare.category],
     ['Location', spare.location],
     ['On hand', String(spare.onHand)],
-    ['Minimum', String(spare.minimum)],
+    ['Minimum', tool ? null : String(spare.minimum)],
     ['Part number', spare.partNumber],
     ['Fits', spare.fits],
     ['Notes', spare.notes],
+    [
+      'Paid',
+      spare.paid === undefined || spare.paid === null
+        ? null
+        : formatMoney(spare.paid, 'USD', 2),
+    ],
+    [
+      'Purchased',
+      spare.purchasedAt === undefined || spare.purchasedAt === null
+        ? null
+        : formatFullDay(spare.purchasedAt, timeZone),
+    ],
   ];
   return (
     <Modal title={spare.name} onClose={props.onClose}>
@@ -332,6 +598,7 @@ export function SpareDetailsDialog(props: {
             </div>
           ))}
       </dl>
+      <SpareFilesView api={api} spare={spare} timeZone={timeZone} />
       <History spare={spare} timeZone={timeZone} />
       <div className="lb-actions">
         <button type="button" className="lb-btn" onClick={props.onClose}>

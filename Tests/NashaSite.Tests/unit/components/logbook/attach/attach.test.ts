@@ -263,7 +263,7 @@ describe('runUploads', () => {
               ok: false,
               message: 'Lost the connection.',
             } satisfies UploadOutcome)
-          : ({ ok: true, note: {} as never } satisfies UploadOutcome);
+          : ({ ok: true, note: {} } satisfies UploadOutcome);
       },
       (key, change) => {
         seen.set(key, { ...seen.get(key), ...change });
@@ -288,7 +288,7 @@ describe('runUploads', () => {
       (item) =>
         item.fileName === 'a.pdf'
           ? Promise.reject(new Error('boom'))
-          : Promise.resolve({ ok: true, note: {} as never }),
+          : Promise.resolve({ ok: true, note: {} }),
       (_key, change) => {
         if (change.phase !== undefined) phases.push(change.phase);
       },
@@ -307,7 +307,7 @@ describe('runUploads', () => {
       items,
       (item) => {
         sent.push(item.fileName);
-        return Promise.resolve({ ok: true, note: {} as never });
+        return Promise.resolve({ ok: true, note: {} });
       },
       () => undefined,
     );

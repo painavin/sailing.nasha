@@ -27,6 +27,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Options;
 using NashaLib.Common;
+using NashaLib.Inventory;
 using NashaLib.Logbook;
 using NashaLib.Settings;
 using Xunit;
@@ -46,6 +47,7 @@ public class CleanOrphansFacts
     private OrphanScanner Scanner(F fixture, ILogbookStore? store = null) =>
         new(
             store ?? fixture.Store,
+            new InMemoryInventoryStore(),
             fixture.Media,
             fixture.Clock,
             new TestOptionsMonitor<MediaOptions>(fixture.MediaSettings),
@@ -430,7 +432,7 @@ public class CleanOrphansFacts
         ).RunAsync(new VerifyOptions(), None);
 
         Assert.Contains(
-            "Orphan media files: 1 (1 note gone, 0 no such attachment)",
+            "Orphan media files: 1 (1 note gone, 0 no such attachment, 0 item gone, 0 no such item attachment)",
             _console.OutWriter.ToString(),
             StringComparison.Ordinal
         );

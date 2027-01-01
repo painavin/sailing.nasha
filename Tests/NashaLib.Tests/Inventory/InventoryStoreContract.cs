@@ -96,6 +96,69 @@ public abstract class InventoryStoreContract : IDisposable
     }
 
     [Fact]
+    public async Task AToolKeepsItsKindPriceDateAndAttachments()
+    {
+        Spare tool = Make("t-1") with
+        {
+            Kind = SpareKind.Tool,
+            Minimum = 0,
+            Critical = false,
+            Paid = 129.95m,
+            PurchasedAt = _at.AddDays(-3),
+            Attachments =
+            [
+                new NoteAttachment(
+                    "a-1",
+                    NoteAttachmentKind.Document,
+                    "receipt.pdf",
+                    "application/pdf",
+                    1234,
+                    true,
+                    NoteAttachmentStatus.Ready
+                )
+                {
+                    RequestedAt = _at,
+                    Capture = new AttachmentCapture(_at, 27.77, -82.64),
+                },
+                new NoteAttachment(
+                    "a-2",
+                    NoteAttachmentKind.Link,
+                    "",
+                    "",
+                    0,
+                    false,
+                    NoteAttachmentStatus.Ready
+                )
+                {
+                    Url = "https://example.com/manual",
+                    Title = "Manual",
+                },
+            ],
+        };
+        await Store.CreateAsync(tool, _none);
+
+        Spare read = Assert.Single(await Store.ListAsync(Vessel, _none));
+
+        Assert.Equal(SpareKind.Tool, read.Kind);
+        Assert.Equal(129.95m, read.Paid);
+        Assert.Equal(tool.PurchasedAt, read.PurchasedAt);
+        Assert.Equal(tool.Attachments, read.Attachments);
+    }
+
+    [Fact]
+    public async Task ASpareReadsBackAsASpareWithNoPrice()
+    {
+        await Store.CreateAsync(Make("s-1"), _none);
+
+        Spare read = Assert.Single(await Store.ListAsync(Vessel, _none));
+
+        Assert.Equal(SpareKind.Spare, read.Kind);
+        Assert.Null(read.Paid);
+        Assert.Null(read.PurchasedAt);
+        Assert.Empty(read.Attachments);
+    }
+
+    [Fact]
     public async Task ListIsByNameThenIdAndPerVessel()
     {
         await Store.CreateAsync(Make("s-2", "fuel filter"), _none);
@@ -234,6 +297,51 @@ public sealed class FakeSeamInventoryStoreFacts : InventoryStoreContract
         Assert.Equal("spare", (string?)raw["type"]);
         Assert.Equal("nasha", (string?)raw["vesselId"]);
         Assert.Equal(_at.ToUnixTimeMilliseconds(), (long)raw["lastUsedAt"]!);
+    }
+
+    [Fact]
+    public async Task AToolStoresItsKindAndEpochMillisecondDatesAndASpareNoKind()
+    {
+        FakeLogbookDocuments documents = new();
+        CosmosInventoryStore store = new(documents);
+        await store.CreateAsync(
+            Make("t-1") with
+            {
+                Kind = SpareKind.Tool,
+                Paid = 20m,
+                PurchasedAt = _at,
+            },
+            CancellationToken.None
+        );
+        await store.CreateAsync(Make("s-1"), CancellationToken.None);
+
+        JsonObject tool = documents.Raw("nasha", "spare:t-1")!;
+        JsonObject spare = documents.Raw("nasha", "spare:s-1")!;
+
+        Assert.Equal("Tool", (string?)tool["kind"]);
+        Assert.Equal(_at.ToUnixTimeMilliseconds(), (long)tool["purchasedAt"]!);
+        Assert.Equal(20m, (decimal)tool["paid"]!);
+        Assert.False(spare.ContainsKey("kind"));
+    }
+
+    [Fact]
+    public async Task ADocumentWrittenBeforeToolsReadsAsASpare()
+    {
+        FakeLogbookDocuments documents = new();
+        CosmosInventoryStore store = new(documents);
+        await store.CreateAsync(Make("s-1"), CancellationToken.None);
+        JsonObject raw = documents.Raw("nasha", "spare:s-1")!;
+        raw.Remove("kind");
+        raw.Remove("paid");
+        raw.Remove("purchasedAt");
+        raw.Remove("attachments");
+
+        Spare read = Assert.Single(
+            await store.ListAsync("nasha", CancellationToken.None)
+        );
+
+        Assert.Equal(SpareKind.Spare, read.Kind);
+        Assert.Empty(read.Attachments);
     }
 
     [Fact]

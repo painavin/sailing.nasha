@@ -25,6 +25,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Options;
 using NashaLib.Common;
+using NashaLib.Inventory;
 using NashaLib.Logbook;
 using NashaLib.Settings;
 using Xunit;
@@ -41,6 +42,7 @@ public class CleanPendingFacts
     private CleanPendingCommand Command(F fixture) =>
         new(
             fixture.Store,
+            new InMemoryInventoryStore(),
             fixture.Media,
             fixture.Audit,
             _console,

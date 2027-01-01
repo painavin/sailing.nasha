@@ -27,6 +27,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
 using NashaLib.Common;
+using NashaLib.Inventory;
 
 namespace NashaLib.Logbook;
 
@@ -259,6 +260,25 @@ public static class VerifyRules
             if (cost is null || cost < 0 || !currencyKnown)
             {
                 bad.Add(IdOf(note));
+            }
+        }
+
+        // A spare's price: a Tool's only, 0 to the limit, two decimals.
+        foreach (
+            JsonObject spare in Of(documents, "spare")
+                .Where(spare => spare["paid"] is not null)
+        )
+        {
+            decimal? paid = Number(spare, "paid");
+            if (
+                Text(spare, "kind") != nameof(SpareKind.Tool)
+                || paid is null
+                || paid < 0
+                || paid > SpareLimits.MaxPaid
+                || decimal.Round(paid.Value, 2) != paid
+            )
+            {
+                bad.Add(IdOf(spare));
             }
         }
 
@@ -518,6 +538,8 @@ public static class VerifyRules
         "lastSeen",
         "createdAt",
         "updatedAt",
+        "purchasedAt",
+        "lastUsedAt",
     ];
 
     // A stored date is epoch milliseconds; absent is fine, any text (old ISO

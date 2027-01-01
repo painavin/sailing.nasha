@@ -32,7 +32,10 @@ using Role = NashaLib.Common.Role;
 namespace NashaApi.Mcp;
 
 [McpServerToolType]
-public sealed class McpAttachmentWriteTools(LogbookApi logbookApi)
+public sealed class McpAttachmentWriteTools(
+    LogbookApi logbookApi,
+    InventoryMediaApi inventoryMediaApi
+)
 {
     [
         McpServerTool(
@@ -43,8 +46,9 @@ public sealed class McpAttachmentWriteTools(LogbookApi logbookApi)
         ),
         McpToolAccess(McpToolAreas.Connector, Role.Editor),
         Description(
-            "WRITES: adds a pending photo or PDF to a logbook note and "
-                + "returns it with a short-lived, write-only address for "
+            "WRITES: adds a pending photo or PDF to a logbook note "
+                + "(projectId and noteId) or to an inventory item "
+                + "(spareId), exactly one of the two, and returns it with a short-lived, write-only address for "
                 + "ONE file (url, method, headers, expiresAt). PUT the "
                 + "file to that address yourself, with that method and "
                 + "those headers (for example curl -T), then call "
@@ -72,43 +76,67 @@ public sealed class McpAttachmentWriteTools(LogbookApi logbookApi)
     public Task<CallToolResult> CreateAttachmentUpload(
         RequestContext<CallToolRequestParams> context,
         CancellationToken cancellationToken,
-        string projectId,
-        string noteId,
         NoteAttachmentKind kind,
         string fileName,
         string contentType,
         long sizeBytes,
         bool isMoney,
+        string? projectId = null,
+        string? noteId = null,
+        string? spareId = null,
         string? caption = null,
         AttachmentCapture? capture = null,
         string? vesselId = null
-    ) =>
-        McpToolCalls.AsCallerAsync(context, async principal =>
-            McpToolResults.From(
+    ) => McpToolCalls.AsCallerAsync(context, async principal =>
+        {
+            Error? refused = McpAttachmentOwner.Check(
+                projectId,
+                noteId,
+                spareId
+            );
+            if (refused is not null)
+            {
+                return McpToolResults.Failed(refused);
+            }
+
+            UploadAttachmentRequest request = new(
+                kind,
+                fileName,
+                contentType,
+                sizeBytes,
+                isMoney
+            )
+            {
+                Caption = caption,
+                Capture = capture,
+            };
+            string vessel = vesselId ?? Vessels.Nasha;
+            if (spareId is not null)
+            {
+                return McpToolResults.From(
+                    await inventoryMediaApi.RequestUploadAsync(
+                        principal,
+                        new UploadSpareAttachmentCommand(
+                            vessel,
+                            spareId,
+                            request
+                        ),
+                        cancellationToken
+                    )
+                );
+            }
+
+            return McpToolResults.From(
                 await logbookApi.RequestUploadAsync(
                     principal,
                     new UploadAttachmentCommand(
-                        new NoteRef(
-                            vesselId ?? Vessels.Nasha,
-                            projectId,
-                            noteId
-                        ),
-                        new UploadAttachmentRequest(
-                            kind,
-                            fileName,
-                            contentType,
-                            sizeBytes,
-                            isMoney
-                        )
-                        {
-                            Caption = caption,
-                            Capture = capture,
-                        }
+                        new NoteRef(vessel, projectId!, noteId!),
+                        request
                     ),
                     cancellationToken
                 )
-            )
-        );
+            );
+        });
 
     [
         McpServerTool(
@@ -123,30 +151,87 @@ public sealed class McpAttachmentWriteTools(LogbookApi logbookApi)
                 + "create_attachment_upload returned. The site checks the "
                 + "size and the file's first bytes; a file that does not "
                 + "match is deleted and refused, otherwise the "
-                + "attachment becomes Ready. Returns the note as JSON. "
+                + "attachment becomes Ready. Give the same note (projectId "
+                + "and noteId) or item (spareId) as for the upload. "
+                + "Returns the note or the item as JSON. "
                 + "vesselId defaults to 'nasha'."
         )
     ]
     public Task<CallToolResult> CompleteAttachmentUpload(
         RequestContext<CallToolRequestParams> context,
         CancellationToken cancellationToken,
-        string projectId,
-        string noteId,
         string attachmentId,
+        string? projectId = null,
+        string? noteId = null,
+        string? spareId = null,
         string? vesselId = null
-    ) =>
-        McpToolCalls.AsCallerAsync(context, async principal =>
-            McpToolResults.From(
+    ) => McpToolCalls.AsCallerAsync(context, async principal =>
+        {
+            Error? refused = McpAttachmentOwner.Check(
+                projectId,
+                noteId,
+                spareId
+            );
+            if (refused is not null)
+            {
+                return McpToolResults.Failed(refused);
+            }
+
+            string vessel = vesselId ?? Vessels.Nasha;
+            if (spareId is not null)
+            {
+                return McpToolResults.From(
+                    await inventoryMediaApi.CompleteUploadAsync(
+                        principal,
+                        new SpareAttachmentRef(vessel, spareId, attachmentId),
+                        cancellationToken
+                    )
+                );
+            }
+
+            return McpToolResults.From(
                 await logbookApi.CompleteUploadAsync(
                     principal,
                     new AttachmentRef(
-                        vesselId ?? Vessels.Nasha,
-                        projectId,
-                        noteId,
+                        vessel,
+                        projectId!,
+                        noteId!,
                         attachmentId
                     ),
                     cancellationToken
                 )
-            )
+            );
+        });
+}
+
+// An attachment belongs to a note (projectId and noteId) or an item
+// (spareId): exactly one.
+internal static class McpAttachmentOwner
+{
+    public static Error? Check(
+        string? projectId,
+        string? noteId,
+        string? spareId
+    )
+    {
+        bool hasNote = projectId is not null || noteId is not null;
+        bool hasItem = spareId is not null;
+        if (hasNote && hasItem)
+        {
+            return Error.Validation(
+                "Give either projectId and noteId or spareId, not both."
+            );
+        }
+
+        if (hasItem || (projectId is not null && noteId is not null))
+        {
+            return null;
+        }
+
+        return Error.Validation(
+            hasNote
+                ? "A note needs both projectId and noteId."
+                : "Give projectId and noteId (a note) or spareId (an item)."
         );
+    }
 }

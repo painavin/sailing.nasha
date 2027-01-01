@@ -9,7 +9,7 @@
  *
  * Abstract
  *
- *      The five inventory calls. Every call answers with the logbook's
+ *      The inventory calls: the spares and an item's files. Every call answers with the logbook's
  *      ApiResult, so a 401, 404 or 400 is handled as on the other pages.
  *
  * Author
@@ -17,23 +17,41 @@
  *      Navin Pai
  *
  */
-import { NASHA_VESSEL } from '../../api/client';
+import { NASHA_VESSEL, type Schemas } from '../../api/client';
 import { settle, type ApiResult } from '../logbook/data/logbook-api';
+import type { UploadRequest, UploadSlot } from '../logbook/attach/media-upload';
 import type {
   CreateSpareBody,
   InventoryAnswer,
   InventoryView,
+  KindFilter,
   Spare,
   UpdateSpareBody,
   UseSpareBody,
 } from './inventory-types';
 
 export interface InventoryApi {
-  list: (view: InventoryView, q: string) => Promise<ApiResult<InventoryAnswer>>;
+  list: (
+    view: InventoryView,
+    q: string,
+    kind?: KindFilter,
+  ) => Promise<ApiResult<InventoryAnswer>>;
   create: (body: CreateSpareBody) => Promise<ApiResult<Spare>>;
   update: (id: string, body: UpdateSpareBody) => Promise<ApiResult<Spare>>;
   remove: (id: string) => Promise<ApiResult<null>>;
   use: (id: string, body: UseSpareBody) => Promise<ApiResult<Spare>>;
+  // An item's files: the note's upload steps with the item as the owner.
+  requestUpload: (
+    id: string,
+    body: UploadRequest,
+  ) => Promise<ApiResult<UploadSlot>>;
+  renewUpload: (id: string, attId: string) => Promise<ApiResult<UploadSlot>>;
+  completeUpload: (id: string, attId: string) => Promise<ApiResult<Spare>>;
+  deleteAttachment: (id: string, attId: string) => Promise<ApiResult<Spare>>;
+  readLink: (
+    id: string,
+    attId: string,
+  ) => Promise<ApiResult<Schemas['AttachmentReadResponse']>>;
 }
 
 async function call<T>(
@@ -69,9 +87,14 @@ async function call<T>(
 export function inventoryApi(): InventoryApi {
   const base = `/api/vessels/${NASHA_VESSEL}/inventory`;
   const one = (id: string) => `${base}/${encodeURIComponent(id)}`;
+  const file = (id: string, attId?: string) =>
+    `${one(id)}/attachments${attId === undefined ? '' : `/${encodeURIComponent(attId)}`}`;
   return {
-    list: (view, q) => {
+    list: (view, q, kind = 'All') => {
       const query = new URLSearchParams({ view });
+      if (kind !== 'All') {
+        query.set('kind', kind);
+      }
       if (q.trim() !== '') {
         query.set('q', q.trim());
       }
@@ -81,5 +104,10 @@ export function inventoryApi(): InventoryApi {
     update: (id, body) => call('PUT', one(id), body),
     remove: (id) => call('DELETE', one(id)),
     use: (id, body) => call('POST', `${one(id)}/use`, body),
+    requestUpload: (id, body) => call('POST', file(id), body),
+    renewUpload: (id, attId) => call('POST', `${file(id, attId)}/upload`),
+    completeUpload: (id, attId) => call('POST', `${file(id, attId)}/complete`),
+    deleteAttachment: (id, attId) => call('DELETE', file(id, attId)),
+    readLink: (id, attId) => call('GET', file(id, attId)),
   };
 }

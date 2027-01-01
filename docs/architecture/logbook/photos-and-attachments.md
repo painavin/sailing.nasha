@@ -1,7 +1,7 @@
 # Photos and PDF attachments
 
 > Feature: [Photos and PDF attachments](../../features.md#photos-and-pdf-attachments).
-> Last updated: 2027-01-01 (PDF rows and links are bordered cards, two to a row). Earlier: 2027-01-01 (section 4: an assistant upload may carry `capture` and the Money flag); earlier: 2027-01-01 (section 4: assistant uploads and downloads); earlier: 2026-12-20 (section 5: the strip is best effort). Privacy-relevant: have a reviewer read section 5 before any Public or Crew photo path is built. The attachment rules of the logbook API (moved from `architecture.md` section 8) and the browser pipeline. Cleaning up: [section 6](#6-operations).
+> Last updated: 2027-01-01 (clean-orphans and verify also cover an inventory item's files). Earlier: 2027-01-01 (PDF rows and links are bordered cards, two to a row). Earlier: 2027-01-01 (section 4: an assistant upload may carry `capture` and the Money flag); earlier: 2027-01-01 (section 4: assistant uploads and downloads); earlier: 2026-12-20 (section 5: the strip is best effort). Privacy-relevant: have a reviewer read section 5 before any Public or Crew photo path is built. The attachment rules of the logbook API (moved from `architecture.md` section 8) and the browser pipeline. Cleaning up: [section 6](#6-operations).
 
 Code: `Libs/NashaLib/Common/Media/` (stores, SAS and local stand-ins, shared with posts: [post-media, section 6](../content/post-media.md#6-the-move-shared-media-code-leaves-logbook)), `Libs/NashaApi/Logbook/LogbookApi.Media.cs` (the routes), `Webs/NashaSite/src/components/logbook/attach/` (the Attach control and `photo.ts`, `photo-exif.ts`).
 
@@ -74,14 +74,14 @@ Removing orphan media files (`NashaApp logbook clean-orphans`). Code: `Libs/Nash
 
 ### What an orphan is
 
-A private blob in the `media` container (`<vessel>/<noteId>/<fileId>`, [storage, section 3.2](../common/storage.md#2-blob-storage-svnashastorage-keys-disabled-entra-only)) that no note owns.
+A private blob in the `media` container (`<vessel>/<noteId>/<fileId>`, [storage, section 3.2](../common/storage.md#2-blob-storage-svnashastorage-keys-disabled-entra-only), or `<vessel>/inventory/<itemId>/<fileId>` for an [inventory item](../inventory/inventory.md)) that no note or item owns.
 Deleting a project or note removes its data first and its files second, so files are left behind:
 
 - when the file delete fails (it is only logged);
 - when the app is stopped in between (a deploy, the function timeout);
 - or when the note list could not be read before the project went.
 
-Nothing else finds them: `logbook clean-pending` handles only stale `Pending` uploads, and `logbook verify` reads documents, not blobs.
+Nothing else finds them: `logbook clean-pending` handles only stale `Pending` uploads (on notes and on inventory items), and `logbook verify` reads documents, not blobs.
 
 Two reasons, counted separately:
 
@@ -89,6 +89,8 @@ Two reasons, counted separately:
 |---|---|
 | note gone | no note with that note id exists in the vessel's logbook |
 | note has no such attachment | the note exists but no file attachment on it has that file id (a failed discard or complete) |
+| item gone | no inventory item with that id exists (the blob is under `<vessel>/inventory/`) |
+| item has no such attachment | the item exists but lists no file with that id |
 
 **Always kept:**
 
@@ -116,7 +118,7 @@ NashaApp logbook clean-orphans [--vessel nasha|sim] [--min-age-hours 24] [--appl
 ### Safety stops (nothing is deleted)
 
 - A project's note list cannot be read: the run stops.
-- The logbook has **no notes at all** but the container holds files: that looks like a failed read, so the run stops.
+- The logbook has **no notes at all** but the container holds note files: that looks like a failed read, so the run stops. An item's files are judged against the inventory store's list, which throws when it cannot be read (nothing is deleted).
 - More than the per-run cap of orphans (`CleanOrphansCommand.MaxDeletionsPerRun`, the one place the cap is set): that many are deleted, the output says how many remain, and you run it again.
   A larger number is worth a look at the dry run first.
 

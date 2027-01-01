@@ -27,7 +27,7 @@ import {
   type AttachAction,
   type AttachItem,
 } from './attach';
-import type { LogbookApi } from '../data/logbook-api';
+import type { ApiResult, LogbookApi } from '../data/logbook-api';
 import { browserTransfer } from './media-transfer';
 import {
   failureText,
@@ -36,10 +36,14 @@ import {
   type UploadApi,
 } from './media-upload';
 
-interface FinishOptions {
-  api: LogbookApi;
-  projectId: string;
-  noteId: string;
+// The upload and delete routes of whatever owns the files: a note, or an
+// inventory item.
+export interface AttachTarget extends UploadApi {
+  removeFile: (attachmentId: string) => Promise<ApiResult<unknown>>;
+}
+
+interface RunOptions {
+  target: AttachTarget;
   items: readonly AttachItem[];
   dispatch: Dispatch<AttachAction>;
   transfer?: Transfer;
@@ -48,21 +52,39 @@ interface FinishOptions {
   removeLast?: boolean;
 }
 
-// How many files could not be removed or sent.
-export async function finishAttachments(
-  options: FinishOptions,
-): Promise<number> {
-  const { api, projectId, noteId, items, dispatch } = options;
+interface FinishOptions extends Omit<RunOptions, 'target'> {
+  api: LogbookApi;
+  projectId: string;
+  noteId: string;
+}
+
+// How many files could not be removed or sent, for a note.
+export function finishAttachments(options: FinishOptions): Promise<number> {
+  const { api, projectId, noteId, ...rest } = options;
+  return runAttachments({
+    ...rest,
+    target: {
+      requestUpload: (body) => api.requestUpload(projectId, noteId, body),
+      renewUpload: (attachmentId) =>
+        api.renewUpload(projectId, noteId, attachmentId),
+      completeUpload: (attachmentId) =>
+        api.completeUpload(projectId, noteId, attachmentId),
+      discardUpload: (attachmentId) =>
+        api.deleteAttachment(projectId, noteId, attachmentId),
+      removeFile: (attachmentId) =>
+        api.deleteAttachment(projectId, noteId, attachmentId),
+    },
+  });
+}
+
+export async function runAttachments(options: RunOptions): Promise<number> {
+  const { target, items, dispatch } = options;
   const transfer = options.transfer ?? browserTransfer;
 
   const removeFiles = async (): Promise<number> => {
     let failed = 0;
     for (const item of filesToRemove(items)) {
-      const removed = await api.deleteAttachment(
-        projectId,
-        noteId,
-        item.existing?.id ?? '',
-      );
+      const removed = await target.removeFile(item.existing?.id ?? '');
       if (removed.ok || removed.kind === 'notFound') {
         dispatch({ type: 'drop', key: item.key });
       } else {
@@ -77,15 +99,7 @@ export async function finishAttachments(
     return failed;
   };
 
-  const uploadApi: UploadApi = {
-    requestUpload: (body) => api.requestUpload(projectId, noteId, body),
-    renewUpload: (attachmentId) =>
-      api.renewUpload(projectId, noteId, attachmentId),
-    completeUpload: (attachmentId) =>
-      api.completeUpload(projectId, noteId, attachmentId),
-    discardUpload: (attachmentId) =>
-      api.deleteAttachment(projectId, noteId, attachmentId),
-  };
+  const uploadApi: UploadApi = target;
   const sendFiles = () =>
     runUploads(
       items,

@@ -11,9 +11,10 @@
  * Abstract
  *
  *      The Inventory tab against a mocked /api: the cards, the minus and plus
- *      on a row, Bought, Add by hand, the Add item dialog, what Crew can and
- *      cannot do, the phone layout and axe in both themes. Every /api call is
- *      stubbed here.
+ *      on a row, Bought, Add by hand, the Add item dialog, Tools (the kind
+ *      choice, the All / Spares / Tools switch, the Tool tag, Tools spent, a
+ *      price and the Files area), what Crew can and cannot do, the phone
+ *      layout and axe in both themes. Every /api call is stubbed here.
  *
  * Author
  *
@@ -28,10 +29,12 @@ import {
 import type {
   CreateSpareBody,
   Spare,
+  UpdateSpareBody,
   UseSpareBody,
 } from '@site/components/inventory/inventory-types';
 import {
   answer,
+  DRILL,
   FILTER,
   FLAGGED,
   IMPELLER,
@@ -61,13 +64,32 @@ interface Call {
   body: unknown;
 }
 
-// A small stateful inventory: a use changes the count, a create adds a row.
+// A small stateful inventory: a use changes the count, a create adds a row,
+// and an item's files go through the upload steps.
 async function mockInventory(page: Page, role: 'owner' | 'crew' = 'owner') {
   await page.clock.setFixedTime(SAMPLE_NOW);
-  const spares: Spare[] = [IMPELLER, FILTER, FLAGGED].map((item) => ({
+  const spares: Spare[] = [IMPELLER, FILTER, FLAGGED, DRILL].map((item) => ({
     ...item,
+    ...(item.attachments === undefined
+      ? {}
+      : { attachments: item.attachments.map((file) => ({ ...file })) }),
   }));
   const calls: Call[] = [];
+  const money = role === 'owner';
+  // What the server sends: Crew get no price and no receipt.
+  const seen = (item: Spare): Spare => {
+    if (money) {
+      return item;
+    }
+    const rest: Spare = { ...item };
+    delete rest.paid;
+    delete rest.purchasedAt;
+    return {
+      ...rest,
+      attachments: (item.attachments ?? []).filter((file) => !file.isMoney),
+    };
+  };
+  let nextFile = 0;
   await page.route('**/api/**', async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -89,18 +111,36 @@ async function mockInventory(page: Page, role: 'owner' | 'crew' = 'owner') {
       method,
       path,
       search: url.search,
-      body: request.postDataJSON() as unknown,
+      body:
+        method === 'GET' ||
+        method === 'DELETE' ||
+        path.startsWith('/api/local-media/')
+          ? null
+          : (request.postDataJSON() as unknown),
     });
+    if (path.startsWith('/api/local-media/') && method === 'PUT') {
+      return route.fulfill({ status: 201 });
+    }
     if (path === `${API}/inventory` && method === 'GET') {
       const q = (url.searchParams.get('q') ?? '').toLowerCase();
       const view = url.searchParams.get('view');
-      const shown = spares.filter(
+      const kind = url.searchParams.get('kind');
+      const ofKind = spares.filter(
+        (item) => kind === null || (item.kind ?? 'Spare') === kind,
+      );
+      const shown = ofKind.filter(
         (item) =>
           item.name.toLowerCase().includes(q) &&
           (view !== 'LowStock' || item.low),
       );
-      const all = answer(spares);
-      return json(route, 200, { ...all, items: shown });
+      const tools = spares.filter((item) => item.kind === 'Tool');
+      const spent = tools.reduce((sum, tool) => sum + (tool.paid ?? 0), 0);
+      const all = answer(ofKind, money ? spent : undefined);
+      return json(route, 200, {
+        ...all,
+        items: shown.map(seen),
+        ...(money ? { toolsSpent: spent } : {}),
+      });
     }
     if (path === `${API}/inventory` && method === 'POST') {
       const body = request.postDataJSON() as CreateSpareBody;
@@ -109,13 +149,105 @@ async function mockInventory(page: Page, role: 'owner' | 'crew' = 'owner') {
         id: 's-new',
         name: body.name,
         category: body.category,
+        kind: body.kind ?? 'Spare',
         onHand: body.onHand,
         minimum: body.minimum,
         toBuy: body.toBuy === true,
         changes: [],
+        attachments: (body.links ?? []).map((link, linkIdx) => ({
+          id: `l-${String(linkIdx)}`,
+          kind: 'Link' as const,
+          fileName: '',
+          contentType: '',
+          sizeBytes: 0,
+          isMoney: false,
+          status: 'Ready' as const,
+          url: link.url,
+          title: link.title,
+        })),
+        ...(body.paid == null ? {} : { paid: body.paid }),
       };
       spares.push(created);
       return json(route, 201, created);
+    }
+    const one = /\/inventory\/([^/]+)$/.exec(path);
+    const target = spares.find((item) => item.id === one?.[1]);
+    if (target !== undefined && method === 'PUT') {
+      const body = request.postDataJSON() as UpdateSpareBody;
+      const files = (target.attachments ?? []).filter(
+        (file) => file.kind !== 'Link',
+      );
+      Object.assign(target, {
+        name: body.name,
+        minimum: body.minimum,
+        attachments: [
+          ...files,
+          ...(body.links ?? []).map((link, linkIdx) => ({
+            id: `l-${String(linkIdx)}`,
+            kind: 'Link' as const,
+            fileName: '',
+            contentType: '',
+            sizeBytes: 0,
+            isMoney: false,
+            status: 'Ready' as const,
+            url: link.url,
+            title: link.title,
+          })),
+        ],
+      });
+      return json(route, 200, seen(target));
+    }
+    const file =
+      /\/inventory\/([^/]+)\/attachments(?:\/([^/]+)(?:\/(upload|complete))?)?$/.exec(
+        path,
+      );
+    const owner = spares.find((item) => item.id === file?.[1]);
+    if (file !== null && owner !== undefined) {
+      const [, , fileId, step] = file;
+      const list = owner.attachments ?? [];
+      if (fileId === undefined && method === 'POST') {
+        const sent = request.postDataJSON() as {
+          kind: 'Photo' | 'Document';
+          fileName: string;
+          contentType: string;
+          sizeBytes: number;
+          isMoney: boolean;
+        };
+        nextFile += 1;
+        const id = `a-up-${String(nextFile)}`;
+        const attachment = { ...sent, id, status: 'Pending' as const };
+        owner.attachments = [...list, attachment];
+        return json(route, 200, {
+          attachment,
+          upload: {
+            url: `/api/local-media/${id}`,
+            method: 'PUT',
+            headers: { 'x-ms-blob-type': 'BlockBlob' },
+            expiresAt: '2099-01-01T00:00:00Z',
+            blockUpload: false,
+            blockSizeBytes: 4194304,
+          },
+        });
+      }
+      if (step === 'complete' && method === 'POST') {
+        owner.attachments = list.map((item) =>
+          item.id === fileId ? { ...item, status: 'Ready' as const } : item,
+        );
+        return json(route, 200, seen(owner));
+      }
+      if (fileId !== undefined && step === undefined && method === 'GET') {
+        const hidden = list.find((item) => item.id === fileId)?.isMoney;
+        return hidden === true && !money
+          ? json(route, 404, { status: 404, title: 'Not Found' })
+          : json(route, 200, {
+              url: `/api/local-media/read/${fileId}`,
+              expiresAt: '2099-01-01T00:00:00Z',
+            });
+      }
+      if (fileId !== undefined && step === undefined && method === 'DELETE') {
+        owner.attachments = list.filter((item) => item.id !== fileId);
+        return json(route, 200, seen(owner));
+      }
     }
     const use = /\/inventory\/([^/]+)\/use$/.exec(path);
     const found = spares.find((item) => item.id === use?.[1]);
@@ -152,9 +284,9 @@ test.describe('inventory', () => {
   test('shows the cards, the rows and the To buy panel', async ({ page }) => {
     await mockInventory(page);
     await page.goto('/logbook/inventory/');
-    await expect(rows(page)).toHaveCount(3);
+    await expect(rows(page)).toHaveCount(4);
     await expect(
-      page.getByRole('button', { name: /^3\s*All items/ }),
+      page.getByRole('button', { name: /^4\s*All items/ }),
     ).toBeVisible();
     await expect(
       page.getByRole('button', { name: /^1\s*Low stock/ }),
@@ -171,7 +303,7 @@ test.describe('inventory', () => {
   test('minus and plus change the count by an amount', async ({ page }) => {
     const { calls } = await mockInventory(page);
     await page.goto('/logbook/inventory/');
-    await expect(rows(page)).toHaveCount(3);
+    await expect(rows(page)).toHaveCount(4);
     await page.getByRole('button', { name: 'Take one Fuel filter' }).click();
     await expect(rows(page).filter({ hasText: 'Fuel filter' })).toContainText(
       '3',
@@ -189,7 +321,7 @@ test.describe('inventory', () => {
   test('the minus stops at zero', async ({ page }) => {
     await mockInventory(page);
     await page.goto('/logbook/inventory/');
-    await expect(rows(page)).toHaveCount(3);
+    await expect(rows(page)).toHaveCount(4);
     const minus = page.getByRole('button', { name: 'Take one Impeller' });
     await minus.click();
     await expect(rows(page).filter({ hasText: 'Impeller' })).toContainText('0');
@@ -268,7 +400,7 @@ test.describe('inventory', () => {
   }) => {
     await mockInventory(page, 'crew');
     await page.goto('/logbook/inventory/');
-    await expect(rows(page)).toHaveCount(3);
+    await expect(rows(page)).toHaveCount(4);
     await expect(page.getByRole('button', { name: 'Add item' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: /^Edit / })).toHaveCount(0);
     await expect(page.getByRole('button', { name: /^Take one / })).toHaveCount(
@@ -286,13 +418,251 @@ test.describe('inventory', () => {
   test('the minus and plus are reachable by keyboard', async ({ page }) => {
     await mockInventory(page);
     await page.goto('/logbook/inventory/');
-    await expect(rows(page)).toHaveCount(3);
+    await expect(rows(page)).toHaveCount(4);
     const plus = page.getByRole('button', { name: 'Add one Fuel filter' });
     await plus.focus();
     await page.keyboard.press('Enter');
     await expect(rows(page).filter({ hasText: 'Fuel filter' })).toContainText(
       '5',
     );
+  });
+
+  test('a Tool has a tag, dashes for Minimum and Fits, and the same minus and plus', async ({
+    page,
+  }) => {
+    await mockInventory(page);
+    await page.goto('/logbook/inventory/');
+    const drill = rows(page).filter({ hasText: 'Cordless drill' });
+    await expect(drill.locator('.inv-kind-tag')).toHaveText('Tool');
+    await expect(drill.locator('.inv-c-min')).toHaveText('-');
+    await expect(drill.locator('.inv-c-fits')).toHaveText('-');
+    await expect(rows(page).filter({ hasText: 'Impeller' })).not.toContainText(
+      'Tool',
+    );
+    await expect(
+      page.getByRole('button', { name: 'Take one Cordless drill' }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: 'Add one Cordless drill' }),
+    ).toBeVisible();
+  });
+
+  // The radios sit under their labels, so the label is clicked.
+  async function kindSwitch(page: Page, name: string) {
+    await page
+      .locator('fieldset.inv-kinds label')
+      .filter({ hasText: new RegExp(`^${name}$`) })
+      .click();
+    await expect(page.getByRole('radio', { name, exact: true })).toBeChecked();
+  }
+
+  test('the All / Spares / Tools switch sends the kind and the cards follow', async ({
+    page,
+  }) => {
+    const { calls } = await mockInventory(page);
+    await page.goto('/logbook/inventory/');
+    await expect(rows(page)).toHaveCount(4);
+    await kindSwitch(page, 'Tools');
+    await expect(rows(page)).toHaveCount(1);
+    await expect(
+      page.getByRole('button', { name: /^1\s*All items/ }),
+    ).toBeVisible();
+    expect(calls.at(-1)?.search).toContain('kind=Tool');
+    await kindSwitch(page, 'Spares');
+    await expect(rows(page)).toHaveCount(3);
+    expect(calls.at(-1)?.search).toContain('kind=Spare');
+    await kindSwitch(page, 'All');
+    await expect(rows(page)).toHaveCount(4);
+    expect(calls.at(-1)?.search).not.toContain('kind=');
+  });
+
+  test('Tools spent is shown to the Owner', async ({ page }) => {
+    await mockInventory(page);
+    await page.goto('/logbook/inventory/');
+    await expect(page.getByText('Tools spent')).toBeVisible();
+    await expect(page.getByText('$129.99')).toBeVisible();
+  });
+
+  test('Crew see no Tools spent, no price and no receipt, but the files and links', async ({
+    page,
+  }) => {
+    await mockInventory(page, 'crew');
+    await page.goto('/logbook/inventory/');
+    await expect(rows(page)).toHaveCount(4);
+    await expect(page.getByText('Tools spent')).toHaveCount(0);
+    await page
+      .getByRole('button', { name: 'Details of Cordless drill' })
+      .click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByText('Tool', { exact: true })).toBeVisible();
+    await expect(
+      dialog.getByText('drill-manual.pdf', { exact: true }).first(),
+    ).toBeVisible();
+    await expect(
+      dialog.getByRole('link', { name: /Drill support page/ }),
+    ).toBeVisible();
+    await expect(
+      dialog.getByText('drill-receipt.pdf', { exact: true }).first(),
+    ).toHaveCount(0);
+    await expect(dialog.getByText('Paid')).toHaveCount(0);
+    await expect(dialog.getByText('Purchased')).toHaveCount(0);
+    await expect(dialog.getByRole('button', { name: /Attach/ })).toHaveCount(0);
+    await expect(dialog.getByRole('button', { name: 'Delete' })).toHaveCount(0);
+  });
+
+  test('the Owner sees the price, the date and the receipt in the file list', async ({
+    page,
+  }) => {
+    await mockInventory(page);
+    await page.goto('/logbook/inventory/');
+    await page.getByRole('button', { name: 'Edit Cordless drill' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'More details' }).click();
+    await expect(dialog.getByLabel('Paid (USD)')).toHaveValue('129.99');
+    await expect(dialog.getByLabel('Purchase date')).toHaveValue('2026-11-03');
+    await expect(
+      dialog.getByText('drill-receipt.pdf', { exact: true }).first(),
+    ).toBeVisible();
+    await expect(dialog.getByText(/Receipt or invoice/)).toBeVisible();
+  });
+
+  test('Tool in the Add dialog hides Minimum and Critical and sends a price', async ({
+    page,
+  }) => {
+    const { calls } = await mockInventory(page);
+    await page.goto('/logbook/inventory/');
+    await page.getByRole('button', { name: 'Add item' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByLabel('Minimum')).toBeVisible();
+    await dialog.getByRole('radio', { name: 'Tool' }).check();
+    await expect(dialog.getByLabel('Minimum')).toHaveCount(0);
+    await dialog.getByRole('button', { name: 'More details' }).click();
+    await expect(dialog.getByLabel(/Critical spare/)).toBeHidden();
+    await dialog.getByLabel('Name').fill('Hand saw');
+    await dialog.getByLabel('Paid (USD)').fill('1.234');
+    await dialog.getByRole('button', { name: 'Add item', exact: true }).click();
+    await expect(dialog.getByText(/at most two decimals/)).toBeVisible();
+    await dialog.getByLabel('Paid (USD)').fill('24.5');
+    await dialog.getByLabel('Purchase date').fill('2026-12-01');
+    await dialog.getByRole('button', { name: 'Add item', exact: true }).click();
+    await expect(rows(page).filter({ hasText: 'Hand saw' })).toBeVisible();
+    const created = calls.find(
+      (call) => call.method === 'POST' && call.path === `${API}/inventory`,
+    );
+    expect(created?.body).toMatchObject({
+      kind: 'Tool',
+      minimum: 0,
+      critical: false,
+      paid: 24.5,
+    });
+    expect((created?.body as { purchasedAt: string }).purchasedAt).toMatch(
+      /^2026-12-01T/,
+    );
+  });
+
+  test('a Spare has no price fields', async ({ page }) => {
+    await mockInventory(page);
+    await page.goto('/logbook/inventory/');
+    await page.getByRole('button', { name: 'Edit Impeller' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: 'More details' }).click();
+    await expect(dialog.getByLabel('Paid (USD)')).toHaveCount(0);
+    await expect(dialog.getByLabel(/Critical spare/)).toBeVisible();
+  });
+
+  test('files: a new PDF and a link are sent after the item is saved, one at a time', async ({
+    page,
+  }) => {
+    const { calls } = await mockInventory(page);
+    await page.goto('/logbook/inventory/');
+    await page.getByRole('button', { name: 'Edit Cordless drill' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('button', { name: /^Attach/ }).click();
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByRole('menuitem', { name: /PDF or document/ }).click();
+    await (
+      await chooser
+    ).setFiles({
+      name: 'warranty.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.from('%PDF-1.4\n%%EOF\n'),
+    });
+    await expect(
+      dialog.getByText('warranty.pdf', { exact: true }).first(),
+    ).toBeVisible();
+    await dialog.getByRole('button', { name: /^Attach/ }).click();
+    await page.getByRole('menuitem', { name: /Link/ }).click();
+    await dialog
+      .getByLabel('Link address (https only)')
+      .last()
+      .fill('https://example.com/warranty');
+    await dialog.getByRole('button', { name: 'Save changes' }).click();
+    await expect(dialog).toBeHidden();
+    const steps = calls
+      .filter((call) => call.path !== `${API}/inventory`)
+      .map((call) => `${call.method} ${call.path.replace(API, '')}`)
+      .filter((step) => !step.includes('logbook/settings'));
+    expect(steps).toEqual([
+      'PUT /inventory/s-drill',
+      'POST /inventory/s-drill/attachments',
+      'PUT /api/local-media/a-up-1',
+      'POST /inventory/s-drill/attachments/a-up-1/complete',
+    ]);
+    const saved = calls.find((call) => call.method === 'PUT');
+    expect(saved?.body).toMatchObject({
+      kind: 'Tool',
+      minimum: 0,
+      links: expect.arrayContaining([
+        { url: 'https://example.com/warranty', title: null },
+      ]),
+    });
+  });
+
+  test('deleting a file asks first, then removes it from the item', async ({
+    page,
+  }) => {
+    const { calls } = await mockInventory(page);
+    await page.goto('/logbook/inventory/');
+    await page.getByRole('button', { name: 'Edit Cordless drill' }).click();
+    const dialog = page.getByRole('dialog').first();
+    await dialog
+      .getByRole('button', { name: /Remove drill-manual\.pdf/ })
+      .click();
+    const confirm = page.getByRole('dialog', { name: 'Delete this file?' });
+    await expect(confirm).toBeVisible();
+    await confirm.getByRole('button', { name: 'Cancel' }).click();
+    expect(calls.some((call) => call.method === 'DELETE')).toBe(false);
+    await dialog
+      .getByRole('button', { name: /Remove drill-manual\.pdf/ })
+      .click();
+    await confirm.getByRole('button', { name: 'Delete file' }).click();
+    await expect(
+      dialog.getByText('drill-manual.pdf', { exact: true }).first(),
+    ).toHaveCount(0);
+    expect(
+      calls.filter((call) => call.method === 'DELETE').map((call) => call.path),
+    ).toEqual([`${API}/inventory/s-drill/attachments/a-manual`]);
+  });
+
+  test('the phone view has no sideways scroll, with the dialog open too', async ({
+    page,
+  }) => {
+    await mockInventory(page);
+    await page.setViewportSize({ width: 375, height: 812 });
+    await page.goto('/logbook/inventory/');
+    await expect(rows(page)).toHaveCount(4);
+    const overflows = () =>
+      page.evaluate(
+        () => document.documentElement.scrollWidth > window.innerWidth,
+      );
+    expect(await overflows()).toBe(false);
+    await page.getByRole('button', { name: 'Edit Cordless drill' }).click();
+    await expect(page.getByRole('dialog')).toBeVisible();
+    expect(await overflows()).toBe(false);
+    const dialogOverflows = await page
+      .getByRole('dialog')
+      .evaluate((node) => node.scrollWidth > node.clientWidth);
+    expect(dialogOverflows).toBe(false);
   });
 
   for (const colorScheme of ['light', 'dark'] as const) {
@@ -302,10 +672,39 @@ test.describe('inventory', () => {
       await mockInventory(page);
       await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
       await page.goto('/logbook/inventory/');
-      await expect(rows(page)).toHaveCount(3);
+      await expect(rows(page)).toHaveCount(4);
       await expectNoBlockingAxeViolations(page);
       await page.getByRole('button', { name: 'Edit Impeller' }).click();
       await expect(page.getByRole('dialog')).toBeVisible();
+      await expectNoBlockingAxeViolations(page);
+    });
+
+    test(`has no blocking axe violations in the Tool dialogs, ${colorScheme} theme`, async ({
+      page,
+    }) => {
+      await mockInventory(page);
+      await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+      await page.goto('/logbook/inventory/');
+      await expect(rows(page)).toHaveCount(4);
+      await page.getByRole('button', { name: 'Edit Cordless drill' }).click();
+      const dialog = page.getByRole('dialog');
+      await dialog.getByRole('button', { name: 'More details' }).click();
+      await expect(dialog.getByLabel('Paid (USD)')).toBeVisible();
+      await expectNoBlockingAxeViolations(page);
+    });
+
+    test(`has no blocking axe violations in the Details view of a Tool, ${colorScheme} theme`, async ({
+      page,
+    }) => {
+      await mockInventory(page, 'crew');
+      await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+      await page.goto('/logbook/inventory/');
+      await page
+        .getByRole('button', { name: 'Details of Cordless drill' })
+        .click();
+      await expect(
+        page.getByText('drill-manual.pdf', { exact: true }).first(),
+      ).toBeVisible();
       await expectNoBlockingAxeViolations(page);
     });
 
@@ -316,7 +715,10 @@ test.describe('inventory', () => {
       await page.setViewportSize({ width: 390, height: 844 });
       await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
       await page.goto('/logbook/inventory/');
-      await expect(rows(page)).toHaveCount(3);
+      await expect(rows(page)).toHaveCount(4);
+      await expectNoBlockingAxeViolations(page);
+      await page.getByRole('button', { name: 'Edit Cordless drill' }).click();
+      await expect(page.getByRole('dialog')).toBeVisible();
       await expectNoBlockingAxeViolations(page);
     });
   }

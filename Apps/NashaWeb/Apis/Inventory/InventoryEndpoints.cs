@@ -56,6 +56,8 @@ public static class InventoryEndpoints
                         string? view,
                     [FromQuery(Name = InventoryRoutes.QueryParameter)]
                         string? q,
+                    [FromQuery(Name = InventoryRoutes.KindParameter)]
+                        string? kind,
                     HttpContext http,
                     PrincipalReader reader,
                     InventoryApi inventoryApi,
@@ -69,6 +71,7 @@ public static class InventoryEndpoints
                             vesselId,
                             view,
                             q,
+                            kind,
                             cancellationToken
                         ),
                         principal
@@ -185,6 +188,156 @@ public static class InventoryEndpoints
             )
             .WithName("UseSpare");
 
+        inventory
+            .MapPost(
+                InventoryRoutes.Attachments,
+                async (
+                    string vesselId,
+                    string spareId,
+                    UploadAttachmentRequest request,
+                    HttpContext http,
+                    PrincipalReader reader,
+                    InventoryMediaApi mediaApi,
+                    CancellationToken cancellationToken
+                ) =>
+                {
+                    NashaPrincipal principal = reader.Read(http.Request);
+                    return ToHttp(
+                        await mediaApi.RequestUploadAsync(
+                            principal,
+                            new UploadSpareAttachmentCommand(
+                                vesselId,
+                                spareId,
+                                request
+                            ),
+                            cancellationToken
+                        ),
+                        principal
+                    );
+                }
+            )
+            .WithName("RequestSpareAttachmentUpload");
+
+        inventory
+            .MapPost(
+                InventoryRoutes.AttachmentUpload,
+                async (
+                    string vesselId,
+                    string spareId,
+                    string attachmentId,
+                    HttpContext http,
+                    PrincipalReader reader,
+                    InventoryMediaApi mediaApi,
+                    CancellationToken cancellationToken
+                ) =>
+                {
+                    NashaPrincipal principal = reader.Read(http.Request);
+                    return ToHttp(
+                        await mediaApi.RenewUploadAsync(
+                            principal,
+                            new SpareAttachmentRef(
+                                vesselId,
+                                spareId,
+                                attachmentId
+                            ),
+                            cancellationToken
+                        ),
+                        principal
+                    );
+                }
+            )
+            .WithName("RenewSpareAttachmentUpload");
+
+        inventory
+            .MapPost(
+                InventoryRoutes.AttachmentComplete,
+                async (
+                    string vesselId,
+                    string spareId,
+                    string attachmentId,
+                    HttpContext http,
+                    PrincipalReader reader,
+                    InventoryMediaApi mediaApi,
+                    CancellationToken cancellationToken
+                ) =>
+                {
+                    NashaPrincipal principal = reader.Read(http.Request);
+                    return ToHttp(
+                        await mediaApi.CompleteUploadAsync(
+                            principal,
+                            new SpareAttachmentRef(
+                                vesselId,
+                                spareId,
+                                attachmentId
+                            ),
+                            cancellationToken
+                        ),
+                        principal
+                    );
+                }
+            )
+            .WithName("CompleteSpareAttachmentUpload");
+
+        inventory
+            .MapGet(
+                InventoryRoutes.Attachment,
+                async (
+                    string vesselId,
+                    string spareId,
+                    string attachmentId,
+                    HttpContext http,
+                    PrincipalReader reader,
+                    InventoryMediaApi mediaApi,
+                    CancellationToken cancellationToken
+                ) =>
+                {
+                    NashaPrincipal principal = reader.Read(http.Request);
+                    return ToHttp(
+                        await mediaApi.GetAttachmentReadAsync(
+                            principal,
+                            new SpareAttachmentRef(
+                                vesselId,
+                                spareId,
+                                attachmentId
+                            ),
+                            cancellationToken
+                        ),
+                        principal
+                    );
+                }
+            )
+            .WithName("GetSpareAttachment");
+
+        inventory
+            .MapDelete(
+                InventoryRoutes.Attachment,
+                async (
+                    string vesselId,
+                    string spareId,
+                    string attachmentId,
+                    HttpContext http,
+                    PrincipalReader reader,
+                    InventoryMediaApi mediaApi,
+                    CancellationToken cancellationToken
+                ) =>
+                {
+                    NashaPrincipal principal = reader.Read(http.Request);
+                    return ToHttp(
+                        await mediaApi.DeleteAttachmentAsync(
+                            principal,
+                            new SpareAttachmentRef(
+                                vesselId,
+                                spareId,
+                                attachmentId
+                            ),
+                            cancellationToken
+                        ),
+                        principal
+                    );
+                }
+            )
+            .WithName("DeleteSpareAttachment");
+
         return api;
     }
 
@@ -250,6 +403,10 @@ public static class InventoryEndpoints
             InventoryRoutes.Spares,
             InventoryRoutes.Spare,
             InventoryRoutes.Use,
+            InventoryRoutes.Attachments,
+            InventoryRoutes.Attachment,
+            InventoryRoutes.AttachmentComplete,
+            InventoryRoutes.AttachmentUpload,
         }.Select(route => new TemplateMatcher(
             TemplateParser.Parse(
                 $"{ApiEndpoints.Prefix.TrimStart('/')}/{route}"

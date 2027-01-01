@@ -790,6 +790,19 @@ public sealed partial class LogbookApi
         MediaGrant grant,
         NoteAttachment file
     ) =>
+        ToResponse(
+            grant,
+            file,
+            media.SupportsBlockUpload,
+            mediaOptions.CurrentValue.BlockSizeBytes
+        );
+
+    internal static UploadGrantResponse ToResponse(
+        MediaGrant grant,
+        NoteAttachment file,
+        bool supportsBlockUpload,
+        int blockSizeBytes
+    ) =>
         new(
             grant.Url,
             "PUT",
@@ -799,8 +812,8 @@ public sealed partial class LogbookApi
                 ["x-ms-blob-type"] = "BlockBlob",
                 ["x-ms-blob-content-type"] = file.ContentType,
             },
-            media.SupportsBlockUpload,
-            mediaOptions.CurrentValue.BlockSizeBytes
+            supportsBlockUpload,
+            blockSizeBytes
         );
 
     // A note's files go with the note. The data is already gone, so a failure

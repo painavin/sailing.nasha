@@ -30,6 +30,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Options;
 using NashaLib.Common;
+using NashaLib.Inventory;
 using NashaLib.Settings;
 
 namespace NashaLib.Logbook;
@@ -43,6 +44,7 @@ public sealed class CleanPendingOptions
 
 internal sealed class CleanPendingCommand(
     ILogbookStore store,
+    IInventoryStore inventory,
     IMediaStore media,
     IAuditLog auditLog,
     INashaConsole console,
@@ -65,6 +67,11 @@ internal sealed class CleanPendingCommand(
     private sealed record Stale(
         string ProjectId,
         ProjectNote Note,
+        IReadOnlyList<NoteAttachment> Files
+    );
+
+    private sealed record StaleItem(
+        string SpareId,
         IReadOnlyList<NoteAttachment> Files
     );
 
@@ -134,17 +141,36 @@ internal sealed class CleanPendingCommand(
             return found.Error;
         }
 
-        int total = found.Value.Sum(entry => entry.Files.Count);
+        Result<IReadOnlyList<StaleItem>> foundItems = await FindItemsAsync(
+            options.VesselId,
+            cutoff,
+            cancellationToken
+        );
+        if (foundItems.IsFailure)
+        {
+            return foundItems.Error;
+        }
+
+        int total =
+            found.Value.Sum(entry => entry.Files.Count)
+            + foundItems.Value.Sum(entry => entry.Files.Count);
         await console.Out.WriteLineAsync(
             options.Apply ? "Clean-pending summary" : "Dry run summary"
         );
         await console.Out.WriteLineAsync(
-            $"  Pending uploads older than {mediaOptions.CurrentValue.StalePendingHours} hours: {total} on {found.Value.Count} note(s)"
+            $"  Pending uploads older than {mediaOptions.CurrentValue.StalePendingHours} hours: {total} on {found.Value.Count} note(s) and {foundItems.Value.Count} item(s)"
         );
         foreach (Stale entry in found.Value)
         {
             await console.Out.WriteLineAsync(
                 $"    project {entry.ProjectId} note {entry.Note.Id}: {entry.Files.Count}"
+            );
+        }
+
+        foreach (StaleItem entry in foundItems.Value)
+        {
+            await console.Out.WriteLineAsync(
+                $"    item {entry.SpareId}: {entry.Files.Count}"
             );
         }
 
@@ -159,6 +185,21 @@ internal sealed class CleanPendingCommand(
         foreach (Stale entry in found.Value)
         {
             Result removed = await RemoveAsync(
+                options.VesselId,
+                entry,
+                cutoff,
+                now,
+                cancellationToken
+            );
+            if (removed.IsFailure)
+            {
+                return removed.Error;
+            }
+        }
+
+        foreach (StaleItem entry in foundItems.Value)
+        {
+            Result removed = await RemoveItemFilesAsync(
                 options.VesselId,
                 entry,
                 cutoff,
@@ -325,5 +366,108 @@ internal sealed class CleanPendingCommand(
         }
 
         return Error.Conflict("The note kept changing; run it again.");
+    }
+
+    private async Task<Result<IReadOnlyList<StaleItem>>> FindItemsAsync(
+        string vesselId,
+        DateTimeOffset cutoff,
+        CancellationToken cancellationToken
+    )
+    {
+        List<StaleItem> found = new();
+        foreach (
+            Spare spare in await inventory.ListAsync(
+                vesselId,
+                cancellationToken
+            )
+        )
+        {
+            List<NoteAttachment> files = StaleFiles(spare, cutoff);
+            if (files.Count > 0)
+            {
+                found.Add(new StaleItem(spare.Id, files));
+            }
+        }
+
+        return found;
+    }
+
+    private static List<NoteAttachment> StaleFiles(
+        Spare spare,
+        DateTimeOffset cutoff
+    ) =>
+        [
+            .. spare.Attachments.Where(file =>
+                file.Status == NoteAttachmentStatus.Pending
+                && !NoteLinks.IsLink(file.Kind)
+                && (file.RequestedAt ?? spare.Stamp.CreatedAt) < cutoff
+            ),
+        ];
+
+    // The store re-reads a busy item itself; the attachments go from the item
+    // first, then their blobs.
+    private async Task<Result> RemoveItemFilesAsync(
+        string vesselId,
+        StaleItem entry,
+        DateTimeOffset cutoff,
+        DateTimeOffset now,
+        CancellationToken cancellationToken
+    )
+    {
+        List<NoteAttachment> removedFiles = [];
+        Result<Spare> updated = await inventory.UpdateAsync(
+            vesselId,
+            entry.SpareId,
+            current =>
+            {
+                removedFiles = StaleFiles(current, cutoff);
+                HashSet<string> staleIds = removedFiles
+                    .Select(file => file.Id)
+                    .ToHashSet(StringComparer.Ordinal);
+                return current with
+                {
+                    Attachments =
+                    [
+                        .. current.Attachments.Where(file =>
+                            !staleIds.Contains(file.Id)
+                        ),
+                    ],
+                };
+            },
+            cancellationToken
+        );
+        if (updated.IsFailure)
+        {
+            // The item went since the report: its files went with it.
+            return updated.Error.Kind == ErrorKind.NotFound
+                ? Result.Success()
+                : updated.Error;
+        }
+
+        foreach (NoteAttachment file in removedFiles)
+        {
+            await media.DeleteAsync(
+                InventoryMedia.BlobName(vesselId, entry.SpareId, file.Id),
+                cancellationToken
+            );
+        }
+
+        if (removedFiles.Count > 0)
+        {
+            await auditLog.AppendAsync(
+                new AuditEntry(
+                    now,
+                    ImportActor.Id,
+                    vesselId,
+                    AuditActions.InventoryAttachmentRemove,
+                    "spare",
+                    entry.SpareId,
+                    ["attachments"]
+                ),
+                cancellationToken
+            );
+        }
+
+        return Result.Success();
     }
 }

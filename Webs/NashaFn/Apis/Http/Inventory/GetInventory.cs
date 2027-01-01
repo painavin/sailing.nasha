@@ -52,6 +52,7 @@ public sealed class GetInventory(
                 vesselId,
                 request.Query[InventoryRoutes.ViewParameter],
                 request.Query[InventoryRoutes.QueryParameter],
+                request.Query[InventoryRoutes.KindParameter],
                 cancellationToken
             ),
             principal

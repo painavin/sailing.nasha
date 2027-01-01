@@ -159,6 +159,13 @@ internal sealed class CosmosInventoryStore(ILogbookDocuments documents)
             JsonSerializer.SerializeToNode(spare, _json) as JsonObject
             ?? throw new InvalidOperationException("A spare is an object.");
         document[CosmosDocumentMapping.IdProperty] = IdPrefix + spare.Id;
+
+        // Stored only for a Tool: an absent kind is a Spare.
+        if (spare.Kind == SpareKind.Spare)
+        {
+            document.Remove("kind");
+        }
+
         document[CosmosDocumentMapping.TypeProperty] = DocumentType;
         document[CosmosDocumentMapping.VesselIdProperty] = spare.VesselId;
         return document;

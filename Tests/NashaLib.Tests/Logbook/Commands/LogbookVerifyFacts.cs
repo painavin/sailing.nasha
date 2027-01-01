@@ -149,6 +149,49 @@ public class VerifyRulesFacts
         Assert.Equal(0, report.Problems);
     }
 
+    private static JsonObject Tool(object? purchasedAt, decimal paid = 40m) =>
+        new()
+        {
+            ["id"] = "spare:t1",
+            ["type"] = "spare",
+            ["vesselId"] = Vessels.Nasha,
+            ["kind"] = "Tool",
+            ["paid"] = paid,
+            ["purchasedAt"] = purchasedAt switch
+            {
+                long epoch => epoch,
+                string text => text,
+                _ => null,
+            },
+        };
+
+    [Fact]
+    public void AToolWithAPriceAndEpochMillisecondDateIsClean()
+    {
+        VerifyReport report = VerifyRules.Verify(Vessels.Nasha, [Tool(_stamp)]);
+
+        Assert.Equal(0, report.Problems);
+    }
+
+    [Fact]
+    public void Check7FlagsAToolPurchaseDateHeldAsIsoText() =>
+        Assert.Equal(1, Run(7, Tool("2026-11-01T09:00:00.000Z")).Problems);
+
+    [Theory]
+    [InlineData(-1)]
+    [InlineData(1000001)]
+    public void Check5FlagsAToolPriceOutOfRange(int paid) =>
+        Assert.Equal(1, Run(5, Tool(_stamp, paid)).Problems);
+
+    [Fact]
+    public void Check5FlagsAPriceOnAnItemThatIsNotATool()
+    {
+        JsonObject spare = Tool(_stamp);
+        spare.Remove("kind");
+
+        Assert.Equal(1, Run(5, spare).Problems);
+    }
+
     [Theory]
     [InlineData("InProgress")]
     [InlineData("Testing")]

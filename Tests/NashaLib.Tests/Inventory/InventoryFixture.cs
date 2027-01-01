@@ -22,6 +22,7 @@ using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using Microsoft.Extensions.Logging.Abstractions;
 using NashaApi.Apis;
 using NashaApi.Helpers;
 using NashaLib.Common;
@@ -116,6 +117,10 @@ internal sealed class InventoryFixture
             .CreateAsync(Seed(), CancellationToken.None)
             .GetAwaiter()
             .GetResult();
+        Media = new InMemoryMediaStore(
+            Clock,
+            new TestOptionsMonitor<MediaOptions>(MediaSettings)
+        );
         Api = new InventoryApi(
             Store,
             auditLog ?? Audit,
@@ -126,6 +131,7 @@ internal sealed class InventoryFixture
                     ["editor"]
                 ),
             ]),
+            new InventoryFiles(Media, NullLogger<InventoryFiles>.Instance),
             new RoleGuard(),
             new TestOptionsMonitor<LogbookOptions>(new LogbookOptions()),
             Clock
@@ -137,6 +143,10 @@ internal sealed class InventoryFixture
     public InMemoryAuditLog Audit { get; } = new();
 
     public FixedTimeProvider Clock { get; } = new(Now);
+
+    public MediaOptions MediaSettings { get; } = new();
+
+    public InMemoryMediaStore Media { get; }
 
     public InventoryApi Api { get; }
 

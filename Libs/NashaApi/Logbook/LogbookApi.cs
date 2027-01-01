@@ -723,7 +723,7 @@ public sealed partial class LogbookApi(
         };
     }
 
-    private static IReadOnlyList<NoteLinkInput?>? ToInputs(
+    internal static IReadOnlyList<NoteLinkInput?>? ToInputs(
         IReadOnlyList<NoteLinkRequest>? links
     ) =>
         links
@@ -771,7 +771,7 @@ public sealed partial class LogbookApi(
 
     // Caption goes to everyone who may see the attachment; Capture only to
     // Owner and Editors.
-    private static NoteAttachmentResponse ToResponse(
+    internal static NoteAttachmentResponse ToResponse(
         NoteAttachment attachment,
         IReadOnlySet<Role> roles
     ) =>

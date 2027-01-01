@@ -10,7 +10,7 @@
  *
  * Abstract
  *
- *      "NashaApp logbook clean-orphans": deletes media blobs that no note owns,
+ *      "NashaApp logbook clean-orphans": deletes media blobs that no note or inventory item owns,
  *      the files a failed or interrupted note delete left behind. A dry run
  *      unless --apply; stops and deletes nothing when the note list cannot be
  *      trusted. No timer does this: Navin runs it.
@@ -85,7 +85,7 @@ internal sealed class CleanOrphansCommand(
         };
         Command verb = new(
             VerbName,
-            "Remove photos and PDFs that no note owns (dry run unless --apply)."
+            "Remove photos and PDFs that no note or inventory item owns (dry run unless --apply)."
         )
         {
             apply,
@@ -153,7 +153,13 @@ internal sealed class CleanOrphansCommand(
             $"    note has no such attachment: {report.Count(OrphanReason.MissingAttachment)}"
         );
         await output.WriteLineAsync(
-            $"  Kept: {report.KeptLive} owned by a note, {report.KeptPending} pending upload, "
+            $"    item gone: {report.Count(OrphanReason.MissingItem)}"
+        );
+        await output.WriteLineAsync(
+            $"    item has no such attachment: {report.Count(OrphanReason.MissingItemAttachment)}"
+        );
+        await output.WriteLineAsync(
+            $"  Kept: {report.KeptLive} owned by a note or an item, {report.KeptPending} pending upload, "
                 + $"{report.KeptYoung} younger than {options.MinAgeHours} hours, {report.Unrecognised} with an unrecognised name"
         );
         foreach (OrphanBlob orphan in report.Orphans)

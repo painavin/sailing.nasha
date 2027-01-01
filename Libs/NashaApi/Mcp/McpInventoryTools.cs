@@ -41,7 +41,11 @@ public sealed class McpInventoryTools(InventoryApi inventoryApi)
                 + "fits, critical, toBuy, lowStock and the last 10 "
                 + "changes), the To buy list and the known locations. "
                 + "view is All (default), LowStock, ToBuy or "
-                + "RecentlyUsed; q searches the items. vesselId "
+                + "RecentlyUsed; q searches the items; kind is All "
+                + "(default), Spare or Tool. Each item has a kind; a "
+                + "Tool has no minimum, and the price (paid), the "
+                + "purchase date and toolsSpent are Money area, left "
+                + "out for anyone who may not read it. vesselId "
                 + "defaults to 'nasha'. Read only: it never changes "
                 + "stock."
         )
@@ -51,7 +55,8 @@ public sealed class McpInventoryTools(InventoryApi inventoryApi)
         CancellationToken cancellationToken,
         string? vesselId = null,
         string? view = null,
-        string? q = null
+        string? q = null,
+        string? kind = null
     ) =>
         McpToolCalls.AsCallerAsync(context, async principal =>
             McpToolResults.From(
@@ -60,6 +65,7 @@ public sealed class McpInventoryTools(InventoryApi inventoryApi)
                     vesselId ?? Vessels.Nasha,
                     view,
                     q,
+                    kind,
                     cancellationToken
                 )
             )

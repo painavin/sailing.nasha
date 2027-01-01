@@ -18,6 +18,8 @@
  *      Navin Pai
  *
  */
+using System;
+using System.Collections.Generic;
 using System.ComponentModel;
 using System.Threading;
 using System.Threading.Tasks;
@@ -25,6 +27,7 @@ using ModelContextProtocol.Protocol;
 using ModelContextProtocol.Server;
 using NashaApi.Apis;
 using NashaLib.Common;
+using NashaLib.Inventory;
 using Role = NashaLib.Common.Role;
 
 namespace NashaApi.Mcp;
@@ -44,7 +47,13 @@ public sealed class McpInventoryWriteTools(InventoryApi inventoryApi)
             "WRITES: adds a spare or supply item and returns it as JSON. "
                 + "onHand is the starting count (later counts change "
                 + "through update_spare_stock); toBuy puts it on the To "
-                + "buy list. Repeating the call adds another item. "
+                + "buy list. kind is Spare (default) or Tool: a Tool has "
+                + "no minimum (send 0) and is never critical; paid (the "
+                + "whole price) and purchasedAt are for a Tool only and "
+                + "Money area (refused without Money edit rights). links "
+                + "is a list of {url, title}; files go through "
+                + "create_attachment_upload. Repeating the call adds "
+                + "another item. "
                 + "vesselId defaults to 'nasha'."
         )
     ]
@@ -61,6 +70,10 @@ public sealed class McpInventoryWriteTools(InventoryApi inventoryApi)
         string? notes = null,
         bool critical = false,
         bool toBuy = false,
+        SpareKind? kind = null,
+        decimal? paid = null,
+        DateTimeOffset? purchasedAt = null,
+        IReadOnlyList<NoteLinkRequest>? links = null,
         string? vesselId = null
     ) =>
         McpToolCalls.AsCallerAsync(context, async principal =>
@@ -76,6 +89,10 @@ public sealed class McpInventoryWriteTools(InventoryApi inventoryApi)
                         Notes = notes,
                         Critical = critical,
                         ToBuy = toBuy,
+                        Kind = kind,
+                        Paid = paid,
+                        PurchasedAt = purchasedAt,
+                        Links = links,
                     },
                     cancellationToken
                 )
@@ -93,7 +110,13 @@ public sealed class McpInventoryWriteTools(InventoryApi inventoryApi)
         Description(
             "WRITES: replaces a spare's descriptive fields (name, "
                 + "category, minimum, location, part number, fits, notes, "
-                + "critical) and returns it as JSON. It never changes the "
+                + "critical, kind, paid, purchasedAt, links) and returns it "
+                + "as JSON. A Tool has no minimum (0), and paid and "
+                + "purchasedAt are Money area; omit them to keep the "
+                + "stored price and date, or send clearPrice true to remove "
+                + "both. Sending links replaces "
+                + "them (files stay); omit to keep them. It never "
+                + "changes the "
                 + "count or the To buy flag (update_spare_stock does). "
                 + "Send every field. vesselId defaults to 'nasha'."
         )
@@ -110,6 +133,11 @@ public sealed class McpInventoryWriteTools(InventoryApi inventoryApi)
         string? fits = null,
         string? notes = null,
         bool critical = false,
+        SpareKind? kind = null,
+        decimal? paid = null,
+        DateTimeOffset? purchasedAt = null,
+        bool clearPrice = false,
+        IReadOnlyList<NoteLinkRequest>? links = null,
         string? vesselId = null
     ) =>
         McpToolCalls.AsCallerAsync(context, async principal =>
@@ -125,6 +153,12 @@ public sealed class McpInventoryWriteTools(InventoryApi inventoryApi)
                         Fits = fits,
                         Notes = notes,
                         Critical = critical,
+                        Kind = kind,
+                        Paid = paid,
+                        PurchasedAt = purchasedAt,
+                        KeepPaid = paid is null && !clearPrice,
+                        KeepPurchasedAt = purchasedAt is null && !clearPrice,
+                        Links = links,
                     },
                     cancellationToken
                 )

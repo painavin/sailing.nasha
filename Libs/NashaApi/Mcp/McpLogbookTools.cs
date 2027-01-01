@@ -29,7 +29,10 @@ using Role = NashaLib.Common.Role;
 namespace NashaApi.Mcp;
 
 [McpServerToolType]
-public sealed class McpLogbookTools(LogbookApi logbookApi)
+public sealed class McpLogbookTools(
+    LogbookApi logbookApi,
+    InventoryMediaApi inventoryMediaApi
+)
 {
     [
         McpServerTool(Name = "list_projects", ReadOnly = true),
@@ -127,9 +130,10 @@ public sealed class McpLogbookTools(LogbookApi logbookApi)
         McpToolAccess(McpToolAreas.Connector, Role.Crew),
         Description(
             "A short-lived read-only link (url, expiresAt) to ONE "
-                + "attachment file of a note, as JSON. Fetch it yourself "
+                + "attachment file of a note (projectId and noteId) or of an "
+                + "inventory item (spareId), exactly one of the two, as JSON. Fetch it yourself "
                 + "(for example curl -o); it expires in minutes. Get the "
-                + "attachment id from list_project_notes. A note photo "
+                + "attachment id from list_project_notes or list_spares. A photo "
                 + "can carry GPS data (EXIF): never pass the link or the "
                 + "file on, post it or share it publicly. A file that is "
                 + "not Ready, a link, and a Money receipt you may not "
@@ -140,25 +144,48 @@ public sealed class McpLogbookTools(LogbookApi logbookApi)
     public Task<CallToolResult> GetAttachmentDownload(
         RequestContext<CallToolRequestParams> context,
         CancellationToken cancellationToken,
-        string projectId,
-        string noteId,
         string attachmentId,
+        string? projectId = null,
+        string? noteId = null,
+        string? spareId = null,
         string? vesselId = null
-    ) =>
-        McpToolCalls.AsCallerAsync(context, async principal =>
-            McpToolResults.From(
+    ) => McpToolCalls.AsCallerAsync(context, async principal =>
+        {
+            Error? refused = McpAttachmentOwner.Check(
+                projectId,
+                noteId,
+                spareId
+            );
+            if (refused is not null)
+            {
+                return McpToolResults.Failed(refused);
+            }
+
+            string vessel = vesselId ?? Vessels.Nasha;
+            if (spareId is not null)
+            {
+                return McpToolResults.From(
+                    await inventoryMediaApi.GetAttachmentReadAsync(
+                        principal,
+                        new SpareAttachmentRef(vessel, spareId, attachmentId),
+                        cancellationToken
+                    )
+                );
+            }
+
+            return McpToolResults.From(
                 await logbookApi.GetAttachmentReadAsync(
                     principal,
                     new AttachmentRef(
-                        vesselId ?? Vessels.Nasha,
-                        projectId,
-                        noteId,
+                        vessel,
+                        projectId!,
+                        noteId!,
                         attachmentId
                     ),
                     cancellationToken
                 )
-            )
-        );
+            );
+        });
 
     [
         McpServerTool(Name = "get_logbook_dashboard", ReadOnly = true),

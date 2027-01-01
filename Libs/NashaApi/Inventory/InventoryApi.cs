@@ -15,7 +15,8 @@
  *      The five inventory operations, independent of the host. Each checks the
  *      vessel and the Logbook area (Crew, Lookout, Editor and Owner read;
  *      Editor and Owner add, edit, delete and change a count), calls
- *      IInventoryStore, then appends to IAuditLog once after the write. Every refusal is a 404.
+ *      IInventoryStore, then appends to IAuditLog once after the write. Every
+ *      refusal is a 404. A Tool's price and date are Money-area data.
  *
  * Author
  *
@@ -40,6 +41,7 @@ public sealed class InventoryApi(
     IInventoryStore store,
     IAuditLog auditLog,
     IPeopleDirectory directory,
+    InventoryFiles files,
     RoleGuard roleGuard,
     IOptionsMonitor<LogbookOptions> options,
     TimeProvider timeProvider
@@ -84,11 +86,22 @@ public sealed class InventoryApi(
         return area.IsSuccess ? Result.Success() : NoSuchVessel();
     }
 
+    public Task<Result<InventoryResponse>> ListAsync(
+        NashaPrincipal principal,
+        string vesselId,
+        string? view,
+        string? query,
+        CancellationToken cancellationToken
+    ) => ListAsync(principal, vesselId, view, query, null, cancellationToken);
+
+    // `kind` (All, Spare or Tool) narrows the list, the counts and the To buy
+    // panel; Tools spent is over every Tool.
     public async Task<Result<InventoryResponse>> ListAsync(
         NashaPrincipal principal,
         string vesselId,
         string? view,
         string? query,
+        string? kind,
         CancellationToken cancellationToken
     )
     {
@@ -106,14 +119,22 @@ public sealed class InventoryApi(
             );
         }
 
+        if (!TryParseKind(kind, out SpareKindFilter kindFilter))
+        {
+            return Error.Validation(
+                InventoryRoutes.KindParameter,
+                "The kind must be All, Spare or Tool."
+            );
+        }
+
+        IReadOnlySet<Role> roles = roleGuard.GetEffectiveRoles(principal);
         IReadOnlyList<Spare> spares = await store.ListAsync(
             vesselId,
             cancellationToken
         );
         SparePage page = SpareRules.Page(
             spares,
-            parsed,
-            query,
+            new SpareFilter(parsed, query) { Kind = kindFilter },
             timeProvider.GetUtcNow()
         );
         LogbookPeople people = await PeopleAsync(cancellationToken);
@@ -124,10 +145,17 @@ public sealed class InventoryApi(
                 page.ToBuy,
                 page.RecentlyUsed
             ),
-            page.Items.Select(spare => ToResponse(spare, people)).ToList(),
-            page.ToBuyPanel.Select(spare => ToResponse(spare, people)).ToList(),
+            page.Items.Select(spare => ToResponse(spare, roles, people))
+                .ToList(),
+            page.ToBuyPanel.Select(spare => ToResponse(spare, roles, people))
+                .ToList(),
             page.Locations
-        );
+        )
+        {
+            ToolsSpent = AreaRules.CanRead(roles, Area.Money)
+                ? SpareRules.ToolsSpent(spares)
+                : null,
+        };
     }
 
     public async Task<Result<SpareResponse>> CreateAsync(
@@ -148,6 +176,25 @@ public sealed class InventoryApi(
             return MissingBody();
         }
 
+        IReadOnlySet<Role> roles = roleGuard.GetEffectiveRoles(principal);
+        Result money = LogbookRules.CheckMoneyEdit(
+            request.Paid is not null || request.PurchasedAt is not null,
+            roles
+        );
+        if (money.IsFailure)
+        {
+            return money.Error;
+        }
+
+        Result<IReadOnlyList<NoteAttachment>> links = NoteLinks.Build(
+            LogbookApi.ToInputs(request.Links),
+            otherAttachments: 0
+        );
+        if (links.IsFailure)
+        {
+            return links.Error;
+        }
+
         DateTimeOffset now = timeProvider.GetUtcNow();
         string actor = Actor(principal);
         Spare spare = new(
@@ -166,6 +213,10 @@ public sealed class InventoryApi(
             Notes = Text(request.Notes),
             Critical = request.Critical,
             ToBuy = request.ToBuy,
+            Kind = request.Kind ?? SpareKind.Spare,
+            Paid = request.Paid,
+            PurchasedAt = request.PurchasedAt,
+            Attachments = links.Value,
         };
         Result valid = SpareRules.Validate(spare, Settings.EffectiveCategories);
         if (valid.IsFailure)
@@ -190,10 +241,14 @@ public sealed class InventoryApi(
                 AuditActions.InventoryCreate,
                 SpareTarget,
                 spare.Id,
-                ["name", "category", "onHand", "minimum"]
+                CreatedFields(request)
             )
         );
-        return ToResponse(created.Value, await PeopleAsync(cancellationToken));
+        return ToResponse(
+            created.Value,
+            roles,
+            await PeopleAsync(cancellationToken)
+        );
     }
 
     public async Task<Result<SpareResponse>> UpdateAsync(
@@ -215,6 +270,17 @@ public sealed class InventoryApi(
             return MissingBody();
         }
 
+        IReadOnlySet<Role> roles = roleGuard.GetEffectiveRoles(principal);
+        bool carriesMoney =
+            request.Paid is not null || request.PurchasedAt is not null;
+        Result money = LogbookRules.CheckMoneyEdit(carriesMoney, roles);
+        if (money.IsFailure)
+        {
+            return money.Error;
+        }
+
+        // Someone who cannot edit Money keeps the stored price and date.
+        bool canEditMoney = AreaRules.CanEdit(roles, Area.Money);
         DateTimeOffset now = timeProvider.GetUtcNow();
         string actor = Actor(principal);
         IReadOnlyList<string> categories = Settings.EffectiveCategories;
@@ -225,8 +291,39 @@ public sealed class InventoryApi(
             current =>
             {
                 before = current;
+                IReadOnlyList<NoteAttachment> attachments = current.Attachments;
+                if (request.Links is not null)
+                {
+                    List<NoteAttachment> files = current
+                        .Attachments.Where(attachment =>
+                            !NoteLinks.IsLink(attachment.Kind)
+                        )
+                        .ToList();
+                    Result<IReadOnlyList<NoteAttachment>> links =
+                        NoteLinks.Build(
+                            LogbookApi.ToInputs(request.Links),
+                            files.Count
+                        );
+                    if (links.IsFailure)
+                    {
+                        return links.Error;
+                    }
+
+                    attachments = [.. files, .. links.Value];
+                }
+
                 Spare next = current with
                 {
+                    Kind = request.Kind ?? current.Kind,
+                    Paid =
+                        canEditMoney && !request.KeepPaid
+                            ? request.Paid
+                            : current.Paid,
+                    PurchasedAt =
+                        canEditMoney && !request.KeepPurchasedAt
+                            ? request.PurchasedAt
+                            : current.PurchasedAt,
+                    Attachments = attachments,
                     Name = request.Name?.Trim() ?? string.Empty,
                     Category = request.Category,
                     Minimum = request.Minimum,
@@ -262,7 +359,11 @@ public sealed class InventoryApi(
                 ChangedFields(before, updated.Value)
             )
         );
-        return ToResponse(updated.Value, await PeopleAsync(cancellationToken));
+        return ToResponse(
+            updated.Value,
+            roles,
+            await PeopleAsync(cancellationToken)
+        );
     }
 
     public async Task<Result> DeleteAsync(
@@ -288,6 +389,7 @@ public sealed class InventoryApi(
             return deleted;
         }
 
+        await files.DeleteAsync(vesselId, spareId, cancellationToken);
         await AppendAuditAsync(
             new AuditEntry(
                 timeProvider.GetUtcNow(),
@@ -363,8 +465,20 @@ public sealed class InventoryApi(
                 fields
             )
         );
-        return ToResponse(updated.Value, await PeopleAsync(cancellationToken));
+        return ToResponse(
+            updated.Value,
+            roleGuard.GetEffectiveRoles(principal),
+            await PeopleAsync(cancellationToken)
+        );
     }
+
+    // The one place a stored spare becomes a response; the file routes
+    // (InventoryMediaApi) call it with the caller's roles.
+    public async Task<SpareResponse> ToResponseAsync(
+        Spare spare,
+        IReadOnlySet<Role> roles,
+        CancellationToken cancellationToken
+    ) => ToResponse(spare, roles, await PeopleAsync(cancellationToken));
 
     private LogbookOptions Settings => options.CurrentValue;
 
@@ -380,6 +494,7 @@ public sealed class InventoryApi(
 
     private static SpareResponse ToResponse(
         Spare spare,
+        IReadOnlySet<Role> roles,
         LogbookPeople people
     ) =>
         new(
@@ -406,7 +521,44 @@ public sealed class InventoryApi(
             Fits = spare.Fits,
             Notes = spare.Notes,
             LastUsedAt = spare.LastUsedAt,
+            Kind = spare.Kind,
+            Paid = AreaRules.CanRead(roles, Area.Money) ? spare.Paid : null,
+            PurchasedAt = AreaRules.CanRead(roles, Area.Money)
+                ? spare.PurchasedAt
+                : null,
+            Attachments = VisibleAttachments(spare, roles)
+                .Select(attachment => LogbookApi.ToResponse(attachment, roles))
+                .ToList(),
         };
+
+    // A receipt only for those who can read Money.
+    private static IEnumerable<NoteAttachment> VisibleAttachments(
+        Spare spare,
+        IReadOnlySet<Role> roles
+    ) =>
+        AreaRules.CanRead(roles, Area.Money)
+            ? spare.Attachments
+            : spare.Attachments.Where(attachment => !attachment.IsMoney);
+
+    private static bool TryParseKind(string? kind, out SpareKindFilter parsed)
+    {
+        parsed = SpareKindFilter.All;
+        return string.IsNullOrEmpty(kind)
+            || (
+                Enum.TryParse(kind, ignoreCase: true, out parsed)
+                && Enum.IsDefined(parsed)
+            );
+    }
+
+    private static List<string> CreatedFields(CreateSpareRequest request)
+    {
+        List<string> fields = ["name", "category", "onHand", "minimum"];
+        Add(fields, "kind", request.Kind is not null);
+        Add(fields, "paid", request.Paid is not null);
+        Add(fields, "purchasedAt", request.PurchasedAt is not null);
+        Add(fields, "links", request.Links is { Count: > 0 });
+        return fields;
+    }
 
     private static bool TryParseView(string? view, out SpareView parsed)
     {
@@ -435,8 +587,17 @@ public sealed class InventoryApi(
         Add(fields, "fits", before.Fits != after.Fits);
         Add(fields, "notes", before.Notes != after.Notes);
         Add(fields, "critical", before.Critical != after.Critical);
+        Add(fields, "kind", before.Kind != after.Kind);
+        Add(fields, "paid", before.Paid != after.Paid);
+        Add(fields, "purchasedAt", before.PurchasedAt != after.PurchasedAt);
+        Add(fields, "links", !LinksOf(before).SequenceEqual(LinksOf(after)));
         return fields;
     }
+
+    private static IEnumerable<NoteAttachment> LinksOf(Spare spare) =>
+        spare.Attachments.Where(attachment =>
+            NoteLinks.IsLink(attachment.Kind)
+        );
 
     private static void Add(List<string> fields, string name, bool changed)
     {

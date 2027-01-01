@@ -22,6 +22,7 @@ import {
   changeText,
   createBodyFrom,
   emptySpareForm,
+  parsePaid,
   shortBy,
   sortSpares,
   spareFormFrom,
@@ -29,7 +30,7 @@ import {
   validateSpare,
   wholeCount,
 } from '@site/components/inventory/inventory-rules';
-import { FILTER, FLAGGED, IMPELLER, spare } from './inventory-fixtures';
+import { DRILL, FILTER, FLAGGED, IMPELLER, spare } from './inventory-fixtures';
 
 describe('sortSpares', () => {
   const by = { key: 'name' as const, descending: false };
@@ -106,10 +107,102 @@ describe('validateSpare', () => {
   });
 });
 
+describe('parsePaid', () => {
+  it('takes 0 to the limit with at most two decimals', () => {
+    expect(parsePaid('0')).toBe(0);
+    expect(parsePaid('1,000,000')).toBe(1_000_000);
+    expect(parsePaid(' 12.5 ')).toBe(12.5);
+    expect(parsePaid('1000000.01')).toBeNull();
+    expect(parsePaid('1.234')).toBeNull();
+    expect(parsePaid('-1')).toBeNull();
+    expect(parsePaid('abc')).toBeNull();
+  });
+});
+
+describe('a Tool', () => {
+  const money = { timeZone: 'UTC', canSeeMoney: true };
+  const toolForm = (over = {}) => ({
+    ...emptySpareForm('Engines'),
+    kind: 'Tool' as const,
+    name: 'Saw',
+    ...over,
+  });
+
+  it('needs no minimum, and a price only when one is typed', () => {
+    const form = toolForm({ minimum: 'many' });
+    expect(validateSpare(form, true, true)).toEqual({});
+    expect(
+      validateSpare({ ...form, paid: '' }, true, true).paid,
+    ).toBeUndefined();
+    expect(
+      validateSpare({ ...form, paid: '1.234' }, true, true).paid,
+    ).toBeDefined();
+    expect(
+      validateSpare({ ...form, paid: '1000001' }, true, true).paid,
+    ).toBeDefined();
+  });
+
+  it('does not check the price of someone who cannot see it', () => {
+    expect(validateSpare(toolForm({ paid: 'x' }), true, false)).toEqual({});
+  });
+
+  it('sends Minimum 0 and Critical false, and the price and date', () => {
+    const body = updateBodyFrom(
+      toolForm({
+        minimum: '5',
+        critical: true,
+        paid: '129.99',
+        purchasedAt: '2026-11-03',
+      }),
+      money,
+    );
+    expect(body).toMatchObject({
+      kind: 'Tool',
+      minimum: 0,
+      critical: false,
+      paid: 129.99,
+    });
+    expect(body.purchasedAt).toMatch(/^2026-11-03T/);
+  });
+
+  it('sends a cleared price as null, and nothing for a non-Money reader', () => {
+    expect(updateBodyFrom(toolForm(), money)).toMatchObject({
+      paid: null,
+      purchasedAt: null,
+    });
+    const crewLike = updateBodyFrom(toolForm({ paid: '5' }), {
+      timeZone: 'UTC',
+      canSeeMoney: false,
+    });
+    expect(crewLike).not.toHaveProperty('paid');
+    expect(crewLike).not.toHaveProperty('purchasedAt');
+  });
+
+  it('sends no price for a Spare even if one was typed', () => {
+    const body = updateBodyFrom(
+      { ...emptySpareForm('Engines'), name: 'Rope', paid: '9' },
+      money,
+    );
+    expect(body.kind).toBe('Spare');
+    expect(body).not.toHaveProperty('paid');
+  });
+
+  it('fills the form from the item, the date in boat time', () => {
+    const form = spareFormFrom(DRILL, 'America/New_York');
+    expect(form).toMatchObject({
+      kind: 'Tool',
+      paid: '129.99',
+      purchasedAt: '2026-11-03',
+    });
+  });
+});
+
 describe('request bodies', () => {
+  const plain = { timeZone: 'UTC', canSeeMoney: false };
+
   it('leaves out empty optional fields and never sends On hand on edit', () => {
-    const form = spareFormFrom(IMPELLER);
-    const edit = updateBodyFrom({ ...form, notes: ' ' });
+    const form = spareFormFrom(IMPELLER, 'UTC');
+    const edit = updateBodyFrom({ ...form, notes: ' ' }, plain);
     expect(edit).not.toHaveProperty('onHand');
     expect(edit).not.toHaveProperty('notes');
     expect(edit).toMatchObject({ name: 'Impeller', critical: true });
@@ -117,14 +210,15 @@ describe('request bodies', () => {
 
   it('sets toBuy only for Add by hand', () => {
     const form = { ...emptySpareForm('Engines'), name: 'Rope', onHand: '3' };
-    expect(createBodyFrom(form, false)).toEqual({
+    expect(createBodyFrom(form, false, plain)).toEqual({
       name: 'Rope',
       category: 'Engines',
+      kind: 'Spare',
       minimum: 0,
       critical: false,
       onHand: 3,
     });
-    expect(createBodyFrom(form, true).toBuy).toBe(true);
+    expect(createBodyFrom(form, true, plain).toBuy).toBe(true);
   });
 });
 

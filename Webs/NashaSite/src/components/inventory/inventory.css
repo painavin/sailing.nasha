@@ -166,22 +166,6 @@
   }
 }
 
-.inv-head-spacer {
-  visibility: hidden;
-}
-.inv-head-spacer span {
-  display: inline-flex;
-  align-items: center;
-  min-height: 2.75rem;
-  padding: 0 1rem;
-  font-weight: 600;
-}
-@media (max-width: 640px) {
-  .inv-head-spacer {
-    display: none;
-  }
-}
-
 .inv-details {
   display: grid;
   gap: 0.4rem;
@@ -193,4 +177,71 @@
 }
 .inv-details dd {
   margin: 0;
+}
+
+/* The All / Spares / Tools switch, on the tab row at the right. */
+.inv-kinds {
+  flex: none;
+}
+.inv-kind-tag {
+  display: inline-block;
+  margin-left: 0.5rem;
+  padding: 0 0.45rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  border: 1px solid var(--lb-control-line);
+  color: var(--nasha-ink);
+}
+.inv-spent {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin: 0.75rem 0 0;
+}
+.inv-spent-l {
+  color: var(--nasha-ink-muted);
+  font-size: 0.875rem;
+}
+
+/* The dialog: the kind choice, the locked form and the Files area. */
+.inv-kind {
+  justify-self: start;
+  max-width: 100%;
+}
+.inv-lock {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.inv-files {
+  display: grid;
+  gap: 0.5rem;
+  min-width: 0;
+}
+.inv-files .lb-attach-row {
+  align-items: center;
+  justify-content: space-between;
+}
+.inv-files .lb-attach-row h3 {
+  margin: 0;
+}
+.inv-files .lb-attach-wrap {
+  margin-left: 0;
+}
+/* Files as cards, two to a row and one on a phone, as a note's are. */
+.inv-files .lb-att-list {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+}
+@media (max-width: 30rem) {
+  .inv-files .lb-att-list {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+/* A link has two fields: it takes the whole row. */
+.inv-files .lb-att[data-kind='link'] {
+  grid-column: 1 / -1;
 }

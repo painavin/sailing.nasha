@@ -22,12 +22,7 @@
  */
 // The browser pieces (XMLHttpRequest, the Azure SDK) are passed in, so this
 // module is plain and tested without a network.
-import type {
-  ApiFailure,
-  ApiResult,
-  Attachment,
-  Note,
-} from '../data/logbook-api';
+import type { ApiFailure, ApiResult, Attachment } from '../data/logbook-api';
 import { toNumber } from '../data/logbook-api';
 import {
   errorNameOf,
@@ -48,7 +43,8 @@ export interface UploadGrant {
 export interface UploadSlot {
   attachment: Attachment;
   upload: UploadGrant;
-  noteEtag: string;
+  // Sent for a note only; an inventory item has no etag.
+  noteEtag?: string;
 }
 
 export interface UploadRequest {
@@ -88,7 +84,8 @@ export interface BlockTarget {
 export interface UploadApi {
   requestUpload: (body: UploadRequest) => Promise<ApiResult<UploadSlot>>;
   renewUpload: (attachmentId: string) => Promise<ApiResult<UploadSlot>>;
-  completeUpload: (attachmentId: string) => Promise<ApiResult<Note>>;
+  // The owner's record after the file is ready (a note or an inventory item).
+  completeUpload: (attachmentId: string) => Promise<ApiResult<unknown>>;
   // Clears a slot that will not be used; the answer doesn't matter (the server
   // may already have removed it).
   discardUpload: (attachmentId: string) => Promise<unknown>;
@@ -179,7 +176,7 @@ export const newResume = (): UploadResume => ({
 });
 
 export type UploadOutcome =
-  { ok: true; note: Note } | { ok: false; message: string };
+  { ok: true; note: unknown } | { ok: false; message: string };
 
 export const BLOCK_TRIES = 4;
 // A link with less than this left is renewed before it is used.
@@ -291,9 +288,9 @@ function failureBase(failure: ApiFailure): string {
     case 'forbidden':
       return 'Your account can’t add files. Editors and the Owner can.';
     case 'notFound':
-      return 'The note is no longer in the logbook, so the file couldn’t be added.';
+      return 'This is no longer in the logbook or inventory, so the file couldn’t be added.';
     case 'conflict':
-      return 'Someone changed the note at the same moment. Press Try again.';
+      return 'Someone changed this at the same moment. Press Try again.';
     case 'failed':
       return failure.status === 0
         ? 'The logbook couldn’t be reached. Check the connection, then press Try again.'

@@ -254,7 +254,29 @@ public static class LogbookRules
             errors.Add("cost", "The cost can't be negative.");
         }
 
-        IReadOnlyList<NoteAttachment> attachments = note.Attachments ?? [];
+        AddAttachmentErrors(errors, note.Attachments ?? []);
+
+        return errors.ToResult();
+    }
+
+    // The note's attachment rules for any owner of files (an inventory item
+    // too): the count, the stored size and each record.
+    public static Result ValidateAttachments(
+        IReadOnlyList<NoteAttachment> attachments
+    )
+    {
+        ArgumentNullException.ThrowIfNull(attachments);
+
+        FieldErrors errors = new();
+        AddAttachmentErrors(errors, attachments);
+        return errors.ToResult();
+    }
+
+    private static void AddAttachmentErrors(
+        FieldErrors errors,
+        IReadOnlyList<NoteAttachment> attachments
+    )
+    {
         if (attachments.Count > LogbookLimits.MaxAttachmentsPerNote)
         {
             errors.Add(
@@ -286,8 +308,6 @@ public static class LogbookRules
                 errors.Add($"attachments[{attachmentIdx}]", problem);
             }
         }
-
-        return errors.ToResult();
     }
 
     // No text (blank counts) and no attachment of any kind: such a note is

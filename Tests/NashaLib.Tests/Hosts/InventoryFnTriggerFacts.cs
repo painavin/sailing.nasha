@@ -114,6 +114,9 @@ public class InventoryFnTriggerFacts
                     ) == true
             )
             .Select(type => type.Name)
+            .Where(name =>
+                !name.Contains("Attachment", StringComparison.Ordinal)
+            )
             .Order(StringComparer.Ordinal)
             .ToArray();
 

@@ -24,6 +24,7 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using NashaLib.Common;
+using NashaLib.Logbook;
 
 namespace NashaLib.Inventory;
 
@@ -38,13 +39,22 @@ public sealed record SparePage(
     IReadOnlyList<string> Locations
 );
 
+// The list's filters: the card, the search text and the kind switch.
+public sealed record SpareFilter(SpareView View, string? Query)
+{
+    public SpareKindFilter Kind { get; init; }
+}
+
 public static class SpareRules
 {
-    // Exactly at the minimum is not low; a minimum of 0 is never low.
+    // Exactly at the minimum is not low; a minimum of 0 is never low, and a
+    // Tool is never low.
     public static bool IsLow(Spare spare)
     {
         ArgumentNullException.ThrowIfNull(spare);
-        return spare.Minimum > 0 && spare.OnHand < spare.Minimum;
+        return spare.Kind == SpareKind.Spare
+            && spare.Minimum > 0
+            && spare.OnHand < spare.Minimum;
     }
 
     public static bool IsToBuy(Spare spare) => spare.ToBuy || IsLow(spare);
@@ -52,7 +62,8 @@ public static class SpareRules
     public static bool IsRecentlyUsed(Spare spare, DateTimeOffset now)
     {
         ArgumentNullException.ThrowIfNull(spare);
-        return spare.LastUsedAt is { } usedAt
+        return spare.Kind == SpareKind.Spare
+            && spare.LastUsedAt is { } usedAt
             && now - usedAt <= TimeSpan.FromDays(SpareLimits.RecentlyUsedDays);
     }
 
@@ -87,23 +98,55 @@ public static class SpareRules
             );
     }
 
+    public static bool InKind(Spare spare, SpareKindFilter kind) =>
+        kind switch
+        {
+            SpareKindFilter.Spare => spare.Kind == SpareKind.Spare,
+            SpareKindFilter.Tool => spare.Kind == SpareKind.Tool,
+            _ => true,
+        };
+
+    // Sum of every Tool's price; null when no Tool has one.
+    public static decimal? ToolsSpent(IReadOnlyList<Spare> spares)
+    {
+        ArgumentNullException.ThrowIfNull(spares);
+        List<decimal> prices = spares
+            .Where(spare => spare.Kind == SpareKind.Tool)
+            .Select(spare => spare.Paid)
+            .OfType<decimal>()
+            .ToList();
+        return prices.Count == 0 ? null : prices.Sum();
+    }
+
     public static SparePage Page(
         IReadOnlyList<Spare> spares,
         SpareView view,
         string? query,
         DateTimeOffset now
+    ) => Page(spares, new SpareFilter(view, query), now);
+
+    // The kind narrows the list, the counts and the To buy panel alike;
+    // locations stay those of every item.
+    public static SparePage Page(
+        IReadOnlyList<Spare> spares,
+        SpareFilter filter,
+        DateTimeOffset now
     )
     {
         ArgumentNullException.ThrowIfNull(spares);
-        List<Spare> sorted = spares
+        ArgumentNullException.ThrowIfNull(filter);
+        SpareView view = filter.View;
+        string? query = filter.Query;
+        List<Spare> all = spares
             .OrderBy(spare => spare.Name, StringComparer.OrdinalIgnoreCase)
             .ThenBy(spare => spare.Id, StringComparer.Ordinal)
+            .ToList();
+        List<Spare> sorted = all.Where(spare => InKind(spare, filter.Kind))
             .ToList();
         List<Spare> items = sorted
             .Where(spare => InView(spare, view, now) && Matches(spare, query))
             .ToList();
-        List<string> locations = sorted
-            .Select(spare => spare.Location)
+        List<string> locations = all.Select(spare => spare.Location)
             .OfType<string>()
             .Where(location => location.Length > 0)
             .Distinct(StringComparer.OrdinalIgnoreCase)
@@ -233,7 +276,62 @@ public static class SpareRules
         TooLong(errors, "notes", spare.Notes, SpareLimits.MaxNotes);
         Quantity(errors, "onHand", spare.OnHand);
         Quantity(errors, "minimum", spare.Minimum);
+        KindRules(errors, spare);
+        Result files = LogbookRules.ValidateAttachments(spare.Attachments);
+        if (files.IsFailure)
+        {
+            errors["attachments"] = [files.Error.Message];
+        }
+
         return errors.Count == 0 ? Result.Success() : Error.Validation(errors);
+    }
+
+    // A Tool has no minimum and is not critical; only a Tool has a price.
+    private static void KindRules(
+        Dictionary<string, string[]> errors,
+        Spare spare
+    )
+    {
+        if (spare.Kind == SpareKind.Tool)
+        {
+            if (spare.Minimum != 0)
+            {
+                errors["minimum"] = ["A tool has no minimum: use 0."];
+            }
+
+            if (spare.Critical)
+            {
+                errors["critical"] = ["A tool cannot be a critical spare."];
+            }
+
+            if (
+                spare.Paid is { } paid
+                && (
+                    paid < 0
+                    || paid > SpareLimits.MaxPaid
+                    || decimal.Round(paid, 2) != paid
+                )
+            )
+            {
+                errors["paid"] =
+                [
+                    "The price must be from 0 to "
+                        + $"{SpareLimits.MaxPaid}, with two decimals at most.",
+                ];
+            }
+
+            return;
+        }
+
+        if (spare.Paid is not null)
+        {
+            errors["paid"] = ["Only a tool has a price."];
+        }
+
+        if (spare.PurchasedAt is not null)
+        {
+            errors["purchasedAt"] = ["Only a tool has a purchase date."];
+        }
     }
 
     private static void TooLong(

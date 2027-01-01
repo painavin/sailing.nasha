@@ -184,6 +184,16 @@ public static class AuditActions
 
     public const string InventoryUse = "inventory.use";
 
+    // An item's photos and PDFs, as a note's.
+    public const string InventoryAttachmentAdd = "inventory.attachment.add";
+
+    public const string InventoryAttachmentRenew = "inventory.attachment.renew";
+
+    public const string InventoryAttachmentReady = "inventory.attachment.ready";
+
+    public const string InventoryAttachmentRemove =
+        "inventory.attachment.remove";
+
     // A person document deleted by logbook reassign-person --retire-from.
     public const string PersonRetire = "person.retire";
 

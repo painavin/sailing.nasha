@@ -1,6 +1,6 @@
 # Logbook maintenance verbs
 
-> Last updated: 2026-12-31 (the guide is now only the `logbook` verbs `carry-over-costs`, `migrate-statuses`, `verify`, `clean-pending`, `reassign-person`, `retire-person` and `people`, each with its own section).
+> Last updated: 2027-01-01 (clean-pending also removes stale Pending uploads on inventory items). Earlier: 2026-12-31 (the guide is now only the `logbook` verbs `carry-over-costs`, `migrate-statuses`, `verify`, `clean-pending`, `reassign-person`, `retire-person` and `people`, each with its own section).
 > Part of project tracking ([architecture §8](../architecture/logbook/logbook.md)).
 > Code: `Libs/NashaLib/Logbook/Commands/`.
 
@@ -149,7 +149,7 @@ dotnet run --project Apps/NashaApp -- logbook verify --env prod
 
 ## Cleaning unfinished uploads (`logbook clean-pending`)
 
-Photos and PDFs on notes are uploaded straight to blob storage after the API creates the attachment as `Pending`.
+Photos and PDFs on notes (and on inventory items, which work the same way) are uploaded straight to blob storage after the API creates the attachment as `Pending`.
 An upload that was asked for and never completed (a closed tab, a lost connection) stays `Pending` and may leave a blob behind.
 This verb finds them and removes them; it is the only thing that does (no timer).
 Code: `Libs/NashaLib/Logbook/Commands/CleanPendingCommand.cs`.
@@ -158,8 +158,8 @@ Code: `Libs/NashaLib/Logbook/Commands/CleanPendingCommand.cs`.
 NashaApp logbook clean-pending [--apply] [--vessel nasha] [--env local|test|prod]
 ```
 
-A **dry run unless `--apply`**: it lists, per note, how many Pending files are older than the stale age (`StalePendingHours`, [storage §2](../architecture/common/storage.md#2-blob-storage-svnashastorage-keys-disabled-entra-only)) and changes nothing.
-With `--apply` it removes each such attachment from its note (an optimistic write, re-read and tried again up to three times) and then deletes its blob, writes one audit entry per note (`note.attachment.remove`, field `attachments`) and prints how many it removed.
+A **dry run unless `--apply`**: it lists, per note and per inventory item, how many Pending files are older than the stale age (`StalePendingHours`, [storage §2](../architecture/common/storage.md#2-blob-storage-svnashastorage-keys-disabled-entra-only)) and changes nothing.
+With `--apply` it removes each such attachment from its note (an optimistic write, re-read and tried again up to three times; an item is rewritten through the inventory store, which re-reads it itself) and then deletes its blob, writes one audit entry per note (`note.attachment.remove`, field `attachments`) and per item (`inventory.attachment.remove`, field `attachments`) and prints how many it removed.
 
 A newer Pending upload (one still being finished), a `Ready` file and a link are never touched, and a rerun finds nothing.
 On `--env prod` it needs the usual `prod` confirmation and the owner-identity check, because `--apply` writes.

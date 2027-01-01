@@ -191,7 +191,9 @@ internal sealed class VerifyCommand(
             : scan.Value.Orphans.Count == 0
                 ? $"  [OK]      Orphan media files: none among {scan.Value.Scanned} file(s)"
             : $"  [INFO]    Orphan media files: {scan.Value.Orphans.Count} ({scan.Value.Count(OrphanReason.MissingNote)} note gone, "
-                + $"{scan.Value.Count(OrphanReason.MissingAttachment)} no such attachment), {scan.Value.OrphanBytes} bytes; run logbook clean-orphans"
+                + $"{scan.Value.Count(OrphanReason.MissingAttachment)} no such attachment, "
+                + $"{scan.Value.Count(OrphanReason.MissingItem)} item gone, "
+                + $"{scan.Value.Count(OrphanReason.MissingItemAttachment)} no such item attachment), {scan.Value.OrphanBytes} bytes; run logbook clean-orphans"
         );
         return false;
     }

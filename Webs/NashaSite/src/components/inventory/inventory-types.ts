@@ -38,6 +38,9 @@ type NarrowValue<V> = [number] extends [Exclude<V, null | undefined>]
 
 export type InventoryView = 'All' | 'LowStock' | 'ToBuy' | 'RecentlyUsed';
 
+export type KindFilter = 'All' | 'Spare' | 'Tool';
+export type SpareKind = NonNullable<Schemas['SpareResponse']['kind']>;
+
 export type SpareChange = Narrow<Schemas['SpareChangeResponse']>;
 export type Spare = Narrow<Schemas['SpareResponse']>;
 export type InventoryCounts = Narrow<Schemas['InventoryCounts']>;
@@ -45,3 +48,4 @@ export type InventoryAnswer = Narrow<Schemas['InventoryResponse']>;
 export type CreateSpareBody = Narrow<Schemas['CreateSpareRequest']>;
 export type UpdateSpareBody = Narrow<Schemas['UpdateSpareRequest']>;
 export type UseSpareBody = Narrow<Schemas['UseSpareRequest']>;
+export type LinkBody = Schemas['NoteLinkRequest'];

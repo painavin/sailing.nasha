@@ -1,7 +1,7 @@
 # SV Nasha — Site design
 
 > Feature: [Brand and themes](../../features.md#brand-and-themes), [Tabs and header](../../features.md#tabs-and-header), [Landing page and Our Story](../../features.md#landing-page-and-our-story).
-> Last updated: 2027-01-01 (the Money card's Open and Completed sections and grand total; the project's Money box shows Remaining and its bar only for a project with a budget). Earlier: 2026-12-31 (the logbook's 403 note, section on failures). Earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; the logbook Maintenance view; the logbook Projects and Maintenance buttons; the Boat page card and the Locker pages) (§8 the tab bar arrows and reduced motion; earlier: the logbook search box, Where we are one view, header account from /.auth/me)
+> Last updated: 2027-01-01 (the Inventory page's Tools: the Spare / Tool choice, the All / Spares / Tools switch, Tools spent and the Files area, §8; the Money card's Open and Completed sections and grand total; the project's Money box shows Remaining and its bar only for a project with a budget). Earlier: 2026-12-31 (the logbook's 403 note, section on failures). Earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; the logbook Maintenance view; the logbook Projects and Maintenance buttons; the Boat page card and the Locker pages) (§8 the tab bar arrows and reduced motion; earlier: the logbook search box, Where we are one view, header account from /.auth/me)
 
 The look of the public site: brand tokens, type, the light and dark themes, the interim brand assets, the header with its tabs and account menu, and the tab pages.
 It follows page 4 of Shannon's PDF (never pages 6 and 7) and light and dark on every page ([brand and themes](../../features.md#brand-and-themes)).
@@ -679,3 +679,13 @@ End to end:
   - Back restoring the loaded list
   - the remembered list (drawn before a 2 s answer, "List updated", an edit shown on return, sign-out clearing it, Crew never getting an Owner's copy, a refused refresh, persisted `pageshow` for both pages)
   - axe in both themes, with `/.auth/me` and `/api/me` stubbed through `e2e/support.ts`
+
+### The Inventory page: Tools
+
+Code is in `Webs/NashaSite/src/components/inventory/` ([inventory design](../inventory/inventory.md#7-the-site)).
+
+- **Switch:** a three-way **All / Spares / Tools** radio group (`lb-seg`) beside the search; it sends `kind` and the four cards and the list follow the answer. A Tool's row carries a "Tool" tag, shows "-" for Minimum and Fits and keeps the − / + pair. The read-only Details view shows the kind, and the price and purchase date when the server sent them.
+- **Tools spent** sits under the cards for Editor and Owner, drawn only when `toolsSpent` is not null.
+- **Dialog:** a **Spare / Tool** choice first. A Tool hides Minimum and Critical spare; Money readers get **Paid (USD)** and **Purchase date** under More details (the purchase date is noon that day in boat time). A Crew or Lookout never sees the price fields.
+- **Files area:** the logbook's Attach control and list (`logbook/attach/`) as bordered cards, two to a row and one on a phone, in the Add and Edit dialog; a new item saves first, then its files go up one at a time to the item's five attachment routes (`inventory-api.ts`, `SpareFiles.tsx`). Deleting a stored file asks first and is sent at once. Details draws the files as a note's are (`NoteAttachments`): photos in the grid, PDFs and links as cards, no controls, no receipts for Crew (the API leaves them out).
+- **Shared code changed:** `attach-run.ts` gained `runAttachments` (the upload steps take an `AttachTarget`; `finishAttachments` builds the note's); `media-upload.ts` makes `noteEtag` optional and `completeUpload` answer `unknown`; `NoteAttachments.tsx` takes `Pick<Note, ...>` and a read-only `readLink` API.

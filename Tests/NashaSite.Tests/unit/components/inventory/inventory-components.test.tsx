@@ -26,9 +26,12 @@ import {
   SpareFormDialog,
 } from '@site/components/inventory/SpareForm';
 import { ToBuyPanel } from '@site/components/inventory/ToBuyPanel';
-import { FLAGGED, IMPELLER } from './inventory-fixtures';
+import type { Settings } from '@site/components/logbook/data/logbook-api';
+import { DRILL, FLAGGED, IMPELLER } from './inventory-fixtures';
 
 const api = {} as InventoryApi;
+const settings = (canSeeMoney: boolean) =>
+  ({ canEdit: true, canSeeMoney, media: {} }) as unknown as Settings;
 
 describe('ToBuyPanel', () => {
   const draw = (items: (typeof IMPELLER)[], canEdit = true) =>
@@ -64,10 +67,12 @@ describe('ToBuyPanel', () => {
 });
 
 describe('SpareFormDialog', () => {
-  const draw = (spare: typeof IMPELLER | null) =>
+  const draw = (spare: typeof IMPELLER | null, canSeeMoney = true) =>
     renderToStaticMarkup(
       <SpareFormDialog
         api={api}
+        settings={settings(canSeeMoney)}
+        onFilesChanged={() => undefined}
         categories={['Engines', 'Rigging']}
         locations={['Lazarette']}
         timeZone="UTC"
@@ -99,10 +104,58 @@ describe('SpareFormDialog', () => {
   });
 });
 
+describe('SpareFormDialog for a Tool', () => {
+  const draw = (canSeeMoney: boolean) =>
+    renderToStaticMarkup(
+      <SpareFormDialog
+        api={api}
+        settings={settings(canSeeMoney)}
+        onFilesChanged={() => undefined}
+        categories={['Engines']}
+        locations={[]}
+        timeZone="UTC"
+        spare={DRILL}
+        onSaved={() => undefined}
+        onDeleted={() => undefined}
+        onClose={() => undefined}
+      />,
+    );
+
+  it('starts with the Spare or Tool choice, Tool chosen', () => {
+    const html = draw(true);
+    expect(html).toContain('<legend>Kind</legend>');
+    expect(html).toMatch(/value="Tool"[^>]*checked|checked[^>]*value="Tool"/);
+  });
+
+  it('has no Minimum and no Critical spare, and a price for Money readers', () => {
+    const html = draw(true);
+    expect(html).not.toContain('id="sp-minimum"');
+    expect(html).not.toContain('Critical spare');
+    expect(html).toContain('Paid (USD)');
+    expect(html).toContain('value="129.99"');
+    expect(html).toContain('value="2026-11-03"');
+  });
+
+  it('never shows the price fields to someone who cannot see Money', () => {
+    const html = draw(false);
+    expect(html).not.toContain('Paid (USD)');
+    expect(html).not.toContain('Purchase date');
+    expect(html).not.toContain('129.99');
+  });
+
+  it('has the Files area with Attach', () => {
+    const html = draw(true);
+    expect(html).toContain('Files');
+    expect(html).toContain('Attach');
+    expect(html).toContain('drill-manual.pdf');
+  });
+});
+
 describe('SpareDetailsDialog', () => {
   it('shows the details and the history without any form', () => {
     const html = renderToStaticMarkup(
       <SpareDetailsDialog
+        api={api}
         spare={IMPELLER}
         timeZone="UTC"
         onClose={() => undefined}
@@ -112,6 +165,42 @@ describe('SpareDetailsDialog', () => {
     expect(html).toContain('-1 by Navin');
     expect(html).not.toContain('<form');
     expect(html).not.toContain('>Delete<');
+    expect(html).toContain('Spare');
+    expect(html).not.toContain('Paid');
+  });
+
+  it('shows a Tool with its price and date, no Minimum, and its files', () => {
+    const html = renderToStaticMarkup(
+      <SpareDetailsDialog
+        api={api}
+        spare={DRILL}
+        timeZone="UTC"
+        onClose={() => undefined}
+      />,
+    );
+    expect(html).toContain('Tool');
+    expect(html).toContain('$129.99');
+    expect(html).toContain('Purchased');
+    expect(html).not.toContain('<dt>Minimum</dt>');
+    expect(html).toContain('drill-manual.pdf');
+    expect(html).toContain('Drill support page');
+    expect(html).not.toContain('>Attach<');
+  });
+
+  it('shows no price for a Tool when the server left it out', () => {
+    const crewView = { ...DRILL };
+    delete crewView.paid;
+    delete crewView.purchasedAt;
+    const html = renderToStaticMarkup(
+      <SpareDetailsDialog
+        api={api}
+        spare={crewView}
+        timeZone="UTC"
+        onClose={() => undefined}
+      />,
+    );
+    expect(html).not.toContain('Paid');
+    expect(html).not.toContain('Purchased');
   });
 });
 
@@ -135,6 +224,53 @@ describe('inventoryApi', () => {
     expect(calls[1]?.[0]).toBe('/api/vessels/nasha/inventory/s-imp/use');
     expect(calls[1]?.[1].method).toBe('POST');
     expect(calls[1]?.[1].body).toBe('{"delta":-1}');
+  });
+
+  it('sends the kind unless it is All', async () => {
+    const fetchMock = vi.fn(() =>
+      Promise.resolve(new Response('{}', { status: 200 })),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const client = inventoryApi();
+    await client.list('All', '', 'Tool');
+    await client.list('All', '', 'All');
+    const calls = fetchMock.mock.calls as unknown as [string, RequestInit][];
+    expect(calls[0]?.[0]).toBe(
+      '/api/vessels/nasha/inventory?view=All&kind=Tool',
+    );
+    expect(calls[1]?.[0]).toBe('/api/vessels/nasha/inventory?view=All');
+  });
+
+  it('calls the five file routes of an item', async () => {
+    const fetchMock = vi.fn(() =>
+      Promise.resolve(new Response('{}', { status: 200 })),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const client = inventoryApi();
+    await client.requestUpload('s-drill', {
+      kind: 'Document',
+      fileName: 'a.pdf',
+      contentType: 'application/pdf',
+      sizeBytes: 5,
+      isMoney: false,
+      caption: null,
+      capture: null,
+    });
+    await client.renewUpload('s-drill', 'a1');
+    await client.completeUpload('s-drill', 'a1');
+    await client.readLink('s-drill', 'a1');
+    await client.deleteAttachment('s-drill', 'a1');
+    const calls = fetchMock.mock.calls as unknown as [string, RequestInit][];
+    const base = '/api/vessels/nasha/inventory/s-drill/attachments';
+    expect(calls.map(([url, init]) => `${String(init.method)} ${url}`)).toEqual(
+      [
+        `POST ${base}`,
+        `POST ${base}/a1/upload`,
+        `POST ${base}/a1/complete`,
+        `GET ${base}/a1`,
+        `DELETE ${base}/a1`,
+      ],
+    );
   });
 
   it('turns a 404 into a notFound failure', async () => {

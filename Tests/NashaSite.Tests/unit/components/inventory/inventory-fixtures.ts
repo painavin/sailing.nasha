@@ -62,7 +62,48 @@ export const FLAGGED = spare('s-flag', {
   toBuy: true,
 });
 
-export function answer(items: Spare[]): InventoryAnswer {
+export const DRILL = spare('s-drill', {
+  name: 'Cordless drill',
+  kind: 'Tool',
+  onHand: 1,
+  minimum: 0,
+  location: 'Lazarette',
+  paid: 129.99,
+  purchasedAt: '2026-11-03T17:00:00Z',
+  attachments: [
+    {
+      id: 'a-manual',
+      kind: 'Document',
+      fileName: 'drill-manual.pdf',
+      contentType: 'application/pdf',
+      sizeBytes: 120000,
+      isMoney: false,
+      status: 'Ready',
+    },
+    {
+      id: 'a-receipt',
+      kind: 'Document',
+      fileName: 'drill-receipt.pdf',
+      contentType: 'application/pdf',
+      sizeBytes: 40000,
+      isMoney: true,
+      status: 'Ready',
+    },
+    {
+      id: 'a-link',
+      kind: 'Link',
+      fileName: '',
+      contentType: '',
+      sizeBytes: 0,
+      isMoney: false,
+      status: 'Ready',
+      url: 'https://example.com/drill',
+      title: 'Drill support page',
+    },
+  ],
+});
+
+export function answer(items: Spare[], toolsSpent?: number): InventoryAnswer {
   const toBuy = items.filter((item) => item.low || item.toBuy);
   return {
     counts: {
@@ -74,5 +115,6 @@ export function answer(items: Spare[]): InventoryAnswer {
     items,
     toBuy,
     locations: ['Lazarette', 'Port engine bay'],
+    ...(toolsSpent === undefined ? {} : { toolsSpent }),
   };
 }

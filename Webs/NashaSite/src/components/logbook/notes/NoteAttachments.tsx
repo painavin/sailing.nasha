@@ -63,11 +63,14 @@ export function orderAttachments(attachments: readonly Attachment[]): Ordered {
   };
 }
 
+// All a file needs from the API, so an inventory item can show its files too.
+export type ReadApi = Pick<LogbookApi, 'readLink'>;
+
 interface Props {
-  api: LogbookApi;
+  api: ReadApi;
   projectId: string;
   projectTitle: string;
-  note: Note;
+  note: Pick<Note, 'id' | 'attachments' | 'authorName'>;
   timeZone: string;
 }
 
@@ -210,7 +213,7 @@ function MoneyBadge({ onPhoto = false }: { onPhoto?: boolean }) {
 }
 
 interface TileProps {
-  api: LogbookApi;
+  api: ReadApi;
   target: ReadTarget;
   photo: Attachment;
   position: number;
@@ -261,7 +264,7 @@ function PdfRow({
   target,
   item,
 }: {
-  api: LogbookApi;
+  api: ReadApi;
   target: ReadTarget;
   item: Attachment;
 }) {
@@ -326,7 +329,7 @@ function PdfRow({
 }
 
 interface ViewerProps {
-  api: LogbookApi;
+  api: ReadApi;
   projectId: string;
   noteId: string;
   photos: readonly Attachment[];
@@ -453,7 +456,7 @@ function ViewerImage({
   target,
   alt,
 }: {
-  api: LogbookApi;
+  api: ReadApi;
   target: ReadTarget;
   alt: string;
 }) {

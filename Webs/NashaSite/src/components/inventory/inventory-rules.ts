@@ -18,11 +18,15 @@
  *      Navin Pai
  *
  */
+import { fromDateInput, toDateInput } from '../logbook/data/time';
 import type {
   CreateSpareBody,
   InventoryView,
+  KindFilter,
+  LinkBody,
   Spare,
   SpareChange,
+  SpareKind,
   UpdateSpareBody,
 } from './inventory-types';
 
@@ -33,7 +37,27 @@ export const INVENTORY_LIMITS = {
   fits: 100,
   notes: 2000,
   count: 100000,
+  maxPaid: 1_000_000,
 };
+
+export const KIND_LABELS: Record<KindFilter, string> = {
+  All: 'All',
+  Spare: 'Spares',
+  Tool: 'Tools',
+};
+
+export const isTool = (spare: Pick<Spare, 'kind'>): boolean =>
+  spare.kind === 'Tool';
+
+// "12.5" or "1,200" as dollars, two decimals at most; null when it is not.
+export function parsePaid(text: string): number | null {
+  const trimmed = text.trim().replace(/,/g, '');
+  if (!/^\d+(\.\d{1,2})?$/.test(trimmed)) {
+    return null;
+  }
+  const value = Number(trimmed);
+  return value <= INVENTORY_LIMITS.maxPaid ? value : null;
+}
 
 export type SortKey =
   'name' | 'location' | 'onHand' | 'minimum' | 'fits' | 'updatedAt';
@@ -95,6 +119,9 @@ export function changeText(change: SpareChange): string {
 }
 
 export interface SpareForm {
+  kind: SpareKind;
+  paid: string;
+  purchasedAt: string;
   name: string;
   category: string;
   location: string;
@@ -108,6 +135,9 @@ export interface SpareForm {
 
 export function emptySpareForm(category: string): SpareForm {
   return {
+    kind: 'Spare',
+    paid: '',
+    purchasedAt: '',
     name: '',
     category,
     location: '',
@@ -120,8 +150,12 @@ export function emptySpareForm(category: string): SpareForm {
   };
 }
 
-export function spareFormFrom(spare: Spare): SpareForm {
+export function spareFormFrom(spare: Spare, timeZone: string): SpareForm {
   return {
+    kind: spare.kind ?? 'Spare',
+    paid:
+      spare.paid === undefined || spare.paid === null ? '' : String(spare.paid),
+    purchasedAt: toDateInput(spare.purchasedAt ?? null, timeZone),
     name: spare.name,
     category: spare.category,
     location: spare.location ?? '',
@@ -145,7 +179,11 @@ export function wholeCount(text: string): number | null {
   return value <= INVENTORY_LIMITS.count ? value : null;
 }
 
-export function validateSpare(form: SpareForm, adding: boolean): SpareErrors {
+export function validateSpare(
+  form: SpareForm,
+  adding: boolean,
+  canSeeMoney = false,
+): SpareErrors {
   const errors: SpareErrors = {};
   const limits = INVENTORY_LIMITS;
   const check = (key: keyof SpareForm, message: string | null) => {
@@ -164,7 +202,23 @@ export function validateSpare(form: SpareForm, adding: boolean): SpareErrors {
   check('notes', tooLong(form.notes, limits.notes));
   const range = `Enter a whole number from 0 to ${String(limits.count)}.`;
   check('onHand', adding && wholeCount(form.onHand) === null ? range : null);
-  check('minimum', wholeCount(form.minimum) === null ? range : null);
+  const tool = form.kind === 'Tool';
+  check('minimum', !tool && wholeCount(form.minimum) === null ? range : null);
+  if (tool && canSeeMoney) {
+    check(
+      'paid',
+      form.paid.trim() !== '' && parsePaid(form.paid) === null
+        ? `Enter an amount from 0 to ${String(limits.maxPaid)}, with at most two decimals.`
+        : null,
+    );
+    check(
+      'purchasedAt',
+      form.purchasedAt.trim() !== '' &&
+        fromDateInput(form.purchasedAt, 'UTC') === null
+        ? 'Choose a date.'
+        : null,
+    );
+  }
   return errors;
 }
 
@@ -173,7 +227,23 @@ function optional(value: string): string | undefined {
   return trimmed === '' ? undefined : trimmed;
 }
 
-export function updateBodyFrom(form: SpareForm): UpdateSpareBody {
+export interface BodyOptions {
+  timeZone: string;
+  // Only Money readers send a price; everyone else leaves it as stored.
+  canSeeMoney: boolean;
+  // The item's links, the whole list (see attach.ts linksBody).
+  links?: LinkBody[];
+}
+
+export function updateBodyFrom(
+  form: SpareForm,
+  options: BodyOptions,
+): UpdateSpareBody {
+  const tool = form.kind === 'Tool';
+  // A blank price or date on a Tool goes as null, so an edit can clear it.
+  const money = tool && options.canSeeMoney;
+  const paid = parsePaid(form.paid);
+  const purchasedAt = fromDateInput(form.purchasedAt, options.timeZone);
   const location = optional(form.location);
   const partNumber = optional(form.partNumber);
   const fits = optional(form.fits);
@@ -181,8 +251,11 @@ export function updateBodyFrom(form: SpareForm): UpdateSpareBody {
   return {
     name: form.name.trim(),
     category: form.category,
-    minimum: wholeCount(form.minimum) ?? 0,
-    critical: form.critical,
+    kind: form.kind,
+    minimum: tool ? 0 : (wholeCount(form.minimum) ?? 0),
+    critical: tool ? false : form.critical,
+    ...(money ? { paid, purchasedAt } : {}),
+    ...(options.links === undefined ? {} : { links: options.links }),
     ...(location === undefined ? {} : { location }),
     ...(partNumber === undefined ? {} : { partNumber }),
     ...(fits === undefined ? {} : { fits }),
@@ -193,9 +266,10 @@ export function updateBodyFrom(form: SpareForm): UpdateSpareBody {
 export function createBodyFrom(
   form: SpareForm,
   toBuy: boolean,
+  options: BodyOptions,
 ): CreateSpareBody {
   return {
-    ...updateBodyFrom(form),
+    ...updateBodyFrom(form, options),
     onHand: wholeCount(form.onHand) ?? 0,
     ...(toBuy ? { toBuy } : {}),
   };
@@ -214,4 +288,6 @@ export const SPARE_FIELDS: readonly {
   { name: 'partNumber', pattern: /\bpart ?number\b/i },
   { name: 'fits', pattern: /\bfits\b/i },
   { name: 'notes', pattern: /\bnotes\b/i },
+  { name: 'paid', pattern: /\bpaid\b/i },
+  { name: 'purchasedAt', pattern: /\bpurchased ?at\b|\bpurchase date\b/i },
 ];
