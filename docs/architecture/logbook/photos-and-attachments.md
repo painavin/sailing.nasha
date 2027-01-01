@@ -1,7 +1,7 @@
 # Photos and PDF attachments
 
 > Feature: [Photos and PDF attachments](../../features.md#photos-and-pdf-attachments).
-> Last updated: 2027-01-01 (section 4: an assistant upload may carry `capture` and the Money flag); earlier: 2027-01-01 (section 4: assistant uploads and downloads); earlier: 2026-12-20 (section 5: the strip is best effort). Privacy-relevant: have a reviewer read section 5 before any Public or Crew photo path is built. The attachment rules of the logbook API (moved from `architecture.md` section 8) and the browser pipeline. Cleaning up: [section 6](#6-operations).
+> Last updated: 2027-01-01 (PDF rows and links are bordered cards, two to a row). Earlier: 2027-01-01 (section 4: an assistant upload may carry `capture` and the Money flag); earlier: 2027-01-01 (section 4: assistant uploads and downloads); earlier: 2026-12-20 (section 5: the strip is best effort). Privacy-relevant: have a reviewer read section 5 before any Public or Crew photo path is built. The attachment rules of the logbook API (moved from `architecture.md` section 8) and the browser pipeline. Cleaning up: [section 6](#6-operations).
 
 Code: `Libs/NashaLib/Common/Media/` (stores, SAS and local stand-ins, shared with posts: [post-media, section 6](../content/post-media.md#6-the-move-shared-media-code-leaves-logbook)), `Libs/NashaApi/Logbook/LogbookApi.Media.cs` (the routes), `Webs/NashaSite/src/components/logbook/attach/` (the Attach control and `photo.ts`, `photo-exif.ts`).
 
@@ -22,7 +22,7 @@ Code: `Libs/NashaLib/Common/Media/` (stores, SAS and local stand-ins, shared wit
 - One **Attach** menu (Photo or camera, PDF or document, Link); the file picker uses `accept="image/*"` with no `capture` attribute so phones offer both camera and library. Crew never see it.
 - Reads capture time and GPS with `exifr` first, decodes with the camera's rotation applied, scales to a 2048 px long edge, encodes JPEG stepping quality from 0.85 to 0.5 and then the long edge down to 1024 px until the photo is under the server's limit, and **always re-encodes** (the original bytes are never uploaded).
   - A photo the browser cannot decode is refused in plain words, never uploaded as it was.
-- A note as shown: a photo grid below the text with a larger view, PDF rows with Open PDF, links with an external mark; photos, then PDFs, then links; the first 12 show and the rest fold behind Show all. Owner and Editor alone see the capture date, "Photo location is saved." and Money badges.
+- A note as shown: a photo grid below the text with a larger view, PDF rows with Open PDF and links, both as bordered cards two to a row when there is room (one on a phone; a PDF and a link never share a row), the photo grid unchanged, a YouTube card taking the full row while its player is open; photos, then PDFs, then links; the first 12 show and the rest fold behind Show all. Owner and Editor alone see the capture date, "Photo location is saved." and Money badges.
 - Plain https addresses in a note's text become links when shown (https only, host plus a trimmed path, trailing punctuation outside, drawn as React nodes, never HTML); a pasted YouTube address stays a plain link.
 - A note holds up to 1000 attachments (files and links together), with a size budget so the note document stays under Cosmos's 2 MB item limit; the values are owned by [logbook, limits](logbook.md#9-limits).
 

@@ -939,6 +939,10 @@ test.describe('logbook remembers its list', () => {
     await expect(rows(page)).toHaveCount(30);
     await rows(page).nth(25).getByRole('link').first().click();
     await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+    // The static page draws its heading and a plain link before it hydrates;
+    // a click then loses the saved view. The link names it once hydrated.
+    const back = page.locator('a.lb-back');
+    await expect(back).toHaveAttribute('href', '/logbook/?tile=complete');
     const before = calls.length;
 
     // Back draws the 30 saved rows from the snapshot at once, so the rows alone
@@ -949,7 +953,7 @@ test.describe('logbook remembers its list', () => {
         new URL(response.url()).pathname === `${API}/projects` &&
         response.request().method() === 'GET',
     );
-    await page.getByRole('link', { name: 'All projects' }).click();
+    await back.click();
     await answered;
     await expect(rows(page)).toHaveCount(30);
 

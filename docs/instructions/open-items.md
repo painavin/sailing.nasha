@@ -87,6 +87,11 @@
 - No route changes a stored attachment's Money flag, so the 19 files have to be deleted on the site and uploaded again once the fix is deployed.
 - **Waits on:** agent, then Navin: stage, commit, deploy, delete and re-upload the 19 invoices.
 
+### 257. Links on a note are bordered cards, two to a row (Navin, 2027-01-01)
+
+- Built in the main session (uncommitted): links look like the PDF rows (bordered card), two to a row, one on a phone (up to 30 rem wide); a YouTube card takes the full row while its player is open. `logbook.css` and one line in `photos-and-attachments.md`. The logbook specs pass, 117 of 117.
+- **Waits on:** Navin: look at it on the local server (`scripts/run-local.ps1`; the sandbox cannot bind a port), then commit.
+
 ## Future todo
 
 Ideas that are not wanted now, one line each. Move one back to Open (with its details) when Navin asks for it.
