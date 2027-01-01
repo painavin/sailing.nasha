@@ -455,10 +455,11 @@ public static class PublicPassagesBuilder
 
     // A Stay goes through the Leg rules in the Leg order, using
     // the same reference list, NearAny, zones and rounding. The Stay the boat
-    // is at (the one that ends last), an open Stay and a Stay with an untrusted
-    // time are withheld in every mode. A Stay is a circle: the zone test adds
-    // its radius. The one place that decides which Stays are public: the Stays
-    // and the Leg titles both come from this list.
+    // is at (the one that ends last) and an open Stay are withheld with the
+    // rules on, as a Leg's are; a Stay with an untrusted time in every mode. A
+    // Stay is a circle: the zone test adds its radius. The one place that
+    // decides which Stays are public: the Stays and the Leg titles both come
+    // from this list.
     private static List<PublicStaySegment> PublicStaySegments(
         PublicPassagesRequest request,
         List<GpsFix> references,
@@ -484,17 +485,22 @@ public static class PublicPassagesBuilder
         List<PublicStaySegment> kept = new();
         foreach (PublicStaySegment stay in real.OrderBy(stay => stay.Start))
         {
-            if (
-                ReferenceEquals(stay, latest)
-                || stay.Open
-                || stay.End > trusted
-            )
+            // An untrusted time is withheld in every mode: a Stay's end is
+            // one time that cannot be trimmed off, as a Leg's GPS fixes are.
+            if (stay.End > trusted)
             {
                 continue;
             }
 
             if (!request.RulesOff)
             {
+                // As a Leg: the newest and the open one are withheld, the
+                // open one whatever its stored end.
+                if (ReferenceEquals(stay, latest) || stay.Open)
+                {
+                    continue;
+                }
+
                 GpsFix centre = new(
                     string.Empty,
                     "stay",

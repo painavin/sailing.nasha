@@ -179,6 +179,14 @@ internal sealed class RecordingSegmentStore(InMemorySegmentStore inner)
         );
     }
 
+    public Task<Result<bool>> SetOwnerEndAsync(
+        string vesselId,
+        string segmentId,
+        DateTimeOffset? endedAt,
+        CancellationToken cancellationToken
+    ) =>
+        inner.SetOwnerEndAsync(vesselId, segmentId, endedAt, cancellationToken);
+
     public Task<Result<bool>> SetStayKindAsync(
         string vesselId,
         string segmentId,

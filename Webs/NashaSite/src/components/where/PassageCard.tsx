@@ -46,6 +46,12 @@ import {
   formatPosition,
   legStats,
 } from './playback';
+import {
+  INITIAL_LEG_END,
+  legEndReducer,
+  type LegEndOutcome,
+} from './leg-end-api';
+import { LegEndButton } from './LegEndButton';
 import { StayKindButton } from './StayKindButton';
 import type { WhereData } from './where-data';
 import { VisibilityButton } from './VisibilityButton';
@@ -77,6 +83,9 @@ interface Props {
   // The Owner's kind call. Absent for everyone else: then a Stay's kind is
   // plain text.
   stayKind?: StayKindControl;
+  // The Owner's end-of-Leg call. Absent for everyone else: then no Leg has
+  // the button. Only the newest Leg is offered it.
+  onSetLegEnded?: (id: string, ended: boolean) => Promise<LegEndOutcome>;
   // The crew's log comes a page at a time: the control for the next older page,
   // or the note that the page loads no more.
   older?: WhereData['older'];
@@ -186,6 +195,12 @@ function StayDetails({
   );
 }
 
+// Ended by hand, still growing, or neither (a closed Leg has no button).
+function endedOf(feature: TrackFeature): boolean | undefined {
+  const { endedByOwner, open } = feature.properties;
+  return endedByOwner === true ? true : open === true ? false : undefined;
+}
+
 export function legSummaryLine(
   feature: TrackFeature,
   timeZone: string,
@@ -217,8 +232,25 @@ export function PassageCard({
   messageRole = 'status',
   onSetVisible,
   stayKind,
+  onSetLegEnded,
   older,
 }: Props) {
+  const [legEnd, legEndDispatch] = useReducer(legEndReducer, INITIAL_LEG_END);
+  const toggleLegEnd = (id: string, nowEnded: boolean) => {
+    if (onSetLegEnded === undefined || legEnd.pendingId !== null) {
+      return;
+    }
+    legEndDispatch({ type: 'start', id });
+    void onSetLegEnded(id, !nowEnded).then((outcome) => {
+      legEndDispatch(
+        outcome.ok
+          ? { type: 'done', id, ended: outcome.ended }
+          : { type: 'failed', id, message: outcome.message },
+      );
+    });
+  };
+  // Only the newest Leg may be ended by hand; a later Leg takes it away.
+  const newestLegId = items.findLast((item) => item.type === 'leg')?.id;
   const [visibility, dispatch] = useReducer(
     visibilityReducer,
     INITIAL_VISIBILITY,
@@ -292,6 +324,18 @@ export function PassageCard({
                 stayKind?.pending?.id === item.id
                   ? stayKind.pending.kind
                   : null;
+              // The Owner's signal is the flag, as for the eye; the server says
+              // whether this Leg is still growing or was ended by hand.
+              const legEnded =
+                item.type === 'leg' && item.id === newestLegId
+                  ? (legEnd.confirmed[item.id] ?? endedOf(item.feature))
+                  : undefined;
+              const endsLeg =
+                onSetLegEnded !== undefined &&
+                publicVisible !== undefined &&
+                legEnded !== undefined;
+              const legEndFailed =
+                legEnd.failed?.id === item.id ? legEnd.failed.message : null;
               return (
                 <li key={item.id} className="relative" data-passage={item.type}>
                   <button
@@ -342,6 +386,15 @@ export function PassageCard({
                       }}
                     />
                   )}
+                  {endsLeg && (
+                    <LegEndButton
+                      ended={legEnded}
+                      pending={legEnd.pendingId === item.id}
+                      onToggle={() => {
+                        toggleLegEnd(item.id, legEnded);
+                      }}
+                    />
+                  )}
                   {showEye && (
                     <VisibilityButton
                       visible={publicVisible}
@@ -354,6 +407,11 @@ export function PassageCard({
                   {failed !== null && (
                     <p role="alert" className="mt-1 px-1 text-sm text-ink">
                       {failed}
+                    </p>
+                  )}
+                  {legEndFailed !== null && (
+                    <p role="alert" className="mt-1 px-1 text-sm text-ink">
+                      {legEndFailed}
                     </p>
                   )}
                   {kindFailed !== null && (

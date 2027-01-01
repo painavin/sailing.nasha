@@ -105,6 +105,22 @@ internal sealed class InjectingSegmentStore(ISegmentStore inner) : ISegmentStore
         );
     }
 
+    public async Task<Result<bool>> SetOwnerEndAsync(
+        string vesselId,
+        string segmentId,
+        DateTimeOffset? endedAt,
+        CancellationToken cancellationToken
+    )
+    {
+        await TickAsync();
+        return await inner.SetOwnerEndAsync(
+            vesselId,
+            segmentId,
+            endedAt,
+            cancellationToken
+        );
+    }
+
     public async Task<Result<bool>> SetStayKindAsync(
         string vesselId,
         string segmentId,

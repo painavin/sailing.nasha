@@ -353,6 +353,89 @@ public static class TrackingEndpoints
             .Accepts<StayKindRequest>("application/json")
             .ProducesProblem(StatusCodes.Status413PayloadTooLarge);
 
+        // gps-fix-processing section 5.3: Owner only; the role is
+        // checked before the body is read, and the read is bounded.
+        tracking
+            .MapPut(
+                OwnerEndRoutes.OwnerEnd,
+                async (
+                    string segmentId,
+                    HttpContext http,
+                    PrincipalReader reader,
+                    OwnerEndApi ownerEndApi,
+                    IOptions<Microsoft.AspNetCore.Http.Json.JsonOptions> json,
+                    CancellationToken cancellationToken
+                ) =>
+                {
+                    PerUserResponse.MarkNoStore(http.Response);
+                    NashaPrincipal principal = reader.Read(http.Request);
+                    Result<IReadOnlySet<Role>> access = ownerEndApi.CheckAccess(
+                        principal
+                    );
+                    if (access.IsFailure)
+                    {
+                        return (Results<
+                            Ok<OwnerEndResponse>,
+                            ProblemHttpResult
+                        >)
+                            TypedResults.Problem(
+                                ApiProblems.ToProblemDetails(
+                                    access.Error,
+                                    principal.IsAuthenticated
+                                )
+                            );
+                    }
+
+                    BoundedBody<OwnerEndRequest> read =
+                        await BoundedJson.ReadAsync<OwnerEndRequest>(
+                            http.Request,
+                            OwnerEndRoutes.MaxRequestBytes,
+                            json.Value.SerializerOptions,
+                            cancellationToken
+                        );
+                    switch (read.Problem)
+                    {
+                        case BoundedBodyProblem.TooLarge:
+                            return TypedResults.Problem(
+                                statusCode: StatusCodes.Status413PayloadTooLarge,
+                                title: "Payload Too Large",
+                                detail: $"The request body can be at most {OwnerEndRoutes.MaxRequestBytes} bytes."
+                            );
+                        case BoundedBodyProblem.NotJson:
+                            return TypedResults.Problem(
+                                ApiProblems.ToProblemDetails(
+                                    Error.Validation(
+                                        "The request needs a JSON body."
+                                    ),
+                                    principal.IsAuthenticated
+                                )
+                            );
+                        case BoundedBodyProblem.Invalid:
+                            return TypedResults.Problem(
+                                ApiProblems.ToProblemDetails(
+                                    Error.Validation(
+                                        "The request body isn't valid for this call."
+                                    ),
+                                    principal.IsAuthenticated
+                                )
+                            );
+                        default:
+                            return ToHttp(
+                                await ownerEndApi.SetAsync(
+                                    principal,
+                                    segmentId,
+                                    read.Body,
+                                    cancellationToken
+                                ),
+                                principal
+                            );
+                    }
+                }
+            )
+            .WithName("SetOwnerEnd")
+            .Accepts<OwnerEndRequest>("application/json")
+            .ProducesProblem(StatusCodes.Status413PayloadTooLarge);
+
         tracking
             .MapGet(
                 ProcessRoutes.Last,

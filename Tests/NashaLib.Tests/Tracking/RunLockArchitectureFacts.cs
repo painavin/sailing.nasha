@@ -41,6 +41,8 @@ public sealed class RunLockArchitectureFacts
         ["PUT PassageVisibilityRoutes.Visibility"] =
             "Libs/NashaApi/Tracking/PassageVisibilityApi.cs",
         ["PUT StayKindRoutes.Kind"] = "Libs/NashaApi/Tracking/StayKindApi.cs",
+        ["PUT OwnerEndRoutes.OwnerEnd"] =
+            "Libs/NashaApi/Tracking/OwnerEndApi.cs",
         ["PUT SettingsFnRoutes.One"] =
             "Libs/NashaLib/Settings/SettingsService.cs",
         ["DELETE SettingsFnRoutes.One"] =

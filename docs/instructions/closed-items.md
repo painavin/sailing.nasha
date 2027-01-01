@@ -4,6 +4,8 @@
 
 | # | Item | Closed |
 |---|---|---|
+| 230 | A Stay follows the same privacy rules as a Leg: with the rules off the newest and open Stay are published like the newest and open Leg; with the rules on both are withheld. | 2026-12-31 |
+| 229 | The Owner can end the newest Leg by hand: a button on its card ("End this Leg here", "Reopen this Leg" to undo), an Owner-only route, a stored mark that every run and Reprocess keeps, and a Laid up Stay that starts at the Leg's last GPS fix, open and hidden. No automatic rule. | 2026-12-31 |
 | 100 | A Stay's kind is guessed from its place: a marina or harbour gives Marina, an anchorage gives Anchor (source Detected; the Owner's hand-set kind always wins; Laid up by nights still first). Mooring stays Owner-only. Existing Stays take the guess after a Reprocess. | 2026-12-31 |
 | 227 | The 403 entries for the logbook routes removed from the endpoint mapping, `openapi.json` and `schema.d.ts` after the routes began answering 404. | 2026-12-31 |
 | 187 | A DOM test library (jsdom or `@tiptap/html`) so the editor and reader blocks can be tested for what they draw. Closed by Navin: not needed now; the e2e specs cover rendering. | 2026-12-31 |

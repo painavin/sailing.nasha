@@ -79,6 +79,7 @@ import {
   requestStayKind,
   stayKindReducer,
 } from './stay-kind-api';
+import { requestLegEnd } from './leg-end-api';
 import { usePlayer } from './use-player';
 import { useWrapperShown } from './use-shown';
 import { useCrewData, usePublicData, type WhereData } from './where-data';
@@ -91,6 +92,8 @@ export const NO_PASSAGES = 'No passages yet.';
 const NO_GPS_FIX_TEXT = 'No position has been received yet.';
 const LOADING_GPS_FIX_TEXT = 'Loading the last known GPS fix…';
 const LOADING = 'Loading the passages…';
+// The second read after the Owner ends a Leg: a run has made the Stay by then.
+const LEG_END_RELOAD_MS = 4000;
 // Pixels the fit keeps clear above the track for the Live card: open, or the
 // one-line strip.
 const OVERLAY_TOP_OPEN = 190;
@@ -173,7 +176,10 @@ export default function WhereView({ audience }: { audience: Audience }) {
   const shown = useWrapperShown(copy.attribute);
   // Both fetchers are hooks, so both are called; only the audience's own is
   // switched on.
-  const crewState = useCrewData(shown && audience === 'crew');
+  // Bumped after the Owner ends or reopens a Leg: the Stay it makes comes from
+  // a processing run, so the page asks again now and once more shortly.
+  const [reload, setReload] = useState(0);
+  const crewState = useCrewData(shown && audience === 'crew', reload);
   const publicState = usePublicData(shown && audience === 'public');
   const state = audience === 'crew' ? crewState : publicState;
   const theme = useTheme();
@@ -293,6 +299,20 @@ export default function WhereView({ audience }: { audience: Audience }) {
   // choice only if the server sent it the Owner-only flag.
   const setVisible = (id: string, visible: boolean) =>
     requestVisibility(createApiClient(createRequestScope()), id, visible);
+  const setLegEnded = async (id: string, ended: boolean) => {
+    const outcome = await requestLegEnd(
+      createApiClient(createRequestScope()),
+      id,
+      ended,
+    );
+    if (outcome.ok) {
+      setReload((count) => count + 1);
+      window.setTimeout(() => {
+        setReload((count) => count + 1);
+      }, LEG_END_RELOAD_MS);
+    }
+    return outcome;
+  };
   const stayKind: StayKindControl = {
     pending: kindState.pending,
     failed: kindState.failed,
@@ -468,6 +488,7 @@ export default function WhereView({ audience }: { audience: Audience }) {
           messageRole={state.phase === 'failed' ? 'alert' : 'status'}
           onSetVisible={setVisible}
           stayKind={stayKind}
+          onSetLegEnded={setLegEnded}
           older={ready?.older}
         />
       </div>

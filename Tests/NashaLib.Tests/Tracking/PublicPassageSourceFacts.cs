@@ -1026,7 +1026,7 @@ public sealed class PublicPassageSourceFacts
     }
 
     [Fact]
-    public async Task AZeroDelayFollowsTheExistingRuleForTheNameToo()
+    public async Task AZeroDelayPublishesTheNewestStaysNameTooAsItDoesForALeg()
     {
         await SeedAsync();
         await SeedStayAsync(_now.AddDays(-19), 5, -25, name: "Public Cove");
@@ -1044,10 +1044,13 @@ public sealed class PublicPassageSourceFacts
                 .GetAsync(Vessels.Nasha, None)
         ).Value;
 
-        // Rules off: the hidden flag still holds and the newest Stay (where the
-        // boat is) is still withheld.
+        // Rules off: the hidden flag still holds; the newest Stay is published
+        // like the newest Leg.
         Assert.True(off.RulesOff);
-        Assert.Equal(["Public Cove"], off.Stays.Select(stay => stay.Place));
+        Assert.Equal(
+            ["Public Cove", "Newest Cove"],
+            off.Stays.Select(stay => stay.Place)
+        );
     }
 
     // basemap-and-places, the public region text: asked only at a point the
@@ -1376,7 +1379,7 @@ public sealed class PublicPassageSourceFacts
     }
 
     [Fact]
-    public async Task WithTheRulesOffTheStaysFollowThatModeAndStillNeverShowTheNewestOne()
+    public async Task WithTheRulesOffTheStaysFollowThatModeAndShowTheNewestOneAsALegDoes()
     {
         await SeedAsync();
         await SeedStayAsync(_now.AddDays(-19), 40, 40);
@@ -1388,7 +1391,7 @@ public sealed class PublicPassageSourceFacts
         ).Value;
 
         Assert.True(off.RulesOff);
-        Assert.Equal(40, Assert.Single(off.Stays).Latitude);
+        Assert.Equal([40, 6], off.Stays.Select(stay => stay.Latitude));
     }
 
     [Fact]
@@ -1534,6 +1537,13 @@ public sealed class PublicPassageSourceFacts
             string vesselId,
             string segmentId,
             bool visible,
+            CancellationToken cancellationToken
+        ) => throw new InvalidOperationException();
+
+        public Task<Result<bool>> SetOwnerEndAsync(
+            string vesselId,
+            string segmentId,
+            DateTimeOffset? endedAt,
             CancellationToken cancellationToken
         ) => throw new InvalidOperationException();
 

@@ -126,6 +126,31 @@ describe('toSegmentView', () => {
     ).toEqual([false, true, undefined, undefined]);
   });
 
+  it('carries open and the Owner-only endedByOwner onto the Leg', () => {
+    const times = ['2026-01-01T00:00:00Z', '2026-01-01T01:00:00Z'];
+    const view = toSegmentView({
+      segments: [
+        {
+          ...leg('ended', '2026-01-01T00:00:00Z', times),
+          endedByOwner: true,
+        },
+        { ...leg('growing', '2026-01-02T00:00:00Z', times), open: true },
+        { ...leg('crew', '2026-01-03T00:00:00Z', times), endedByOwner: null },
+      ],
+    });
+
+    expect(
+      view.tracks.features.map((feature) => [
+        feature.properties.open,
+        feature.properties.endedByOwner,
+      ]),
+    ).toEqual([
+      [false, true],
+      [true, undefined],
+      [false, undefined],
+    ]);
+  });
+
   it('turns Legs into numbered track lines with metres and per-point times, oldest first', () => {
     const view = toSegmentView({
       segments: [

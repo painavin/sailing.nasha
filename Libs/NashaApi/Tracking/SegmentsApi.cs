@@ -466,6 +466,9 @@ public sealed class SegmentsApi(
             segment.Kind == SegmentKind.Stay ? segment.Place : null,
             segment.Kind == SegmentKind.Stay && segment.Place is not null
                 ? (segment.PlaceSource ?? ValueSource.Detected).ToString()
+                : null,
+            owner && segment.Kind == SegmentKind.Leg
+                ? segment.OwnerEndAt is not null
                 : null
         );
 

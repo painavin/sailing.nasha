@@ -264,6 +264,7 @@ public sealed class LocalSplitterGuardFacts
             "DeleteVesselAsync",
             "SetPublicVisibleAsync",
             "SetStayKindAsync",
+            "SetOwnerEndAsync",
             "ProcessRunner",
             "ISettingsStore",
             "SettingsService",

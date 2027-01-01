@@ -220,6 +220,23 @@ internal sealed class LeasedSegmentStore(ISegmentStore inner, IRunLease lease)
             cancellationToken
         );
 
+    public Task<Result<bool>> SetOwnerEndAsync(
+        string vesselId,
+        string segmentId,
+        DateTimeOffset? endedAt,
+        CancellationToken cancellationToken
+    ) =>
+        LeasedCalls.RenewedAsync(
+            lease,
+            inner.SetOwnerEndAsync(
+                vesselId,
+                segmentId,
+                endedAt,
+                cancellationToken
+            ),
+            cancellationToken
+        );
+
     public Task<Result<bool>> SetStayKindAsync(
         string vesselId,
         string segmentId,

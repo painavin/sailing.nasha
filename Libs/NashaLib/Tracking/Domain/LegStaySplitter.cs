@@ -80,6 +80,11 @@ public sealed class SplitRequest(
     // with the checkpoint's own GPS fix and only the ones after it are new.
     public Segment? Resume { get; init; }
 
+    // Times of GPS fixes where the Owner ended a Leg by hand: the GPS fix is
+    // where a Stay starts (Segment.OwnerEndAt; no stay-minutes or midnight
+    // test), and the Leg before it ends there.
+    public IReadOnlyList<DateTimeOffset> OwnerCuts { get; init; } = [];
+
     // A developer's observer; null in production. It only watches: Split
     // returns the same segments with or without it.
     public ISplitTrace? Trace { get; init; }
@@ -179,6 +184,9 @@ public sealed class LegStaySplitter(IPositionZones zones) : ILegStaySplitter
         RunContext context = new(options, zoneSource, resume, built, drops)
         {
             Trace = request.Trace,
+            OwnerCutMs = request
+                .OwnerCuts.Select(cut => cut.ToUnixTimeMilliseconds())
+                .ToHashSet(),
         };
         SplitRun(vesselId, accepted, speeds, firstIdx, accepted.Count, context);
 
@@ -265,6 +273,16 @@ public sealed class LegStaySplitter(IPositionZones zones) : ILegStaySplitter
         Drops drops = context.Drops;
         bool[] moving = LabelMotion(gpsFixes, speeds, from, to, context);
 
+        // An Owner's cut GPS fix starts a Stay, so it is stopped whatever its
+        // speed was.
+        for (int cutIdx = from; cutIdx < to; cutIdx++)
+        {
+            if (context.IsCut(gpsFixes[cutIdx]))
+            {
+                moving[cutIdx] = false;
+            }
+        }
+
         // -1 is "leg" (moving, or stopped for too short a time to be a Stay); 0
         // and up are Stay numbers.
         int[] group = new int[gpsFixes.Count];
@@ -308,6 +326,7 @@ public sealed class LegStaySplitter(IPositionZones zones) : ILegStaySplitter
 
             if (group[startIdx] >= 0)
             {
+                bool byOwner = context.CutStays.Contains(group[startIdx]);
                 // A stay that runs to the end of its stopped stretch ends at
                 // the first GPS fix after a sat-still gap (the "leaving time").
                 DateTimeOffset? leaveTime =
@@ -326,6 +345,18 @@ public sealed class LegStaySplitter(IPositionZones zones) : ILegStaySplitter
                     zones,
                     new MeasureExtras { EndTime = leaveTime }
                 );
+
+                // The Owner's Stay is Laid up, hidden until the Owner shows it.
+                if (byOwner)
+                {
+                    stay = stay with
+                    {
+                        StayKind = StayKind.LaidUp,
+                        StayKindSource = ValueSource.Owner,
+                        PublicVisible = false,
+                    };
+                }
+
                 built.Add((stay, endIdx - 1));
                 EmitBuilt(context.Trace, stay, startIdx, endIdx - 1);
             }
@@ -377,6 +408,14 @@ public sealed class LegStaySplitter(IPositionZones zones) : ILegStaySplitter
                     zones,
                     extras
                 );
+                if (endIdx < to && context.CutStays.Contains(group[endIdx]))
+                {
+                    leg = leg with
+                    {
+                        OwnerEndAt = gpsFixes[endIdx].Time.ToUniversalTime(),
+                    };
+                }
+
                 SegmentCheckpoint? checkpoint = extras.Snapshot
                     ?? (endIdx == to ? extras.Resume?.Checkpoint : null);
                 built.Add(
@@ -799,12 +838,16 @@ public sealed class LegStaySplitter(IPositionZones zones) : ILegStaySplitter
             DateTimeOffset endTime = (
                 nextIdx == to ? LeaveTime(gpsFixes, options, nextIdx - 1) : null
             ) ?? gpsFixes[nextIdx - 1].Time;
+            bool byOwner = context.IsCut(gpsFixes[anchorIdx]);
             bool isStay =
-                endTime - gpsFixes[anchorIdx].Time >= options.StayMin
-                && SpansLocalMidnight(
-                    gpsFixes[anchorIdx].Time,
-                    endTime,
-                    zones.InfoAt(CentreOf(gpsFixes, anchorIdx, nextIdx))
+                byOwner
+                || (
+                    endTime - gpsFixes[anchorIdx].Time >= options.StayMin
+                    && SpansLocalMidnight(
+                        gpsFixes[anchorIdx].Time,
+                        endTime,
+                        zones.InfoAt(CentreOf(gpsFixes, anchorIdx, nextIdx))
+                    )
                 );
             if (trace is not null)
             {
@@ -825,6 +868,11 @@ public sealed class LegStaySplitter(IPositionZones zones) : ILegStaySplitter
 
             if (isStay)
             {
+                if (byOwner)
+                {
+                    context.CutStays.Add(stayNumber);
+                }
+
                 Array.Fill(group, stayNumber++, anchorIdx, nextIdx - anchorIdx);
                 anchorIdx = nextIdx;
             }
@@ -1220,6 +1268,15 @@ public sealed class LegStaySplitter(IPositionZones zones) : ILegStaySplitter
         public List<(Segment Segment, int EndIdx)> Built { get; } = built;
 
         public Drops Drops { get; } = drops;
+
+        // The Owner's cuts as epoch milliseconds, and the Stay numbers that
+        // were started by one.
+        public HashSet<long> OwnerCutMs { get; init; } = [];
+
+        public HashSet<int> CutStays { get; } = [];
+
+        public bool IsCut(GpsFix gpsFix) =>
+            OwnerCutMs.Contains(gpsFix.Time.ToUnixTimeMilliseconds());
     }
 
     private sealed class MeasureExtras

@@ -43,6 +43,7 @@ public sealed class SplitterLegFingerprintFacts
                             Country = null,
                             Place = null,
                             PlaceSource = null,
+                            OwnerEndAt = null,
                             Checkpoint = null,
                         }
                     )
@@ -54,7 +55,7 @@ public sealed class SplitterLegFingerprintFacts
                 StringComparison.Ordinal
             )
             .Replace(
-                ",\"StartTimeZone\":null,\"EndTimeZone\":null,\"Country\":null,\"Checkpoint\":null",
+                ",\"StartTimeZone\":null,\"EndTimeZone\":null,\"Country\":null,\"OwnerEndAt\":null,\"Checkpoint\":null",
                 string.Empty,
                 StringComparison.Ordinal
             );

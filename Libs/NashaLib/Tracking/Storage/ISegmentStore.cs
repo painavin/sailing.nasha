@@ -71,6 +71,9 @@ public sealed record StoredLegVisibility(
     public ValueSource? PlaceSource { get; init; }
 
     public bool PlaceUnreadable { get; init; }
+
+    // The Owner's end-of-Leg mark on a Leg, when it has one.
+    public DateTimeOffset? OwnerEndAt { get; init; }
 }
 
 // RefreshDerived (a Reprocess): the incoming derived values (spans, zones,
@@ -149,6 +152,15 @@ public interface ISegmentStore
         string vesselId,
         string segmentId,
         StayKind kind,
+        CancellationToken cancellationToken
+    );
+
+    // Sets or clears (null) the Owner's end-of-Leg mark of one stored Leg;
+    // true when it changed. NotFound for an unknown id or a Stay.
+    Task<Result<bool>> SetOwnerEndAsync(
+        string vesselId,
+        string segmentId,
+        DateTimeOffset? endedAt,
         CancellationToken cancellationToken
     );
 
@@ -248,6 +260,7 @@ internal static class SegmentChecks
         Segment kept = incoming with
         {
             PublicVisible = stored.PublicVisible,
+            OwnerEndAt = OwnerEndOf(incoming, stored),
             StartTimeZone = SegmentZones.Find(stored.StartTimeZone) is null
                 ? incoming.StartTimeZone
                 : stored.StartTimeZone,
@@ -318,7 +331,11 @@ internal static class SegmentChecks
     // turned Laid up is hidden, as in KeepOwnerChoices.
     public static Segment RefreshDerived(Segment incoming, Segment stored)
     {
-        Segment kept = incoming with { PublicVisible = stored.PublicVisible };
+        Segment kept = incoming with
+        {
+            PublicVisible = stored.PublicVisible,
+            OwnerEndAt = OwnerEndOf(incoming, stored),
+        };
         if (stored.Kind != SegmentKind.Stay)
         {
             return kept;
@@ -355,6 +372,16 @@ internal static class SegmentChecks
             : kept;
     }
 
+    // The Owner's mark is the stored one (a Leg only); the splitter's own
+    // stamp stands only for a Leg that has none stored yet.
+    private static DateTimeOffset? OwnerEndOf(
+        Segment incoming,
+        Segment stored
+    ) =>
+        incoming.Kind == SegmentKind.Leg
+            ? stored.OwnerEndAt ?? incoming.OwnerEndAt
+            : null;
+
     public static Error NoSuchPassage =>
         Error.NotFound("There is no such passage.");
 
@@ -371,6 +398,11 @@ internal static class SegmentChecks
         {
             Start = Trim(segment.Start),
             End = Trim(segment.End),
+            OwnerEndAt =
+                segment.Kind == SegmentKind.Leg
+                && segment.OwnerEndAt is { } mark
+                    ? Trim(mark)
+                    : null,
             Country =
                 segment.Kind == SegmentKind.Stay
                     ? SegmentCountries.OrNull(segment.Country)
@@ -393,6 +425,9 @@ internal static class SegmentChecks
                     ? segment.StayKindSource ?? ValueSource.Default
                     : null,
         };
+
+    public static DateTimeOffset StoredTime(DateTimeOffset value) =>
+        Trim(value);
 
     private static DateTimeOffset Trim(DateTimeOffset value) =>
         StoredInstant.FromEpochMilliseconds(

@@ -135,6 +135,11 @@ public sealed record Segment(
     // zones, never in a public answer.
     public string? Country { get; init; }
 
+    // Leg-only (a Stay never has it): the time of the Leg's last GPS fix when
+    // the Owner ended it by hand. Input to the splitter, carried by every run
+    // and Reprocess like the public flag.
+    public DateTimeOffset? OwnerEndAt { get; init; }
+
     // Only on a Leg that ends at the end of the data (the open one, or the last
     // of a chunk); a closed segment has none.
     public SegmentCheckpoint? Checkpoint { get; init; }
@@ -155,6 +160,26 @@ public sealed record Segment(
             && Enum.TryParse(parts[2], true, out SegmentKind kind)
             && Enum.IsDefined(kind)
             ? kind
+            : null;
+    }
+
+    // The start a stored id names (epoch ms), or null when it is not one of
+    // ours.
+    public static DateTimeOffset? StartOfId(string id)
+    {
+        ArgumentNullException.ThrowIfNull(id);
+
+        string[] parts = id.Split(':');
+        return
+            KindOfId(id) is not null
+            && long.TryParse(
+                parts[3],
+                NumberStyles.None,
+                CultureInfo.InvariantCulture,
+                out long milliseconds
+            )
+            && milliseconds <= 253_402_300_799_999
+            ? DateTimeOffset.FromUnixTimeMilliseconds(milliseconds)
             : null;
     }
 

@@ -56,6 +56,10 @@ export interface TrackProperties {
   // The Owner's choice to hide this passage from the public; sent to the Owner
   // only, so absent for everyone else.
   publicVisible?: boolean;
+  // Sent to the Owner only: the Leg is still growing, and the Owner has ended
+  // it by hand (its end-of-Leg mark).
+  open?: boolean;
+  endedByOwner?: boolean;
 }
 
 export interface TrackFeature {

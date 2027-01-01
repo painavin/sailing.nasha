@@ -95,6 +95,8 @@ public static class NashaApiServices
         services.AddSingleton<ProcessApi>();
         services.AddSingleton<PassageVisibilityApi>();
         services.AddSingleton<StayKindApi>();
+        services.AddSingleton<OwnerLegEnd>();
+        services.AddSingleton<OwnerEndApi>();
         services.AddSingleton<PublicPassagesApi>(provider =>
             ActivatorUtilities
                 .CreateInstance<PublicPassagesApi>(provider)

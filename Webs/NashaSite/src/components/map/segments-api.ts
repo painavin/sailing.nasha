@@ -84,6 +84,10 @@ function legOf(
       ...(typeof segment.publicVisible === 'boolean'
         ? { publicVisible: segment.publicVisible }
         : {}),
+      open: segment.open,
+      ...(typeof segment.endedByOwner === 'boolean'
+        ? { endedByOwner: segment.endedByOwner }
+        : {}),
     },
   };
 }

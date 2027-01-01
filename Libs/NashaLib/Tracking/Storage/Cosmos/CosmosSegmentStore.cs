@@ -165,6 +165,10 @@ internal sealed class CosmosSegmentStore(ILogbookDocuments documents)
                         Place = place,
                         PlaceSource = placeSource,
                         PlaceUnreadable = placeUnreadable,
+                        OwnerEndAt = SegmentDocument.ReadInstant(
+                            document.Body,
+                            "ownerEndAt"
+                        ),
                     }
                 );
             }
@@ -216,6 +220,78 @@ internal sealed class CosmosSegmentStore(ILogbookDocuments documents)
                     segment with
                     {
                         PublicVisible = visible,
+                    }
+                ),
+                stored.ETag,
+                cancellationToken
+            );
+            if (written.Status is DocumentStatus.NotFound)
+            {
+                return SegmentChecks.NoSuchPassage;
+            }
+
+            if (written.Status is not DocumentStatus.PreconditionFailed)
+            {
+                return true;
+            }
+        }
+
+        throw new InvalidOperationException(
+            $"Saving segment {segmentId} didn't settle after {MaxWriteAttempts} attempts."
+        );
+    }
+
+    public async Task<Result<bool>> SetOwnerEndAsync(
+        string vesselId,
+        string segmentId,
+        DateTimeOffset? endedAt,
+        CancellationToken cancellationToken
+    )
+    {
+        if (SegmentChecks.CheckVessel(vesselId) is { } error)
+        {
+            return error;
+        }
+
+        for (int attemptIdx = 0; attemptIdx < MaxWriteAttempts; attemptIdx++)
+        {
+            StoredDocument? stored = await documents.ReadAsync(
+                vesselId,
+                segmentId,
+                cancellationToken
+            );
+            if (
+                stored is null
+                || stored.Body[CosmosDocumentMapping.TypeProperty]?.ToString()
+                    != Segment.DocumentType
+            )
+            {
+                return SegmentChecks.NoSuchPassage;
+            }
+
+            Segment segment = SegmentDocument.FromDocument(
+                vesselId,
+                stored.Body
+            );
+            DateTimeOffset? wanted = endedAt is { } at
+                ? SegmentChecks.StoredTime(at)
+                : null;
+            if (segment.Kind != SegmentKind.Leg)
+            {
+                return SegmentChecks.NoSuchPassage;
+            }
+
+            if (segment.OwnerEndAt == wanted)
+            {
+                return false;
+            }
+
+            DocumentWrite written = await documents.ReplaceAsync(
+                vesselId,
+                SegmentDocument.ToDocument(
+                    segment with
+                    {
+                        OwnerEndAt = wanted,
                     }
                 ),
                 stored.ETag,
@@ -496,6 +572,10 @@ internal static class SegmentDocument
         Segment kept = incoming with
         {
             PublicVisible = ReadPublicVisible(body),
+            OwnerEndAt =
+                incoming.Kind == SegmentKind.Leg
+                    ? ReadInstant(body, "ownerEndAt") ?? incoming.OwnerEndAt
+                    : null,
         };
         if (incoming.Kind != SegmentKind.Stay)
         {
@@ -647,7 +727,7 @@ internal static class SegmentDocument
         return (ReadInstant(document, "start"), ReadInstant(document, "end"));
     }
 
-    private static DateTimeOffset? ReadInstant(JsonObject document, string name)
+    public static DateTimeOffset? ReadInstant(JsonObject document, string name)
     {
         if (
             !document.TryGetPropertyValue(name, out JsonNode? node)

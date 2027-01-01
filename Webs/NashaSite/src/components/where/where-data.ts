@@ -95,7 +95,9 @@ function withNights(stays: StayPoint[], timeZone: string): StayPoint[] {
   });
 }
 
-export function useCrewData(shown: boolean): WhereState {
+// Another `reload` value reads everything again (the Owner just changed what
+// the server holds); the page keeps showing what it has meanwhile.
+export function useCrewData(shown: boolean, reload = 0): WhereState {
   const [state, setState] = useState<WhereState>({ phase: 'loading' });
   useEffect(() => {
     if (!shown) {
@@ -185,7 +187,7 @@ export function useCrewData(shown: boolean): WhereState {
     return () => {
       scope.abortAll();
     };
-  }, [shown]);
+  }, [shown, reload]);
   return state;
 }
 

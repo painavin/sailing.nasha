@@ -543,6 +543,16 @@ public sealed class PassageLogProcessor(
             found.Value;
         DateTimeOffset from = restart?.ContextFrom ?? bounds.Oldest;
         DateTimeOffset floor = newest?.End ?? DateTimeOffset.MinValue;
+        if (
+            newest is
+            { Kind: SegmentKind.Leg, Open: true, OwnerEndAt: not null }
+        )
+        {
+            // The Owner's mark is not applied yet: the Leg is work with no new
+            // GPS fix, so the run starts below its start.
+            floor = newest.Start.AddMilliseconds(-1);
+        }
+
         DateTimeOffset baseline = new[] { floor, coveredUntil, from }.Max();
         while (true)
         {
@@ -630,7 +640,12 @@ public sealed class PassageLogProcessor(
         List<Segment> context = beforeSegment is { } previous ? [previous] : [];
         if (
             useCheckpoint
-            && anchor is { Kind: SegmentKind.Leg, Checkpoint: { } checkpoint }
+            && anchor
+                is {
+                    Kind: SegmentKind.Leg,
+                    OwnerEndAt: null,
+                    Checkpoint: { } checkpoint,
+                }
             && checkpoint.Time >= anchor.Start
             && checkpoint.Time <= anchor.End
         )
@@ -722,11 +737,40 @@ public sealed class PassageLogProcessor(
         string vesselId = request.VesselId;
         RestartPoint? restart = chunk.Restart;
         long splitStart = Stopwatch.GetTimestamp();
+        // An incremental run reads the stored segments from its restart before
+        // the split: their Owner marks are the splitter's cuts.
+        IReadOnlyList<Segment> listedFromRestart = [];
+        if (reprocess is null)
+        {
+            Result<IReadOnlyList<Segment>> early = await segmentStore.ListAsync(
+                vesselId,
+                restart is null
+                    ? new SegmentRange()
+                    : new SegmentRange(From: restart.RestartAt),
+                cancellationToken
+            );
+            if (early.IsFailure)
+            {
+                return early.Error;
+            }
+
+            listedFromRestart = early.Value;
+        }
+
         LegStaySplit split = splitter.Split(
             new SplitRequest(vesselId, chunk.GpsFixes, rules)
             {
                 RestartAt = restart?.RestartAt,
                 Resume = chunk.Resume,
+                OwnerCuts =
+                [
+                    .. reprocess is null
+                        ? listedFromRestart
+                            .Concat(chunk.Context)
+                            .Where(segment => segment.OwnerEndAt is not null)
+                            .Select(segment => segment.OwnerEndAt!.Value)
+                        : reprocess.OwnerCuts,
+                ],
             }
         );
         if (split.ResumeRejected)
@@ -786,24 +830,11 @@ public sealed class PassageLogProcessor(
         {
             // An incremental run reads and rewrites only the segments from its
             // restart; the ones before it are not read.
-            Result<IReadOnlyList<Segment>> listed =
-                await segmentStore.ListAsync(
-                    vesselId,
-                    restart is null
-                        ? new SegmentRange()
-                        : new SegmentRange(From: restart.RestartAt),
-                    cancellationToken
-                );
-            if (listed.IsFailure)
-            {
-                return listed.Error;
-            }
-
             IReadOnlyList<Segment> stored = restart is null
-                ? listed.Value
+                ? listedFromRestart
                 :
                 [
-                    .. listed.Value.Where(segment =>
+                    .. listedFromRestart.Where(segment =>
                         segment.Start >= restart.RestartAt
                     ),
                 ];

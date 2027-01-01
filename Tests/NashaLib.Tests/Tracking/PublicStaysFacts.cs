@@ -161,49 +161,115 @@ public class PublicStaysFacts
     }
 
     [Fact]
-    public void TheNewestStayAndAnOpenStayAreWithheldInEveryMode()
+    public void TheNewestStayAndAnOpenStayAreWithheldWithTheRulesOnAndPublishedWithThemOff()
     {
         PublicStaySegment old = Stay(_t0);
+        PublicStaySegment open = old with { Open = true };
+        PublicStaySegment later = Newest with
+        {
+            Start = _t0.AddDays(1),
+            End = _t0.AddDays(2),
+        };
 
         Assert.Empty(Build(Request([old])));
-        Assert.Empty(Build(Request([old], rulesOff: true)));
+        Assert.Equal(
+            old.Start,
+            Assert.Single(Build(Request([old], rulesOff: true))).StartedAt
+        );
         Assert.Equal(
             old.Start,
             Assert.Single(Build(Request([old, Newest]))).StartedAt
         );
-        Assert.Empty(
-            Build(
-                Request([
-                    old with
-                    {
-                        Open = true,
-                    },
-                    Newest with
-                    {
-                        Start = _t0.AddDays(1),
-                        End = _t0.AddDays(2),
-                    },
-                ])
-            )
+        Assert.Empty(Build(Request([open, later])));
+        Assert.Equal(
+            [open.Start, later.Start],
+            Build(Request([open, later], rulesOff: true))
+                .Select(stay => stay.StartedAt)
         );
+    }
+
+    [Fact]
+    public void AnOpenStayEndsAtItsStoredEndSoAnOldOneIsStillWithheldWithTheRulesOnAndPublishedOff()
+    {
+        // The end is far before the cutoff, so only the open rule withholds it
+        // (the delay test alone would let it through); at the boat's own
+        // position the hold-back withholds it too.
+        PublicStaySegment openAtBoat = Stay(_t0, open: true);
+        GpsFix boat = ReferenceAt(FarLat, FarLon, _t0.AddDays(300));
+
+        Assert.Empty(Build(Request([openAtBoat], references: [boat])));
         Assert.Empty(
             Build(
                 Request(
-                    [
-                        old with
-                        {
-                            Open = true,
-                        },
-                        Newest with
-                        {
-                            Start = _t0.AddDays(1),
-                            End = _t0.AddDays(2),
-                        },
-                    ],
-                    rulesOff: true
+                    [openAtBoat with { Open = false }, Newest],
+                    references: [boat]
                 )
             )
         );
+        Assert.Equal(
+            openAtBoat.Start,
+            Assert
+                .Single(
+                    Build(
+                        Request(
+                            [openAtBoat],
+                            references: [boat],
+                            rulesOff: true
+                        )
+                    )
+                )
+                .StartedAt
+        );
+    }
+
+    [Fact]
+    public void AStayAndALegAreWithheldAndPublishedTogetherInEachModeAtTheBoatsOwnPosition()
+    {
+        DateTimeOffset end = _t0.AddHours(10);
+        PublicLeg openLeg = new(
+            _t0,
+            end,
+            true,
+            [
+                new GpsFix(
+                    Vessels.Nasha,
+                    "sample",
+                    GpsFixSourceKind.Import,
+                    "a",
+                    _t0,
+                    FarLat,
+                    FarLon,
+                    true
+                ),
+                new GpsFix(
+                    Vessels.Nasha,
+                    "sample",
+                    GpsFixSourceKind.Import,
+                    "b",
+                    end,
+                    FarLat,
+                    FarLon + 0.01,
+                    true
+                ),
+            ],
+            true
+        );
+        PublicStaySegment openStay = Stay(_t0, open: true);
+
+        foreach (bool rulesOff in new[] { false, true })
+        {
+            PublicPassagesRequest request = new([openLeg], [], _since, _far)
+            {
+                RulesOff = rulesOff,
+                HoldBackNm = 25,
+                Stays = [openStay],
+            };
+
+            PublicPassagesResult result = PublicPassagesBuilder.Build(request);
+
+            Assert.Equal(rulesOff, result.Passages.Count == 1);
+            Assert.Equal(rulesOff, result.Stays.Count == 1);
+        }
     }
 
     [Fact]
@@ -356,7 +422,7 @@ public class PublicStaysFacts
     }
 
     [Fact]
-    public void WithTheRulesOffTheCutoffHoldBackAndZonesDoNotApplyButTheFlagTheNewestAndTheOpenOnesStillDo()
+    public void WithTheRulesOffTheCutoffHoldBackAndZonesDoNotApplyButTheFlagStillDoesAndTheNewestAndOpenOnesAreNowPublished()
     {
         PrivacyZoneArea zone = new(10, 20, 5);
         PublicStaySegment inZone = Stay(_t0, lat: 10, lon: 20);
@@ -389,7 +455,7 @@ public class PublicStaysFacts
 
         Assert.Empty(on);
         Assert.Equal(
-            [inZone.Start, recent.Start],
+            [inZone.Start, recent.Start, open.Start, Newest.Start],
             off.Select(stay => stay.StartedAt)
         );
     }
@@ -417,9 +483,13 @@ public class PublicStaysFacts
             Request([older, latest, ahead], now: now, rulesOff: rulesOff)
         );
 
-        // The one dated ahead is not "the newest" (its time is not trusted), so
-        // the real newest is withheld and the older one is published.
-        Assert.Equal(older.Start, Assert.Single(published).StartedAt);
+        // The one dated ahead is not "the newest" (its time is not trusted).
+        // With the rules on the real newest is withheld; off, it is published
+        // as a Leg's is, and the one dated ahead is never published.
+        Assert.Equal(
+            rulesOff ? [older.Start, latest.Start] : [older.Start],
+            published.Select(stay => stay.StartedAt)
+        );
     }
 
     [Fact]

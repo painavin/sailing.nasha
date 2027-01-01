@@ -23,7 +23,7 @@ An anchor is the key in lower case with every character that is not a letter or 
 | [Advanced](#area-advanced) | 13 | 11 |
 | [About](#area-about) | 9 | 0 |
 
-Fixed constants that are not settings: [175 listed below](#constants-not-settings).
+Fixed constants that are not settings: [177 listed below](#constants-not-settings).
 
 ## Kinds
 
@@ -362,7 +362,7 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 
 These limits are **fixed in the code and are not settings**: the settings page does not show them, an owner cannot change them, and changing one is a code change. They are listed here so they can be tracked. Each value is read from the constant itself, so this list cannot drift. To list a new one, put `[FixedLimit(...)]` on the constant and run `NashaApp settings docs`.
 
-**175 constants.**
+**177 constants.**
 
 ### Privacy and public output
 
@@ -438,6 +438,8 @@ These limits are **fixed in the code and are not settings**: the settings page d
 | `LogbookSearch.MaxResults` | 500 projects | Most projects one logbook search returns |
 | `LogbookSearch.MaxWords` | 8 words | Most words in one logbook search |
 | `MediaLimits.MaxAttachmentBytes` | 209715200 bytes | Largest PDF the local development upload endpoint accepts, whatever the Largest PDF setting says |
+| `OwnerEndRoutes.MaxRequestBytes` | 256 bytes | Largest body the end-of-Leg call accepts |
+| `OwnerEndRoutes.MaxSegmentIdLength` | 128 characters | Longest segment id the end-of-Leg call accepts |
 | `PassageVisibilityRoutes.MaxRequestBytes` | 256 bytes | Largest body the passage visibility call accepts |
 | `PassageVisibilityRoutes.MaxSegmentIdLength` | 128 characters | Longest segment id the passage visibility call accepts |
 | `PeopleListings.MaxTake` | 50 people | Most people one people list call returns |

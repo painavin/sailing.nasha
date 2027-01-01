@@ -18,15 +18,20 @@
 
 ## Open
 
-### 229. Close the last Leg when the boat is laid up, and show a Stay in progress (Navin, 2026-12-31)
+### 231. Audit log you can search: an index, an Owner route and an assistant tool (Navin, 2026-12-31)
 
-- Today the last Leg stays Open until a later GPS fix arrives (the splitter is clock-free; a gap never ends a segment), so a boat laid up since 2025-07-06 still has an open Leg and no open Stay. Navin wants the algorithm to close that Leg and to show that the boat is on a Stay now. Decided by Navin: an Owner action only (no automatic rule), on the open Leg's card next to the eye button, with a confirmation and an undo; the Leg closes at its last GPS fix and a Laid up Stay starts there, open, created hidden (the Owner can show it or change its kind with the existing Stay kind button; a Laid up Stay counts in no night counter, a Stay the Owner sets to Marina does); the mark is stored and applied by every run and Reprocess.
-- **Waits on:** Claude: the agent brief.
+- Today the audit log is write only: one immutable append blob per vessel per UTC day, no index and no read side, so "when was project X last changed" or "show me every time it was modified" means reading blobs by hand. Wanted: (1) a coverage review: a list of realistic questions, each checked against what an entry records today, writers fixed where an entry lacks context (for example a note or task entry recording its project), and the missing actions (post create and update, person create and update, device certificates, commands, alarm responses) proposed to Navin, not added; (2) a rebuildable Cosmos `audit` container as the index (the blobs stay the record), written after the blob append, with a rebuild command; (3) an Owner-only search route (404 below Owner); (4) the Owner-only read tool `search_audit_log`. Navin deploys the Bicep change after a preview.
+- **Waits on:** an agent.
 
-### 230. A Stay follows the same privacy rules as a Leg, with no exceptions (Navin, 2026-12-31)
+### 232. The Owner's end-of-Leg mark and the Reprocess loss confirmation (Claude, 2026-12-31)
 
-- Today the newest Stay and an open Stay are withheld even with the rules off (delay 0), while the newest and open Leg are public. Navin wants consistency: a Stay behaves like a Leg under the same rules. Record it as a dated note with the old rule under "Was:" in the feature, and update every line that says a Stay's never are ([gps-fix-privacy.md](../architecture/tracking/gps-fix-privacy.md) Stay row 1 and the lines about the newest and open Stay). Lands together with #229.
-- **Waits on:** Claude: the agent brief.
+- The mark that ends a Leg is not counted in a Reprocess's "Owner choices lost" confirmation, and a Leg that changes its start loses the mark silently. Decide whether the confirmation should count the mark and whether a Leg that moves its start should keep or warn.
+- **Waits on:** Navin: decision.
+
+### 233. One future-time limit: 15 minutes at ingest, no untrusted time in the builder (Navin, 2026-12-31)
+
+- Today the ingest and the Garmin import reject a GPS fix more than a day ahead of the clock (`GpsFix.MaxFutureSkew`), while the public builder treats anything more than 15 minutes ahead as an untrusted time (rule 5, Stay row 2). Navin: 15 minutes is enough and anything above it is thrown away. Set `MaxFutureSkew` to 15 minutes at the door (ingest and import), and remove the untrusted-time handling from `PublicPassagesBuilder` (`FutureTolerance`, the trusted-time concept, rule 5, Stay row 2, their counters, tests and doc lines, and the fixed-limit entries), as a dated decision with the old rule under "Was:". A read-only look at production for stored GPS fixes more than 15 minutes ahead of their receipt.
+- **Waits on:** an agent.
 
 ## Future todo
 

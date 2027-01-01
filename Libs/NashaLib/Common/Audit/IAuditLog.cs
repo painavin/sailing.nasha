@@ -192,6 +192,10 @@ public static class AuditActions
     // which, no id, time or value.
     public const string TrackingStayKind = "tracking.stay.kind";
 
+    // The Owner ended the newest Leg by hand or reopened it; the field name
+    // says which, no id or time.
+    public const string TrackingLegEnd = "tracking.leg.end";
+
     public const string TrackingProcessReprocess = "tracking.process.reprocess";
 
     public const string TrackingProcessTakeover = "tracking.process.takeover";

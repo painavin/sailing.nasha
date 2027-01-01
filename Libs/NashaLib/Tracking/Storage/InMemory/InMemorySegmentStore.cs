@@ -159,6 +159,7 @@ internal sealed class InMemorySegmentStore : ISegmentStore
                         StayKindSource = entry.Value.StayKindSource,
                         Place = entry.Value.Place,
                         PlaceSource = entry.Value.PlaceSource,
+                        OwnerEndAt = entry.Value.OwnerEndAt,
                     })
                     .OrderBy(item => item.Id, StringComparer.Ordinal),
             ];
@@ -201,6 +202,50 @@ internal sealed class InMemorySegmentStore : ISegmentStore
             _segments[(vesselId, segmentId)] = stored with
             {
                 PublicVisible = visible,
+            };
+            return Task.FromResult(Result.Success(true));
+        }
+    }
+
+    public Task<Result<bool>> SetOwnerEndAsync(
+        string vesselId,
+        string segmentId,
+        DateTimeOffset? endedAt,
+        CancellationToken cancellationToken
+    )
+    {
+        cancellationToken.ThrowIfCancellationRequested();
+        if (SegmentChecks.CheckVessel(vesselId) is { } error)
+        {
+            return Task.FromResult<Result<bool>>(error);
+        }
+
+        lock (_gate)
+        {
+            if (
+                !_segments.TryGetValue(
+                    (vesselId, segmentId),
+                    out Segment? stored
+                )
+                || stored.Kind != SegmentKind.Leg
+            )
+            {
+                return Task.FromResult<Result<bool>>(
+                    SegmentChecks.NoSuchPassage
+                );
+            }
+
+            DateTimeOffset? wanted = endedAt is { } at
+                ? SegmentChecks.StoredTime(at)
+                : null;
+            if (stored.OwnerEndAt == wanted)
+            {
+                return Task.FromResult(Result.Success(false));
+            }
+
+            _segments[(vesselId, segmentId)] = stored with
+            {
+                OwnerEndAt = wanted,
             };
             return Task.FromResult(Result.Success(true));
         }

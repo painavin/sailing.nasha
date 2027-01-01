@@ -113,6 +113,13 @@ public sealed class TimelapseApiFacts
             CancellationToken cancellationToken
         ) => throw new InvalidOperationException("The segments were written.");
 
+        public Task<Result<bool>> SetOwnerEndAsync(
+            string vesselId,
+            string segmentId,
+            DateTimeOffset? endedAt,
+            CancellationToken cancellationToken
+        ) => throw new InvalidOperationException("The segments were written.");
+
         public Task<Result<bool>> SetStayKindAsync(
             string vesselId,
             string segmentId,

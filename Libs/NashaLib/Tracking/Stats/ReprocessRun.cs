@@ -56,7 +56,17 @@ internal sealed class ReprocessRun
                 .Select(item => (item.Start!.Value, item.End!.Value)),
         ];
         Choices = StayChoices.FromListing(listing);
+        OwnerCuts =
+        [
+            .. listing
+                .Where(item => item.OwnerEndAt is not null)
+                .Select(item => item.OwnerEndAt!.Value),
+        ];
     }
+
+    // The Owner's end-of-Leg marks of the stored Legs, as listed at the start
+    // of the run: the splitter's cuts for every chunk.
+    public IReadOnlyList<DateTimeOffset> OwnerCuts { get; }
 
     // The stored set as it was when the run started.
     public Dictionary<string, StoredChoice> Stored { get; } =

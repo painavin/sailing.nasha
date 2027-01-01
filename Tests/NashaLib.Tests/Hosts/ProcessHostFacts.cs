@@ -1177,6 +1177,107 @@ public sealed class ProcessHostFacts
         Assert.Equal(400, StatusOf(ownerEmpty));
     }
 
+    // ---- End of Leg by the Owner, both hosts
+
+    private const string OwnerEndPath =
+        "/api/tracking/passages/segment:nasha:leg:1/owner-end";
+
+    [Theory]
+    [InlineData(null, HttpStatusCode.Unauthorized)]
+    [InlineData("crew", HttpStatusCode.NotFound)]
+    [InlineData("lookout", HttpStatusCode.NotFound)]
+    [InlineData("editor", HttpStatusCode.NotFound)]
+    public async Task NashaWebARoleBelowOwnerIsToldNotFoundByTheEndOfLegRouteAndBeforeTheBodyIsRead(
+        string? devUser,
+        HttpStatusCode expected
+    )
+    {
+        await using WebApplication app = await StartAsync();
+        using HttpClient owner = ClientFor(app, "owner");
+        using HttpClient client = ClientFor(app, devUser);
+        string big =
+            $"{{\"ended\":true,\"padding\":\"{new string('x', OwnerEndRoutes.MaxRequestBytes + 10)}\"}}";
+
+        using HttpResponseMessage put = await client.PutAsync(
+            OwnerEndPath,
+            Json("{\"ended\":true}")
+        );
+        using HttpResponseMessage below = await client.PutAsync(
+            OwnerEndPath,
+            Json(big)
+        );
+        using HttpResponseMessage ownerBig = await owner.PutAsync(
+            OwnerEndPath,
+            Json(big)
+        );
+        using HttpResponseMessage empty = await owner.PutAsync(
+            OwnerEndPath,
+            Json("{}")
+        );
+        using HttpResponseMessage unknown = await owner.PutAsync(
+            OwnerEndPath,
+            Json("{\"ended\":true}")
+        );
+
+        Assert.Equal(expected, put.StatusCode);
+        Assert.Equal(expected, below.StatusCode);
+        Assert.True(put.Headers.CacheControl?.NoStore);
+        Assert.Equal(HttpStatusCode.RequestEntityTooLarge, ownerBig.StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, empty.StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, unknown.StatusCode);
+    }
+
+    [Theory]
+    [InlineData(null, 401)]
+    [InlineData(Role.Guest, 404)]
+    [InlineData(Role.Crew, 404)]
+    [InlineData(Role.Editor, 404)]
+    [InlineData(Role.Owner, 404)]
+    public async Task NashaFnARoleBelowOwnerIsToldNotFoundByTheEndOfLegCallAndTheRoleIsCheckedBeforeTheBody(
+        Role? role,
+        int expected
+    )
+    {
+        using ApiHarness harness = new();
+        SetOwnerEnd trigger = new(
+            harness.Get<PrincipalReader>(),
+            harness.Get<OwnerEndApi>()
+        );
+        string big =
+            $"{{\"ended\":true,\"padding\":\"{new string('x', OwnerEndRoutes.MaxRequestBytes + 10)}\"}}";
+
+        DefaultHttpContext context = Context("PUT", role, "{\"ended\":true}");
+        IActionResult result = await trigger.Run(
+            context.Request,
+            "segment:nasha:leg:1",
+            CancellationToken.None
+        );
+        IActionResult below = await trigger.Run(
+            Context("PUT", role, big).Request,
+            "segment:nasha:leg:1",
+            CancellationToken.None
+        );
+        IActionResult ownerBig = await trigger.Run(
+            Context("PUT", Role.Owner, big).Request,
+            "segment:nasha:leg:1",
+            CancellationToken.None
+        );
+        IActionResult ownerEmpty = await trigger.Run(
+            Context("PUT", Role.Owner, "{}").Request,
+            "segment:nasha:leg:1",
+            CancellationToken.None
+        );
+
+        Assert.Equal(expected, StatusOf(result));
+        Assert.Equal(role == Role.Owner ? 413 : expected, StatusOf(below));
+        Assert.Equal(413, StatusOf(ownerBig));
+        Assert.Equal(400, StatusOf(ownerEmpty));
+        Assert.Equal(
+            "no-store",
+            context.Response.Headers.CacheControl.ToString()
+        );
+    }
+
     // ---- NashaFn triggers
 
     private static DefaultHttpContext Context(
