@@ -53,7 +53,7 @@ interface Recorded {
 
 // Notes live in the stub, so the project's spent total is recomputed from them
 // on every read, as the server does.
-async function mockNotes(page: Page, role: Role) {
+async function mockNotes(page: Page, role: Role, budget: number | null = 6800) {
   await page.clock.setFixedTime(SAMPLE_NOW);
   const base = sampleDetails(role)[0];
   if (base === undefined) {
@@ -68,8 +68,7 @@ async function mockNotes(page: Page, role: Role) {
       ...base,
       project: {
         ...base.project,
-        money:
-          role === 'owner' ? { budget: 6800, spent, currency: 'USD' } : null,
+        money: role === 'owner' ? { budget, spent, currency: 'USD' } : null,
       },
       latestNotes: notes.slice(0, 5),
       notesTotal: notes.length,
@@ -232,6 +231,28 @@ test.describe('an Owner and a note’s cost', () => {
     ).toBeVisible();
     await expect(page.getByLabel('Cost (USD), optional')).toBeFocused();
     expect(calls.some((call) => call.method === 'POST')).toBe(false);
+  });
+
+  test('a project with a budget shows what is left', async ({ page }) => {
+    await mockNotes(page, 'owner', 6800);
+    await page.goto('/logbook/project/?id=watermaker');
+    const box = page.locator('.lb-moneybox');
+    await expect(
+      box.locator('.lb-row', { hasText: 'Remaining' }),
+    ).toContainText('$1,380');
+  });
+
+  test('a project without a budget shows only what was spent', async ({
+    page,
+  }) => {
+    await mockNotes(page, 'owner', null);
+    await page.goto('/logbook/project/?id=watermaker');
+    const box = page.locator('.lb-moneybox');
+    await expect(box.locator('.lb-row', { hasText: 'Budget' })).toContainText(
+      'Not set',
+    );
+    await expect(spent(page)).toContainText('$5,420');
+    await expect(box.getByText('Remaining')).toHaveCount(0);
   });
 
   test('the project form has Budget next to Assigned to, no Actual cost, and Spent so far', async ({

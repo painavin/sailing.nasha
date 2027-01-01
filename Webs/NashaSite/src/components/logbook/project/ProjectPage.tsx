@@ -1012,6 +1012,9 @@ function MoneyBox({
   const budget = toNumber(money.budget);
   const cost = toNumber(money.spent);
   const currency = money.currency;
+  // Without a budget there is nothing to have left (the home tile does the
+  // same: "spent without a budget").
+  const budgeted = !job && budget > 0;
   return (
     <div className="lb-moneybox" data-money="true">
       <h3>
@@ -1030,13 +1033,13 @@ function MoneyBox({
         <span>Spent so far</span>
         <span>{formatMoney(cost, currency)}</span>
       </div>
-      {!job && (
+      {budgeted && (
         <div className="lb-row">
           <strong>Remaining</strong>
           <strong>{formatMoney(budget - cost, currency)}</strong>
         </div>
       )}
-      {!job && budget > 0 && (
+      {budgeted && (
         <Bar
           percent={(cost / budget) * 100}
           label={`${String(Math.round((cost / budget) * 100))}% spent`}

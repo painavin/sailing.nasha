@@ -1,7 +1,7 @@
 # SV Nasha — Site design
 
 > Feature: [Brand and themes](../../features.md#brand-and-themes), [Tabs and header](../../features.md#tabs-and-header), [Landing page and Our Story](../../features.md#landing-page-and-our-story).
-> Last updated: 2026-12-31 (the logbook's 403 note, section on failures). Earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; the logbook Maintenance view; the logbook Projects and Maintenance buttons; the Boat page card and the Locker pages) (§8 the tab bar arrows and reduced motion; earlier: the logbook search box, Where we are one view, header account from /.auth/me)
+> Last updated: 2027-01-01 (the project's Money box shows Remaining and its bar only for a project with a budget). Earlier: 2026-12-31 (the logbook's 403 note, section on failures). Earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; the logbook Maintenance view; the logbook Projects and Maintenance buttons; the Boat page card and the Locker pages) (§8 the tab bar arrows and reduced motion; earlier: the logbook search box, Where we are one view, header account from /.auth/me)
 
 The look of the public site: brand tokens, type, the light and dark themes, the interim brand assets, the header with its tabs and account menu, and the tab pages.
 It follows page 4 of Shannon's PDF (never pages 6 and 7) and light and dark on every page ([brand and themes](../../features.md#brand-and-themes)).
@@ -550,7 +550,7 @@ The pages show every date in the boat's time zone and decide "today" and "overdu
 - Each entry shows the author, the time in boat time, how long ago, and "Edited …" when `updatedAt` is later than `recordedAt`.
 - Editor and Owner get **Add note**, and **Edit** (the text and the cost) and **Delete** (after a confirmation) on every entry.
 - Editor and Owner also get an optional **Cost (USD)** field with the note text (checked like the budget: an amount, never negative, empty means none; `NotesLog.tsx`), and an entry with a cost shows it as a money tag; Crew are shown no field and no cost.
-- The project form has **Budget** beside **Assigned to** (stacked on a phone), no actual cost, and a read-only "Spent so far" with a hint that it is the total of the notes' costs; the Money panel's "Spent so far" is the same computed `money.spent`.
+- The project form has **Budget** beside **Assigned to** (stacked on a phone), no actual cost, and a read-only "Spent so far" with a hint that it is the total of the notes' costs; the Money panel's "Spent so far" is the same computed `money.spent`. The Money panel shows **Remaining** (`budget - spent`) and its bar only for a project with a budget above 0, like the home tile; without one it shows "Budget: Not set" and "Spent so far" alone.
 - Focus:
   - A new or edited note takes focus after the reload.
   - After a note or task is deleted, focus goes to the Notes or Tasks heading.

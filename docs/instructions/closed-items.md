@@ -1,9 +1,11 @@
 # Closed items
 
-> Last updated: 2026-12-31. What was closed, one row per item, newest first. The live list is [open-items.md](open-items.md).
+> Last updated: 2027-01-01. What was closed, one row per item, newest first. The live list is [open-items.md](open-items.md).
 
 | # | Item | Closed |
 |---|---|---|
+| 254 | The project page's Money box shows Remaining and its bar only for a project with a budget above 0; without one it shows Budget "Not set" and Spent so far. A spec covers both cases. | 2027-01-01 |
+| 253 | CI's Azure sign-in trusts the renamed repository: the federated credential subject, `githubRepository` in `Infra/main.bicep` and the docs use `svnasha`, the local folder and Claude Code's settings were moved by `Tests/Scripts/rename-local-folder.ps1`. Closed by Navin: CI green after the deploy. | 2027-01-01 |
 | 240 | A single "deleted" filter for the audit search. Closed by Navin: not wanted; a delete is asked for per action (`project.delete`, `task.delete`, `note.delete`, `post.delete`, `inventory.delete`). | 2026-12-31 |
 | 239 | The Stay kind audit entry carrying the Stay's id. Closed by Navin: left as it is (no id, time or value; a privacy choice). | 2026-12-31 |
 | 238 | Which missing audit actions to add (post create and update, person create and update, alarm acknowledgements and escalations, certificates, boat commands) and the promise wording. Closed by Navin: nothing added now; the features note holds the agent's proposed wording. | 2026-12-31 |
