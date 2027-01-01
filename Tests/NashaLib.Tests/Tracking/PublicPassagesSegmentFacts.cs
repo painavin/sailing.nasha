@@ -13,8 +13,7 @@
  *
  *      The rules that came with reading the stored legs: an open leg is never
  *      public and still says where the boat is, a leg's end is the segment's
- *      end even if its last GPS fix is earlier, a leg with an untrusted time is
- *      never the latest and still holds legs back, output is rounded and never
+ *      end even if its last GPS fix is earlier, output is rounded and never
  *      moved, and the final zone check catches what the cut should have caught.
  *      Made-up open-ocean positions only.
  *
@@ -93,7 +92,6 @@ public class PublicPassagesSegmentFacts
     private static PublicPassagesResult Build(
         IReadOnlyList<PublicLeg> legs,
         IReadOnlyList<GpsFix>? references = null,
-        DateTimeOffset? now = null,
         DateTimeOffset? cutoff = null
     ) =>
         PublicPassagesBuilder.Build(
@@ -103,9 +101,6 @@ public class PublicPassagesSegmentFacts
                 _since,
                 cutoff ?? _t0.AddDays(60)
             )
-            {
-                Now = now,
-            }
         );
 
     [Fact]
@@ -155,29 +150,6 @@ public class PublicPassagesSegmentFacts
 
         Assert.Single(result.Passages);
         Assert.Equal(1, result.WithheldTooRecent);
-    }
-
-    [Fact]
-    public void ALegWithAnUntrustedTimeIsNeverTheLatestKeepsItsPositionAsAReferenceAndIsNeverPublic()
-    {
-        DateTimeOffset now = _t0.AddDays(20);
-        PublicLeg real = Leg(_t0, 0, -30);
-        PublicLeg current = Leg(now.AddDays(-3), 20, 100);
-        // A glitch: dated 3 days ahead, sitting where the real old leg is.
-        PublicLeg glitch = Leg(now.AddDays(3), 0.1, -30);
-
-        PublicPassagesResult result = Build(
-            [real, current, glitch],
-            now: now,
-            cutoff: now.AddDays(-1)
-        );
-
-        // The glitch is not the latest, so the real latest (the current leg)
-        // still is; the old leg is near the glitch's position.
-        Assert.Empty(result.Passages);
-        Assert.Equal(1, result.WithheldLatest);
-        Assert.Equal(1, result.WithheldTooRecent);
-        Assert.Equal(1, result.WithheldNearLatestGpsFix);
     }
 
     [Fact]

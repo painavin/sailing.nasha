@@ -101,7 +101,6 @@ public sealed class PassageVisibilityBuilderFacts
         PublicPassagesBuilder.Build(
             new PublicPassagesRequest(legs, [], _since, _t0.AddDays(60))
             {
-                Now = _t0.AddDays(61),
                 RulesOff = rulesOff,
                 HoldBackNm = holdBackNm,
             }
@@ -232,7 +231,6 @@ public sealed class PassageVisibilityBuilderFacts
     ) =>
         new(legs, references, _since, _t0.AddDays(60))
         {
-            Now = _t0.AddDays(61),
             NewestSegmentEnd = segmentEnd,
         };
 

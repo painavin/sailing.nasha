@@ -4,6 +4,7 @@
 
 | # | Item | Closed |
 |---|---|---|
+| 233 | One future-time limit: a GPS fix more than 15 minutes ahead of the clock is rejected at ingest and at the Garmin import; the public builder's untrusted-time handling is removed; a read-only script counts stored GPS fixes dated ahead of their last write. | 2026-12-31 |
 | 230 | A Stay follows the same privacy rules as a Leg: with the rules off the newest and open Stay are published like the newest and open Leg; with the rules on both are withheld. | 2026-12-31 |
 | 229 | The Owner can end the newest Leg by hand: a button on its card ("End this Leg here", "Reopen this Leg" to undo), an Owner-only route, a stored mark that every run and Reprocess keeps, and a Laid up Stay that starts at the Leg's last GPS fix, open and hidden. No automatic rule. | 2026-12-31 |
 | 100 | A Stay's kind is guessed from its place: a marina or harbour gives Marina, an anchorage gives Anchor (source Detected; the Owner's hand-set kind always wins; Laid up by nights still first). Mooring stays Owner-only. Existing Stays take the guess after a Reprocess. | 2026-12-31 |

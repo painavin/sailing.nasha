@@ -91,7 +91,6 @@ public class PublicPassagesReviewFacts
     private static PublicPassagesResult Build(
         IReadOnlyList<GpsFix> gpsFixes,
         DateTimeOffset? cutoff = null,
-        DateTimeOffset? now = null,
         params PrivacyZoneArea[] zones
     ) =>
         PublicPassagesBuilder.Build(
@@ -99,7 +98,6 @@ public class PublicPassagesReviewFacts
                 gpsFixes,
                 _since,
                 cutoff ?? _farFuture,
-                now,
                 zones: zones
             )
         );
@@ -431,50 +429,6 @@ public class PublicPassagesReviewFacts
     // ---- The hold-back ----
 
     [Fact]
-    public void AFarFutureDatedGpsFixIsIgnoredAsTimeAndCountedAndDoesNotHoldBackAFarLeg()
-    {
-        List<GpsFix> old = Row(_t0, 0, -30, -29.95, -29.9);
-        List<GpsFix> latest = Far(_t0.AddDays(2));
-        GpsFix future = MakeGpsFix(_t0.AddDays(3).AddHours(20), 45, -100);
-
-        PublicPassagesResult result = Build(
-            [.. old, .. latest, future],
-            now: _t0.AddDays(3)
-        );
-
-        Assert.Single(result.Passages);
-        Assert.Equal(1, result.IgnoredFutureGpsFixes);
-    }
-
-    [Fact]
-    public void AFastTrackerClockCannotHideWhereTheBoatIsBecauseTheIgnoredGpsFixesKeepTheirPosition()
-    {
-        // Leg X ended at the spot 30 hours ago, then a later leg ended
-        // elsewhere; the tracker clock is 2 hours fast, so every recent GPS fix
-        // (at the spot) is dated ahead and ignored as time. Their position
-        // still holds X back.
-        DateTimeOffset now = _t0.AddDays(5);
-        List<GpsFix> x = Row(now.AddHours(-62), 0, -30.1, -30.05, -30.0);
-        List<GpsFix> later = Row(now.AddHours(-28), 20, 100, 100.05);
-        List<GpsFix> recent = Row(now.AddHours(1), 0, -30.0, -30.0, -30.0);
-
-        PublicPassagesResult ignoring = Build(
-            [.. x, .. later, .. recent],
-            cutoff: now.AddHours(-24),
-            now: now
-        );
-        PublicPassagesResult trusting = Build(
-            [.. x, .. later],
-            cutoff: now.AddHours(-24),
-            now: now
-        );
-
-        Assert.Empty(ignoring.Passages);
-        Assert.Equal(3, ignoring.IgnoredFutureGpsFixes);
-        Assert.Single(trusting.Passages);
-    }
-
-    [Fact]
     public void ALongRunPastTheBoatIsHeldBackEvenWhenBothEndsAreFarFromIt()
     {
         // 60 nm in 5 hours (12 kn); the boat sits at the midpoint, 30 nm from
@@ -496,22 +450,6 @@ public class PublicPassagesReviewFacts
     }
 
     [Fact]
-    public void AGpsFixSlightlyAheadOfTheClockIsStillTrusted()
-    {
-        List<GpsFix> old = Row(_t0, 0, -30, -29.95, -29.9);
-        GpsFix near = MakeGpsFix(_t0.AddDays(3).AddMinutes(5), 0, -29.85);
-        DateTimeOffset now = _t0.AddDays(3);
-
-        PublicPassagesResult result = Build(
-            [.. old, .. Far(_t0.AddDays(2)), near],
-            now: now
-        );
-
-        Assert.Equal(0, result.IgnoredFutureGpsFixes);
-        Assert.Empty(result.Passages);
-    }
-
-    [Fact]
     public void ALoneGlitchAsTheNewestGpsFixDoesNotMoveTheReferenceAwayFromTheLatestLeg()
     {
         // The newest GPS fix is a glitch half a world away; the real latest leg
@@ -520,10 +458,7 @@ public class PublicPassagesReviewFacts
         List<GpsFix> latest = Row(_t0.AddDays(2), 0.1, -29.85, -29.8);
         GpsFix glitch = MakeGpsFix(_t0.AddDays(3), 40, 120);
 
-        PublicPassagesResult result = Build(
-            [.. old, .. latest, glitch],
-            now: _t0.AddDays(3).AddHours(1)
-        );
+        PublicPassagesResult result = Build([.. old, .. latest, glitch]);
 
         Assert.Empty(result.Passages);
     }
@@ -576,10 +511,7 @@ public class PublicPassagesReviewFacts
     {
         List<GpsFix> a = Row(_t0, 0, -30, -29.95, -29.9);
 
-        PublicPassagesResult result = Build(
-            [.. a, .. Far(_t0.AddDays(3))],
-            now: _t0.AddDays(4)
-        );
+        PublicPassagesResult result = Build([.. a, .. Far(_t0.AddDays(3))]);
 
         Assert.Single(result.Passages);
     }

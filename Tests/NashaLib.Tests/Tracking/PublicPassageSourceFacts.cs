@@ -232,56 +232,6 @@ public sealed class PublicPassageSourceFacts
         Assert.Empty(run.Passages);
     }
 
-    [Fact]
-    public async Task AGpsFixDatedAheadOfTheClockCannotHideTheRealNewestGpsFixOfAStaleFeed()
-    {
-        // The feed went quiet 60 days ago next to old leg A; one glitch is
-        // dated 20 h ahead, far away. The glitch is the newest day in the
-        // store, but the real newest GPS fix is the reference, so A stays
-        // withheld.
-        await SeedLegAsync("a", _now.AddDays(-70), 0, -30);
-        await SeedLegAsync("b", _now.AddDays(-68), 0, -10);
-        await _gpsFixes.WriteAsync(
-            [
-                MakeGpsFix("real", _now.AddDays(-60), 0.16, -30),
-                MakeGpsFix("glitch", _now.AddHours(20), 30, 40),
-            ],
-            None
-        );
-
-        PublicPassageSet run = (
-            await Source().GetAsync(Vessels.Nasha, None)
-        ).Value;
-
-        Assert.Empty(run.Passages);
-    }
-
-    [Fact]
-    public async Task AGpsFixDatedLaterTheSameUtcDayCannotHideTheRealNewestGpsFixOfAStaleFeed()
-    {
-        // 01:00 UTC; the feed went quiet 60 days ago next to old leg A (0.6 nm
-        // from its end); one glitch is dated 10 h ahead, the same UTC day, far
-        // away. The real newest GPS fix must still be a reference, so A stays
-        // withheld.
-        DateTimeOffset earlyToday = new(2026, 12, 11, 1, 0, 0, TimeSpan.Zero);
-        _time.SetUtcNow(earlyToday);
-        await SeedLegAsync("a", earlyToday.AddDays(-70), 10, 20);
-        await SeedLegAsync("b", earlyToday.AddDays(-68), 10, 40);
-        await _gpsFixes.WriteAsync(
-            [
-                MakeGpsFix("real", earlyToday.AddDays(-60), 10.16, 20),
-                MakeGpsFix("glitch", earlyToday.AddHours(10), 30, 40),
-            ],
-            None
-        );
-
-        PublicPassageSet run = (
-            await Source().GetAsync(Vessels.Nasha, None)
-        ).Value;
-
-        Assert.Empty(run.Passages);
-    }
-
     // Old leg A ends at (10.15, 20); leg B is far away and the latest leg. The
     // raw feed's newest GPS fix is a glitch far from everything, dated a
     // plausible hour ago. A newest segment of the given kind ends 0.6 nm from
@@ -421,24 +371,6 @@ public sealed class PublicPassageSourceFacts
     }
 
     [Fact]
-    public async Task WithTheRulesOffAGpsFixDatedWellAheadOfTheClockIsNotPublishedThroughTheRealInputPath()
-    {
-        // The leg's last GPS fix is an hour ahead of the clock (past the 15
-        // minute tolerance), read from the store like any other.
-        await SeedLegAsync("a", _now.AddHours(-2), 10, 20);
-
-        PublicPassageSet run = (
-            await Source(new PublicTrackingOptions { DelayMinutes = 0 })
-                .GetAsync(Vessels.Nasha, None)
-        ).Value;
-
-        PublicPassage piece = Assert.Single(run.Passages);
-        Assert.Equal(_now, piece.EndedAt);
-        Assert.DoesNotContain(piece.Points, point => point.Time > _now);
-        Assert.Contains(piece.Points, point => point.Time == _now);
-    }
-
-    [Fact]
     public async Task OnlyLegsArePassagesAndTheOpenSegmentIsWithheld()
     {
         await SeedLegAsync("a", _now.AddDays(-20), 0, -30);
@@ -527,26 +459,6 @@ public sealed class PublicPassageSourceFacts
                 },
             ],
         };
-
-    [Fact]
-    public async Task TheProcessorPassesTheClockSoAFutureDatedGpsFixIsIgnoredAsTimeAndStillHoldsLegsBack()
-    {
-        await SeedAsync();
-        // 20 hours ahead of the clock, at the spot where the first seeded leg
-        // ended: a fast tracker clock.
-        await _gpsFixes.WriteAsync(
-            [MakeGpsFix("future", _now.AddHours(20), 0.15, -30)],
-            None
-        );
-
-        PublicPassageSet run = (
-            await Source().GetAsync(Vessels.Nasha, None)
-        ).Value;
-
-        // Without Now in the request the builder would count it as the newest
-        // GPS fix instead.
-        Assert.Single(run.Passages);
-    }
 
     [Fact]
     public async Task AHiddenLegIsLeftOutAtOnceAndShownAgainAtOnceWithNoReprocess()

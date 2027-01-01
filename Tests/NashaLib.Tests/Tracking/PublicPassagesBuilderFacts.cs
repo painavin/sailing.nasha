@@ -371,7 +371,6 @@ public class PublicPassagesBuilderFacts
                 gpsFixes,
                 _since,
                 now ?? _t0.AddDays(30),
-                now ?? _t0.AddDays(30),
                 holdBackNm: 500,
                 zones: zones,
                 rulesOff: true,

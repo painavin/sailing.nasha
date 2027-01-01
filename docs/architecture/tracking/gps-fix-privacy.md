@@ -1,7 +1,7 @@
 # GPS fix privacy: what may leave and what never does
 
 > Feature: [Public passages and location privacy](../../features.md#public-passages-and-location-privacy).
-> Last updated: 2026-12-31 (a Stay follows the same rules as a Leg: with the rules off the newest and open Stay are public too; the Owner may end the newest Leg by hand). Earlier: 2026-12-31 (the open and newest Leg are public with the rules off). Earlier: 2026-12-30 (docs review: the site's address `www.svnasha.com`, closed item numbers removed, links and statuses corrected). Earlier: 2026-12-20 (the leak tests: the Timelapse answers are pinned and the name ban ignores letter case; a Reprocess deletes a stored document with no readable start and end, and judges one with a single readable time by that time; the hide and the Stay kind take the run lock instead of checking it; a Reprocess deletes nothing outside the range it covers (except a document with no readable start and end), so a hide on an older segment stays; a Reprocess is a Process from the oldest GPS fix and never overwrites the Owner's hide, Stay kind or place; a hide during a run is refused; a Reprocess removes the stale segments once, at the end). Earlier: 2026-12-15. The privacy rules for recorded GPS fixes in one place, in the order they apply, so that an independent reviewer can read this page alone. Moved out of [GPS fix processing](gps-fix-processing.md) (its old sections 6, 8 and 11); built from the code on `main` (the code is the truth).
+> Last updated: 2026-12-31 (the untrusted-time rule is gone, since ingest rejects a GPS fix more than 15 minutes ahead of the clock; rules renumbered; earlier: a Stay follows the same rules as a Leg: with the rules off the newest and open Stay are public too; the Owner may end the newest Leg by hand). Earlier: 2026-12-31 (the open and newest Leg are public with the rules off). Earlier: 2026-12-30 (docs review: the site's address `www.svnasha.com`, closed item numbers removed, links and statuses corrected). Earlier: 2026-12-20 (the leak tests: the Timelapse answers are pinned and the name ban ignores letter case; a Reprocess deletes a stored document with no readable start and end, and judges one with a single readable time by that time; the hide and the Stay kind take the run lock instead of checking it; a Reprocess deletes nothing outside the range it covers (except a document with no readable start and end), so a hide on an older segment stays; a Reprocess is a Process from the oldest GPS fix and never overwrites the Owner's hide, Stay kind or place; a hide during a run is refused; a Reprocess removes the stale segments once, at the end). Earlier: 2026-12-15. The privacy rules for recorded GPS fixes in one place, in the order they apply, so that an independent reviewer can read this page alone. Moved out of [GPS fix processing](gps-fix-processing.md) (its old sections 6, 8 and 11); built from the code on `main` (the code is the truth).
 > Siblings: [GPS fix processing](gps-fix-processing.md) (how GPS fixes become Segments), [GPS fix serving](gps-fix-serving.md) (the routes, caches and rate limits that carry the answers).
 
 **Where the numbers live.**
@@ -67,8 +67,7 @@ flowchart LR
 | Public flag | `Segment.PublicVisible` on a Leg or a Stay, default true: the Owner's choice to hide that one passage or Stay from the public, each with its own eye. It means "not hidden by the Owner", never "the public can see it". |
 | Passage (public) | One published piece of a Leg, simplified, with times. Not the same as the future journey-sized "Passage" of a later plan step. |
 | Public Stay | A Stay that passed the same rules as a Leg ([section 7](#7-stays-in-the-public-answer)): a start, an end, one rounded position, the kind and its place name. Nothing else leaves. |
-| Reference | A point that says where the boat is or may be: the latest Leg's line, an open or untrusted Leg's line, every GPS fix newer than the cutoff, the newest trusted GPS fix and the end of the newest stored segment ([section 5](#5-the-rules-in-the-order-the-builder-applies-them)). A Leg near one is held back. |
-| Trusted time | A time not more than `FutureTolerance` ahead of the clock. A GPS fix or Leg with an untrusted time never counts as the newest, but its position still holds Legs back. |
+| Reference | A point that says where the boat is or may be: the latest Leg's line, an open Leg's line, every GPS fix newer than the cutoff, the newest GPS fix and the end of the newest stored segment ([section 5](#5-the-rules-in-the-order-the-builder-applies-them)). A Leg near one is held back. |
 
 ## 3. What may leave, and what never does
 
@@ -124,7 +123,7 @@ The season timelapse and the public region text call the same source.
    - The **Stays** go through the same rules ([section 7](#7-stays-in-the-public-answer)). A segment that cannot be read (including a `publicVisible` that is not a boolean, or a Stay kind that is not allowed, or a Stay with no centre) throws, so the answer is an error, never an unchecked list.
 5. For each Leg that ends at or after `since`, read **the cleaned GPS fixes from its start to its end** (one range read across all Legs, cleaned like the splitter, then sliced per Leg).
 6. If there are any Legs or Stays, one more read of the GPS fixes: from the newest UTC day strictly before today (or the cutoff, if earlier) up to the newest day the store holds (`GpsFixReads.ReadNewestAsync`).
-   - These are the **reference GPS fixes**: the newest GPS fix, every GPS fix newer than the cutoff, and any GPS fix dated ahead of the clock.
+   - These are the **reference GPS fixes**: the newest GPS fix, every GPS fix newer than the cutoff.
 7. The end position of the newest stored segment of any kind (from the list in step 4, before the Leg filter), as one more reference point ([section 5](#5-the-rules-in-the-order-the-builder-applies-them)).
 
 ## 5. The rules, in the order the builder applies them
@@ -152,7 +151,7 @@ In words:
 
 - A Leg with fewer than two valid GPS fixes since `Since` is dropped and counted.
 - With the delay at 0 (rules off), the Leg skips the three withholding rules and goes straight to the jump cut. There are no zones, so the zone trims do nothing.
-- Otherwise the Leg is withheld if it is the latest Leg or an open Leg, then if it ends after the delay cutoff, then if any point or straight run of it is within the hold-back distance of a reference (the latest Leg's line, an open or untrusted Leg's line, every GPS fix newer than the cutoff, the newest trusted GPS fix, and where the newest stored segment of any kind ends).
+- Otherwise the Leg is withheld if it is the latest Leg or an open Leg, then if it ends after the delay cutoff, then if any point or straight run of it is within the hold-back distance of a reference (the latest Leg's line, an open Leg's line, every GPS fix newer than the cutoff, the newest GPS fix, and where the newest stored segment of any kind ends).
 - A Leg that passes is cut at impossible jumps, then trimmed against every privacy zone (GPS fixes inside the zone plus margin are dropped, the line is split, and each piece ends at the last real GPS fix outside the zone).
 - Each piece is simplified and trimmed again, rounded, and capped to the newest passages. The passages are returned.
 
@@ -161,31 +160,30 @@ In words:
 | 1 | GPS fixes that are not `Valid` are ignored; a Leg's line is its GPS fixes at or after `Since`, in time order. |
 | 2 | A Leg with fewer than two points is dropped and counted. |
 | 3 | A Leg's end is the later of its segment's end and its last GPS fix. |
-| 4 | (Delay above 0 only.) **The latest Leg is never public:** the Leg (with a trusted time) that ends last. **An open Leg is never public.** Their whole lines become hold-back references. |
-| 5 | A GPS fix or Leg dated more than `FutureTolerance` ahead of the clock has an **untrusted time**: it is never the newest GPS fix, never the latest Leg, never moves the cutoff, and is counted. Its **position** still holds Legs back. A Leg with an untrusted end is a reference line. |
-| 6 | (Delay above 0 only.) **Delay:** a Leg is public only if its end is at or before the cutoff. A Leg ending exactly on the cutoff is public. Otherwise it is withheld as too recent. |
-| 7 | (Delay above 0 only.) **Hold-back:** a Leg is withheld if **any point, or any straight run between two consecutive points, of it** is within the hold-back distance (inclusive) of any reference: the latest Leg's line, an open or untrusted Leg's line, every GPS fix newer than the cutoff, the newest trusted GPS fix, and the end of the newest stored segment (any kind, open or closed). Pauses are part of the line and are tested like any other point. |
-| 8 | **Jump cut:** a Leg is cut where two consecutive GPS fixes imply more than `MaxPlausibleSpeedKnots`, or sit either side of the antimeridian; a step under `MinStepMetres` at the same time is not a jump. Pieces under two points are dropped. This guards the geometry only. |
-| 9 | (Delay above 0 only.) **Zone trim** ([section 6](#6-zone-trimming-zonetrimmer)) on each piece. |
-| 10 | **Simplification:** each piece goes through `TrackSimplifier` (tolerance from `StartToleranceM`, doubled until every part has at most `MaxPointsPerPassage` points); the zone trim runs **again** on the simplified line, because a chord between two kept points can pass through a zone. The second pass's result is published, still made only of real GPS fixes. |
-| 11 | **Rounding:** positions to `OutputDecimals` places, times to whole seconds, done in the builder so the stored record never holds finer values. A passage's `DistanceM` is the length of the piece as published. |
-| 12 | **Caps:** at most `MaxPassages` are kept, the newest. The older ones are dropped; the lifetime miles do not use this record, so they are unaffected ([GPS fix processing §7.1](gps-fix-processing.md#71-what-is-counted)). |
-| 13 | **Allow-list:** a public passage holds a start, an end, a length and its points (time, latitude, longitude). No GPS fix id, source, altitude, withheld counts or reasons. Nothing is ever jittered. |
-| 14 | No Legs, nothing after `Since` or a cutoff before everything gives an empty list. |
-| 15 | **The Owner's flag, applied last** ([section 9](#9-hiding-a-passage)): a Leg that passed every rule above is removed if its `PublicVisible` is false. It applies **also with the rules off**. The Leg's line was already used as a reference by rules 4 and 7, so hiding a Leg never makes a nearby Leg public. |
+| 4 | (Delay above 0 only.) **The latest Leg is never public:** the Leg that ends last. **An open Leg is never public.** Their whole lines become hold-back references. |
+| 5 | (Delay above 0 only.) **Delay:** a Leg is public only if its end is at or before the cutoff. A Leg ending exactly on the cutoff is public. Otherwise it is withheld as too recent. |
+| 6 | (Delay above 0 only.) **Hold-back:** a Leg is withheld if **any point, or any straight run between two consecutive points, of it** is within the hold-back distance (inclusive) of any reference: the latest Leg's line, an open Leg's line, every GPS fix newer than the cutoff, the newest GPS fix, and the end of the newest stored segment (any kind, open or closed). Pauses are part of the line and are tested like any other point. |
+| 7 | **Jump cut:** a Leg is cut where two consecutive GPS fixes imply more than `MaxPlausibleSpeedKnots`, or sit either side of the antimeridian; a step under `MinStepMetres` at the same time is not a jump. Pieces under two points are dropped. This guards the geometry only. |
+| 8 | (Delay above 0 only.) **Zone trim** ([section 6](#6-zone-trimming-zonetrimmer)) on each piece. |
+| 9 | **Simplification:** each piece goes through `TrackSimplifier` (tolerance from `StartToleranceM`, doubled until every part has at most `MaxPointsPerPassage` points); the zone trim runs **again** on the simplified line, because a chord between two kept points can pass through a zone. The second pass's result is published, still made only of real GPS fixes. |
+| 10 | **Rounding:** positions to `OutputDecimals` places, times to whole seconds, done in the builder so the stored record never holds finer values. A passage's `DistanceM` is the length of the piece as published. |
+| 11 | **Caps:** at most `MaxPassages` are kept, the newest. The older ones are dropped; the lifetime miles do not use this record, so they are unaffected ([GPS fix processing §7.1](gps-fix-processing.md#71-what-is-counted)). |
+| 12 | **Allow-list:** a public passage holds a start, an end, a length and its points (time, latitude, longitude). No GPS fix id, source, altitude, withheld counts or reasons. Nothing is ever jittered. |
+| 13 | No Legs, nothing after `Since` or a cutoff before everything gives an empty list. |
+| 14 | **The Owner's flag, applied last** ([section 9](#9-hiding-a-passage)): a Leg that passed every rule above is removed if its `PublicVisible` is false. It applies **also with the rules off**. The Leg's line was already used as a reference by rules 4 and 6, so hiding a Leg never makes a nearby Leg public. |
 
-The builder output also carries counts for tests (too recent, latest, near the newest GPS fix, dropped short, dropped oldest, zone GPS fixes removed, zone pieces dropped, zone splits, ignored future GPS fixes, jump cuts, Legs removed because the Owner hid them); none is stored, served or logged.
+The builder output also carries counts for tests (too recent, latest, near the newest GPS fix, dropped short, dropped oldest, zone GPS fixes removed, zone pieces dropped, zone splits, jump cuts, Legs removed because the Owner hid them); none is stored, served or logged.
 
 Notes:
 
 - **A bad coordinate fails closed.** A non-finite or out-of-range latitude or longitude (NaN, Infinity, latitude beyond 90, longitude beyond 180) in a reference GPS fix or the newest segment end means the builder cannot say where the boat is, so it publishes nothing; a Leg whose own line holds one is withheld whole, never drawn without the point.
   - Ingest already refuses such values, so this guards hand-edited data.
-- Hold-back, rule 7, uses the stored GPS fixes, **not the clock and not the segments**: the feed or the segments may be stale. The newest GPS fix is read apart so a Leg that ended near where the boat is now is withheld even when no segment says the boat came back.
-- A lone glitch as the newest GPS fix cannot move the reference away from the real latest Leg, because the newest **trusted** GPS fix is also a reference, and so is where the newest stored segment (a Stay included, open or closed) ends: the passage log built it from cleaned GPS fixes, so a glitch in the raw reference read cannot fake it.
+- Hold-back, rule 6, uses the stored GPS fixes, **not the clock and not the segments**: the feed or the segments may be stale. The newest GPS fix is read apart so a Leg that ended near where the boat is now is withheld even when no segment says the boat came back.
+- A lone glitch as the newest GPS fix cannot move the reference away from the real latest Leg, because the newest GPS fix is also a reference, and so is where the newest stored segment (a Stay included, open or closed) ends: the passage log built it from cleaned GPS fixes, so a glitch in the raw reference read cannot fake it.
   - It is a point only (`PublicPassagesRequest.NewestSegmentEnd`), never stored, served or logged; with no segment stored nothing is added.
-- A GPS fix dated ahead of the clock can be the newest day in the store, so the read starts at the newest day strictly before today: a glitch dated later the same UTC day cannot hide the real newest GPS fix either (`GpsFixReadsFacts`, `PublicPassageSourceFacts`).
-  - The raw reference reads are not cleaned, so a glitch with a plausible present time can still become the newest trusted GPS fix and push the real one out of the set; the newest segment's end is the backstop (see limit 7).
-- The speed cut (rule 8) filters nothing else; the antimeridian cut means a real date-line crossing is two passages.
+- A GPS fix can be dated a little ahead of the clock (up to `GpsFix.MaxFutureSkew`, the only future limit, [position data](position-data.md)), so the read starts at the newest day strictly before today: a glitch dated later the same UTC day cannot hide the real newest GPS fix either (`GpsFixReadsFacts`, `PublicPassageSourceFacts`).
+  - The raw reference reads are not cleaned, so a glitch with a plausible present time can still become the newest GPS fix and push the real one out of the set; the newest segment's end is the backstop (see limit 7).
+- The speed cut (rule 7) filters nothing else; the antimeridian cut means a real date-line crossing is two passages.
 
 **The title.** After the Stay rules of [section 7](#7-stays-in-the-public-answer), a public passage's `title` is built by `PublicPassagesBuilder` from the places of the Stays right before and right after the Leg, and **only from Stays that passed every Stay rule** (the same list that gives the public Stays, so a hidden, zoned, delayed or held-back Stay, and with the rules on an open or newest one, never gives a name).
 
@@ -201,7 +199,7 @@ A neighbour that is another Leg or a withheld Stay gives no name, and the search
 2. Where GPS fixes were dropped, the piece **ends at the last real GPS fix outside** and the next piece **starts at the first real GPS fix outside**. Nothing is put between them.
 3. Also split where the straight run between two consecutive **kept** GPS fixes passes through any zone's radius plus the margin (a great-circle point-to-arc distance test, `ArcDistance`).
 4. A piece of fewer than two points is dropped; a Leg wholly inside a zone vanishes; overlapping zones both apply.
-5. The same trim runs once more after simplification (rule 10).
+5. The same trim runs once more after simplification (rule 9).
 
 - The margin is a **constant** ([section 15](#15-constants-of-privacy)), not a setting. It also covers rounding to 4 decimals (a point moves by under 11 m) and the gap between a great-circle run and the line the map draws over short runs, so there is no separate check after rounding.
 - The output has no field that reveals a zone: no flag, name or gap marker.
@@ -219,17 +217,16 @@ The public answer has a second list, `stays`, beside the passages.
 | Order | Rule for a Stay | Same as the Leg rule |
 |---|---|---|
 | 0 | A Stay whose centre or radius is not a real number, or that starts before `Since`, is withheld whole (fail closed; a Stay stored without a centre or radius throws in the source) | rule 2 and the bad-coordinate note; a Leg is cut at `Since`, a Stay is a place, so it must start at or after it |
-| 1 | (Rules on.) The newest Stay (the one that ends last, with a trusted time) and an open Stay are withheld; with the rules off both are public | rule 4 (the same, mode for mode; changed 2026-12-31, see below) |
-| 2 | A Stay that ends further ahead of the clock than `FutureTolerance` has an untrusted time and is withheld, also with the rules off | rule 5 (a Leg's untrusted GPS fixes are dropped from its line in both modes, and with the rules on its end is past the cutoff; a Stay's one end time cannot be trimmed, so the Stay is withheld whole in both modes) |
-| 3 | (Rules on.) Public only if its end is at or before the cutoff; exactly on it is public | rule 6 |
-| 4 | (Rules on.) Withheld if its **centre** is within the hold-back distance (inclusive) of any reference: the same list the Legs use, including the lines of the latest, open and untrusted Legs | rule 7 |
-| 5 | Withheld if the Owner hid it (its own `PublicVisible`), also with the rules off | rule 15 |
-| 6 | (Rules on.) Withheld if its circle touches a zone: the centre is within the zone's radius plus `ZoneSegmentMarginNm` plus **the Stay's own radius** (edge counts as inside) | rule 9 (a Leg is trimmed, a Stay is dropped whole) |
-| 7 | Rounded like a Leg's points (`OutputDecimals`), times to whole seconds; at most `MaxPassages` kept, the newest, oldest first | rules 11 and 12 |
+| 1 | (Rules on.) The newest Stay (the one that ends last) and an open Stay are withheld; with the rules off both are public | rule 4 (the same, mode for mode; changed 2026-12-31, see below) |
+| 2 | (Rules on.) Public only if its end is at or before the cutoff; exactly on it is public | rule 5 |
+| 3 | (Rules on.) Withheld if its **centre** is within the hold-back distance (inclusive) of any reference: the same list the Legs use, including the lines of the latest and open Legs | rule 6 |
+| 4 | Withheld if the Owner hid it (its own `PublicVisible`), also with the rules off | rule 14 |
+| 5 | (Rules on.) Withheld if its circle touches a zone: the centre is within the zone's radius plus `ZoneSegmentMarginNm` plus **the Stay's own radius** (edge counts as inside) | rule 8 (a Leg is trimmed, a Stay is dropped whole) |
+| 6 | Rounded like a Leg's points (`OutputDecimals`), times to whole seconds; at most `MaxPassages` kept, the newest, oldest first | rules 10 and 11 |
 
-**Where a Stay is stricter than a Leg** (it can only publish less, never more): rows 0 (a Stay starting before `Since` is withheld whole), 2 (an untrusted time is withheld whole in both modes, where a Leg only loses the untrusted GPS fixes), 6 (a Stay is dropped whole at a zone, with its own radius added, where a Leg is trimmed) and 7 (the same cap), plus a Stay whose centre or radius is not a real number being withheld whole. Row 1 is no longer one of them.
+**Where a Stay is stricter than a Leg** (it can only publish less, never more): rows 0 (a Stay starting before `Since` is withheld whole), 5 (a Stay is dropped whole at a zone, with its own radius added, where a Leg is trimmed) and 6 (the same cap), plus a Stay whose centre or radius is not a real number being withheld whole. Row 1 is no longer one of them.
 
-**A Stay follows the Leg rules (Navin, 2026-12-31).** An open Stay is no exception: with the rules on the newest and the open Stay are withheld like the newest and the open Leg, and with the rules off (delay 0) they are published like them; the delay cutoff, the hold-back from the newest GPS fix, the zones and the Owner's hide are unchanged. **What an open Stay's end means:** its end is its stored `End` (the time of the newest GPS fix processed into it, or its leaving time). With the rules on an open Stay is withheld outright, before the delay test (rule 3), so an old stored end never lets it through, and where it sits near the boat (its centre is also the end of the newest segment, a hold-back reference) the hold-back (rule 4) would withhold it as well; with the rules off none of those tests runs and it is published with that end. Was: the newest and open Stay were withheld also with the rules off.
+**A Stay follows the Leg rules (Navin, 2026-12-31).** An open Stay is no exception: with the rules on the newest and the open Stay are withheld like the newest and the open Leg, and with the rules off (delay 0) they are published like them; the delay cutoff, the hold-back from the newest GPS fix, the zones and the Owner's hide are unchanged. **What an open Stay's end means:** its end is its stored `End` (the time of the newest GPS fix processed into it, or its leaving time). With the rules on an open Stay is withheld outright, before the delay test (row 2), so an old stored end never lets it through, and where it sits near the boat (its centre is also the end of the newest segment, a hold-back reference) the hold-back (row 3) would withhold it as well; with the rules off none of those tests runs and it is published with that end. Was: the newest and open Stay were withheld also with the rules off.
 
 Row 4 differs in the other direction only in form: the hold-back is measured from the centre because the centre is all that is published.
 
@@ -250,10 +247,9 @@ Row 4 differs in the other direction only in form: the hold-back is measured fro
 The privacy boundary is best effort (AIS already shows the position), so the Owner may switch the public privacy rules off by **setting the delay to 00:00** on the settings page. There is no other switch (`PublicTrackingOptions.RulesOff`, one early branch in `PublicPassagesBuilder.Build`).
 
 With the delay at 0:
-- every stored Leg is public, **the newest and the open one included** (the open one up to its last stored GPS fix); so is every stored Stay, **the newest and the open one included** (a Stay the Owner hid, one with an untrusted time and one that cannot be placed excepted);
+- every stored Leg is public, **the newest and the open one included** (the open one up to its last stored GPS fix); so is every stored Stay, **the newest and the open one included** (a Stay the Owner hid, and one that cannot be placed, excepted);
 - there is no delay cutoff, no hold-back and no zone cut (the builder is given no zones);
-- a GPS fix dated more than `FutureTolerance` ahead of the clock is left out of the line, so a bad clock cannot draw a wild line;
-- kept as before: only a time and a position per point, the data-hygiene cuts (rule 8), simplification, rounding and the caps (rules 10 to 13), and the Stays through the same mode (the newest and the open Stay included, as for a Leg); a Leg or Stay the Owner hid stays out;
+- kept as before: only a time and a position per point, the data-hygiene cuts (rule 7), simplification, rounding and the caps (rules 9 to 12), and the Stays through the same mode (the newest and the open Stay included, as for a Leg); a Leg or Stay the Owner hid stays out;
 - no privacy zone is needed for the answer to be non-empty;
 - the lifetime miles are never affected by the mode ([GPS fix processing §7.2](gps-fix-processing.md#72-live-no-delay)); they never read the public passages.
 
@@ -399,8 +395,8 @@ The label is the text the settings page shows. A stored value replaces the appse
 
 | Setting key | Label on the page | What it does | Read in code |
 |---|---|---|---|
-| [`Nasha:Public:DelayMinutes`](../../guides/settings-reference.md#nasha-public-delayminutes) | Public delay after departure | Rule 6 of [section 5](#5-the-rules-in-the-order-the-builder-applies-them); **0 switches the public privacy rules off** ([section 8](#8-the-rules-off-mode-delay-0)); saving 0 asks for a confirmation and the page shows a notice while it is 0. The page has a slider and an hh:mm field. | `PublicPassageSource` (`PublicTrackingOptions.Delay`, `RulesOff`), `DelayCtl.tsx` |
-| [`Nasha:Public:HoldBackNm`](../../guides/settings-reference.md#nasha-public-holdbacknm) | Keep clear of the boat's current position | Rule 7; not an anti-inference control (a Leg's end time and a cruising speed already bound where the boat can be); it stops a hop that ends where the boat is now | `PublicPassagesBuilder.NearAny` |
+| [`Nasha:Public:DelayMinutes`](../../guides/settings-reference.md#nasha-public-delayminutes) | Public delay after departure | Rule 5 of [section 5](#5-the-rules-in-the-order-the-builder-applies-them); **0 switches the public privacy rules off** ([section 8](#8-the-rules-off-mode-delay-0)); saving 0 asks for a confirmation and the page shows a notice while it is 0. The page has a slider and an hh:mm field. | `PublicPassageSource` (`PublicTrackingOptions.Delay`, `RulesOff`), `DelayCtl.tsx` |
+| [`Nasha:Public:HoldBackNm`](../../guides/settings-reference.md#nasha-public-holdbacknm) | Keep clear of the boat's current position | Rule 6; not an anti-inference control (a Leg's end time and a cruising speed already bound where the boat can be); it stops a hop that ends where the boat is now | `PublicPassagesBuilder.NearAny` |
 | [`Nasha:Public:PrivacyZones`](../../guides/settings-reference.md#nasha-public-privacyzones) | Privacy zones | The circles trimmed out ([section 6](#6-zone-trimming-zonetrimmer)); with none and the rules on the answer is empty | `PublicTrackingOptions.ZoneAreas`, `ZoneTrimmer` |
 | [`Nasha:Stats:Since`](../../guides/settings-reference.md#nasha-stats-since) | Count lifetime stats from | Start of "lifetime"; also the public builder's earliest GPS fix (rule 1 of [section 5](#5-the-rules-in-the-order-the-builder-applies-them)). Owned by [GPS fix processing §9](gps-fix-processing.md#9-settings). | `LifetimeStatsOptions` |
 | [`Nasha:Site:PublicRateLimitPerMinute`](../../guides/settings-reference.md#nasha-site-publicratelimitperminute) | Rate limit on public pages | Not a privacy control; owned by [GPS fix serving §10](gps-fix-serving.md#10-settings-of-serving). | `PublicPassagesApi`, `StatsApi` |
@@ -421,7 +417,6 @@ These are **not** catalog settings; their values live here and nowhere else. Cha
 | `PublicPassagesBuilder.MaxPassages` | 100 | same | Keeps the answer small; the newest Stays are capped at the same number |
 | `StayKindRoutes.MaxRequestBytes`, `MaxSegmentIdLength` | listed in the [settings reference](../../guides/settings-reference.md#constants-not-settings) | `StayKindApi.cs` | Bounds of the kind route; their values are stated there only |
 | `PublicPassagesBuilder.StartToleranceM` | 20 m (doubled until it fits; stops past 1,000,000 m) | same | Simplification start |
-| `PublicPassagesBuilder.FutureTolerance` | 15 minutes | same | A GPS fix dated further ahead has no trusted time |
 | `PublicPassagesBuilder.OutputDecimals` (private) | 4 decimals (about 11 m) | same | Rounding of published positions |
 | `PublicPassagesApi.CacheControlRulesOff` | see [GPS fix serving §11](gps-fix-serving.md#11-constants-of-serving) | `PublicPassagesApi.cs` | Named here because the rules-off mode sets it; the value is owned there |
 | Earth radius | see [GPS fix processing §10](gps-fix-processing.md#10-constants-in-code) | `TrackSimplifier`, `ArcDistance` | One constant for every distance (haversine) |
@@ -446,7 +441,7 @@ Navin decides the features; this lists where they differ from what is built:
 | Candidate | Where | Cost today | What would go | What must stay |
 |---|---|---|---|---|
 | One more special case in the builder: `RulesOff` | `PublicPassagesBuilder.Build`, `PublicPassageSource` (no zone needed), `PublicPassagesApi` (`privacyRulesOff`) | The mode touches three places | Drop the mode if it is not used | The Owner's one switch and its confirmation |
-| Many small rules in the builder | `PublicPassagesBuilder.Build` (15 rules, 2 trims, untrusted-time handling) | Each rule is tested but the interactions (future-dated GPS fixes, two trims, caps) are the hardest part to review | Drop untrusted-time handling if the trusted-clock assumption is acceptable; one trim if simplification is done first or never | Delay, latest Leg never, open Leg never, hold-back, zones |
+| Many small rules in the builder | `PublicPassagesBuilder.Build` (14 rules, 2 trims) | Each rule is tested but the interactions (two trims, caps) are the hardest part to review | One trim if simplification is done first or never | Delay, latest Leg never, open Leg never, hold-back, zones |
 
 Ruled out by Navin (2026-12-11): a stored cleaned line on each Leg. The public source reads and cleans the GPS fixes of each Leg itself, and that cost is accepted.
 

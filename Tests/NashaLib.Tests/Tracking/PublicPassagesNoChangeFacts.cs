@@ -124,7 +124,7 @@ public class PublicPassagesNoChangeFacts
                 result.ZoneGpsFixesRemoved,
                 result.ZonePiecesDropped,
                 result.ZoneSegmentSplits,
-                result.IgnoredFutureGpsFixes,
+                IgnoredFutureGpsFixes = 0, // keeps the pinned hashes
                 result.ImplausibleSplits,
                 result.HiddenByOwner,
             }
@@ -143,7 +143,6 @@ public class PublicPassagesNoChangeFacts
             "rulesOff",
             "hidden",
             "openLast",
-            "future",
             "holdBack",
         };
 
@@ -182,7 +181,6 @@ public class PublicPassagesNoChangeFacts
                 five,
                 _since,
                 _far,
-                now: _t0.AddDays(10),
                 rulesOff: true,
                 openLast: true
             ),
@@ -197,12 +195,6 @@ public class PublicPassagesNoChangeFacts
                 _since,
                 _far,
                 openLast: true
-            ),
-            "future" => PublicPassagesInput.Request(
-                [.. five, .. Leg(_t0.AddDays(60), 5, 10)],
-                _since,
-                _far,
-                now: _t0.AddDays(5)
             ),
             "holdBack" => PublicPassagesInput.Request(
                 [
@@ -245,8 +237,6 @@ public class PublicPassagesNoChangeFacts
             "43726F86122AC92090DC8C53856819884812EB3A0DC7855ADE701E9D7B147BD3",
         ["openLast"] =
             "B7AEF64ACF76D11276AD883565388740ADDC9752FD51774CD4BB31BC8EFA1833",
-        ["future"] =
-            "C91770725FDE071B2C7C6245CE67AEA5008D9DC49D6DCF93952BE9E2CE0123B0",
         ["holdBack"] =
             "9E6B9632413AD5DB07B3C7C1E4BB4E56DD4B81AD2BDBEAB652E6B47EB284E48C",
     };

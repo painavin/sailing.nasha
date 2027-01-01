@@ -151,7 +151,6 @@ public sealed partial class PublicPassageSource(
         PublicPassagesResult built = PublicPassagesBuilder.Build(
             new PublicPassagesRequest(lines.Value, reference, since, cutoff)
             {
-                Now = now,
                 HoldBackNm = options.HoldBackNm,
                 Zones = options.ZoneAreas(),
                 RulesOff = options.RulesOff,

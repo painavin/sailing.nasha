@@ -285,9 +285,7 @@ public class GpsFixIngestFacts
                     atLimit,
                     MakeGpsFix(
                         "3",
-                        Now
-                            + GpsFix.MaxFutureSkew
-                            + TimeSpan.FromMilliseconds(1)
+                        Now + GpsFix.MaxFutureSkew + TimeSpan.FromSeconds(1)
                     ),
                 ],
                 notBefore: _noon

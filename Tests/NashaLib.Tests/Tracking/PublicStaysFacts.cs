@@ -14,7 +14,7 @@
  *      A Stay goes through the same rules as a Leg, in the same
  *      order: the cutoff, the newest and open exclusions, the hold-back from
  *      the Stay's centre, the Owner's own flag, privacy zones and their margin
- *      plus the Stay's radius, the delay-0 mode and untrusted times. Nothing
+ *      plus the Stay's radius, and the delay-0 mode. Nothing
  *      but the kind, two times and one rounded position leaves. Made-up
  *      open-ocean positions only.
  *
@@ -98,7 +98,6 @@ public class PublicStaysFacts
     private static PublicPassagesRequest Request(
         IReadOnlyList<PublicStaySegment> stays,
         DateTimeOffset? cutoff = null,
-        DateTimeOffset? now = null,
         bool rulesOff = false,
         IReadOnlyList<GpsFix>? references = null,
         IReadOnlyList<PrivacyZoneArea>? zones = null,
@@ -106,7 +105,6 @@ public class PublicStaysFacts
     ) =>
         new([], references ?? [], _since, cutoff ?? _far)
         {
-            Now = now,
             RulesOff = rulesOff,
             Zones = zones ?? [],
             HoldBackNm = holdBackNm,
@@ -460,38 +458,6 @@ public class PublicStaysFacts
         );
     }
 
-    [Theory]
-    [InlineData(false)]
-    [InlineData(true)]
-    public void AStayDatedFurtherAheadOfTheClockThanTheToleranceHasNoTrustedTimeAndIsWithheldInEveryMode(
-        bool rulesOff
-    )
-    {
-        DateTimeOffset now = _t0.AddDays(5);
-        PublicStaySegment older = Stay(_t0, lon: 60);
-        PublicStaySegment latest = Stay(_t0.AddDays(2), lon: 70);
-        PublicStaySegment ahead = Stay(
-            now.Add(PublicPassagesBuilder.FutureTolerance),
-            lon: 80
-        ) with
-        {
-            End = now.Add(PublicPassagesBuilder.FutureTolerance)
-                .AddMilliseconds(1),
-        };
-
-        List<PublicStay> published = Build(
-            Request([older, latest, ahead], now: now, rulesOff: rulesOff)
-        );
-
-        // The one dated ahead is not "the newest" (its time is not trusted).
-        // With the rules on the real newest is withheld; off, it is published
-        // as a Leg's is, and the one dated ahead is never published.
-        Assert.Equal(
-            rulesOff ? [older.Start, latest.Start] : [older.Start],
-            published.Select(stay => stay.StartedAt)
-        );
-    }
-
     [Fact]
     public void AStayThatCannotBePlacedIsWithheldWholeAndTheOthersStayPublic()
     {
@@ -567,7 +533,6 @@ public class PublicStaysFacts
         )
         {
             NewestSegmentEnd = request.NewestSegmentEnd,
-            Now = request.Now,
             HoldBackNm = request.HoldBackNm,
             RulesOff = request.RulesOff,
             Zones = request.Zones,

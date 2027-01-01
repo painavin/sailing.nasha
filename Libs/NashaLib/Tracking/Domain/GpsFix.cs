@@ -55,13 +55,12 @@ public sealed record GpsFix(
     // representable.
     public static readonly DateTimeOffset Earliest = DateTimeOffset.UnixEpoch;
 
-    // A device clock a little ahead is believable; a GPS fix a day ahead is
-    // not.
+    // A device clock a little ahead is believable; more than 15 minutes is not.
     [FixedLimit(
         FixedLimitArea.Processing,
         "A GPS fix dated further ahead of the clock than this is rejected at ingest"
     )]
-    public static readonly TimeSpan MaxFutureSkew = TimeSpan.FromDays(1);
+    public static readonly TimeSpan MaxFutureSkew = TimeSpan.FromMinutes(15);
     public const int MaxIdPartLength = 100;
 
     public double? AltitudeM { get; init; }

@@ -327,11 +327,11 @@ public sealed class ImportGarminFacts : IDisposable
     }
 
     [Fact]
-    public async Task AGpsFixMoreThanADayAheadIsLeftOutAndCounted()
+    public async Task AGpsFixMoreThan15MinutesAheadIsLeftOutAndCounted()
     {
         string path = WriteKml(
             Mark(1, "2025-06-15T22:08:45Z"),
-            Mark(2, "2027-01-01T00:00:00Z")
+            Mark(2, "2026-12-10T12:15:01Z")
         );
 
         await Command()
@@ -339,7 +339,26 @@ public sealed class ImportGarminFacts : IDisposable
 
         Assert.Equal(1, await StoredAsync());
         Assert.Contains(
-            "More than a day in the future: 1",
+            "More than 15 minutes in the future: 1",
+            Output,
+            StringComparison.Ordinal
+        );
+    }
+
+    [Fact]
+    public async Task AGpsFixExactly15MinutesAheadIsKept()
+    {
+        string path = WriteKml(
+            Mark(1, "2025-06-15T22:08:45Z"),
+            Mark(2, "2026-12-10T12:15:00Z")
+        );
+
+        await Command()
+            .RunAsync(new ImportGarminOptions(path) { Apply = true }, None);
+
+        Assert.Equal(2, await StoredAsync());
+        Assert.Contains(
+            "More than 15 minutes in the future: 0",
             Output,
             StringComparison.Ordinal
         );

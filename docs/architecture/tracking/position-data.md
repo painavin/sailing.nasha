@@ -1,7 +1,7 @@
 # Position data: GPS fixes, the telemetry store and the Garmin import
 
 > Feature: [GPS fix intake](../../features.md#gps-fix-intake).
-> Last updated: 2026-12-30 (docs review: the site's address `www.svnasha.com`, closed item numbers removed, links and statuses corrected). Earlier: 2026-12-19.
+> Last updated: 2026-12-31 (a GPS fix more than 15 minutes ahead of the clock is rejected). Earlier: 2026-12-30 (docs review: the site's address `www.svnasha.com`, closed item numbers removed, links and statuses corrected). Earlier: 2026-12-19.
 > Owns the GPS fix contract, the stored `telemetry` document, the id and partition rules, the index and TTL policy, the Garmin KML mapping and the ingest core (§9) and the `tracking import-garmin` command.
 >
 > What happens to a GPS fix after it is stored (Legs, Stays, public passages, lifetime stats) is owned by [GPS fix processing](gps-fix-processing.md) (how it is processed), [GPS fix privacy](gps-fix-privacy.md) (what may leave) and [GPS fix serving](gps-fix-serving.md) (how it is served).
@@ -28,7 +28,7 @@ There is deliberately **no receipt time, no device id (IMEI) and no message text
 Source events (tracking turned on, a quick text) are not GPS fixes and are not stored.
 
 `GpsFix.Check()` returns a validation `Error` for a GPS fix that breaks these rules, including a time before 1970 (the stored time is epoch milliseconds).
-`IsInFuture(now)` is true for a GPS fix later than `now` plus `MaxFutureSkew` (one day); the import leaves those out and counts them.
+`IsInFuture(now)` is true for a GPS fix later than `now` plus `MaxFutureSkew` ([section 6](#6-the-stores)); the import leaves those out and counts them. A GPS fix has no receipt time, so [`Tests/Scripts/count-future-gps-fixes.ps1`](../../../Tests/Scripts/count-future-gps-fixes.ps1) (read only) counts the stored ones dated ahead of the Cosmos `_ts` of their last write.
 
 ## 2. The stored document
 
@@ -195,7 +195,7 @@ Limits (constants on `CosmosGpsFixStore`, `GpsFix` and `GpsFixIngest`):
 | Wait when the service gives none, and the longest wait | 1 s, 30 s |
 | Partitions written in parallel | 8 |
 | GPS fixes per store call (`GpsFixIngest.ChunkSize`, §9) | 2000 |
-| A GPS fix this far ahead of the clock is "in the future" | 1 day |
+| A GPS fix this far ahead of the clock is "in the future" and is rejected at ingest and at the Garmin import (`GpsFix.MaxFutureSkew`, the only future limit) | 15 minutes |
 | Longest source or GPS fix id | 100 characters |
 
 ## 7. `NashaApp tracking import-garmin`

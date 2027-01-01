@@ -314,7 +314,7 @@ internal sealed class ImportGarminCommand(
             $"  Before --since: {outcome.RejectedFor(GpsFixRejectReason.BeforeCutoff)}"
         );
         await output.WriteLineAsync(
-            $"  More than a day in the future: {outcome.RejectedFor(GpsFixRejectReason.InFuture)}"
+            $"  More than 15 minutes in the future: {outcome.RejectedFor(GpsFixRejectReason.InFuture)}"
         );
         await output.WriteLineAsync(
             $"  GPS fixes in range: {outcome.Accepted}"

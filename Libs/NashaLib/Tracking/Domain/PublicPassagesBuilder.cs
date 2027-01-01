@@ -100,12 +100,6 @@ public sealed class PublicPassagesRequest(
     // this.
     public DateTimeOffset Cutoff { get; } = cutoff;
 
-    // The clock. A GPS fix or leg dated more than
-    // PublicPassagesBuilder.FutureTolerance after it has no trusted time and
-    // only its position counts. Null means there is no clock to check against
-    // (tests, a replay).
-    public DateTimeOffset? Now { get; init; }
-
     // The stored Stays, put through the same rules as the Legs
     // (BuildStays). Empty means none.
     public IReadOnlyList<PublicStaySegment> Stays { get; init; } = [];
@@ -149,8 +143,6 @@ public sealed record PublicPassagesResult(
     // through one.
     public int ZoneSegmentSplits { get; init; }
 
-    public int IgnoredFutureGpsFixes { get; init; }
-
     // Legs cut at an impossible speed or at the antimeridian.
     public int ImplausibleSplits { get; init; }
 
@@ -186,14 +178,6 @@ public static class PublicPassagesBuilder
         "m"
     )]
     public const double StartToleranceM = 20;
-
-    // A GPS fix dated further ahead of the clock than this has no trusted time:
-    // a real device clock is a little off, a glitch is not.
-    [FixedLimit(
-        FixedLimitArea.Privacy,
-        "A GPS fix or Leg dated further ahead of the clock than this has an untrusted time"
-    )]
-    public static readonly TimeSpan FutureTolerance = TimeSpan.FromMinutes(15);
 
     // A zone is trimmed at its radius plus this. It also covers the rounding of
     // published positions (under 11 m) and the gap between a great-circle run
@@ -236,17 +220,12 @@ public static class PublicPassagesBuilder
 
         double holdBackM =
             request.HoldBackNm * LifetimeStatsCalculator.MetresPerNauticalMile;
-        DateTimeOffset trusted = request.Now is { } clock
-            ? clock + FutureTolerance
-            : DateTimeOffset.MaxValue;
 
-        // The reference GPS fixes: where the boat may be. A GPS fix dated ahead
-        // has an untrusted time but its position still counts.
+        // The reference GPS fixes: where the boat may be.
         List<GpsFix> recent = request
             .ReferenceGpsFixes.Where(gpsFix => gpsFix.Valid)
             .OrderBy(gpsFix => gpsFix.Time)
             .ToList();
-        int ignoredFuture = recent.Count(gpsFix => gpsFix.Time > trusted);
 
         // A reference with a non-finite or out-of-range coordinate cannot say
         // where the boat is, so nothing is published (fail closed, never
@@ -275,9 +254,7 @@ public static class PublicPassagesBuilder
         List<GpsFix> references = new(
             recent.Where(gpsFix => gpsFix.Time > request.Cutoff)
         );
-        if (
-            recent.LastOrDefault(gpsFix => gpsFix.Time <= trusted) is { } newest
-        )
+        if (recent.LastOrDefault() is { } newest)
         {
             references.Add(newest);
         }
@@ -298,17 +275,13 @@ public static class PublicPassagesBuilder
             );
         }
 
-        // Rules off: a GPS fix dated ahead of the clock has an untrusted time,
-        // so it is not drawn either.
         List<LegLine> legs = request
             .Legs.Select(leg => new LegLine(
                 leg,
                 [
                     .. leg
                         .Line.Where(gpsFix =>
-                            gpsFix.Valid
-                            && gpsFix.Time >= request.Since
-                            && (!request.RulesOff || gpsFix.Time <= trusted)
+                            gpsFix.Valid && gpsFix.Time >= request.Since
                         )
                         .OrderBy(gpsFix => gpsFix.Time),
                 ]
@@ -322,19 +295,14 @@ public static class PublicPassagesBuilder
             .ToList();
         int droppedShort = legs.Count - real.Count;
 
-        // The leg that ends last (with a trusted time) is the one the boat is
-        // on or has just finished.
-        LegLine? latest = real.Where(item => item.End <= trusted)
-            .MaxBy(item => item.End);
+        // The leg that ends last is the one the boat is on or has just
+        // finished.
+        LegLine? latest = real.MaxBy(item => item.End);
         foreach (LegLine item in real)
         {
-            // The leg the boat is on, a leg that is still growing and a leg
-            // with an untrusted time all say where it may be.
-            if (
-                ReferenceEquals(item, latest)
-                || item.Leg.Open
-                || item.End > trusted
-            )
+            // The leg the boat is on and a leg that is still growing say where
+            // it may be.
+            if (ReferenceEquals(item, latest) || item.Leg.Open)
             {
                 references.AddRange(item.Line);
             }
@@ -393,7 +361,6 @@ public static class PublicPassagesBuilder
             request,
             references,
             holdBackM,
-            trusted,
             zones
         );
         foreach (LegLine candidate in candidates)
@@ -447,7 +414,6 @@ public static class PublicPassagesBuilder
         {
             ZoneSegmentSplits = counts.Splits,
             ImplausibleSplits = jumpSplits,
-            IgnoredFutureGpsFixes = ignoredFuture,
             HiddenByOwner = hiddenByOwner,
             Stays = stays,
         };
@@ -456,7 +422,7 @@ public static class PublicPassagesBuilder
     // A Stay goes through the Leg rules in the Leg order, using
     // the same reference list, NearAny, zones and rounding. The Stay the boat
     // is at (the one that ends last) and an open Stay are withheld with the
-    // rules on, as a Leg's are; a Stay with an untrusted time in every mode. A
+    // rules on, as a Leg's are. A
     // Stay is a circle: the zone test adds its radius. The one place that
     // decides which Stays are public: the Stays and the Leg titles both come
     // from this list.
@@ -464,7 +430,6 @@ public static class PublicPassagesBuilder
         PublicPassagesRequest request,
         List<GpsFix> references,
         double holdBackM,
-        DateTimeOffset trusted,
         IReadOnlyList<PrivacyZoneArea> zones
     )
     {
@@ -480,18 +445,10 @@ public static class PublicPassagesBuilder
                 && stay.RadiusM >= 0
             )
             .ToList();
-        PublicStaySegment? latest = real.Where(stay => stay.End <= trusted)
-            .MaxBy(stay => stay.End);
+        PublicStaySegment? latest = real.MaxBy(stay => stay.End);
         List<PublicStaySegment> kept = new();
         foreach (PublicStaySegment stay in real.OrderBy(stay => stay.Start))
         {
-            // An untrusted time is withheld in every mode: a Stay's end is
-            // one time that cannot be trimmed off, as a Leg's GPS fixes are.
-            if (stay.End > trusted)
-            {
-                continue;
-            }
-
             if (!request.RulesOff)
             {
                 // As a Leg: the newest and the open one are withheld, the

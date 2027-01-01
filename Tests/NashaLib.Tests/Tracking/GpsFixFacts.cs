@@ -255,22 +255,21 @@ public class GpsFixFacts
     }
 
     [Fact]
-    public void AGpsFixMoreThanADayAheadOfTheClockIsInTheFuture()
+    public void AGpsFixMoreThan15MinutesAheadOfTheClockIsInTheFuture()
     {
         DateTimeOffset now = new(2026, 12, 10, 12, 0, 0, TimeSpan.Zero);
 
-        Assert.False(MakeGpsFix(time: now.AddHours(23)).IsInFuture(now));
+        Assert.False(MakeGpsFix(time: now.AddMinutes(14)).IsInFuture(now));
         Assert.False(
             MakeGpsFix(time: now + GpsFix.MaxFutureSkew).IsInFuture(now)
         );
         Assert.True(
             MakeGpsFix(
-                    time: now
-                        + GpsFix.MaxFutureSkew
-                        + TimeSpan.FromMilliseconds(1)
+                    time: now + GpsFix.MaxFutureSkew + TimeSpan.FromSeconds(1)
                 )
                 .IsInFuture(now)
         );
+        Assert.Equal(TimeSpan.FromMinutes(15), GpsFix.MaxFutureSkew);
         Assert.False(MakeGpsFix(time: now.AddYears(-8)).IsInFuture(now));
     }
 
