@@ -46,6 +46,11 @@ public sealed partial class McpHttpHandler(
     public const string Route = "mcp";
     public const string MetadataRoute = "mcp/resource-metadata";
 
+    // RFC 9728 standard addresses, outside /api: NashaWeb maps them and
+    // Static Web Apps rewrites them to MetadataRoute.
+    public const string WellKnownPath = "/.well-known/oauth-protected-resource";
+    public const string WellKnownResourcePath = WellKnownPath + "/api/mcp";
+
     private const int MaxBodyBytes = 256 * 1024;
 
     private readonly ILogger _logger =
@@ -92,18 +97,20 @@ public sealed partial class McpHttpHandler(
     {
         ArgumentNullException.ThrowIfNull(http);
 
+        // A client that probes with GET or DELETE must still learn where
+        // the metadata is, so the token check comes before the method check.
+        ClaimsPrincipal? user = await AuthenticateAsync(http, cancellationToken)
+            .ConfigureAwait(false);
+        if (user is null)
+        {
+            return;
+        }
+
         // Stateless: no session to delete and no stream to open.
         if (!HttpMethods.IsPost(http.Request.Method))
         {
             http.Response.StatusCode = StatusCodes.Status405MethodNotAllowed;
             http.Response.Headers.Allow = HttpMethods.Post;
-            return;
-        }
-
-        ClaimsPrincipal? user = await AuthenticateAsync(http, cancellationToken)
-            .ConfigureAwait(false);
-        if (user is null)
-        {
             return;
         }
 

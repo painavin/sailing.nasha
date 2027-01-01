@@ -5,7 +5,7 @@
  *
  * Reference
  *
- *      docs/architecture/common/mcp-connector.md sections 2 and 4
+ *      docs/architecture/common/mcp-connector.md sections 1, 2 and 4
  *
  * Abstract
  *
@@ -220,6 +220,58 @@ public class McpConnectorFacts
             $"https://login.microsoftonline.com/{TestMcpTokens.TenantId}/v2.0",
             options.Issuer
         );
+    }
+
+    [Theory]
+    [InlineData("/.well-known/oauth-protected-resource")]
+    [InlineData("/.well-known/oauth-protected-resource/api/mcp")]
+    public async Task TheStandardWellKnownAddressesServeTheSameMetadata(
+        string path
+    )
+    {
+        // NashaWeb maps them; in Azure Static Web Apps rewrites them to
+        // /api/mcp/resource-metadata (staticwebapp.config.json).
+        await using McpTestHost server = await McpTestHost.StartAsync("web");
+
+        using HttpResponseMessage standard = await server.Http.GetAsync(path);
+        using HttpResponseMessage existing = await server.Http.GetAsync(
+            "/api/mcp/resource-metadata"
+        );
+
+        Assert.Equal(HttpStatusCode.OK, standard.StatusCode);
+        Assert.Equal(
+            await existing.Content.ReadAsStringAsync(),
+            await standard.Content.ReadAsStringAsync()
+        );
+    }
+
+    [Theory]
+    [MemberData(nameof(Hosts))]
+    public async Task GetAndDeleteWithoutATokenAreA401ThatPointsAtTheMetadata(
+        string host
+    )
+    {
+        await using McpTestHost server = await McpTestHost.StartAsync(host);
+
+        foreach (
+            HttpMethod method in new[] { HttpMethod.Get, HttpMethod.Delete }
+        )
+        {
+            using HttpRequestMessage request = new(
+                method,
+                McpTestHost.Endpoint
+            );
+            using HttpResponseMessage response = await server.Http.SendAsync(
+                request
+            );
+
+            Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+            Assert.Contains(
+                $"resource_metadata=\"{McpTestHost.PublicEndpoint}/resource-metadata\"",
+                response.Headers.WwwAuthenticate.ToString(),
+                StringComparison.Ordinal
+            );
+        }
     }
 
     [Fact]

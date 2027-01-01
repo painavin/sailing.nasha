@@ -70,6 +70,14 @@
       }
     },
     {
+      "route": "/.well-known/oauth-protected-resource*",
+      "rewrite": "/api/mcp/resource-metadata",
+      "methods": ["GET"],
+      "headers": {
+        "Cache-Control": "public, max-age=60"
+      }
+    },
+    {
       "route": "/api/stats/lifetime",
       "headers": {
         "Cache-Control": "public, max-age=60"

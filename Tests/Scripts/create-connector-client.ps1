@@ -44,7 +44,8 @@ $serverAppId = 'ff6af954-3f5e-4a87-939c-fe91801f7de0'
 $clientName = 'svnasha-mcp-client'
 $redirects = @(
   'https://claude.ai/api/mcp/auth_callback',
-  'https://claude.com/api/mcp/auth_callback'
+  'https://claude.com/api/mcp/auth_callback',
+  'http://localhost/callback'
 )
 
 $server = (Call GET "$graph/applications?`$filter=appId eq '$serverAppId'" $null).value[0]

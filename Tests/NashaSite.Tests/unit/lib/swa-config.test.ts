@@ -11,6 +11,7 @@
  *      docs/architecture/people/people.md section 3
  *      docs/architecture/logbook/photos-and-attachments.md section 1
  *      docs/architecture/site/journal-design.md section 1
+ *      docs/architecture/common/mcp-connector.md section 4
  *
  * Abstract
  *
@@ -32,6 +33,7 @@ interface Route {
   route: string;
   allowedRoles?: string[];
   redirect?: string;
+  rewrite?: string;
   statusCode?: number;
   headers?: Record<string, string>;
 }
@@ -102,6 +104,19 @@ describe('staticwebapp.config.json', () => {
       statusCode: 301,
     });
     expect(config.routes[admin]?.allowedRoles).toEqual(['owner']);
+  });
+
+  // The connector's standard metadata addresses sit outside /api, so a rule
+  // sends them to the function; it is public and cached only briefly.
+  it('rewrites the OAuth protected-resource addresses to the connector metadata, public and briefly cached', () => {
+    const rule = config.routes.find(
+      (route) => route.route === '/.well-known/oauth-protected-resource*',
+    );
+    expect(rule?.rewrite).toBe('/api/mcp/resource-metadata');
+    expect(rule?.allowedRoles).toBeUndefined();
+    const cacheControl = rule?.headers?.['Cache-Control'] ?? '';
+    const maxAge = /max-age=(\d+)/.exec(cacheControl);
+    expect(Number(maxAge?.[1])).toBeLessThanOrEqual(300);
   });
 
   it('marks every API response no-store, since they can be per user', () => {

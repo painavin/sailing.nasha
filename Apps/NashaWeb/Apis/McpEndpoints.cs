@@ -80,13 +80,22 @@ public static class McpEndpoints
     {
         ArgumentNullException.ThrowIfNull(endpoints);
 
-        endpoints
-            .MapGet(
+        foreach (
+            string path in new[]
+            {
                 MetadataPath,
-                (HttpContext context, McpHttpHandler handler) =>
+                McpHttpHandler.WellKnownPath,
+                McpHttpHandler.WellKnownResourcePath,
+            }
+        )
+        {
+            endpoints
+                .MapGet(path, (HttpContext context, McpHttpHandler handler) =>
                     TypedResults.Ok(handler.ResourceMetadata(context.Request))
-            )
-            .ExcludeFromDescription();
+                )
+                .ExcludeFromDescription();
+        }
+
         endpoints.MapMcp(Path).ExcludeFromDescription();
         return endpoints;
     }
