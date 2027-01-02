@@ -184,28 +184,6 @@ public sealed class PersonMapRules
             )
             ?.NewId;
 
-    // Alert recipients are a list of person ids: moved ids replace old ones,
-    // without duplicates. Null when nothing changed.
-    public JsonArray? MapRecipients(JsonArray recipients)
-    {
-        ArgumentNullException.ThrowIfNull(recipients);
-
-        List<string> ids = [];
-        bool changed = false;
-        foreach (JsonNode? item in recipients)
-        {
-            string id = item?.GetValue<string>() ?? string.Empty;
-            string mapped = NewIdOf(id) ?? id;
-            changed |= mapped != id;
-            if (!ids.Contains(mapped, StringComparer.OrdinalIgnoreCase))
-            {
-                ids.Add(mapped);
-            }
-        }
-
-        return changed ? [.. ids.Select(id => (JsonNode)id)] : null;
-    }
-
     // The document with every moved person replaced; the same document when
     // nothing is. Updated times never change.
     public JsonObject Apply(JsonObject document)

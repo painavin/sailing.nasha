@@ -290,30 +290,6 @@ public sealed class PersonMapFacts
     }
 
     [Fact]
-    public void Recipients_are_moved_without_duplicates()
-    {
-        PersonMapRules rules = new(
-            new PersonMapFile(
-                PersonMapFormat.Format,
-                PersonMapFormat.Version,
-                "nasha",
-                [Entry("old-1", "new-1"), Entry("old-2", null)]
-            )
-        );
-
-        JsonArray? moved = rules.MapRecipients([
-            "old-1",
-            "other",
-            "new-1",
-            "old-2",
-        ]);
-        JsonArray? untouched = rules.MapRecipients(["other", "old-2"]);
-
-        Assert.Equal("""["new-1","other","old-2"]""", moved!.ToJsonString());
-        Assert.Null(untouched);
-    }
-
-    [Fact]
     public void A_chain_a_swap_or_a_repeated_id_is_a_problem()
     {
         PersonMapFile chain = new(

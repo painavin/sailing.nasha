@@ -53,14 +53,9 @@
 
 - Navin: "it seems like there is no money card for the maintenance; we need to add one." Today `LogbookHome.tsx` shows the money totals only for Projects (`const money = settings.canSeeMoney && !jobs`), so the Maintenance jobs list has none. It is by design today: the dashboard's `money` is for `kind=Project` only and "a job is in no project total" ([logbook section 5](../architecture/logbook/logbook.md)); a job's own note costs and spent are shown on its page. A card for jobs is a server change (the dashboard's `money` for `kind=Maintenance`) and a site change. Not yet designed: what the card should total (budget and spent per currency, as for Projects, or spent this year or per series), whether Maintenance jobs carry a budget and spent at all, and who sees it (the same Money rule as Projects).
 - Navin (2027-01-02): jobs carry no budget; the card is flexible on every tab (period: all time, a calendar year, this year, last 12 months; group by total, year, month, category; series on Maintenance; budget versus spent on Projects); everything is USD, so no currency blocks. Design written: [money-card.md](../architecture/logbook/money-card.md), with six decisions for Navin (section 11), among them removing the project `currency` field and leaving spares out.
-- **Waits on:** Navin: review the design and answer its decisions; then the main session writes the contract and an agent builds it.
-
-### 306. Leftovers from the settings set by hand (Navin, 2027-01-02)
-
-- Candidates the #305 agent did not flag, for Navin to confirm: `Nasha:Alerts:PushoverSubscriptionUrl` (the address of this site's Pushover alarm app; site-specific only if the new site uses a different app; carried today); `Nasha:Basemap:GeoNamesPublic`, `GeoNamesPrivate`, `SeamapPublic`, `SeamapPrivate` (display switches that work only once the file is chosen; harmless, carried); `Nasha:Public:PrivacyZones` (coordinates only; carried). Not wired, so neither exported nor imported today, but to be flagged when wired: `Nasha:Alerts:Devices`, `Nasha:People:Invitations`, `Nasha:General:ContactForwardTo` (the catalog test does not catch these yet).
-- `PersonMapRules.MapRecipients` and its test in `PersonMapFacts` are unused now (recipients are never imported): delete them, or keep.
-- No test runs `ArchiveImportRunner` end to end and checks the "set by hand" line there (it is covered through `SettingsImporter`).
-- **Waits on:** Navin: confirm the candidates, and say whether to delete the unused code.
+- All decisions answered (2027-01-02) and applied: default Last 12 months, the project `currency` field removed (USD everywhere), spares left out, Skipped and Cancelled not counted, one new route replacing the old sources, no top items, no budget block on the card (a project's budget stays on its page and list row). The design is finished.
+- Contract written in main (uncommitted, compiles): `MoneyModels.cs`, `INoteCostSource.cs`, `MoneyContracts.cs`; list in `.nasha-data/money-card-contract-files.txt`; brief `.nasha-data/money-card-agent-brief.md`. Three agents launched (2027-01-02): `agent/money-server`, `agent/money-currency`, `agent/money-site`; then one integration agent (regenerates the API files once) and one review agent (Money-area role checks).
+- **Waits on:** the three agents; then Navin's word for the integration agent.
 
 ## Future todo
 
