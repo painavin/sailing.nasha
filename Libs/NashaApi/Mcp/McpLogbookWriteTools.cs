@@ -259,7 +259,9 @@ public sealed class McpLogbookWriteTools(LogbookApi logbookApi)
                 + "it as JSON; the last write wins. ifMatch is the etag "
                 + "read with the note (list_project_notes); a stale one "
                 + "is refused. A null cost clears it; null links leave "
-                + "the links alone. vesselId defaults to 'nasha'."
+                + "the links alone, but a links list REPLACES all the stored "
+                + "links (each kept link gets a new id): to remove one "
+                + "link use delete_attachment. vesselId defaults to 'nasha'."
         )
     ]
     public Task<CallToolResult> UpdateNote(

@@ -365,7 +365,7 @@ public class InventoryMediaApiFacts
     }
 
     [Fact]
-    public async Task ALinkHasNoFileToRead()
+    public async Task ALinkHasNoFileToReadButCanBeDeleted()
     {
         M fixture = new();
         Spare spare = await fixture.SeedAsync();
@@ -407,8 +407,8 @@ public class InventoryMediaApiFacts
         );
 
         Assert.Equal(ErrorKind.NotFound, read.Error?.Kind);
-        Assert.Equal(ErrorKind.NotFound, deleted.Error?.Kind);
-        Assert.Contains((await fixture.StoredAsync()).Attachments, file =>
+        Assert.True(deleted.IsSuccess, deleted.ToString());
+        Assert.DoesNotContain((await fixture.StoredAsync()).Attachments, file =>
             file.Id == linkId
         );
     }

@@ -68,7 +68,7 @@ Tests: `Tests/NashaLib.Tests/Logbook/` and `Hosts/`, including:
 | POST | `.../attachments/{attachmentId}/upload` | Editor, Owner | a fresh upload link for a file still `Pending` (409 once it is Ready) |
 | POST | `.../attachments/{attachmentId}/complete` | Editor, Owner | checks the uploaded file and returns the note with the attachment `Ready` (400 and the file and attachment removed when the size or magic number is wrong; 400 and nothing removed when nothing was uploaded yet) |
 | GET | `.../attachments/{attachmentId}` | Logbook readers (a receipt: Money readers) | `{ url, expiresAt }`: a read-only link to one `Ready` file; 404 for a Pending file, a link, or a receipt the caller can't read |
-| DELETE | `.../attachments/{attachmentId}` | Editor, Owner | the note without that file, whose blob is deleted too |
+| DELETE | `.../attachments/{attachmentId}` | Editor, Owner | the note without that file or link (a file's blob is deleted too; a link has none) |
 | POST | `client-log` (not under `vessels/`) | any signed-in site role (Owner, Editor, Crew, Lookout); not Guest | 204, 400, 401, 403 or 429: one failure the browser saw, as a fixed-shape record (see the route notes below) |
 
 **Route notes** for the rows above that say "see the route notes below":

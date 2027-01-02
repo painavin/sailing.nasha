@@ -431,13 +431,23 @@ public sealed partial class InventoryMediaApi(
         }
 
         IReadOnlySet<Role> roles = access.Value;
+        bool isLink = false;
         Result<Spare> removed = await store.UpdateAsync(
             target.VesselId,
             target.SpareId,
             current =>
-                VisibleFile(current, target.AttachmentId, roles) is null
+            {
+                NoteAttachment? found = VisibleFile(
+                    current,
+                    target.AttachmentId,
+                    roles,
+                    allowLink: true
+                );
+                isLink = found is not null && NoteLinks.IsLink(found.Kind);
+                return found is null
                     ? AttachmentNotFound()
-                    : WithoutFile(current, target.AttachmentId),
+                    : WithoutFile(current, target.AttachmentId);
+            },
             cancellationToken
         );
         if (removed.IsFailure)
@@ -453,14 +463,18 @@ public sealed partial class InventoryMediaApi(
             target.SpareId,
             [AttachmentsField]
         );
-        await media.DeleteAsync(
-            InventoryMedia.BlobName(
-                target.VesselId,
-                target.SpareId,
-                target.AttachmentId
-            ),
-            cancellationToken
-        );
+        if (!isLink)
+        {
+            await media.DeleteAsync(
+                InventoryMedia.BlobName(
+                    target.VesselId,
+                    target.SpareId,
+                    target.AttachmentId
+                ),
+                cancellationToken
+            );
+        }
+
         LogAttachmentRemoved(logger, target.AttachmentId, target.SpareId);
         return await inventoryApi.ToResponseAsync(
             removed.Value,
@@ -496,7 +510,8 @@ public sealed partial class InventoryMediaApi(
     > FindFileAsync(
         SpareAttachmentRef target,
         IReadOnlySet<Role> roles,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        bool allowLink = false
     )
     {
         IReadOnlyList<Spare> spares = await store.ListAsync(
@@ -508,7 +523,7 @@ public sealed partial class InventoryMediaApi(
         );
         NoteAttachment? file = spare is null
             ? null
-            : VisibleFile(spare, target.AttachmentId, roles);
+            : VisibleFile(spare, target.AttachmentId, roles, allowLink);
         return spare is null || file is null
             ? AttachmentNotFound()
             : (spare, file);
@@ -517,11 +532,12 @@ public sealed partial class InventoryMediaApi(
     private static NoteAttachment? VisibleFile(
         Spare spare,
         string attachmentId,
-        IReadOnlySet<Role> roles
+        IReadOnlySet<Role> roles,
+        bool allowLink = false
     ) =>
         spare.Attachments.FirstOrDefault(attachment =>
             attachment.Id == attachmentId
-            && !NoteLinks.IsLink(attachment.Kind)
+            && (allowLink || !NoteLinks.IsLink(attachment.Kind))
             && (!attachment.IsMoney || AreaRules.CanRead(roles, Area.Money))
         );
 
@@ -568,9 +584,7 @@ public sealed partial class InventoryMediaApi(
         Spare spare,
         string attachmentId
     ) =>
-        spare.Attachments.Any(attachment =>
-            attachment.Id == attachmentId && !NoteLinks.IsLink(attachment.Kind)
-        )
+        spare.Attachments.Any(attachment => attachment.Id == attachmentId)
             ? spare with
             {
                 Attachments =

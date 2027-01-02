@@ -403,6 +403,101 @@ public class McpAttachmentDeleteFacts
     }
 
     [Fact]
+    public async Task ANoteLinkIsDeletedByIdAndTheOtherLinkStays()
+    {
+        await using McpTestHost server = await McpTestHost.StartAsync("web");
+        await using McpClient editor = await ConnectAsync(server, "editor");
+        (string projectId, _) = await SeedNoteAsync(editor);
+        JsonNode made = JsonNode.Parse(
+            TextOf(
+                await editor.CallToolAsync(
+                    "create_note",
+                    new Dictionary<string, object?>
+                    {
+                        ["projectId"] = projectId,
+                        ["text"] = "Links",
+                        ["links"] = new[]
+                        {
+                            new { url = "https://example.com/a", title = "A" },
+                            new { url = "https://example.com/b", title = "B" },
+                        },
+                    }
+                )
+            )
+        )!;
+        string noteId = made["id"]!.GetValue<string>();
+        string linkId = made["attachments"]![0]!["id"]!.GetValue<string>();
+        string otherId = made["attachments"]![1]!["id"]!.GetValue<string>();
+
+        CallToolResult answer = await editor.CallToolAsync(
+            "delete_attachment",
+            new Dictionary<string, object?>
+            {
+                ["projectId"] = projectId,
+                ["noteId"] = noteId,
+                ["attachmentId"] = linkId,
+            }
+        );
+
+        Assert.True(answer.IsError != true, TextOf(answer));
+        JsonNode note = JsonNode.Parse(TextOf(answer))!;
+        JsonArray left = note["attachments"]!.AsArray();
+        Assert.Equal(otherId, Assert.Single(left)!["id"]!.GetValue<string>());
+    }
+
+    [Fact]
+    public async Task AnItemLinkIsDeletedByIdAndNoBlobIsTouched()
+    {
+        await using McpTestHost server = await McpTestHost.StartAsync("web");
+        await using McpClient editor = await ConnectAsync(server, "editor");
+        string spareId = await SeedItemAsync(server);
+        Result<Spare> stored = await server
+            .Services.GetRequiredService<IInventoryStore>()
+            .UpdateAsync(
+                Vessels.Nasha,
+                spareId,
+                spare =>
+                    spare with
+                    {
+                        Attachments =
+                        [
+                            .. spare.Attachments,
+                            new NoteAttachment(
+                                "0190f3a2b4c57d8e9f0a1b2c3d4e5f63",
+                                NoteAttachmentKind.Link,
+                                "",
+                                "",
+                                0,
+                                false,
+                                NoteAttachmentStatus.Ready
+                            )
+                            {
+                                Url = "https://example.com/manual",
+                                Title = "Manual",
+                            },
+                        ],
+                    },
+                default
+            );
+        Assert.True(stored.IsSuccess, stored.ToString());
+
+        CallToolResult answer = await editor.CallToolAsync(
+            "delete_attachment",
+            new Dictionary<string, object?>
+            {
+                ["spareId"] = spareId,
+                ["attachmentId"] = "0190f3a2b4c57d8e9f0a1b2c3d4e5f63",
+            }
+        );
+
+        Assert.True(answer.IsError != true, TextOf(answer));
+        Assert.Equal(
+            [ReadyId, PendingId],
+            await ItemFilesAsync(server, spareId)
+        );
+    }
+
+    [Fact]
     public async Task AnUnknownFileIsTheApisNotFoundAndTouchesNothing()
     {
         await using McpTestHost server = await McpTestHost.StartAsync("web");

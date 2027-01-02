@@ -482,7 +482,12 @@ public sealed partial class LogbookApi
 
         IReadOnlySet<Role> roles = access.Value;
         Result<(Versioned<ProjectNote> Note, NoteAttachment File)> found =
-            await FindFileAsync(target, roles, cancellationToken);
+            await FindFileAsync(
+                target,
+                roles,
+                cancellationToken,
+                allowLink: true
+            );
         if (found.IsFailure)
         {
             return found.Error;
@@ -500,10 +505,18 @@ public sealed partial class LogbookApi
             return removed.Error;
         }
 
-        await media.DeleteAsync(
-            NoteMedia.BlobName(stored.Value.VesselId, stored.Value.Id, file.Id),
-            cancellationToken
-        );
+        if (!NoteLinks.IsLink(file.Kind))
+        {
+            await media.DeleteAsync(
+                NoteMedia.BlobName(
+                    stored.Value.VesselId,
+                    stored.Value.Id,
+                    file.Id
+                ),
+                cancellationToken
+            );
+        }
+
         LogAttachmentRemoved(
             logger,
             file.Id,
@@ -580,7 +593,8 @@ public sealed partial class LogbookApi
     > FindFileAsync(
         AttachmentRef target,
         IReadOnlySet<Role> roles,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        bool allowLink = false
     )
     {
         Result<Versioned<ProjectNote>> stored = await store.GetNoteAsync(
@@ -598,7 +612,7 @@ public sealed partial class LogbookApi
             .VisibleAttachments(stored.Value.Value, roles)
             .FirstOrDefault(attachment =>
                 attachment.Id == target.AttachmentId
-                && !NoteLinks.IsLink(attachment.Kind)
+                && (allowLink || !NoteLinks.IsLink(attachment.Kind))
             );
         return file is null ? AttachmentNotFound() : (stored.Value, file);
     }
@@ -740,9 +754,8 @@ public sealed partial class LogbookApi
         ProjectNote note,
         string attachmentId
     ) =>
-        note.Attachments?.Any(attachment =>
-            attachment.Id == attachmentId && !NoteLinks.IsLink(attachment.Kind)
-        ) == true
+        note.Attachments?.Any(attachment => attachment.Id == attachmentId)
+        == true
             ? WithAttachments(
                 note,
                 [

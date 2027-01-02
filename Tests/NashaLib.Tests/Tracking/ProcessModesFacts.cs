@@ -120,10 +120,7 @@ public sealed class ProcessModesFacts
         );
 
         TrackingRun run = await RecordAsync(harness);
-        Assert.Equal(
-            (true, true, 2),
-            (run.Requested, run.PressRequested, run.LateGpsFixes)
-        );
+        Assert.Equal((true, true, 2), (run.Requested, run.PressRequested, run.LateGpsFixes));
         Assert.Equal(2, harness.Queue.Sent.Count);
         Assert.NotEqual(TimeSpan.Zero, harness.Queue.Sent[0].Delay);
         Assert.Equal(TimeSpan.Zero, harness.Queue.Sent[1].Delay);

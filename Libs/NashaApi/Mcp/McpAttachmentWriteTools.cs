@@ -212,11 +212,13 @@ public sealed class McpAttachmentWriteTools(
         ),
         McpToolAccess(McpToolAreas.Connector, Role.Editor),
         Description(
-            "DELETES: permanently removes ONE file or link (attachmentId, "
-                + "from list_project_notes or list_spares) from a logbook "
+            "DELETES: permanently removes ONE file, photo or link "
+                + "(attachmentId, from list_project_notes or list_spares) "
+                + "from a logbook "
                 + "note (projectId and noteId) or an inventory item "
                 + "(spareId), exactly one of the two. It cannot be "
-                + "undone. Confirm with the person first, naming the file. "
+                + "undone. Prefer it to update_note or update_spare for one "
+                + "link: those replace ALL the links. Confirm with the person first, naming the file. "
                 + "Returns the note or the item as JSON. A file you may "
                 + "not see, such as a Money receipt, is 'not found'. "
                 + "vesselId defaults to 'nasha'."

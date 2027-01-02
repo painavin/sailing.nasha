@@ -28,11 +28,6 @@
 - `GapHours` is used by the cleaner (a gate not compared across a gap) and by the splitter (the gap speed rule), and the settings catalog text still says a gap "ends a segment", which it never does. Fix the label and the doc lines; no behaviour changes. The generated settings reference is regenerated, not edited by hand.
 - **Waits on:** Navin: the go-ahead.
 
-### 247. A waiting delayed run makes an immediate request wait too (Claude, 2026-12-31)
-
-- The immediate and delayed run messages share one `Requested` flag. If a delayed message (from new GPS fixes) is already waiting, a Stay kind change or an end-of-Leg mark does not get its own immediate message and waits for the delayed one. Decide whether an immediate request should always queue its own message. Also `RequestAsync` now has four parameters (`vesselId`, `lateGpsFixes`, `ct`, `immediate`), which CLAUDE.md says should be an options class; a small change if wanted.
-- **Waits on:** Navin: decision.
-
 ### 261. Flaky spec: the New job dialog by keyboard, under one worker (Navin, 2027-01-01)
 
 - `logbook-maintenance.spec.ts:488` "the New job dialog works by keyboard and returns focus to its opener" failed once in a run of the logbook group with `--workers=1` and passed 10 of 10 alone. Not investigated.
@@ -44,10 +39,11 @@
 - Found by the #260 agent: the project edit and delete routes need `If-Match`, and a bump changes the project's ETag. Someone (or an assistant) writing a note while you have the project form open now makes your save fail with 412. The site reloads after its own writes, so ordinary use is unaffected. A fix would be on the site (reload on 412, or refresh the project's ETag after a note or task write), not on the server.
 - **Waits on:** Navin: watch whether it bites; if it does, an agent changes the site.
 
-### 270. The hide-passage route also audits before it writes (Claude, 2027-01-02)
+### 272. Links are added and edited differently from files (Navin, 2027-01-02)
 
-- Found by the #248 agent: `PassageVisibilityApi` writes its audit entry before the write, the same pattern #248 changes for the end-of-Leg mark and the Stay kind. A refused hide leaves an audit line with no change. Decide whether it follows the same order (with the same trade: a failed audit append after a successful hide leaves the hide in place).
-- **Waits on:** Navin: decision, then an agent.
+- Files, photos and links are all attachments, but a file is added one at a time (upload tools) and never replaced, while a link is added through the `links` list on `create_note`, `update_note`, `create_spare` and `update_spare`, and an update replaces every stored link and gives the kept ones new ids. Delete is now the same for all three. Navin's rule: one behaviour for the attachment class, keep it simple.
+- Proposal (not decided): one tool adds one link (or the attachment tools take a link), and `links` leaves `update_note` and `update_spare`; the site forms and the API's `links` field need a look first. Reading stays different (a file needs a short-lived address, a link carries its own).
+- **Waits on:** Navin: decision on the shape, then an agent.
 
 ## Future todo
 

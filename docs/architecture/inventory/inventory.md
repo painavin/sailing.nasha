@@ -136,7 +136,7 @@ Five routes under `/api` (and five more for an item's files), all `Cache-Control
 | POST | `vessels/{v}/inventory/{id}/attachments/{attachmentId}/upload` | Editor, Owner | A fresh upload address for a file still `Pending` (409 once `Ready`). |
 | POST | `vessels/{v}/inventory/{id}/attachments/{attachmentId}/complete` | Editor, Owner | Checks the uploaded file's size and first bytes; `Ready` on success, else the blob and the attachment are removed (400). |
 | GET | `vessels/{v}/inventory/{id}/attachments/{attachmentId}` | Crew and above (a receipt: Money readers) | `{ url, expiresAt }`, a short-lived read-only address to one `Ready` file; 404 for a `Pending` file, a link, or a receipt the caller may not read. |
-| DELETE | `vessels/{v}/inventory/{id}/attachments/{attachmentId}` | Editor, Owner | The item without that file; its blob is deleted after. |
+| DELETE | `vessels/{v}/inventory/{id}/attachments/{attachmentId}` | Editor, Owner | The item without that file or link; a file's blob is deleted after (a link has none). |
 
 - **Validation** (a 400 on the field): a `delta` that would take `onHand` below 0 is refused on `delta` ("Only 1 on hand"); limits in [section 9](#9-limits); an unknown category is refused on `category`.
 - One list answer carries everything a page needs; there is no follow-up call and no paging (a boat holds a few hundred spares, and the limit is 500). A file or a link is the same: the list answer carries each item's attachments (the receipt only for Money readers) and the read address is asked for when a file is opened.
