@@ -29,6 +29,8 @@ if (serverless) {
 export default defineConfig({
   testDir: '../../Tests/NashaSite.Tests/e2e',
   fullyParallel: true,
+  // CI runners (public repository) have 4 vCPUs; the default is half.
+  ...(isCi ? { workers: 4 } : {}),
   forbidOnly: isCi,
   retries: isCi ? 1 : 0,
   reporter: isCi ? [['list'], ['html', { open: 'never' }]] : 'list',
