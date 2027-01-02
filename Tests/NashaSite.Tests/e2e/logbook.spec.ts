@@ -31,6 +31,7 @@ import {
   sampleViewPage,
 } from '../unit/components/logbook/data/fixtures';
 import type { Schemas } from '@site/api/client';
+import { MONEY_PATH, moneyAnswerFor } from './money-stub';
 import {
   accountButton,
   expect,
@@ -112,6 +113,13 @@ async function mockLogbook(
     if (path === `${API}/logbook/settings`) {
       return json(route, 200, sampleSettings(role));
     }
+    if (path === MONEY_PATH) {
+      return json(
+        route,
+        200,
+        moneyAnswerFor(new URL(request.url()).searchParams),
+      );
+    }
     if (path === `${API}/logbook/dashboard`) {
       return json(
         route,
@@ -164,32 +172,6 @@ async function mockLogbook(
   return calls;
 }
 
-// The money card's sections: the dashboard answer is replaced by one with
-// open and completed figures.
-const MONEY_BOTH = [
-  {
-    currency: 'USD',
-    budget: 2500,
-    spent: 850,
-    projectCount: 1,
-    spentWithoutBudget: 0,
-    completedBudget: 1000,
-    completedSpent: 1250,
-    completedProjectCount: 1,
-    completedSpentWithoutBudget: 75,
-  },
-];
-
-const moneyOverride =
-  (money: unknown[]): Handler =>
-  (route, _method, path) => {
-    if (path !== `${API}/logbook/dashboard`) {
-      return false;
-    }
-    void json(route, 200, { ...sampleDashboard('owner'), money });
-    return true;
-  };
-
 // Two drawn frames: what the page was going to start because of an event has
 // started by then, so "nothing happened" can be asserted.
 async function settle(page: Page): Promise<void> {
@@ -205,79 +187,183 @@ async function settle(page: Page): Promise<void> {
   );
 }
 
-test.describe('logbook money card sections', () => {
+test.describe('logbook money card', () => {
   const card = (page: Page) =>
     page.getByRole('group', { name: 'Money', exact: true });
+  // The query of every money request the page makes.
+  const watchMoney = (page: Page) => {
+    const asked: URLSearchParams[] = [];
+    page.on('request', (request) => {
+      const url = new URL(request.url());
+      if (url.pathname === MONEY_PATH) {
+        asked.push(url.searchParams);
+      }
+    });
+    return asked;
+  };
 
-  test('shows open, completed and the grand total for an Owner', async ({
+  test('asks for Last 12 months and the Total, and shows them', async ({
     page,
   }) => {
-    await mockLogbook(page, 'owner', moneyOverride(MONEY_BOTH));
+    await mockLogbook(page, 'owner');
+    const asked = watchMoney(page);
     await page.goto('/logbook/');
 
     await expect(card(page)).toBeVisible();
-    await expect(card(page).getByRole('heading', { level: 3 })).toHaveText([
-      'Open projects',
-      'Completed projects',
-    ]);
-    const open = card(page).getByRole('group', { name: 'Open projects' });
-    await expect(open).toContainText('$850');
-    await expect(
-      open.getByRole('img', { name: /of open budgets spent/ }),
-    ).toBeVisible();
-    const done = card(page).getByRole('group', {
-      name: 'Completed projects',
-    });
-    await expect(done).toContainText('$1,250');
-    await expect(done).toContainText('$75');
-    await expect(done).toContainText('spent total');
-    await expect(
-      done.getByRole('img', { name: '125% of completed budgets spent' }),
-    ).toBeVisible();
-    // 850 + 1250 + 75
-    await expect(card(page)).toContainText('Spent in total');
-    await expect(card(page)).toContainText('$2,175');
+    await expect(card(page).getByLabel('Period')).toHaveValue('last-12-months');
+    await expect(card(page).getByLabel('Group by')).toHaveValue('Total');
+    await expect(card(page)).toContainText('$1,000.00');
+    expect(asked[0]?.get('area')).toBe('Projects');
+    expect(asked[0]?.get('period')).toBe('last-12-months');
+    expect(asked[0]?.get('group')).toBe('total');
+    // No currency code anywhere: everything is dollars.
+    await expect(card(page)).not.toContainText(/USD|EUR/);
   });
 
-  test('hides the completed section and the grand total when nothing is completed', async ({
+  test('a new period asks again and redraws the total', async ({ page }) => {
+    await mockLogbook(page, 'owner');
+    const asked = watchMoney(page);
+    await page.goto('/logbook/');
+    await expect(card(page)).toContainText('$1,000.00');
+
+    await card(page).getByLabel('Period').selectOption('all');
+    await expect(card(page)).toContainText('$2,000.00');
+    expect(asked.at(-1)?.get('period')).toBe('all');
+
+    await card(page).getByLabel('Period').selectOption({ label: '2026' });
+    await expect(card(page)).toContainText('$250.00');
+    expect(asked.at(-1)?.get('period')).toBe('year:2026');
+  });
+
+  test('a group draws a row and a bar for each line', async ({ page }) => {
+    await mockLogbook(page, 'owner');
+    await page.goto('/logbook/');
+    await expect(card(page)).toContainText('$1,000.00');
+
+    await card(page).getByLabel('Group by').selectOption('Category');
+    const lines = card(page).locator('.lb-money-rows li');
+    await expect(lines).toHaveCount(2);
+    await expect(lines.first()).toContainText('Engines');
+    await expect(lines.first()).toContainText('$700.00');
+    await expect(card(page).locator('.lb-bar')).toHaveCount(2);
+    // Projects have no Series or Kind grouping.
+    await expect(
+      card(page).getByLabel('Group by').locator('option'),
+    ).toHaveText(['Total', 'Year', 'Month', 'Category']);
+  });
+
+  test('the controls work from the keyboard', async ({ page }) => {
+    await mockLogbook(page, 'owner');
+    await page.goto('/logbook/');
+    await expect(card(page)).toContainText('$1,000.00');
+
+    await card(page).getByLabel('Period').focus();
+    await expect(card(page).getByLabel('Period')).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(card(page).getByLabel('Group by')).toBeFocused();
+  });
+
+  test('an older answer that arrives last never replaces the newer one', async ({
     page,
   }) => {
-    await mockLogbook(
-      page,
-      'owner',
-      moneyOverride([
-        {
-          ...MONEY_BOTH[0],
-          completedBudget: 0,
-          completedSpent: 0,
-          completedSpentWithoutBudget: 0,
-        },
-      ]),
-    );
+    const late: (() => void)[] = [];
+    await mockLogbook(page, 'owner', async (route, _method, path) => {
+      if (path !== MONEY_PATH) {
+        return false;
+      }
+      const query = new URL(route.request().url()).searchParams;
+      if (query.get('period') === 'this-year') {
+        // Held until the test lets it go, after the newer answer is drawn.
+        await new Promise<void>((release) => late.push(release));
+      }
+      await json(route, 200, moneyAnswerFor(query));
+      return true;
+    });
     await page.goto('/logbook/');
+    await expect(card(page)).toContainText('$1,000.00');
 
-    await expect(card(page).getByRole('heading', { level: 3 })).toHaveText([
-      'Open projects',
-    ]);
-    await expect(card(page)).not.toContainText('Spent in total');
+    await card(page).getByLabel('Period').selectOption('this-year');
+    await card(page).getByLabel('Period').selectOption('all');
+    await expect(card(page)).toContainText('$2,000.00');
+    late.forEach((release) => {
+      release();
+    });
+    await settle(page);
+    await expect(card(page)).toContainText('$2,000.00');
+    await expect(card(page)).not.toContainText('Loading');
   });
 
-  test('gives Crew no money card', async ({ page }) => {
+  test('announces the new total in one polite status', async ({ page }) => {
+    await mockLogbook(page, 'owner');
+    await page.goto('/logbook/');
+    const status = card(page).getByRole('status');
+    await expect(status).toHaveText('$1,000.00 spent in 4 items');
+    await card(page).getByLabel('Period').selectOption('all');
+    await expect(status).toHaveText('$2,000.00 spent in 4 items');
+  });
+
+  test('a failed read says so and Reload asks again', async ({ page }) => {
+    let failing = true;
+    await mockLogbook(page, 'owner', (route, _method, path) => {
+      if (path !== MONEY_PATH || !failing) {
+        return false;
+      }
+      void json(route, 503, {
+        status: 503,
+        title: 'Unavailable',
+        detail: 'The store is down.',
+      });
+      return true;
+    });
+    await page.goto('/logbook/');
+
+    const note = card(page).getByRole('alert');
+    await expect(note).toBeVisible();
+    failing = false;
+    await note.getByRole('button').click();
+    await expect(card(page)).toContainText('$1,000.00');
+    await expect(card(page).getByRole('alert')).toHaveCount(0);
+  });
+
+  test('a page restored from the cache asks for the money again', async ({
+    page,
+  }) => {
+    await mockLogbook(page, 'owner');
+    const asked = watchMoney(page);
+    await page.goto('/logbook/');
+    await expect(card(page)).toContainText('$1,000.00');
+    const before = asked.length;
+
+    await page.evaluate(() => {
+      window.dispatchEvent(
+        new PageTransitionEvent('pageshow', { persisted: true }),
+      );
+    });
+
+    await expect.poll(() => asked.length).toBeGreaterThan(before);
+    await expect(card(page)).toContainText('$1,000.00');
+  });
+
+  test('gives Crew no card and makes no request for it', async ({ page }) => {
     await mockLogbook(page, 'crew');
+    const asked = watchMoney(page);
     await page.goto('/logbook/');
 
     await expect(
       page.getByRole('link', { name: 'Watermaker install' }).first(),
     ).toBeVisible();
     await expect(page.locator('[data-money]')).toHaveCount(0);
+    await settle(page);
+    expect(asked).toHaveLength(0);
   });
 
   test('fits a 375 px screen without sideways scrolling', async ({ page }) => {
     await page.setViewportSize({ width: 375, height: 800 });
-    await mockLogbook(page, 'owner', moneyOverride(MONEY_BOTH));
+    await mockLogbook(page, 'owner');
     await page.goto('/logbook/');
 
-    await expect(card(page)).toBeVisible();
+    await card(page).getByLabel('Group by').selectOption('Month');
+    await expect(card(page)).toContainText('Feb 2026');
     const overflow = await card(page).evaluate(
       (element) => element.scrollWidth > element.clientWidth,
     );
@@ -295,9 +381,10 @@ test.describe('logbook money card sections', () => {
       page,
     }) => {
       await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
-      await mockLogbook(page, 'owner', moneyOverride(MONEY_BOTH));
+      await mockLogbook(page, 'owner');
       await page.goto('/logbook/');
-      await expect(card(page)).toBeVisible();
+      await card(page).getByLabel('Group by').selectOption('Category');
+      await expect(card(page).locator('.lb-money-rows li')).toHaveCount(2);
       await expectNoBlockingAxeViolations(page);
     });
   }
@@ -1355,6 +1442,8 @@ test.describe('logbook remembers its list', () => {
     expect(
       calls.filter((call) => call.path === `${API}/projects`).length,
     ).toBeGreaterThan(before);
+    // The Money card asks again with the list; let that answer land first.
+    await settle(page);
     // An ordinary load's pageshow does nothing.
     const after = calls.length;
     await page.evaluate(() => {

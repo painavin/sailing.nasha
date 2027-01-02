@@ -134,6 +134,9 @@ public static class NashaStorageServices
                 provider.GetRequiredService<TimeProvider>()
             )
         );
+        services.TryAddSingleton<INoteCostSource>(provider =>
+            (INoteCostSource)provider.GetRequiredService<ILogbookStore>()
+        );
         services.TryAddSingleton<IStorageWarmUp>(provider => new CosmosWarmUp(
             provider
                 .GetRequiredService<CosmosClient>()
@@ -376,6 +379,9 @@ public static class NashaStorageServices
                     provider.GetRequiredService<TimeProvider>()
                 )
                 : new InMemoryLogbookStore()
+        );
+        services.TryAddSingleton<INoteCostSource>(provider =>
+            (INoteCostSource)provider.GetRequiredService<ILogbookStore>()
         );
         // One people store behind both interfaces, so a recorded sign-in is
         // what the directory lists.

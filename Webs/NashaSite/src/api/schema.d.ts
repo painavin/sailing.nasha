@@ -532,6 +532,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/vessels/{vesselId}/money": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["GetMoney"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/vessels/{vesselId}/journal": {
         parameters: {
             query?: never;
@@ -1129,25 +1145,6 @@ export interface components {
             /** Format: date-time */
             purchasedAt?: null | string;
         };
-        DashboardMoneyResponse: {
-            currency: string;
-            /** Format: double */
-            budget: number | string;
-            /** Format: double */
-            spent: number | string;
-            /** Format: int32 */
-            projectCount: number | string;
-            /** Format: double */
-            spentWithoutBudget: number | string;
-            /** Format: double */
-            completedBudget?: number | string;
-            /** Format: double */
-            completedSpent?: number | string;
-            /** Format: int32 */
-            completedProjectCount?: number | string;
-            /** Format: double */
-            completedSpentWithoutBudget?: number | string;
-        };
         /** @enum {unknown} */
         DashboardPanel: "Active" | "Planned" | "Blocked" | "HighPriority" | "Completed" | "OverdueTasks" | "RecentlyUpdated" | "Cancelled";
         DashboardPanelResponse: {
@@ -1160,7 +1157,6 @@ export interface components {
             panels: components["schemas"]["DashboardPanelResponse"][];
             /** Format: int32 */
             overdueTaskCount: number | string;
-            money: null | components["schemas"]["DashboardMoneyResponse"][];
             nextRenewals?: components["schemas"]["ProjectResponse"][];
         };
         FeedRequest: {
@@ -1209,10 +1205,6 @@ export interface components {
             items: components["schemas"]["SpareResponse"][];
             toBuy: components["schemas"]["SpareResponse"][];
             locations: string[];
-            /** Format: double */
-            toolsSpent?: null | number | string;
-            /** Format: double */
-            equipmentSpent?: null | number | string;
             /** Format: int32 */
             total?: number | string;
             nextCursor?: null | string;
@@ -1328,6 +1320,27 @@ export interface components {
             signedIn: boolean;
             id: null | string;
             roles: string[];
+        };
+        /** @enum {unknown} */
+        MoneyArea: "Projects" | "Maintenance" | "Inventory";
+        /** @enum {unknown} */
+        MoneyGroup: "Total" | "Year" | "Month" | "Category" | "Series" | "Kind";
+        MoneyResponse: {
+            area: components["schemas"]["MoneyArea"];
+            period: string;
+            group: components["schemas"]["MoneyGroup"];
+            years: (number | string)[];
+            /** Format: double */
+            spent: number | string;
+            rows: components["schemas"]["MoneyRowResponse"][];
+        };
+        MoneyRowResponse: {
+            key: string;
+            label: string;
+            /** Format: double */
+            spent: number | string;
+            /** Format: int32 */
+            count: number | string;
         };
         /** @enum {unknown} */
         NoteAttachmentKind: "Photo" | "Document" | "Link" | "YouTube";
@@ -1524,15 +1537,12 @@ export interface components {
         ProjectMoney: {
             /** Format: double */
             budget: null | number | string;
-            /** @default USD */
-            currency: string;
         };
         ProjectMoneyResponse: {
             /** Format: double */
             budget: null | number | string;
             /** Format: double */
             spent: null | number | string;
-            currency: string;
         };
         ProjectNoteListResponse: {
             notes: components["schemas"]["ProjectNoteResponse"][];
@@ -4541,6 +4551,59 @@ export interface operations {
             };
             /** @description Conflict */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    GetMoney: {
+        parameters: {
+            query?: {
+                area?: string;
+                period?: string;
+                group?: string;
+            };
+            header?: never;
+            path: {
+                vesselId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MoneyResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

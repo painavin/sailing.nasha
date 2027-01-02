@@ -11,7 +11,7 @@
  * Abstract
  *
  *      The Equipment kind: the Tool rules, the kind filter, the price and
- *      Money visibility of equipmentSpent.
+ *      its Money visibility.
  *
  * Author
  *
@@ -143,28 +143,12 @@ public class EquipmentFacts
         Assert.Equal(["e-1", "e-2"], page.Items.Select(item => item.Id));
     }
 
-    [Fact]
-    public void EquipmentSpentSumsOnlyEquipmentOrIsNullWithNone()
-    {
-        Assert.Null(SpareRules.EquipmentSpent([F.Seed(), Tool()]));
-        Assert.Null(SpareRules.EquipmentSpent([Equipment(paid: null)]));
-        Assert.Equal(
-            200.5m,
-            SpareRules.EquipmentSpent([
-                Equipment("e-1", paid: 150m),
-                Equipment("e-2", paid: 50.5m),
-                Tool(),
-            ])
-        );
-        Assert.Equal(40m, SpareRules.ToolsSpent([Equipment(), Tool()]));
-    }
-
     [Theory]
     [InlineData(LogbookCaller.Crew, false)]
     [InlineData(LogbookCaller.Lookout, false)]
     [InlineData(LogbookCaller.Editor, true)]
     [InlineData(LogbookCaller.Owner, true)]
-    public async Task PriceAndEquipmentSpentAreForMoneyReadersOnly(
+    public async Task PriceIsForMoneyReadersOnly(
         LogbookCaller caller,
         bool seesMoney
     )
@@ -184,8 +168,6 @@ public class EquipmentFacts
         SpareResponse item = result.Value.Items.Single();
         Assert.Equal(SpareKind.Equipment, item.Kind);
         Assert.Equal(seesMoney ? 150m : null, item.Paid);
-        Assert.Equal(seesMoney ? 150m : null, result.Value.EquipmentSpent);
-        Assert.Null(result.Value.ToolsSpent);
     }
 
     [Fact]

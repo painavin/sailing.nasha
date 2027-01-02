@@ -395,6 +395,19 @@ internal sealed class FakeLogbookDocuments : ILogbookDocuments
                         string.Empty
                     )
                 ),
+                LogbookQueryKind.NoteCosts => matches
+                    .Where(stored =>
+                        CosmosDocumentMapping.CostOf(stored.Body) is not null
+                    )
+                    .Select(stored => new StoredDocument(
+                        new JsonObject
+                        {
+                            ["projectId"] = Clone(stored.Body["projectId"]),
+                            ["recordedAt"] = Clone(stored.Body["recordedAt"]),
+                            ["cost"] = Clone(stored.Body["cost"]),
+                        },
+                        string.Empty
+                    )),
                 LogbookQueryKind.NoteSearchRows => matches.Select(
                     stored => new StoredDocument(
                         new JsonObject
@@ -445,7 +458,8 @@ internal sealed class FakeLogbookDocuments : ILogbookDocuments
             or LogbookQueryKind.TasksOfVessel => ["task"],
             LogbookQueryKind.Notes
             or LogbookQueryKind.NoteTallies
-            or LogbookQueryKind.NoteSearchRows => ["note"],
+            or LogbookQueryKind.NoteSearchRows
+            or LogbookQueryKind.NoteCosts => ["note"],
             LogbookQueryKind.People => ["person"],
             LogbookQueryKind.Segments => ["segment"],
             LogbookQueryKind.Spares => ["spare"],
@@ -465,6 +479,7 @@ internal sealed class FakeLogbookDocuments : ILogbookDocuments
                     or LogbookQueryKind.All
                     or LogbookQueryKind.TasksOfVessel
                     or LogbookQueryKind.NoteSearchRows
+                    or LogbookQueryKind.NoteCosts
                     or LogbookQueryKind.Spares => true,
                     LogbookQueryKind.Segments => (
                         query.From is not { } from

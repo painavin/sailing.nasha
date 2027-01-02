@@ -1,7 +1,7 @@
 # SV Nasha — Site design
 
 > Feature: [Brand and themes](../../features.md#brand-and-themes), [Tabs and header](../../features.md#tabs-and-header), [Landing page and Our Story](../../features.md#landing-page-and-our-story).
-> Last updated: 2027-01-02 (the logbook home list and the Inventory table scroll inside one shared box, §8; earlier: no "(former)" label: a disabled person is shown by name; earlier: the Inventory item's view is cards, §8; earlier: an Edit control on a PDF row, a link and a photo's larger view changes its caption or title in a small dialog; earlier: a link is added and removed like a file: one add call after the note or item is saved, removed by id; no links field or link editor on the forms). Earlier: 2027-01-02 (Inventory gains an Equipment kind, §8; earlier: 2027-01-01, an Inventory item's name opens its view, with Edit inside for Editor and Owner; earlier that day: the Inventory page's Tools: the Spare / Tool choice, the All / Spares / Tools switch, Tools spent and the Files area, §8; the Money card's Open and Completed sections and grand total; the project's Money box shows Remaining and its bar only for a project with a budget). Earlier: 2026-12-31 (the logbook's 403 note, section on failures). Earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; the logbook Maintenance view; the logbook Projects and Maintenance buttons; the Boat page card and the Locker pages) (§8 the tab bar arrows and reduced motion; earlier: the logbook search box, Where we are one view, header account from /.auth/me)
+> Last updated: 2027-01-02 (the Money card is one card with a period and a group control on Projects, Maintenance and Inventory, §8; no currency on the site; earlier: the logbook home list and the Inventory table scroll inside one shared box, §8; earlier: no "(former)" label: a disabled person is shown by name; earlier: the Inventory item's view is cards, §8; earlier: an Edit control on a PDF row, a link and a photo's larger view changes its caption or title in a small dialog; earlier: a link is added and removed like a file: one add call after the note or item is saved, removed by id; no links field or link editor on the forms). Earlier: 2027-01-02 (Inventory gains an Equipment kind, §8; earlier: 2027-01-01, an Inventory item's name opens its view, with Edit inside for Editor and Owner; earlier that day: the Inventory page's Tools: the Spare / Tool choice, the All / Spares / Tools switch, Tools spent and the Files area, §8; the Money card's Open and Completed sections and grand total; the project's Money box shows Remaining and its bar only for a project with a budget). Earlier: 2026-12-31 (the logbook's 403 note, section on failures). Earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; the logbook Maintenance view; the logbook Projects and Maintenance buttons; the Boat page card and the Locker pages) (§8 the tab bar arrows and reduced motion; earlier: the logbook search box, Where we are one view, header account from /.auth/me)
 
 The look of the public site: brand tokens, type, the light and dark themes, the interim brand assets, the header with its tabs and account menu, and the tab pages.
 It follows page 4 of Shannon's PDF (never pages 6 and 7) and light and dark on every page ([brand and themes](../../features.md#brand-and-themes)).
@@ -335,7 +335,7 @@ Nothing imports from `docs/site-design/prototypes/`.
 
 | Route | Island | What it shows |
 |---|---|---|
-| `/logbook/` | `LogbookHome.tsx` | Seven count tiles, the **Tasks for** switch, **All projects** (one sortable list), a side pane with **Money** above **Recently updated**, and, above them, the **Projects** and **Maintenance** buttons beside the **Tasks for** switch (Maintenance shows the same page for jobs, see "The Maintenance view" below) (details in the list below the table) |
+| `/logbook/` | `LogbookHome.tsx` | Seven count tiles, the **Tasks for** switch, **All projects** (one sortable list), a side pane with the **Money card** above **Recently updated**, and, above them, the **Projects** and **Maintenance** buttons beside the **Tasks for** switch (Maintenance shows the same page for jobs, see "The Maintenance view" below) (details in the list below the table) |
 | `/logbook/project/?id=<id>` | `ProjectPage.tsx` | One project: status and priority, the **Blocked because** box, the four dates (created, started, finished, due) with overdue flags, tasks, Money for Editor and Owner, and the notes log |
 
 **The Maintenance view** ([maintenance](../logbook/maintenance.md#7-the-site)) is the same page with a kind: `LogbookHome` reads `?kind=maintenance` (and `series=<id>`) and mounts one `ScopedHome` per kind, so nothing of one kind is drawn for the other. Jobs are not kept in the remembered list snapshot.
@@ -359,7 +359,7 @@ The `/logbook/` page shows:
   - **What it shows:** the matching projects in the same table, in the server's order (sorting is off), each with "Matched in the project, its tasks and its notes" from `matchedIn`; one live line for the scope and count ("3 of the Active projects match “x”", "… of all projects …"), "No Active projects match", the cut-off (the server's `truncated`, with the scope: only the first 500 matches were looked at) or the failure.
     - The Sort control is not drawn while a search shows.
   - **429** says "Too many searches. Wait a minute, then search again."; 403 says the role cannot search. The box is drawn whenever the logbook is (Crew, Lookout, Editor and Owner may all search, so it needs no role check of its own); the server checks the role on every search.
-- A side pane whose first panel is **Money** (Editor and Owner only) directly above **Recently updated**.
+- A side pane whose first panel is the **Money card** (Editor and Owner only) directly above **Recently updated**. One `MoneyCard` (`components/money/`) serves Projects, Maintenance and Inventory; see "The Money card" below.
 - A **Projects** and a **Maintenance** button on the heading row, on the left of the **Tasks for** switch; Maintenance shows "Maintenance: coming soon." until the maintenance log is built.
 
 Astro builds static pages, so there is one project page for every project: the id is in the query string and the island fetches it.
@@ -385,7 +385,7 @@ Layout and access:
   2. The first page of **one view** of the project list (the view the URL's `tile` names, with each project's task summaries and note, photo and document counts).
   3. The dashboard.
 
-  The **tiles and the Money panel come from the dashboard**, whose counts are for the whole vessel however few projects are loaded, so they never come from the loaded list.
+  The **tiles come from the dashboard**, whose counts are for the whole vessel however few projects are loaded, so they never come from the loaded list.
   - Choosing a tile fetches only that view's first page (`loadPane()`).
   - `loadPane()` with a cursor loads the next page, and `loadUpTo()` repeats it until the pane holds a given number, for coming back to the list.
   - `mergePane()` (`logbook-api.ts`) appends a page without repeating a project and takes the newest total and cursor.
@@ -410,6 +410,15 @@ Layout and access:
   After a successful save the page reloads the project from the API rather than patching its copy.
 
 **Who sees what.**
+### The Money card
+
+- **One component** (`Webs/NashaSite/src/components/money/MoneyCard.tsx`) on all three tabs; the tab passes its area (`Projects`, `Maintenance`, `Inventory`). Design: [money-card](logbook/money-card.md).
+- **Controls:** **Period** (Last 12 months, the default; This year; each calendar year with spending, from the answer's `years`; All time) and **Group by** (Total, Year, Month, Category; Series on Maintenance; Kind on Inventory). Both are native selects, so they work from the keyboard and with a screen reader. Changing either asks the server again.
+- **Shows:** the total (`spent`, with the item count) and, for a group other than Total, one row per line: label, amount, count and a thin bar scaled to the largest row. The server adds up; the card only draws.
+- **States:** "Loading…", "Nothing spent in this period.", and a failure note with Reload (`FailureNote`).
+- **Money readers only:** `settings.canSeeMoney` false draws nothing and makes no request.
+- **USD only:** amounts are dollars; no currency code and no per-currency blocks (`formatMoney` has no currency parameter).
+
 The islands draw edit controls only when the settings say `canEdit`, and money only when they say `canSeeMoney` (and the API sent it).
 
 Crew get:
@@ -541,7 +550,7 @@ The API stores UTC.
 The pages show every date in the boat's time zone and decide "today" and "overdue" there.
 
 - The zone is the settings' `boatTimeZone` (IANA), read by `boatTimeZoneOf()` in `model.ts`; when it is missing or not a real zone, `BOAT_TIME_ZONE_FALLBACK` in `time.ts` stands in (`America/New_York`, the boat being in Florida).
-- A date the person didn't touch in a form goes back exactly as loaded, and so does a project's currency.
+- A date the person didn't touch in a form goes back exactly as loaded. Everything is USD: no form or page shows or sends a currency.
 - A date picked in a form is sent as noon that day in boat time, so a later move of a few time zones can't change its day.
 - Overdue, due today and due within a week use the same rule and the same tag for tasks and projects.
 
@@ -625,7 +634,7 @@ The colours are the tokens in §2; `logbook.css` adds D's status and alert token
   - From 640 px a 12-column grid with four tiles over three (spans of 3 and 4, so no row is short).
   - From 1100 px one row of seven.
 - The Cancelled tile is drawn quiet (the `--lb-surface-2` fill and muted count; contrast is checked by axe in both themes).
-- The Money panel is a `group` named "Money" with its own **Money** heading and, per currency, an **Open projects** section, a **Completed projects** section (each a labelled `group` with an `h3`, and bars labelled "N% of open budgets spent" and "N% of completed budgets spent") and a **Spent in total** line when both sections have spending ([logbook section 8](../logbook/logbook.md#8-dashboard)). It is not drawn at all for Crew.
+- The Money panel is a `group` named "Money" with its own **Money** heading, a Period and a Group by control, a total and one row with a bar for each line ([money card](../logbook/money-card.md)). It is not drawn at all for Crew.
 
 | Pair (logbook) | Light | Dark |
 |---|---|---|
@@ -687,7 +696,7 @@ End to end:
 Code is in `Webs/NashaSite/src/components/inventory/` ([inventory design](../inventory/inventory.md#7-the-site)).
 
 - **Switch:** a four-way **All / Spares / Tools / Equipment** radio group (`lb-seg`) beside the search; it sends `kind` and the four cards and the list follow the answer. A Tool's or Equipment's row carries a kind tag, shows "-" for Minimum and Fits and keeps the − / + pair. Clicking the item's name (a button; Enter or Space) opens the read-only view for every reader, with an **Edit** button inside for Editor and Owner only; focus returns to the name on close and there is no Edit button on the row. The view shows the kind, and the price and purchase date when the server sent them.
-- **Tools spent** is in a Money card at the top of the right-hand column, above To buy (after the list on a phone) (the Logbook landing page's `lb-panel lb-money` card, with its lock icon and "Money" heading), for Editor and Owner, with a "Tools spent" line and an "Equipment" line; a line is drawn only when its value (`toolsSpent`, `equipmentSpent`) is not null and the card only when one is, so Crew get neither the card nor the text.
+- The **Money card** (area Inventory; group Kind gives Tools and Equipment) is at the top of the right-hand column, above To buy (after the list on a phone), for Editor and Owner; Crew get neither the card nor a request for it.
 - **Dialog:** a **Spare / Tool / Equipment** choice first. A Tool or Equipment hides Minimum and Critical spare; Money readers get **Paid (USD)** and **Purchase date** under More details (the purchase date is noon that day in boat time). A Crew or Lookout never sees the price fields.
 - **Files area:** the logbook's Attach control and list (`logbook/attach/`) as bordered cards, two to a row and one on a phone, in the Add and Edit dialog; a new item saves first, then its files and links are added one at a time through the item's attachment routes (`inventory-api.ts`, `SpareFiles.tsx`). Deleting a stored file or link asks first and is sent at once. The view (`SpareDetailsDialog`) is one `lb-panel` card each for **Details** (small muted capital labels over the values, two columns, one on a phone), **Money** (the page's Money card look, with the lock; Money readers only), **Files** (with a count) and **Recent changes**, under the kind and category tags. It draws the files as a note's are (`NoteAttachments`): photos in the grid, PDFs and links one to a row (so a long name wraps at its hyphens), no receipts for Crew (the API leaves them out).
 - **Shared code changed:** `attach-run.ts` gained `runAttachments` (the upload steps take an `AttachTarget`; `finishAttachments` builds the note's); `media-upload.ts` makes `noteEtag` optional and `completeUpload` answer `unknown`; `NoteAttachments.tsx` takes `Pick<Note, ...>` and a read-only `readLink` API.

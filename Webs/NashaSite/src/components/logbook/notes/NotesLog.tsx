@@ -33,7 +33,6 @@ import {
 } from 'react';
 import { ConfirmDialog, FailureNote } from '../project/Dialogs';
 import {
-  DEFAULT_CURRENCY,
   NOTE_FIELDS,
   noteCostFrom,
   noteCostText,
@@ -434,7 +433,7 @@ function CostTag({ amount }: { amount: number }) {
   return (
     <span className="lb-moneytag" data-money="true">
       <Icon name="lock" />
-      Cost: {formatMoney(amount, DEFAULT_CURRENCY, 2)}
+      Cost: {formatMoney(amount, 2)}
       <span className="sr-only"> (Editor and Owner only)</span>
     </span>
   );

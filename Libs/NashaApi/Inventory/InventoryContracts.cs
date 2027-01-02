@@ -92,13 +92,6 @@ public sealed record InventoryResponse(
     IReadOnlyList<string> Locations
 )
 {
-    // Sum of every Tool's Paid: a number for Editor and Owner, null for
-    // everyone else and when no Tool has a price.
-    public decimal? ToolsSpent { get; init; }
-
-    // Sum of every Equipment's Paid, with the same Money rules.
-    public decimal? EquipmentSpent { get; init; }
-
     // The table's rows are one page: Total counts every row of the view and
     // search, NextCursor is null on the last page.
     public int Total { get; init; }

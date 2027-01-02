@@ -366,6 +366,19 @@ internal sealed class SqliteLogbookDocuments : ILogbookDocuments
                     string.Empty
                 )
             ),
+            LogbookQueryKind.NoteCosts => matches
+                .Where(stored =>
+                    CosmosDocumentMapping.CostOf(stored.Body) is not null
+                )
+                .Select(stored => new StoredDocument(
+                    new JsonObject
+                    {
+                        ["projectId"] = stored.Body["projectId"]?.DeepClone(),
+                        ["recordedAt"] = stored.Body["recordedAt"]?.DeepClone(),
+                        ["cost"] = stored.Body["cost"]?.DeepClone(),
+                    },
+                    string.Empty
+                )),
             LogbookQueryKind.NoteSearchRows => matches.Select(
                 stored => new StoredDocument(
                     new JsonObject
@@ -439,10 +452,8 @@ internal sealed class SqliteLogbookDocuments : ILogbookDocuments
             ],
             LogbookQueryKind.Notes
             or LogbookQueryKind.NoteTallies
-            or LogbookQueryKind.NoteSearchRows =>
-            [
-                CosmosDocumentMapping.NoteType,
-            ],
+            or LogbookQueryKind.NoteSearchRows
+            or LogbookQueryKind.NoteCosts => [CosmosDocumentMapping.NoteType],
             LogbookQueryKind.People => [CosmosDocumentMapping.PersonType],
             LogbookQueryKind.Children =>
             [

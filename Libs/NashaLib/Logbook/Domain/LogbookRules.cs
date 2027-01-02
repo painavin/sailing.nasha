@@ -249,9 +249,20 @@ public static class LogbookRules
             );
         }
 
-        if (note.Cost < 0)
+        if (
+            note.Cost is { } cost
+            && (
+                cost < 0
+                || cost > LogbookLimits.MaxNoteCost
+                || decimal.Round(cost, 2) != cost
+            )
+        )
         {
-            errors.Add("cost", "The cost can't be negative.");
+            errors.Add(
+                "cost",
+                "The cost must be from 0 to "
+                    + $"{LogbookLimits.MaxNoteCost}, with two decimals at most."
+            );
         }
 
         AddAttachmentErrors(errors, note.Attachments ?? []);
@@ -582,18 +593,6 @@ public static class LogbookRules
         if (money.Budget < 0)
         {
             errors.Add("money.budget", "The budget can't be negative.");
-        }
-
-        // ISO 4217: three upper-case letters.
-        if (
-            money.Currency is not { Length: 3 } currency
-            || !currency.All(char.IsAsciiLetterUpper)
-        )
-        {
-            errors.Add(
-                "money.currency",
-                "The currency is a three-letter code such as USD."
-            );
         }
     }
 

@@ -38,6 +38,7 @@ import {
 } from '../../../lib/roles-cache';
 import { TABS_CHANGED_EVENT } from '../../../lib/site-tabs';
 import { FailureNote } from './Dialogs';
+import { MoneyCard } from '../../money/MoneyCard';
 import { MoreControl, type MoreStatus } from './MoreControl';
 import { ScrollBox } from './ScrollBox';
 import type { FailureView } from '../data/forms';
@@ -84,14 +85,11 @@ import {
   defaultDirection,
   doneCount,
   formatMoney,
-  hasMoney,
   nextRenewals,
   renewalDueText,
   isOpen,
   loadedAnnouncement,
   makeContext,
-  moneyTotals,
-  sectionSpent,
   nextTask,
   parseListReturn,
   parseListState,
@@ -112,8 +110,6 @@ import {
   visibleInPane,
   type Context,
   type ListState,
-  type MoneySection,
-  type MoneyTotals,
   type RecentProject,
   type SortKey,
   type TileId,
@@ -246,6 +242,8 @@ function ScopedHome({
   const [paneFetch, setPaneFetch] = useState<PaneFetch>(FETCH_IDLE);
   const [more, setMore] = useState<MoreStatus>(IDLE);
   const [announcement, setAnnouncement] = useState('');
+  // Bumped by each later answer, so the Money card asks again with the list.
+  const [moneyRefresh, setMoneyRefresh] = useState(0);
   const restored = useRef(false);
   const loadingMore = useRef(false);
   // Bumped by every reload and every change of view, so a "load more" on its
@@ -389,6 +387,9 @@ function ScopedHome({
         rememberAnswer(snapshots ? view : null, data);
         const onScreen = shown.current;
         setNow(new Date());
+        if (live.current) {
+          setMoneyRefresh((count) => count + 1);
+        }
         live.current = true;
         wanted.current = 0;
         if (options.quiet === true && onScreen !== null) {
@@ -746,6 +747,7 @@ function ScopedHome({
         fetch={paneFetch}
         more={more}
         announcement={announcement}
+        moneyRefresh={moneyRefresh}
         kind={kind}
         series={series}
         onKind={onKind}
@@ -900,6 +902,8 @@ interface ViewProps {
   more?: MoreStatus;
   // The polite "N more loaded" message.
   announcement?: string;
+  // Changes when the money behind the card may have; the card asks again.
+  moneyRefresh?: number;
   onState: (state: ListState) => void;
   onMore?: (via: 'button' | 'scroll') => void;
   onRetry?: () => void;
@@ -922,6 +926,7 @@ export function ProjectsView({
   fetch = FETCH_IDLE,
   more = IDLE,
   announcement = '',
+  moneyRefresh = 0,
   onState,
   onMore,
   onRetry,
@@ -1151,7 +1156,8 @@ export function ProjectsView({
         <Pane
           recent={recentlyUpdated(dashboard, pane, state.who)}
           renewals={jobs ? nextRenewals(dashboard) : []}
-          totals={money ? moneyTotals(dashboard) : null}
+          canSeeMoney={settings.canSeeMoney}
+          moneyRefresh={moneyRefresh}
           kind={kind}
           ctx={ctx}
           now={now}
@@ -1326,7 +1332,6 @@ function ProjectTable({
           const projectMoney = money ? project.money : null;
           const hasBudget =
             projectMoney?.budget !== null && projectMoney?.budget !== undefined;
-          const currency = projectMoney?.currency ?? 'USD';
           const budget = toNumber(projectMoney?.budget);
           const cost = toNumber(projectMoney?.spent);
           return (
@@ -1461,9 +1466,9 @@ function ProjectTable({
                   ) : (
                     <span className="lb-spend">
                       <span className="lb-spend-text">
-                        {formatMoney(cost, currency)}{' '}
+                        {formatMoney(cost)}{' '}
                         <span className="lb-muted">
-                          of {formatMoney(budget, currency)}
+                          of {formatMoney(budget)}
                         </span>
                       </span>
                       {budget > 0 && (
@@ -1484,177 +1489,28 @@ function ProjectTable({
   );
 }
 
-interface MoneySectionViewProps {
-  section: MoneySection;
-  currency: string;
-  // "open" or "completed": the bar's label reads "N% of open budgets spent".
-  barWord: string;
-}
-
-// One section's lines: budgeted (spent, of budget, left, bar), spent without a
-// budget, and the total when both show. Spending past the budget reads
-// "$50 over budget" in every section.
-function MoneySectionLines({
-  section,
-  currency,
-  barWord,
-}: MoneySectionViewProps) {
-  return (
-    <>
-      {section.budget > 0 && (
-        <>
-          <span className="lb-row">
-            <span>
-              <span className="lb-n lb-num">
-                {formatMoney(section.spent, currency)}
-              </span>{' '}
-              <span className="lb-s">spent</span>
-            </span>
-            <span className="lb-s">
-              of {formatMoney(section.budget, currency)} budgeted ·{' '}
-              {section.left < 0
-                ? `${formatMoney(-section.left, currency)} over budget`
-                : `${formatMoney(section.left, currency)} left`}
-            </span>
-          </span>
-          <Bar
-            percent={section.percentSpent}
-            label={`${String(section.percentSpent)}% of ${barWord} budgets spent`}
-          />
-        </>
-      )}
-      {section.spentWithoutBudget > 0 && (
-        <>
-          <span className="lb-row">
-            <span>
-              <span className="lb-n lb-num">
-                {formatMoney(section.spentWithoutBudget, currency)}
-              </span>{' '}
-              <span className="lb-s">spent without a budget</span>
-            </span>
-          </span>
-          <Bar percent={100} />
-        </>
-      )}
-      {section.budget > 0 && section.spentWithoutBudget > 0 && (
-        <span className="lb-row">
-          <span>
-            <span className="lb-n lb-num">
-              {formatMoney(sectionSpent(section), currency)}
-            </span>{' '}
-            <span className="lb-s">spent total</span>
-          </span>
-        </span>
-      )}
-    </>
-  );
-}
-
-// The money card: per currency, an open section, a completed section and, when
-// both have spending, a grand total over the two.
-function MoneyCard({ totals }: { totals: readonly MoneyTotals[] }) {
-  const several = totals.length > 1;
-  const shown = totals.filter(
-    (total) => hasMoney(total) || hasMoney(total.completed),
-  );
-  return (
-    <section
-      className="lb-panel lb-money"
-      role="group"
-      aria-label="Money"
-      data-money="true"
-    >
-      <div className="lb-panel-head">
-        <h2>
-          <Icon name="lock" /> Money
-        </h2>
-      </div>
-      <div className="lb-money-body">
-        {shown.length === 0 ? (
-          <p className="lb-muted">No budgets set on projects yet.</p>
-        ) : (
-          shown.map((total) => {
-            const suffix = several ? ` · ${total.currency}` : '';
-            const open = hasMoney(total);
-            const done = hasMoney(total.completed);
-            return (
-              <span key={total.currency} className="lb-money-row">
-                {open && (
-                  <span
-                    className="lb-money-section"
-                    role="group"
-                    aria-labelledby={`lb-money-open-${total.currency}`}
-                  >
-                    <h3
-                      id={`lb-money-open-${total.currency}`}
-                      className="lb-count"
-                    >
-                      {`Open projects${suffix}`}
-                    </h3>
-                    <MoneySectionLines
-                      section={total}
-                      currency={total.currency}
-                      barWord="open"
-                    />
-                  </span>
-                )}
-                {done && (
-                  <span
-                    className="lb-money-section lb-money-done"
-                    role="group"
-                    aria-labelledby={`lb-money-done-${total.currency}`}
-                  >
-                    <h3
-                      id={`lb-money-done-${total.currency}`}
-                      className="lb-count"
-                    >
-                      {`Completed projects${suffix}`}
-                    </h3>
-                    <MoneySectionLines
-                      section={total.completed}
-                      currency={total.currency}
-                      barWord="completed"
-                    />
-                  </span>
-                )}
-                {open &&
-                  done &&
-                  sectionSpent(total) > 0 &&
-                  sectionSpent(total.completed) > 0 && (
-                    <span className="lb-row lb-money-grand">
-                      <span>
-                        <span className="lb-n lb-num">
-                          {formatMoney(
-                            sectionSpent(total) + sectionSpent(total.completed),
-                            total.currency,
-                          )}
-                        </span>{' '}
-                        <span className="lb-s">{`Spent in total${suffix}`}</span>
-                      </span>
-                    </span>
-                  )}
-              </span>
-            );
-          })
-        )}
-      </div>
-    </section>
-  );
-}
-
 interface PaneProps {
   kind: ProjectKind;
   recent: readonly RecentProject[];
   // The next open renewals, for the Maintenance view; none draws no card.
   renewals: readonly Project[];
-  // Null when the settings hide money (Crew): the panel isn't drawn at all.
-  totals: readonly MoneyTotals[] | null;
+  canSeeMoney: boolean;
+  moneyRefresh: number;
   ctx: Context;
   now: Date;
   onOpen?: (projectId: string) => void;
 }
 
-function Pane({ kind, recent, renewals, totals, ctx, now, onOpen }: PaneProps) {
+function Pane({
+  kind,
+  recent,
+  renewals,
+  canSeeMoney,
+  moneyRefresh,
+  ctx,
+  now,
+  onOpen,
+}: PaneProps) {
   return (
     <div className="lb-pane">
       {renewals.length > 0 && (
@@ -1681,7 +1537,11 @@ function Pane({ kind, recent, renewals, totals, ctx, now, onOpen }: PaneProps) {
           </ul>
         </section>
       )}
-      {totals !== null && <MoneyCard totals={totals} />}
+      <MoneyCard
+        area={kind === 'Maintenance' ? 'Maintenance' : 'Projects'}
+        canSeeMoney={canSeeMoney}
+        refresh={moneyRefresh}
+      />
       <section className="lb-panel" aria-labelledby="lb-recent-h">
         <div className="lb-panel-head">
           <h2 id="lb-recent-h">Recently updated</h2>

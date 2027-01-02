@@ -1015,7 +1015,6 @@ function MoneyBox({
 }) {
   const budget = toNumber(money.budget);
   const cost = toNumber(money.spent);
-  const currency = money.currency;
   // Without a budget there is nothing to have left (the home tile does the
   // same: "spent without a budget").
   const budgeted = !job && budget > 0;
@@ -1028,19 +1027,17 @@ function MoneyBox({
       {!job && (
         <div className="lb-row">
           <span>Budget</span>
-          <span>
-            {money.budget === null ? 'Not set' : formatMoney(budget, currency)}
-          </span>
+          <span>{money.budget === null ? 'Not set' : formatMoney(budget)}</span>
         </div>
       )}
       <div className="lb-row">
         <span>Spent so far</span>
-        <span>{formatMoney(cost, currency)}</span>
+        <span>{formatMoney(cost)}</span>
       </div>
       {budgeted && (
         <div className="lb-row">
           <strong>Remaining</strong>
-          <strong>{formatMoney(budget - cost, currency)}</strong>
+          <strong>{formatMoney(budget - cost)}</strong>
         </div>
       )}
       {budgeted && (

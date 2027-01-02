@@ -75,15 +75,10 @@ public sealed record AuditStamp(
 );
 
 // Money area: only Editor and Owner ever see these values. What was spent is
-// not stored: the response's `money.spent` is the sum of the notes' costs, and
-// a leftover `actualCost` property in a stored document is ignored.
-public sealed record ProjectMoney(
-    decimal? Budget,
-    string Currency = ProjectMoney.DefaultCurrency
-)
-{
-    public const string DefaultCurrency = "USD";
-}
+// not stored: the response's `money.spent` is the sum of the notes' costs. All
+// amounts are USD; a leftover `actualCost` or `currency` property in a stored
+// document is ignored and dropped the next time the project is written.
+public sealed record ProjectMoney(decimal? Budget);
 
 public sealed record Project(
     string Id,
@@ -205,7 +200,7 @@ public sealed record ProjectNote(
     AuditStamp Stamp
 )
 {
-    // The cost of what the entry records, in the project's currency; null for
+    // The cost of what the entry records, in USD; null for
     // none, and absent in older notes.
     public decimal? Cost { get; init; }
 }
@@ -240,6 +235,9 @@ public static class LogbookLimits
 
     [FixedLimit(FixedLimitArea.Logbook, "Longest note text", "characters")]
     public const int MaxNoteTextLength = 4000;
+
+    [FixedLimit(FixedLimitArea.Logbook, "Largest cost of one note", "USD")]
+    public const int MaxNoteCost = 1000000;
 
     // GET notes isn't paged, so this also bounds that response.
     [FixedLimit(

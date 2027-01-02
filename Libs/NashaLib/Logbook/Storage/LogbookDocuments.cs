@@ -94,6 +94,10 @@ internal enum LogbookQueryKind
     // (search reads the text; nothing else uses this).
     NoteSearchRows,
 
+    // Only projectId, recordedAt and cost, of every note of the vessel that
+    // has a cost (the Money card).
+    NoteCosts,
+
     // Every document in the partition, whatever its type (`logbook verify`
     // reads it; nothing else should).
     All,

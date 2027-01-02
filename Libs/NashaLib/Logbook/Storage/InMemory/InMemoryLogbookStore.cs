@@ -24,7 +24,7 @@ using NashaLib.Common;
 
 namespace NashaLib.Logbook;
 
-public sealed class InMemoryLogbookStore : ILogbookStore
+public sealed class InMemoryLogbookStore : ILogbookStore, INoteCostSource
 {
     private readonly Lock _gate = new();
 
@@ -280,6 +280,36 @@ public sealed class InMemoryLogbookStore : ILogbookStore
             return Task.FromResult(
                 new LogbookSearchData(projects, tasks, notes)
             );
+        }
+    }
+
+    public Task<IReadOnlyList<NoteCost>> ListNoteCostsAsync(
+        string vesselId,
+        ProjectKind kind,
+        CancellationToken cancellationToken
+    )
+    {
+        lock (_gate)
+        {
+            IReadOnlyList<NoteCost> costs =
+            [
+                .. _notes
+                    .Where(entry =>
+                        entry.Key.VesselId == vesselId
+                        && entry.Value.Value.Cost is not null
+                        && _projects.TryGetValue(
+                            (vesselId, entry.Key.ProjectId),
+                            out Versioned<Project>? project
+                        )
+                        && project.Value.Kind == kind
+                    )
+                    .Select(entry => new NoteCost(
+                        entry.Key.ProjectId,
+                        entry.Value.Value.RecordedAt,
+                        entry.Value.Value.Cost!.Value
+                    )),
+            ];
+            return Task.FromResult(costs);
         }
     }
 

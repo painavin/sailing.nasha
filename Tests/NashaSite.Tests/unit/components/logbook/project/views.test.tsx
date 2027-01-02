@@ -143,7 +143,9 @@ describe('landing page', () => {
   it('shows Editor and Owner the money panel, column and sort', () => {
     const html = landing('owner');
     expect(html).toContain('aria-label="Money"');
-    // Money is its own panel in the side pane, directly above Recently updated.
+    // The card is its own panel in the side pane, above Recently updated, and
+    // asks the server for its figures: the first paint says it is loading.
+    expect(html).toContain('Loading…');
     expect(html.indexOf('lb-panel lb-money')).toBeGreaterThan(
       html.indexOf('lb-pane'),
     );
@@ -154,125 +156,6 @@ describe('landing page', () => {
     expect(html).toContain('Spent of budget');
     expect(html).toContain('<option value="budget">Budget</option>');
     expect(html).toContain('New project');
-  });
-
-  function moneyTile(
-    budget: number,
-    spentWithoutBudget: number,
-    completed: {
-      budget: number;
-      spent: number;
-      spentWithoutBudget: number;
-    } = { budget: 0, spent: 0, spentWithoutBudget: 0 },
-  ): string {
-    const overview = overviewOf('owner');
-    const state = { ...DEFAULT_LIST_STATE };
-    const html = renderToStaticMarkup(
-      <ProjectsView
-        overview={{
-          ...overview,
-          dashboard: {
-            ...overview.dashboard,
-            money: [
-              {
-                currency: 'USD',
-                budget,
-                spent: budget > 0 ? 850 : 0,
-                projectCount: budget > 0 ? 1 : 0,
-                spentWithoutBudget,
-                completedBudget: completed.budget,
-                completedSpent: completed.spent,
-                completedSpentWithoutBudget: completed.spentWithoutBudget,
-              },
-            ],
-          },
-        }}
-        state={state}
-        now={SAMPLE_NOW}
-        timeZone={TZ}
-        onState={() => undefined}
-      />,
-    );
-    return html.slice(html.indexOf('lb-panel lb-money'));
-  }
-
-  it('shows the money tile with unbudgeted spending and the total', () => {
-    const tile = moneyTile(2500, 4135);
-    expect(tile).toContain('$850');
-    expect(tile).toContain('of $2,500');
-    expect(tile).toContain('$1,650');
-    expect(tile).toContain('$4,135');
-    expect(tile).toContain('spent without a budget');
-    expect(tile).toContain('$4,985');
-    expect(tile).toContain('spent total');
-    expect(tile).not.toContain('-$');
-    // the budgeted bar and the full bar that separates the total
-    expect(count(tile, /class="lb-bar"/g)).toBe(2);
-  });
-
-  it('hides the total when only one of the two lines shows', () => {
-    const budgeted = moneyTile(2500, 0);
-    expect(budgeted).not.toContain('spent total');
-    expect(count(budgeted, /class="lb-bar"/g)).toBe(1);
-    const unbudgeted = moneyTile(0, 4135);
-    expect(unbudgeted).toContain('spent without a budget');
-    expect(unbudgeted).not.toContain('spent total');
-    expect(count(unbudgeted, /class="lb-bar"/g)).toBe(1);
-  });
-
-  it('draws only the open section when nothing is completed', () => {
-    const tile = moneyTile(2500, 4135);
-    expect(tile).toContain('Open projects');
-    expect(tile).not.toContain('Completed projects');
-    expect(tile).not.toContain('lb-money-done');
-    expect(tile).not.toContain('Spent in total');
-  });
-
-  it('draws a completed section and a grand total when both have spending', () => {
-    const tile = moneyTile(2500, 0, {
-      budget: 1000,
-      spent: 1250,
-      spentWithoutBudget: 75,
-    });
-    expect(tile).toContain('Open projects');
-    expect(tile).toContain('Completed projects');
-    expect(tile).toContain('% of open budgets spent');
-    expect(tile).toContain('125% of completed budgets spent');
-    // completed: its own spent total; grand total: 850 + 1250 + 75
-    expect(tile).toContain('$1,325');
-    expect(tile).toContain('$2,175');
-    expect(tile).toContain('Spent in total');
-    // a rule above the completed section, as above the total
-    expect(tile).toContain('lb-money-done');
-    expect(tile).toContain('$250 over budget');
-    expect(tile).not.toContain('-$250');
-    expect(tile.indexOf('Spent in total')).toBeGreaterThan(
-      tile.indexOf('Completed projects'),
-    );
-  });
-
-  it('hides the grand total when a drawn section has nothing spent yet', () => {
-    // the completed section has a budget and no spending
-    const tile = moneyTile(2500, 0, {
-      budget: 1000,
-      spent: 0,
-      spentWithoutBudget: 0,
-    });
-    expect(tile).toContain('Open projects');
-    expect(tile).toContain('Completed projects');
-    expect(tile).not.toContain('Spent in total');
-  });
-
-  it('draws only the completed section when nothing is open', () => {
-    const tile = moneyTile(0, 0, {
-      budget: 0,
-      spent: 0,
-      spentWithoutBudget: 90,
-    });
-    expect(tile).not.toContain('Open projects');
-    expect(tile).toContain('Completed projects');
-    expect(tile).toContain('spent without a budget');
-    expect(tile).not.toContain('Spent in total');
   });
 
   it('gives Crew no money anywhere and no edit controls', () => {

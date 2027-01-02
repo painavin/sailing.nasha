@@ -151,25 +151,6 @@ public static class SpareRules
             _ => true,
         };
 
-    // Sum of every Tool's price; null when no Tool has one.
-    public static decimal? ToolsSpent(IReadOnlyList<Spare> spares) =>
-        SpentOn(spares, SpareKind.Tool);
-
-    // Sum of every Equipment's price; null when none has one.
-    public static decimal? EquipmentSpent(IReadOnlyList<Spare> spares) =>
-        SpentOn(spares, SpareKind.Equipment);
-
-    private static decimal? SpentOn(IReadOnlyList<Spare> spares, SpareKind kind)
-    {
-        ArgumentNullException.ThrowIfNull(spares);
-        List<decimal> prices = spares
-            .Where(spare => spare.Kind == kind)
-            .Select(spare => spare.Paid)
-            .OfType<decimal>()
-            .ToList();
-        return prices.Count == 0 ? null : prices.Sum();
-    }
-
     public static SparePage Page(
         IReadOnlyList<Spare> spares,
         SpareView view,

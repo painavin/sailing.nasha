@@ -593,7 +593,7 @@ export function SpareDetailsDialog(props: {
   const paid =
     spare.paid === undefined || spare.paid === null
       ? null
-      : formatMoney(spare.paid, 'USD', 2);
+      : formatMoney(spare.paid, 2);
   const purchased =
     spare.purchasedAt === undefined || spare.purchasedAt === null
       ? null

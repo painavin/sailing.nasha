@@ -105,7 +105,6 @@ describe('project form', () => {
     const filled = form({ budget: '$1,200' });
     expect(projectRequestFrom(filled, NEW_MONEY).money).toEqual({
       budget: 1200,
-      currency: 'USD',
     });
     // What was spent is the notes' total, so a request never carries it.
     expect(projectRequestFrom(filled, NEW_MONEY).money).not.toHaveProperty(
@@ -141,14 +140,14 @@ describe('project form', () => {
     expect(request.startDate).toBeNull();
   });
 
-  it('sends back untouched dates and the currency exactly as loaded', () => {
+  it('sends back untouched dates exactly as loaded', () => {
     const original = sampleDetails('owner')[0]?.project;
     expect(original).toBeDefined();
     if (original !== undefined) {
       const loaded = {
         ...original,
         startDate: '2026-11-10T03:15:00Z',
-        money: { budget: 6800, spent: 5420, currency: 'EUR' },
+        money: { budget: 6800, spent: 5420 },
       };
       const request = projectRequestFrom(projectFormFrom(loaded, TZ), {
         timeZone: TZ,
@@ -157,7 +156,7 @@ describe('project form', () => {
       });
       expect(request.startDate).toBe('2026-11-10T03:15:00Z');
       expect(request.dueDate).toBe(loaded.dueDate);
-      expect(request.money?.currency).toBe('EUR');
+      expect(request.money).not.toHaveProperty('currency');
       const moved = projectRequestFrom(
         { ...projectFormFrom(loaded, TZ), dueDate: '2026-12-24' },
         { timeZone: TZ, canSeeMoney: true, original: loaded },

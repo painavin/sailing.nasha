@@ -20,6 +20,7 @@
  *
  */
 import type { Page, Route } from '@playwright/test';
+import { MONEY_PATH, moneyAnswerFor } from './money-stub';
 import { SAMPLE_NOW } from '../unit/components/logbook/data/fixtures';
 import {
   jobDashboard,
@@ -83,6 +84,9 @@ async function mockJobs(
     }
     if (path === '/api/visits') {
       return route.fulfill({ status: 204 });
+    }
+    if (path === MONEY_PATH) {
+      return json(route, 200, moneyAnswerFor(url.searchParams));
     }
     if (path === '/api/readings') {
       return json(route, 200, {
@@ -199,6 +203,35 @@ test.describe('logbook maintenance', () => {
       expect(call.search).toContain('kind=Maintenance');
     }
     await expect(page.getByText('Spent of budget')).toHaveCount(0);
+  });
+
+  test('the Money card asks for the jobs and offers Series', async ({
+    page,
+  }) => {
+    await mockJobs(page);
+    const asked: URLSearchParams[] = [];
+    page.on('request', (request) => {
+      const url = new URL(request.url());
+      if (url.pathname === MONEY_PATH) {
+        asked.push(url.searchParams);
+      }
+    });
+    await page.goto('/logbook/?kind=maintenance');
+    const card = page.getByRole('group', { name: 'Money', exact: true });
+    await expect(card).toContainText('$1,000.00');
+    expect(asked[0]?.get('area')).toBe('Maintenance');
+
+    await card.getByLabel('Group by').selectOption('Series');
+    await expect(card).toContainText('Port engine oil');
+    await expect(card).toContainText('Not in a series');
+    expect(asked.at(-1)?.get('group')).toBe('series');
+    await expect(card.getByLabel('Group by').locator('option')).toHaveText([
+      'Total',
+      'Year',
+      'Month',
+      'Category',
+      'Series',
+    ]);
   });
 
   test('completing a renewal asks for the new date', async ({ page }) => {

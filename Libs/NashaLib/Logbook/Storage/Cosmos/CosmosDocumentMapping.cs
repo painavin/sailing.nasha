@@ -245,6 +245,21 @@ internal static class CosmosDocumentMapping
             : string.Empty;
     }
 
+    // From the NoteCosts projection; text in the field throws, naming it.
+    public static DateTimeOffset RecordedAtOf(JsonObject row)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+
+        return StoredInstant.ReadField(
+            row["recordedAt"],
+            ProjectIdOf(row),
+            "recordedAt"
+        )
+            ?? throw new InvalidDataException(
+                $"A note of projectId {ProjectIdOf(row)} has no recordedAt."
+            );
+    }
+
     public static decimal? CostOf(JsonObject row)
     {
         ArgumentNullException.ThrowIfNull(row);

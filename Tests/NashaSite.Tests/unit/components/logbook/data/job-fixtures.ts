@@ -147,8 +147,7 @@ function jobOf(seed: JobSeed, role: 'owner' | 'crew'): Project {
     startDate: null,
     completedDate: seed.done === undefined ? null : day(seed.done),
     dueDate: day(seed.due),
-    money:
-      role === 'owner' ? { budget: null, spent: 120, currency: 'USD' } : null,
+    money: role === 'owner' ? { budget: null, spent: 120 } : null,
     assignedTo: null,
     assignedToName: null,
     createdAt: '2026-11-01T14:00:00Z',
@@ -261,7 +260,6 @@ export function jobDashboard(
       panel('Cancelled', views('Cancelled')),
     ],
     overdueTaskCount: views('Overdue').length,
-    money: null,
   };
 }
 

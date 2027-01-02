@@ -387,7 +387,7 @@ public class LogbookViewFacts
     }
 
     [Fact]
-    public async Task CancelledProjectsStayOutOfTheOtherCountsTheMoneyAndTheOverdueTasks()
+    public async Task CancelledProjectsStayOutOfTheOtherCountsAndTheOverdueTasks()
     {
         F fixture = new();
         DateTimeOffset start = new BoatCalendar(
@@ -459,11 +459,6 @@ public class LogbookViewFacts
             );
         }
 
-        Assert.Equal(
-            new DashboardMoneyResponse("USD", 100m, 10m, 1, 0m),
-            Assert.Single(editor.Money!)
-        );
-        Assert.Null(crew.Money);
         Assert.Equal(
             2,
             editor

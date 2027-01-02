@@ -23,7 +23,7 @@ An anchor is the key in lower case with every character that is not a letter or 
 | [Advanced](#area-advanced) | 13 | 11 |
 | [About](#area-about) | 9 | 0 |
 
-Fixed constants that are not settings: [179 listed below](#constants-not-settings).
+Fixed constants that are not settings: [180 listed below](#constants-not-settings).
 
 ## Kinds
 
@@ -362,7 +362,7 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 
 These limits are **fixed in the code and are not settings**: the settings page does not show them, an owner cannot change them, and changing one is a code change. They are listed here so they can be tracked. Each value is read from the constant itself, so this list cannot drift. To list a new one, put `[FixedLimit(...)]` on the constant and run `NashaApp settings docs`.
 
-**179 constants.**
+**180 constants.**
 
 ### Privacy and public output
 
@@ -493,6 +493,7 @@ These limits are **fixed in the code and are not settings**: the settings page d
 | `LogbookLimits.MaxDescriptionLength` | 4000 characters | Longest project description |
 | `LogbookLimits.MaxLinkTitleLength` | 120 characters | Longest note link title |
 | `LogbookLimits.MaxLinkUrlLength` | 2048 characters | Longest web address in a note link |
+| `LogbookLimits.MaxNoteCost` | 1000000 USD | Largest cost of one note |
 | `LogbookLimits.MaxNoteTextLength` | 4000 characters | Longest note text |
 | `LogbookLimits.MaxNotesPerProject` | 500 notes | Most notes one project can hold |
 | `LogbookLimits.MaxTaskNameLength` | 200 characters | Longest task name |

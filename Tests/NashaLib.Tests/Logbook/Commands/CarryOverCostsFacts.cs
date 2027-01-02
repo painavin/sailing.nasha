@@ -76,7 +76,6 @@ public abstract class CarryOverCostsContract
     // legacy property put back into the raw document.
     private async Task<string> SeedLegacyAsync(
         JsonNode? actualCost,
-        string currency = "USD",
         bool legacyProperty = true
     )
     {
@@ -94,7 +93,7 @@ public abstract class CarryOverCostsContract
             null,
             null,
             null,
-            new ProjectMoney(5000m, currency),
+            new ProjectMoney(5000m),
             stamp
         );
         Assert.True((await Store.CreateProjectAsync(project, _none)).IsSuccess);
@@ -300,20 +299,6 @@ public abstract class CarryOverCostsContract
             (await Store.ListNotesAsync(Vessels.Nasha, id, _none)).Value
         );
         Assert.Empty(_audit.Entries);
-    }
-
-    [Fact]
-    public async Task ANonDefaultCurrencyIsWarnedAbout()
-    {
-        await SeedLegacyAsync(JsonValue.Create(10m), "EUR");
-
-        await RunAsync(apply: false);
-
-        Assert.Contains(
-            "Warning: EUR is not USD",
-            _console.OutWriter.ToString(),
-            StringComparison.Ordinal
-        );
     }
 
     [Fact]

@@ -88,7 +88,7 @@ export async function fetchPublicFilesAnswer(
 
 // Reused until 10 minutes before it expires; concurrent callers share one
 // request and a failure is forgotten.
-export function publicFilesAnswer(
+export async function publicFilesAnswer(
   container: string,
   folder?: string,
 ): Promise<ApiResult<PublicFilesTokenResponse>> {
@@ -97,12 +97,11 @@ export function publicFilesAnswer(
   if (held === undefined) {
     return ask(key, container, folder);
   }
-  return held.then((result) =>
-    result.ok &&
+  const result = await held;
+  return result.ok &&
     Date.parse(result.data.expiresAt) - Date.now() > RENEW_BEFORE_MS
-      ? result
-      : ask(key, container, folder),
-  );
+    ? result
+    : ask(key, container, folder);
 }
 
 function ask(

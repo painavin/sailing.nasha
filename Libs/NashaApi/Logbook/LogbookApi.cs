@@ -638,11 +638,7 @@ public sealed partial class LogbookApi(
         Project project = stored.Value;
         ProjectMoneyResponse? money =
             canSeeMoney && (project.Money is not null || spent is not null)
-                ? new ProjectMoneyResponse(
-                    project.Money?.Budget,
-                    spent,
-                    project.Money?.Currency ?? ProjectMoney.DefaultCurrency
-                )
+                ? new ProjectMoneyResponse(project.Money?.Budget, spent)
                 : null;
         (string? assignee, string? assigneeName) = people is not null
             ? LogbookRules.AssigneeOf(project, people)

@@ -427,7 +427,7 @@ public class NoteMediaFacts
             )
         )
         {
-            Cost = 12345678.99m,
+            Cost = 123456.78m,
         };
 
     private static int StoredBytes(ProjectNote note) =>

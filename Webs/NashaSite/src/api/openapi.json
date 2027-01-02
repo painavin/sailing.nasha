@@ -3294,6 +3294,87 @@
         }
       }
     },
+    "/api/vessels/{vesselId}/money": {
+      "get": {
+        "tags": [
+          "Money"
+        ],
+        "operationId": "GetMoney",
+        "parameters": [
+          {
+            "name": "vesselId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "area",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "period",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MoneyResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/vessels/{vesselId}/journal": {
       "get": {
         "tags": [
@@ -6870,85 +6951,6 @@
           }
         }
       },
-      "DashboardMoneyResponse": {
-        "required": [
-          "currency",
-          "budget",
-          "spent",
-          "projectCount",
-          "spentWithoutBudget"
-        ],
-        "type": "object",
-        "properties": {
-          "currency": {
-            "type": "string"
-          },
-          "budget": {
-            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
-            "type": [
-              "number",
-              "string"
-            ],
-            "format": "double"
-          },
-          "spent": {
-            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
-            "type": [
-              "number",
-              "string"
-            ],
-            "format": "double"
-          },
-          "projectCount": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
-          "spentWithoutBudget": {
-            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
-            "type": [
-              "number",
-              "string"
-            ],
-            "format": "double"
-          },
-          "completedBudget": {
-            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
-            "type": [
-              "number",
-              "string"
-            ],
-            "format": "double"
-          },
-          "completedSpent": {
-            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
-            "type": [
-              "number",
-              "string"
-            ],
-            "format": "double"
-          },
-          "completedProjectCount": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int32"
-          },
-          "completedSpentWithoutBudget": {
-            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
-            "type": [
-              "number",
-              "string"
-            ],
-            "format": "double"
-          }
-        }
-      },
       "DashboardPanel": {
         "enum": [
           "Active",
@@ -6991,8 +6993,7 @@
       "DashboardResponse": {
         "required": [
           "panels",
-          "overdueTaskCount",
-          "money"
+          "overdueTaskCount"
         ],
         "type": "object",
         "properties": {
@@ -7009,15 +7010,6 @@
               "string"
             ],
             "format": "int32"
-          },
-          "money": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/DashboardMoneyResponse"
-            }
           },
           "nextRenewals": {
             "type": "array",
@@ -7227,24 +7219,6 @@
             "items": {
               "type": "string"
             }
-          },
-          "toolsSpent": {
-            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
-            "type": [
-              "null",
-              "number",
-              "string"
-            ],
-            "format": "double"
-          },
-          "equipmentSpent": {
-            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
-            "type": [
-              "null",
-              "number",
-              "string"
-            ],
-            "format": "double"
           },
           "total": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
@@ -7743,6 +7717,103 @@
             "items": {
               "type": "string"
             }
+          }
+        }
+      },
+      "MoneyArea": {
+        "enum": [
+          "Projects",
+          "Maintenance",
+          "Inventory"
+        ]
+      },
+      "MoneyGroup": {
+        "enum": [
+          "Total",
+          "Year",
+          "Month",
+          "Category",
+          "Series",
+          "Kind"
+        ]
+      },
+      "MoneyResponse": {
+        "required": [
+          "area",
+          "period",
+          "group",
+          "years",
+          "spent",
+          "rows"
+        ],
+        "type": "object",
+        "properties": {
+          "area": {
+            "$ref": "#/components/schemas/MoneyArea"
+          },
+          "period": {
+            "type": "string"
+          },
+          "group": {
+            "$ref": "#/components/schemas/MoneyGroup"
+          },
+          "years": {
+            "type": "array",
+            "items": {
+              "pattern": "^-?(?:0|[1-9]\\d*)$",
+              "type": [
+                "integer",
+                "string"
+              ],
+              "format": "int32"
+            }
+          },
+          "spent": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MoneyRowResponse"
+            }
+          }
+        }
+      },
+      "MoneyRowResponse": {
+        "required": [
+          "key",
+          "label",
+          "spent",
+          "count"
+        ],
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "spent": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "count": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
           }
         }
       },
@@ -8567,18 +8638,13 @@
               "string"
             ],
             "format": "double"
-          },
-          "currency": {
-            "type": "string",
-            "default": "USD"
           }
         }
       },
       "ProjectMoneyResponse": {
         "required": [
           "budget",
-          "spent",
-          "currency"
+          "spent"
         ],
         "type": "object",
         "properties": {
@@ -8599,9 +8665,6 @@
               "string"
             ],
             "format": "double"
-          },
-          "currency": {
-            "type": "string"
           }
         }
       },
@@ -11673,6 +11736,9 @@
     },
     {
       "name": "Logbook"
+    },
+    {
+      "name": "Money"
     },
     {
       "name": "Public"

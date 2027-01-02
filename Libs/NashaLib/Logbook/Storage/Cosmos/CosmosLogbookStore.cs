@@ -32,7 +32,7 @@ using NashaLib.Settings;
 
 namespace NashaLib.Logbook;
 
-internal sealed class CosmosLogbookStore : ILogbookStore
+internal sealed class CosmosLogbookStore : ILogbookStore, INoteCostSource
 {
     // Each round deletes every child it found; another is only needed for a
     // child created mid-delete.
@@ -445,6 +445,46 @@ internal sealed class CosmosLogbookStore : ILogbookStore
                 StringComparer.Ordinal
             );
         return new LogbookSearchData(projects, tasks, notes);
+    }
+
+    // Two fixed-text reads of the one partition; the notes of projects of
+    // another kind, or being deleted, are dropped here.
+    public async Task<IReadOnlyList<NoteCost>> ListNoteCostsAsync(
+        string vesselId,
+        ProjectKind kind,
+        CancellationToken cancellationToken
+    )
+    {
+        Task<IReadOnlyList<StoredDocument>> projectsRead =
+            _documents.QueryAsync(
+                vesselId,
+                new LogbookQuery(LogbookQueryKind.ProjectRows)
+                {
+                    Filter = ProjectFilter.Any with { Kind = kind },
+                },
+                cancellationToken
+            );
+        Task<IReadOnlyList<StoredDocument>> notesRead = _documents.QueryAsync(
+            vesselId,
+            new LogbookQuery(LogbookQueryKind.NoteCosts),
+            cancellationToken
+        );
+        HashSet<string> live = (await projectsRead)
+            .Select(row => CosmosDocumentMapping.ProjectIdOf(row.Body))
+            .ToHashSet(StringComparer.Ordinal);
+        return
+        [
+            .. (await notesRead)
+                .Where(row =>
+                    live.Contains(CosmosDocumentMapping.ProjectIdOf(row.Body))
+                    && CosmosDocumentMapping.CostOf(row.Body) is not null
+                )
+                .Select(row => new NoteCost(
+                    CosmosDocumentMapping.ProjectIdOf(row.Body),
+                    CosmosDocumentMapping.RecordedAtOf(row.Body),
+                    CosmosDocumentMapping.CostOf(row.Body)!.Value
+                )),
+        ];
     }
 
     public async Task<

@@ -139,7 +139,7 @@ public sealed class McpLogbookWriteTools(LogbookApi logbookApi)
                 + "maintenance: repeat and reminder rules, meterId) and "
                 + "returns it as JSON. priority is Low, Normal or High; "
                 + "status is Planned, Active, Blocked, Complete or "
-                + "Cancelled. money (budget, currency) is the API's own "
+                + "Cancelled. money (budget, in USD) is the API's own "
                 + "Editor and Owner field. Repeating the call creates "
                 + "another project. vesselId defaults to 'nasha'."
         )

@@ -114,9 +114,9 @@ public sealed class InventoryApi(
             cancellationToken
         );
 
-    // `kind` (All, Spare, Tool or Equipment) narrows the list, the counts and the To buy
-    // panel; Tools spent is over every Tool. Items is one page of the name
-    // order; the counts, To buy, locations and Tools spent are never paged.
+    // `kind` (All, Spare, Tool or Equipment) narrows the list, the counts and
+    // the To buy panel. Items is one page of the name order; the counts,
+    // To buy and locations are never paged.
     public async Task<Result<InventoryResponse>> ListAsync(
         NashaPrincipal principal,
         string vesselId,
@@ -201,12 +201,6 @@ public sealed class InventoryApi(
             page.Locations
         )
         {
-            ToolsSpent = AreaRules.CanRead(roles, Area.Money)
-                ? SpareRules.ToolsSpent(spares)
-                : null,
-            EquipmentSpent = AreaRules.CanRead(roles, Area.Money)
-                ? SpareRules.EquipmentSpent(spares)
-                : null,
             Total = page.Items.Count,
             NextCursor = slice.Next is null
                 ? null

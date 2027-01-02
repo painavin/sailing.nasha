@@ -323,7 +323,8 @@ internal sealed class CosmosLogbookContainer : ILogbookDocuments
                 or LogbookQueryKind.ProjectRows
                 or LogbookQueryKind.NoteTallies
                 or LogbookQueryKind.TasksDueBefore
-                or LogbookQueryKind.NoteSearchRows;
+                or LogbookQueryKind.NoteSearchRows
+                or LogbookQueryKind.NoteCosts;
 
     public async Task<int> CountAsync(
         string vesselId,
@@ -392,6 +393,9 @@ internal sealed class CosmosLogbookContainer : ILogbookDocuments
             ).WithParameter("@type", CosmosDocumentMapping.TaskType),
             LogbookQueryKind.NoteSearchRows => new QueryDefinition(
                 "SELECT c.projectId, c.text, c.attachments, c.cost FROM c WHERE c.type = @type"
+            ).WithParameter("@type", CosmosDocumentMapping.NoteType),
+            LogbookQueryKind.NoteCosts => new QueryDefinition(
+                "SELECT c.projectId, c.recordedAt, c.cost FROM c WHERE c.type = @type AND IS_NUMBER(c.cost)"
             ).WithParameter("@type", CosmosDocumentMapping.NoteType),
             LogbookQueryKind.TasksDueBefore => new QueryDefinition(
                 "SELECT c.projectId FROM c WHERE c.type = @type AND c.status != @done AND IS_NUMBER(c.dueDate) AND c.dueDate < @beforeMs"

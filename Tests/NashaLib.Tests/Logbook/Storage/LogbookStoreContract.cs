@@ -293,7 +293,7 @@ public abstract partial class LogbookStoreContract : IAsyncLifetime
             at,
             at.AddDays(3),
             at.AddDays(7),
-            new ProjectMoney(1234.56m, "EUR"),
+            new ProjectMoney(1234.56m),
             stamp
         )
         {

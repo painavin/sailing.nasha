@@ -156,7 +156,7 @@ function project(seed: Seed, role: 'owner' | 'crew'): Project {
     // The API sends money only to Editor and Owner.
     money:
       role === 'owner' && seed.budget !== undefined
-        ? { budget: seed.budget, spent: seed.cost ?? null, currency: 'USD' }
+        ? { budget: seed.budget, spent: seed.cost ?? null }
         : null,
     assignedTo: seed.assigned ?? null,
     assignedToName:
@@ -703,7 +703,6 @@ export function sampleDashboard(
   const overdue = summaries.filter(
     (summary) => overdueTasks(summary, ctx).length > 0,
   );
-  const open = projects.filter((item) => isOpen(item) && item.money !== null);
   return {
     panels: [
       panel('Active', projects.filter(isActive)),
@@ -747,23 +746,5 @@ export function sampleDashboard(
       (sum, summary) => sum + overdueTasks(summary, ctx).length,
       0,
     ),
-    money:
-      role === 'owner' && open.length > 0
-        ? [
-            {
-              currency: 'USD',
-              budget: open.reduce(
-                (sum, item) => sum + Number(item.money?.budget ?? 0),
-                0,
-              ),
-              spent: open.reduce(
-                (sum, item) => sum + Number(item.money?.spent ?? 0),
-                0,
-              ),
-              projectCount: open.length,
-              spentWithoutBudget: 0,
-            },
-          ]
-        : null,
   };
 }

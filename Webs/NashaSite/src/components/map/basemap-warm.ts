@@ -44,16 +44,15 @@ let shared: Promise<ApiResult<BasemapAccess>> | null = null;
 // One token request per page: the early start and the map island both come
 // here, and the second gets the first's promise. A failure is forgotten so the
 // next caller asks again.
-export function sharedBasemapAccess(): Promise<ApiResult<BasemapAccess>> {
+export async function sharedBasemapAccess(): Promise<ApiResult<BasemapAccess>> {
   if (shared === null) {
     return refetch();
   }
-  return shared.then((result) =>
-    result.ok &&
+  const result = await shared;
+  return result.ok &&
     Date.parse(result.data.expiresAt) - Date.now() > REUSE_MARGIN_MS
-      ? result
-      : refetch(),
-  );
+    ? result
+    : refetch();
 }
 
 function refetch(): Promise<ApiResult<BasemapAccess>> {

@@ -369,91 +369,32 @@ public partial class LogbookApiFacts
         Assert.Equal(0, inNewYork.OverdueTaskCount);
     }
 
-    // The money card is for Money readers only: open and Complete projects,
-    // per currency; Cancelled projects are in neither.
+    // A project's spent figure on a dashboard panel is for Money readers only.
     [Theory]
     [InlineData(LogbookCaller.Crew, false)]
     [InlineData(LogbookCaller.Editor, true)]
     [InlineData(LogbookCaller.Owner, true)]
-    public async Task TheMoneyTotalsAreOnlyForMoneyReaders(
+    public async Task ThePanelProjectsSpentIsOnlyForMoneyReaders(
         LogbookCaller caller,
         bool seesMoney
     )
     {
         F fixture = new();
-        ProjectResponse first = await CreateAsync(
+        ProjectResponse project = await CreateAsync(
             fixture,
-            F.ProjectRequest(new ProjectMoney(1000m))
+            F.ProjectRequest(new ProjectMoney(9999m))
         );
-        await CreateAsync(fixture, F.ProjectRequest(new ProjectMoney(500m)));
-        ProjectResponse euro = await CreateAsync(
-            fixture,
-            F.ProjectRequest(new ProjectMoney(80m, "EUR"))
+        await fixture.Api.CreateNoteAsync(
+            F.Owner,
+            new CreateNoteCommand(
+                new ProjectRef(Vessels.Nasha, project.Id),
+                F.NoteRequest() with
+                {
+                    Cost = 250m,
+                }
+            ),
+            None
         );
-        ProjectResponse done = await CreateAsync(
-            fixture,
-            F.ProjectRequest(new ProjectMoney(9999m)) with
-            {
-                Status = ProjectStatus.Complete,
-            }
-        );
-        ProjectResponse doneNoBudget = await CreateAsync(
-            fixture,
-            F.ProjectRequest() with
-            {
-                Status = ProjectStatus.Complete,
-            }
-        );
-        ProjectResponse doneEuro = await CreateAsync(
-            fixture,
-            F.ProjectRequest(new ProjectMoney(300m, "EUR")) with
-            {
-                Status = ProjectStatus.Complete,
-            }
-        );
-        ProjectResponse cancelled = await CreateAsync(
-            fixture,
-            F.ProjectRequest(new ProjectMoney(700m)) with
-            {
-                Status = ProjectStatus.Cancelled,
-            }
-        );
-        await CreateAsync(fixture, F.ProjectRequest());
-        ProjectResponse job = await CreateAsync(
-            fixture,
-            F.ProjectRequest(new ProjectMoney(40m)) with
-            {
-                Kind = ProjectKind.Maintenance,
-                Maintenance = new MaintenanceRequest { RepeatDays = 30 },
-            }
-        );
-
-        // What was spent is the sum of the notes' costs.
-        foreach (
-            (ProjectResponse? project, decimal cost) in new[]
-            {
-                (first, 250m),
-                (euro, 20m),
-                (done, 9000m),
-                (doneNoBudget, 75m),
-                (doneEuro, 100m),
-                (cancelled, 600m),
-                (job, 30m),
-            }
-        )
-        {
-            await fixture.Api.CreateNoteAsync(
-                F.Owner,
-                new CreateNoteCommand(
-                    new ProjectRef(Vessels.Nasha, project.Id),
-                    F.NoteRequest() with
-                    {
-                        Cost = cost,
-                    }
-                ),
-                None
-            );
-        }
 
         DashboardResponse dashboard = (
             await fixture.Api.GetDashboardAsync(
@@ -463,99 +404,11 @@ public partial class LogbookApiFacts
             )
         ).Value;
 
-        if (!seesMoney)
-        {
-            Assert.Null(dashboard.Money);
-            Assert.DoesNotContain(
-                "9999",
-                JsonSerializer.Serialize(dashboard, _web),
-                StringComparison.Ordinal
-            );
-            return;
-        }
-
-        Assert.Equal(
-            [
-                new DashboardMoneyResponse("EUR", 80m, 20m, 1, 0m)
-                {
-                    CompletedBudget = 300m,
-                    CompletedSpent = 100m,
-                    CompletedProjectCount = 1,
-                },
-                new DashboardMoneyResponse("USD", 1500m, 250m, 2, 0m)
-                {
-                    CompletedBudget = 9999m,
-                    CompletedSpent = 9000m,
-                    CompletedProjectCount = 1,
-                    CompletedSpentWithoutBudget = 75m,
-                },
-            ],
-            dashboard.Money!
-        );
-    }
-
-    // Completing a project moves its spending from the open figures to the
-    // completed ones; a currency with only completed projects still shows.
-    [Fact]
-    public async Task CompletingAProjectMovesItToTheCompletedMoney()
-    {
-        F fixture = new();
-        ProjectResponse project = await CreateAsync(
-            fixture,
-            F.ProjectRequest(new ProjectMoney(400m, "GBP")) with
-            {
-                Status = ProjectStatus.Active,
-            }
-        );
-        await fixture.Api.CreateNoteAsync(
-            F.Owner,
-            new CreateNoteCommand(
-                new ProjectRef(Vessels.Nasha, project.Id),
-                F.NoteRequest() with
-                {
-                    Cost = 150m,
-                }
-            ),
-            None
-        );
-
-        DashboardMoneyResponse before = Assert.Single(
-            (await fixture.Api.GetDashboardAsync(F.Owner, Vessels.Nasha, None))
-                .Value
-                .Money!
-        );
-        Assert.Equal(
-            new DashboardMoneyResponse("GBP", 400m, 150m, 1, 0m),
-            before
-        );
-
-        await fixture.Api.UpdateProjectAsync(
-            F.Owner,
-            new UpdateProjectCommand(
-                new ProjectRef(Vessels.Nasha, project.Id),
-                F.ProjectRequest(new ProjectMoney(400m, "GBP")) with
-                {
-                    Status = ProjectStatus.Complete,
-                },
-                project.Etag
-            ),
-            None
-        );
-
-        DashboardMoneyResponse after = Assert.Single(
-            (await fixture.Api.GetDashboardAsync(F.Owner, Vessels.Nasha, None))
-                .Value
-                .Money!
-        );
-        Assert.Equal(
-            new DashboardMoneyResponse("GBP", 0m, 0m, 0, 0m)
-            {
-                CompletedBudget = 400m,
-                CompletedSpent = 150m,
-                CompletedProjectCount = 1,
-            },
-            after
-        );
+        ProjectResponse listed = dashboard
+            .Panels.SelectMany(panel => panel.Projects)
+            .First(listed => listed.Id == project.Id);
+        Assert.Equal(seesMoney ? 250m : null, listed.Money?.Spent);
+        Assert.Equal(seesMoney, listed.Money is not null);
     }
 
     // Lookout can't read the logbook, so no caller below Crew gets money.
@@ -574,6 +427,11 @@ public partial class LogbookApiFacts
             None
         );
 
-        Assert.True(result.IsFailure || result.Value.Money is null);
+        Assert.True(
+            result.IsFailure
+                || result
+                    .Value.Panels.SelectMany(panel => panel.Projects)
+                    .All(project => project.Money is null)
+        );
     }
 }

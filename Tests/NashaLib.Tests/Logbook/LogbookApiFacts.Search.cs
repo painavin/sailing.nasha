@@ -369,7 +369,7 @@ public partial class LogbookApiFacts
         Versioned<Project> project = await AddProjectAsync(
             fixture,
             "Anchor chain",
-            item => item with { Money = new ProjectMoney(98765.43m, "EUR") }
+            item => item with { Money = new ProjectMoney(98765.43m) }
         );
         await AddNoteAsync(
             fixture,
@@ -393,7 +393,6 @@ public partial class LogbookApiFacts
                     "98765",
                     "4242",
                     "4321",
-                    "EUR",
                     "USD",
                     "budget",
                     "cost",

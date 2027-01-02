@@ -114,7 +114,7 @@ export const VHF = spare('s-vhf', {
   notes: 'Serial 1234',
 });
 
-export function answer(items: Spare[], toolsSpent?: number): InventoryAnswer {
+export function answer(items: Spare[]): InventoryAnswer {
   const toBuy = items.filter((item) => item.low || item.toBuy);
   return {
     counts: {
@@ -128,6 +128,5 @@ export function answer(items: Spare[], toolsSpent?: number): InventoryAnswer {
     nextCursor: null,
     toBuy,
     locations: ['Lazarette', 'Port engine bay'],
-    ...(toolsSpent === undefined ? {} : { toolsSpent }),
   };
 }

@@ -344,7 +344,6 @@ public partial class LogbookApiFacts
         ];
 
         Assert.False(settings.CanSeeMoney);
-        Assert.Null(dashboard.Money);
         foreach (object response in responses)
         {
             string json = JsonSerializer.Serialize(
@@ -360,7 +359,6 @@ public partial class LogbookApiFacts
                     "333.5",
                     "\"budget\"",
                     "\"spent\"",
-                    "\"currency\"",
                     "rigger-quote.pdf",
                     "\"isMoney\":true",
                 }

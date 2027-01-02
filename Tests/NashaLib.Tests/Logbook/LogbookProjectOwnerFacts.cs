@@ -344,7 +344,6 @@ public class LogbookProjectOwnerFacts
                 )
         );
         Assert.Null(detail.Project.Money);
-        Assert.Null(dashboard.Money);
         Assert.All(
             dashboard.Panels.SelectMany(panel => panel.Projects),
             project => Assert.Null(project.Money)

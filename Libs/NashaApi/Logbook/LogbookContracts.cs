@@ -348,11 +348,7 @@ public sealed record ProjectNoteListResponse(
 
 // LatestNotes holds at most the LatestNotes setting, newest first; NotesTotal
 // counts them all.
-public sealed record ProjectMoneyResponse(
-    decimal? Budget,
-    decimal? Spent,
-    string Currency
-);
+public sealed record ProjectMoneyResponse(decimal? Budget, decimal? Spent);
 
 public sealed record ProjectDetailResponse(
     ProjectResponse Project,
@@ -452,9 +448,8 @@ public sealed record AttachmentReadResponse(
     DateTimeOffset? ExpiresAt
 );
 
-// The server sets RecordedAt and the author. Cost is optional, not negative,
-// in the project's currency; a caller who can't edit the Money area is refused
-// (400).
+// The server sets RecordedAt and the author. Cost is optional, in USD, within the
+// note cost limit (logbook section 5); a caller who can't edit the Money area is refused (400).
 public sealed record ProjectNoteRequest(string Text)
 {
     public decimal? Cost { get; init; }
@@ -479,35 +474,11 @@ public sealed record DashboardPanelResponse(
     IReadOnlyList<ProjectResponse> Projects
 );
 
-// The money card, one entry per currency (security section 1: Money readers
-// only). Budget, Spent and ProjectCount count only open projects with a budget
-// above 0; SpentWithoutBudget is what the other open projects' notes cost. The
-// Completed fields are the same three figures over Complete projects.
-// Cancelled projects are in neither.
-public sealed record DashboardMoneyResponse(
-    string Currency,
-    decimal Budget,
-    decimal Spent,
-    int ProjectCount,
-    decimal SpentWithoutBudget
-)
-{
-    public decimal CompletedBudget { get; init; }
-
-    public decimal CompletedSpent { get; init; }
-
-    public int CompletedProjectCount { get; init; }
-
-    public decimal CompletedSpentWithoutBudget { get; init; }
-}
-
 // Every panel, in DashboardPanel order. OverdueTaskCount counts the tasks (the
-// OverdueTasks panel counts their projects). Money is null for anyone who can't
-// read the Money area.
+// OverdueTasks panel counts their projects).
 public sealed record DashboardResponse(
     IReadOnlyList<DashboardPanelResponse> Panels,
-    int OverdueTaskCount,
-    IReadOnlyList<DashboardMoneyResponse>? Money
+    int OverdueTaskCount
 )
 {
     // The next three open renewals by due date, whatever the kind asked for.

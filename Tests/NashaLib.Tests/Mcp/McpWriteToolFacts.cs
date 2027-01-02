@@ -375,7 +375,6 @@ public class McpWriteToolFacts
                     ["money"] = new Dictionary<string, object?>
                     {
                         ["budget"] = 250,
-                        ["currency"] = "USD",
                     },
                 }
             )

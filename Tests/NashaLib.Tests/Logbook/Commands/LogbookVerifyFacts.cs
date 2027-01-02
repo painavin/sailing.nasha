@@ -72,11 +72,7 @@ public class VerifyRulesFacts
             ["title"] = "Watermaker",
             ["status"] = status,
             ["assignedTo"] = owner,
-            ["money"] = new JsonObject
-            {
-                ["budget"] = 5000m,
-                ["currency"] = "USD",
-            },
+            ["money"] = new JsonObject { ["budget"] = 5000m },
             ["stamp"] = new JsonObject
             {
                 ["createdBy"] = Oid,
@@ -334,31 +330,33 @@ public class VerifyRulesFacts
     }
 
     [Fact]
-    public void Check5FlagsABudgetWithoutACurrency()
+    public void Check5FlagsANegativeNoteCost()
     {
-        JsonObject project = Project();
-        project["money"]!.AsObject().Remove("currency");
-
-        Assert.Equal(["project:p1"], Run(5, project).Examples);
-    }
-
-    [Fact]
-    public void Check5FlagsANegativeNoteCostAndACostWithNoCurrency()
-    {
-        JsonObject noMoney = Project("p2");
-        noMoney.Remove("money");
-
         VerifyCheck check = Run(
             5,
             Project("p1"),
-            noMoney,
             Note("p1", "n1", -1m),
-            Note("p2", "n2", 5m),
+            Note("p1", "n2", 5m),
             Note("p1", "n3", 0m),
-            Note("p2", "n4", null)
+            Note("p1", "n4", null)
         );
 
-        Assert.Equal(["note:p1:n1", "note:p2:n2"], check.Examples);
+        Assert.Equal(["note:p1:n1"], check.Examples);
+    }
+
+    [Fact]
+    public void Check5FlagsANoteCostOverTheLimitOrWithThreeDecimals()
+    {
+        VerifyCheck check = Run(
+            5,
+            Project("p1"),
+            Note("p1", "n1", 1000000.01m),
+            Note("p1", "n2", 1.005m),
+            Note("p1", "n3", 1000000m),
+            Note("p1", "n4", 0.01m)
+        );
+
+        Assert.Equal(["note:p1:n1", "note:p1:n2"], check.Examples);
     }
 
     [Fact]

@@ -22,7 +22,6 @@
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { FailureNote } from '../logbook/project/Dialogs';
-import { Icon } from '../logbook/project/Icons';
 import { MoreControl, type MoreStatus } from '../logbook/project/MoreControl';
 import { ScrollBox } from '../logbook/project/ScrollBox';
 import { SlowNotice } from '../logbook/project/SlowNotice';
@@ -35,7 +34,7 @@ import {
   signInWorked,
   writeFailure,
 } from '../logbook/data/session';
-import { formatMoney } from '../logbook/data/model';
+import { MoneyCard } from '../money/MoneyCard';
 import { formatFullDay } from '../logbook/data/time';
 import type { ApiResult } from '../logbook/data/logbook-api';
 import { inventoryApi, type InventoryApi } from './inventory-api';
@@ -72,8 +71,6 @@ const COUNT_KEY: Record<InventoryView, keyof InventoryAnswer['counts']> = {
   ToBuy: 'toBuy',
   RecentlyUsed: 'recentlyUsed',
 };
-const hasAmount = (amount: number | null | undefined): amount is number =>
-  amount !== undefined && amount !== null;
 
 const KINDS: readonly KindFilter[] = ['All', 'Spare', 'Tool', 'Equipment'];
 const SEARCH_DELAY_MS = 300;
@@ -463,43 +460,11 @@ export default function InventoryPage({
               )}
             </section>
             <div className="inv-side">
-              {(hasAmount(data.toolsSpent) ||
-                hasAmount(data.equipmentSpent)) && (
-                <section
-                  className="lb-panel lb-money inv-money"
-                  role="group"
-                  aria-label="Money"
-                  data-money="true"
-                >
-                  <div className="lb-panel-head">
-                    <h2>
-                      <Icon name="lock" /> Money
-                    </h2>
-                  </div>
-                  <div className="lb-money-body">
-                    {hasAmount(data.toolsSpent) && (
-                      <span className="lb-row">
-                        <span>
-                          <span className="lb-n lb-num">
-                            {formatMoney(data.toolsSpent, 'USD', 2)}
-                          </span>{' '}
-                          <span className="lb-s">Tools spent</span>
-                        </span>
-                      </span>
-                    )}
-                    {hasAmount(data.equipmentSpent) && (
-                      <span className="lb-row">
-                        <span>
-                          <span className="lb-n lb-num">
-                            {formatMoney(data.equipmentSpent, 'USD', 2)}
-                          </span>{' '}
-                          <span className="lb-s">Equipment</span>
-                        </span>
-                      </span>
-                    )}
-                  </div>
-                </section>
-              )}
+              <MoneyCard
+                area="Inventory"
+                canSeeMoney={settings?.canSeeMoney === true}
+                refresh={refresh}
+              />
               <ToBuyPanel
                 api={api}
                 items={data.toBuy}

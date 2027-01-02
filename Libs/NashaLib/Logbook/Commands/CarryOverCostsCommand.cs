@@ -59,11 +59,7 @@ internal sealed class CarryOverCostsCommand(
 
     private const string LegacyProperty = "actualCost";
 
-    private sealed record Legacy(
-        string ProjectId,
-        decimal Amount,
-        string Currency
-    );
+    private sealed record Legacy(string ProjectId, decimal Amount);
 
     public static Command BuildVerb(NashaCli cli)
     {
@@ -163,12 +159,7 @@ internal sealed class CarryOverCostsCommand(
                     : 0m;
             if (amount > 0)
             {
-                string currency =
-                    money["currency"] is JsonValue code
-                    && code.TryGetValue<string>(out string? text)
-                        ? text
-                        : ProjectMoney.DefaultCurrency;
-                withCost.Add(new Legacy(projectId, amount, currency));
+                withCost.Add(new Legacy(projectId, amount));
             }
             else
             {
@@ -347,21 +338,11 @@ internal sealed class CarryOverCostsCommand(
         await output.WriteLineAsync(
             $"  Projects with a cost to carry over: {withCost.Count}"
         );
-        foreach (
-            IGrouping<string, Legacy>? group in withCost
-                .GroupBy(item => item.Currency, StringComparer.Ordinal)
-                .OrderBy(group => group.Key, StringComparer.Ordinal)
-        )
+        if (withCost.Count > 0)
         {
             await output.WriteLineAsync(
-                $"    {group.Key}: {group.Sum(item => item.Amount).ToString("0.00", CultureInfo.InvariantCulture)} over {group.Count()} project(s)"
+                $"    USD: {withCost.Sum(item => item.Amount).ToString("0.00", CultureInfo.InvariantCulture)} over {withCost.Count} project(s)"
             );
-            if (group.Key != ProjectMoney.DefaultCurrency)
-            {
-                await output.WriteLineAsync(
-                    $"    Warning: {group.Key} is not {ProjectMoney.DefaultCurrency}; the note's cost is in the project's currency."
-                );
-            }
         }
 
         await output.WriteLineAsync(

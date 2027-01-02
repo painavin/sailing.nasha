@@ -588,25 +588,26 @@
     background: var(--nasha-surface);
   }
 }
-.lb-money-row {
-  display: grid;
-  gap: 0.85rem;
+.lb-money-controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.6rem;
+  align-items: center;
 }
-.lb-money-section {
-  display: grid;
-  gap: 0.5rem;
+.lb-money-controls label {
+  font-size: 0.8125rem;
+  color: var(--nasha-ink-muted);
 }
-.lb-money .lb-money-section h3 {
+.lb-money-rows {
+  list-style: none;
   margin: 0;
-  font-weight: 600;
+  padding: 0;
+  display: grid;
+  gap: 0.6rem;
 }
-.lb-money .lb-money-done {
-  border-top: 1px solid var(--nasha-line);
-  padding-top: 0.75rem;
-}
-.lb-money .lb-money-grand {
-  border-top: 1px solid var(--nasha-line);
-  padding-top: 0.75rem;
+.lb-money-rows .lb-row {
+  justify-content: space-between;
+  font-size: 0.9rem;
 }
 .lb-list h2:focus-visible {
   outline: 2px solid var(--nasha-accent);

@@ -171,32 +171,12 @@ public sealed partial class LogbookApi
             vesselId,
             cancellationToken
         );
-        // The panels, the overdue list and the open list are independent reads:
+        // The panels, and the overdue list are independent reads:
         // run together (one round trip, not ~25 in a row).
         Task<(List<Versioned<Project>> Projects, int TaskCount)> overdueRead =
             context is null
                 ? OverdueAsync(vesselId, calendar, cancellationToken)
                 : OverdueJobCountsAsync(vesselId, context, cancellationToken);
-        Task<IReadOnlyList<Versioned<Project>>>? openRead = canSeeMoney
-            ? store.ListProjectsAsync(
-                vesselId,
-                ProjectFilter.Open with
-                {
-                    Kind = projectKind,
-                },
-                cancellationToken
-            )
-            : null;
-        Task<IReadOnlyList<Versioned<Project>>>? completeRead = canSeeMoney
-            ? store.ListProjectsAsync(
-                vesselId,
-                new ProjectFilter([ProjectStatus.Complete])
-                {
-                    Kind = projectKind,
-                },
-                cancellationToken
-            )
-            : null;
         Dictionary<DashboardPanel, Task<ProjectPage>> panelReads =
             Enum.GetValues<DashboardPanel>()
                 .Where(panel => panel != DashboardPanel.OverdueTasks)
@@ -249,24 +229,17 @@ public sealed partial class LogbookApi
             panelProjects.Add((panel, page.Total, [.. page.Items]));
         }
 
-        // The spent totals come from one notes projection over the panels' and
-        // the open projects' ids; Crew skip it.
+        // The spent totals come from one notes projection over the panels'
+        // projects; Crew skip it.
         IReadOnlyDictionary<string, NoteTally> tallies = new Dictionary<
             string,
             NoteTally
         >(StringComparer.Ordinal);
-        List<Project>? open = null;
-        List<Project> complete = [];
-        if (openRead is not null && completeRead is not null)
+        if (canSeeMoney)
         {
-            open = [.. (await openRead).Select(project => project.Value)];
-            complete = [.. (await completeRead).Select(p => p.Value)];
-            List<string> ids = open.Select(project => project.Id)
-                .Concat(complete.Select(project => project.Id))
-                .Concat(
-                    panelProjects.SelectMany(entry =>
-                        entry.Projects.Select(project => project.Value.Id)
-                    )
+            List<string> ids = panelProjects
+                .SelectMany(entry =>
+                    entry.Projects.Select(project => project.Value.Id)
                 )
                 .Distinct(StringComparer.Ordinal)
                 .ToList();
@@ -294,11 +267,7 @@ public sealed partial class LogbookApi
                 ]
             ))
             .ToList();
-        return new DashboardResponse(
-            panels,
-            overdue.TaskCount,
-            open is null ? null : MoneyTotals(open, complete, tallies)
-        )
+        return new DashboardResponse(panels, overdue.TaskCount)
         {
             NextRenewals =
             [
@@ -435,90 +404,6 @@ public sealed partial class LogbookApi
             .OrderBy(job => job.Value.DueDate ?? DateTimeOffset.MaxValue)
             .ThenBy(job => job.Value.Id, StringComparer.Ordinal)
             .ToList();
-
-    // The money card: open and Complete projects, per currency. Budget,
-    // Spent and ProjectCount cover budgeted projects only (budget above 0),
-    // so left is never set against spending that has no budget; the rest
-    // goes in SpentWithoutBudget. No-budget costs count in the default
-    // currency. Cancelled projects are in neither group.
-    private static List<DashboardMoneyResponse> MoneyTotals(
-        IEnumerable<Project> open,
-        IEnumerable<Project> complete,
-        IReadOnlyDictionary<string, NoteTally> tallies
-    )
-    {
-        ILookup<string, Project> openByCurrency = MoneyGroups(open, tallies);
-        ILookup<string, Project> doneByCurrency = MoneyGroups(
-            complete,
-            tallies
-        );
-        return
-        [
-            .. openByCurrency
-                .Select(group => group.Key)
-                .Union(doneByCurrency.Select(group => group.Key))
-                .OrderBy(currency => currency, StringComparer.Ordinal)
-                .Select(currency =>
-                {
-                    MoneySum openSum = SumOf(openByCurrency[currency], tallies);
-                    MoneySum doneSum = SumOf(doneByCurrency[currency], tallies);
-                    return new DashboardMoneyResponse(
-                        currency,
-                        openSum.Budget,
-                        openSum.Spent,
-                        openSum.Count,
-                        openSum.SpentWithoutBudget
-                    )
-                    {
-                        CompletedBudget = doneSum.Budget,
-                        CompletedSpent = doneSum.Spent,
-                        CompletedProjectCount = doneSum.Count,
-                        CompletedSpentWithoutBudget =
-                            doneSum.SpentWithoutBudget,
-                    };
-                }),
-        ];
-    }
-
-    private readonly record struct MoneySum(
-        decimal Budget,
-        decimal Spent,
-        int Count,
-        decimal SpentWithoutBudget
-    );
-
-    private static ILookup<string, Project> MoneyGroups(
-        IEnumerable<Project> projects,
-        IReadOnlyDictionary<string, NoteTally> tallies
-    ) =>
-        projects
-            .Where(project =>
-                IsBudgeted(project) || SpentOf(tallies, project.Id) is not null
-            )
-            .ToLookup(
-                project =>
-                    project.Money?.Currency ?? ProjectMoney.DefaultCurrency,
-                StringComparer.Ordinal
-            );
-
-    private static MoneySum SumOf(
-        IEnumerable<Project> group,
-        IReadOnlyDictionary<string, NoteTally> tallies
-    )
-    {
-        List<Project> budgeted = [.. group.Where(IsBudgeted)];
-        return new MoneySum(
-            budgeted.Sum(project => project.Money!.Budget!.Value),
-            budgeted.Sum(project => SpentOf(tallies, project.Id) ?? 0m),
-            budgeted.Count,
-            group
-                .Where(project => !IsBudgeted(project))
-                .Sum(project => SpentOf(tallies, project.Id) ?? 0m)
-        );
-    }
-
-    private static bool IsBudgeted(Project project) =>
-        project.Money is { Budget: > 0m };
 
     private static decimal? SpentOf(
         IReadOnlyDictionary<string, NoteTally> tallies,

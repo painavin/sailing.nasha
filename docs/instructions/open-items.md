@@ -33,29 +33,10 @@
 - The real Graph calls of #295 are unproven (create disabled and uninvited; PATCH `accountEnabled`). A code account made by `users create` was not found by the sign-in flow on 2026-12-09, so a re-enabled, import-created account may still fail to sign in, and a person who comes back through the sign-up window may clash with their disabled account (people.md says: always use `users enable`). The trial is in people.md under "Trial: disabled accounts with no invitation": create a disabled account for a spare address, `users enable` it and sign in, disable and sign in again (must be refused), sign up through the window with the same email. It changes a tenant, so it needs Navin's confirmation, on a test tenant, not the real one.
 - **Waits on:** Navin: confirm the trial and which tenant.
 
-### 304. The Logbook home list grows the page; share one scroll-box wrapper (Navin, 2027-01-02)
+### 312. Two points of the Money card server to confirm (Navin, 2027-01-02)
 
-- Navin (2027-01-02): consistency. The Logbook home pane (`LogbookHome.tsx`: the Projects list, the Maintenance jobs list, and the Tasks-for and search views over it) keeps "Load more" but must not make the page longer. Inventory (#303) already does it with a bounded `.inv-scroll` box and `MoreControl`'s `root`. **One shared scroll-box wrapper** serves both. Not in scope (Navin): the Journal (public index and editor list), the project page's notes log, the admin People list; the Stats visits card is already bounded; the Locker and Where do not grow.
-- Built on `agent/list-scroll` (commit `330623b0`): `ScrollBox.tsx`, `.lb-scroll` in `logbook.css` (moved from `inventory.css`), used by Inventory and the Logbook home (one box holds the search table, the main table and the load-more control). Staged into main, not committed. Findings: #309, #310. Brief: `.nasha-data/list-scroll-agent-brief.md`.
-- **Waits on:** Navin: look at the Logbook home, run the full `pnpm test:e2e`, then commit.
-
-### 309. The Logbook home box is a tab stop even when the list is short (Navin, 2027-01-02)
-
-- Found by the #304 agent: the scroll box on the Logbook home is always a focusable named region, even when the list is short, empty or does not scroll; Inventory renders it only when there are rows. Harmless (axe passes) but one extra tab stop.
-- **Waits on:** Navin: leave it, or render the box only when there are rows.
-
-### 310. A short first part auto-loads the next part on the Logbook home (Navin, 2027-01-02)
-
-- Found by the #304 agent: with auto-load on, a short first part sits fully inside the box, so the marker is in view and the next part loads at once, without the reader scrolling; one or two parts can load that way. The page does not grow. The e2e default of no observer hides it.
-- **Waits on:** Navin: accept it, or have the box keep the marker out of view until the reader scrolls.
-
-### 311. The Maintenance list has no money card (Navin, 2027-01-02)
-
-- Navin: "it seems like there is no money card for the maintenance; we need to add one." Today `LogbookHome.tsx` shows the money totals only for Projects (`const money = settings.canSeeMoney && !jobs`), so the Maintenance jobs list has none. It is by design today: the dashboard's `money` is for `kind=Project` only and "a job is in no project total" ([logbook section 5](../architecture/logbook/logbook.md)); a job's own note costs and spent are shown on its page. A card for jobs is a server change (the dashboard's `money` for `kind=Maintenance`) and a site change. Not yet designed: what the card should total (budget and spent per currency, as for Projects, or spent this year or per series), whether Maintenance jobs carry a budget and spent at all, and who sees it (the same Money rule as Projects).
-- Navin (2027-01-02): jobs carry no budget; the card is flexible on every tab (period: all time, a calendar year, this year, last 12 months; group by total, year, month, category; series on Maintenance; budget versus spent on Projects); everything is USD, so no currency blocks. Design written: [money-card.md](../architecture/logbook/money-card.md), with six decisions for Navin (section 11), among them removing the project `currency` field and leaving spares out.
-- All decisions answered (2027-01-02) and applied: default Last 12 months, the project `currency` field removed (USD everywhere), spares left out, Skipped and Cancelled not counted, one new route replacing the old sources, no top items, no budget block on the card (a project's budget stays on its page and list row). The design is finished.
-- Contract written in main (uncommitted, compiles): `MoneyModels.cs`, `INoteCostSource.cs`, `MoneyContracts.cs`; list in `.nasha-data/money-card-contract-files.txt`; brief `.nasha-data/money-card-agent-brief.md`. Three agents launched (2027-01-02): `agent/money-server`, `agent/money-currency`, `agent/money-site`; then one integration agent (regenerates the API files once) and one review agent (Money-area role checks).
-- **Waits on:** the three agents; then Navin's word for the integration agent.
+- (1) **Last 12 months** is the current calendar month and the eleven before it, not a window ending at this instant; a note dated later this month counts. Say if you want a sliding window. (2) The `NoteCosts` read in Cosmos (`IS_NUMBER(c.cost)`) has run only against the fake and SQLite stores; it needs one read-only run against a real Cosmos account before the first production use.
+- **Waits on:** Navin: confirm the Last 12 months definition; a read-only live-Cosmos run of the store contract (with your endpoint variable) when wanted.
 
 ## Future todo
 

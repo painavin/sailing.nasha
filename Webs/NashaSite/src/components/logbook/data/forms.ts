@@ -59,10 +59,6 @@ export const JOB_LIMITS = {
   reading: { min: 0, max: 10000000 },
 } as const;
 
-// The API's default (ProjectMoney.currency); a project keeps the currency it
-// was saved with.
-export const DEFAULT_CURRENCY = 'USD';
-
 export type FieldErrors<K extends string = string> = Partial<Record<K, string>>;
 
 // ---- turning a refusal into words ----
@@ -588,7 +584,6 @@ export function projectRequestFrom(
 ): ProjectRequest {
   const { timeZone, canSeeMoney, original, kind = 'Project' } = options;
   const budget = amountOrNull(form.budget);
-  const currency = original?.money?.currency ?? DEFAULT_CURRENCY;
   return {
     title: form.title.trim(),
     description: textOrNull(form.description),
@@ -604,7 +599,7 @@ export function projectRequestFrom(
       timeZone,
     ),
     dueDate: dateFrom(form.dueDate, original?.dueDate ?? null, timeZone),
-    money: canSeeMoney ? { budget, currency } : null,
+    money: canSeeMoney ? { budget } : null,
     assignedTo: form.assignedTo === '' ? null : form.assignedTo,
     ...(kind === 'Maintenance'
       ? {

@@ -203,8 +203,6 @@ public class McpToolInventoryFacts
                 )
             );
             Assert.Null(hidden["items"]![0]!["paid"]);
-            Assert.Null(hidden["toolsSpent"]);
-            Assert.Null(hidden["equipmentSpent"]);
         }
     }
 

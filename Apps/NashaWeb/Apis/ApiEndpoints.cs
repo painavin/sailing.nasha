@@ -161,6 +161,7 @@ public static class ApiEndpoints
         api.MapAuditApis();
         api.MapLogbookApis();
         api.MapInventoryApis();
+        api.MapMoneyApis();
         api.MapContentApis();
         api.MapReadingsApis();
         api.MapTrackingApis();

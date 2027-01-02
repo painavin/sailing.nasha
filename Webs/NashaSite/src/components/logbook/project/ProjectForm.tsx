@@ -432,13 +432,8 @@ export function ProjectFormDialog({
         </div>
         {money && !job && project !== null && (
           <p className="lb-help" id="pf-spent">
-            Spent so far:{' '}
-            {formatMoney(
-              toNumber(project.money?.spent),
-              project.money?.currency ?? 'USD',
-            )}
-            . This is the total of the notes’ costs; add a cost to a note to
-            change it.
+            Spent so far: {formatMoney(toNumber(project.money?.spent))}. This is
+            the total of the notes’ costs; add a cost to a note to change it.
           </p>
         )}
         {job ? (

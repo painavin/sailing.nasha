@@ -626,71 +626,11 @@ export function tileCounts(
   });
 }
 
-// One section of the money card: budgeted projects (budget, spent, left)
-// and spending on projects without a budget, which stays out of spent and left.
-export interface MoneySection {
-  budget: number;
-  spent: number;
-  left: number;
-  percentSpent: number;
-  spentWithoutBudget: number;
-}
-
-// Open projects are the top-level figures; Complete projects are `completed`.
-// Cancelled projects are in neither (the server leaves them out).
-export interface MoneyTotals extends MoneySection {
-  currency: string;
-  completed: MoneySection;
-}
-
-function moneySection(
-  budgetValue: number | string | undefined,
-  spentValue: number | string | undefined,
-  withoutBudgetValue: number | string | undefined,
-): MoneySection {
-  const budget = toNumber(budgetValue);
-  const spent = toNumber(spentValue);
-  return {
-    budget,
-    spent,
-    left: budget - spent,
-    percentSpent: budget > 0 ? Math.round((spent / budget) * 100) : 0,
-    spentWithoutBudget: toNumber(withoutBudgetValue),
-  };
-}
-
-// A section has something to draw when it has a budget or unbudgeted spending.
-export function hasMoney(section: MoneySection): boolean {
-  return section.budget > 0 || section.spentWithoutBudget > 0;
-}
-
-// Everything spent in a section, budgeted and not.
-export function sectionSpent(section: MoneySection): number {
-  return section.spent + section.spentWithoutBudget;
-}
-
-// One row per currency, from the dashboard (null for Crew: the API sends no
-// money).
-export function moneyTotals(dashboard: Dashboard): MoneyTotals[] {
-  return (dashboard.money ?? []).map((entry) => ({
-    ...moneySection(entry.budget, entry.spent, entry.spentWithoutBudget),
-    currency: entry.currency,
-    completed: moneySection(
-      entry.completedBudget,
-      entry.completedSpent,
-      entry.completedSpentWithoutBudget,
-    ),
-  }));
-}
-
-export function formatMoney(
-  amount: number,
-  currency: string,
-  maximumFractionDigits = 0,
-): string {
+// Everything is USD (money-card.md section 1).
+export function formatMoney(amount: number, maximumFractionDigits = 0): string {
   return new Intl.NumberFormat('en-US', {
     style: 'currency',
-    currency,
+    currency: 'USD',
     maximumFractionDigits,
   }).format(amount);
 }

@@ -1,6 +1,6 @@
 # Logbook maintenance verbs
 
-> Last updated: 2027-01-02 (a sign-in never clears "disabled", only `users enable` does; `retire-person` is gone: an account is disabled with `users disable`, never deleted; `logbook people` shows enabled or disabled). Earlier: 2027-01-02 (`reassign-people` added).
+> Last updated: 2027-01-02 (no currency; earlier: 2027-01-02 (a sign-in never clears "disabled", only `users enable` does; `retire-person` is gone: an account is disabled with `users disable`, never deleted; `logbook people` shows enabled or disabled). Earlier: 2027-01-02 (`reassign-people` added).
 > Part of project tracking ([architecture §8](../architecture/logbook/logbook.md)).
 > Code: `Libs/NashaLib/Logbook/Commands/`.
 
@@ -25,7 +25,7 @@ Code: `Libs/NashaLib/Logbook/Commands/CarryOverCostsCommand.cs`.
 NashaApp logbook carry-over-costs [--apply] [--vessel nasha] [--env local|test|prod]
 ```
 
-- **Dry run by default.** It reads the raw stored projects (the typed model ignores the legacy field) and prints how many projects have a cost above zero and the amounts per currency (with a warning when a project's currency isn't USD, because the note's cost is in the project's currency), how many only carry the empty legacy property, and how many already have their note.
+- **Dry run by default.** It reads the raw stored projects (the typed model ignores the legacy field) and prints how many projects have a cost above zero and the amount in USD, how many only carry the empty legacy property, and how many already have their note.
   - No note text is printed.
 - `--apply` adds, for each project with a cost, one note by the Import actor ("Cost carried over from the project's previous actual cost field.", cost = the old amount, recorded at the time of the run, UTC), with an id derived from the project id so a rerun cannot add it twice.
   - It then rewrites the project without the legacy `actualCost` (If-Match), keeping the project's updated stamp so "Recently updated" doesn't reorder, and appends one audit entry per project (actor `import`; `cost` and `money`, or `money` for a project that is only cleaned).
@@ -129,7 +129,7 @@ Person ids are object ids, so keep a pasted report out of the repo.
 | 2 | a document's `vesselId` is missing or isn't the vessel's, or its type isn't one the store writes: project, task, note, person, segment, tracking run, lifetime stats, setting, test alarm (or the retired public passages), the list in `VerifyRules` (the document counts by type are printed) |
 | 3 | a project's or task's `assignedTo` has no `person:{oid}` document (informational counts of unowned projects and unassigned tasks) |
 | 4 | a task or note's project doesn't exist |
-| 5 | a project still has the legacy `actualCost`, has a budget but no currency, or a negative budget; a note's cost is negative or its project has no currency |
+| 5 | a project still has the legacy `actualCost`, or a negative budget; a note's cost is negative |
 | 6 | an id appears twice, a document id doesn't match its record id, or an imported project or note id isn't a 32-character lowercase hex hash |
 | 7 | a timestamp isn't UTC text that parses, `createdAt` is after `updatedAt`, or a Complete project has no `completedDate` |
 | 8 | a person lacks `vesselId`, `objectId` or an email, or the document id isn't `person:{objectId}` (the email is only tested for presence) |

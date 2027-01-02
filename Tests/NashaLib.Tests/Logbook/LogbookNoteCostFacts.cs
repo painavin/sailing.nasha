@@ -22,6 +22,7 @@
  */
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -98,20 +99,33 @@ public class LogbookNoteCostFacts
     // ---- rules ----
 
     [Theory]
-    [InlineData(0.0, true)]
-    [InlineData(0.01, true)]
-    [InlineData(-0.01, false)]
+    [InlineData("0", true)]
+    [InlineData("0.01", true)]
+    [InlineData("1000000", true)]
+    [InlineData("-0.01", false)]
+    [InlineData("1000000.01", false)]
+    [InlineData("1.005", false)]
+    [InlineData("50000000000000000000000000000", false)]
     [InlineData(null, true)]
-    public void ACostIsNotNegativeAndZeroIsFine(double? cost, bool valid)
+    public void ACostIsWithinTheLimitWithTwoDecimalsAtMost(
+        string? cost,
+        bool valid
+    )
     {
-        Result result = LogbookRules.ValidateNote(NoteWith((decimal?)cost));
+        Result result = LogbookRules.ValidateNote(
+            NoteWith(
+                cost is null
+                    ? null
+                    : decimal.Parse(cost, CultureInfo.InvariantCulture)
+            )
+        );
 
         Assert.Equal(valid, result.IsSuccess);
         if (!valid)
         {
             Assert.Equal(["cost"], result.Error?.FieldErrors?.Keys);
             Assert.Equal(
-                "The cost can't be negative.",
+                "The cost must be from 0 to 1000000, with two decimals at most.",
                 result.Error?.FieldErrors?["cost"][0]
             );
         }
@@ -172,7 +186,6 @@ public class LogbookNoteCostFacts
         );
         Assert.Equal(count * 10m, detail.Project.Money?.Spent);
         Assert.Equal(count * 10m, listed.Project.Money?.Spent);
-        Assert.Equal(count * 10m, Assert.Single(dashboard.Money!).Spent);
         Assert.Equal(
             count * 10m,
             dashboard
@@ -219,10 +232,7 @@ public class LogbookNoteCostFacts
             .Project
             .Money;
 
-        Assert.Equal(
-            (null, 42m, "USD"),
-            (money?.Budget, money?.Spent, money?.Currency)
-        );
+        Assert.Equal((null, 42m), (money?.Budget, money?.Spent));
         Assert.Null(created.Money);
     }
 
@@ -344,7 +354,7 @@ public class LogbookNoteCostFacts
         ProjectRequest request = JsonSerializer.Deserialize<ProjectRequest>(
             """
             {"title":"Rig","category":"Rigging","priority":"Normal","status":"Planned",
-             "money":{"budget":100,"actualCost":9999,"spent":9999,"currency":"USD"}}
+             "money":{"budget":100,"actualCost":9999,"spent":9999}}
             """,
             _web
         )!;
@@ -404,7 +414,6 @@ public class LogbookNoteCostFacts
         Assert.All(notes.Notes, note => Assert.Null(note.Cost));
         Assert.All(detail.LatestNotes, note => Assert.Null(note.Cost));
         Assert.Null(detail.Project.Money);
-        Assert.Null(dashboard.Money);
         Assert.All(list.Sections.SelectMany(section => section.Items), item =>
             Assert.Null(item.Project.Money)
         );
@@ -504,6 +513,37 @@ public class LogbookNoteCostFacts
             (
                 (JsonObject)CosmosDocumentMapping.ToDocument(read)["money"]!
             ).ContainsKey("actualCost")
+        );
+    }
+
+    [Fact]
+    public void AProjectStoredWithALegacyCurrencyReadsAndIsWrittenWithoutIt()
+    {
+        Project project = new(
+            "p1",
+            Vessels.Nasha,
+            "Rig",
+            null,
+            "Rigging",
+            ProjectPriority.Normal,
+            ProjectStatus.Planned,
+            null,
+            null,
+            null,
+            null,
+            new ProjectMoney(500m),
+            F.Stamp(F.OwnerId, F.Now)
+        );
+        JsonObject document = CosmosDocumentMapping.ToDocument(project);
+        document["money"]!["currency"] = "EUR";
+
+        Project read = CosmosDocumentMapping.ToProject(document);
+
+        Assert.Equal(project, read);
+        Assert.False(
+            (
+                (JsonObject)CosmosDocumentMapping.ToDocument(read)["money"]!
+            ).ContainsKey("currency")
         );
     }
 }

@@ -267,6 +267,7 @@ public class LogbookFnTriggerFacts
     // the Content, Readings and Inventory tests.
     private static bool IsContentRoute(string route) =>
         route.EndsWith("/journal", StringComparison.Ordinal)
+        || route.EndsWith("/money", StringComparison.Ordinal)
         || route.Contains("/inventory", StringComparison.Ordinal)
         || route.Contains("/posts/", StringComparison.Ordinal)
         || route.Contains("/readings/", StringComparison.Ordinal);

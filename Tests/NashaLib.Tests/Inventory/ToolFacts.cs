@@ -214,21 +214,6 @@ public class ToolFacts
         Assert.Equal(["s-1"], spares.ToBuyPanel.Select(item => item.Id));
     }
 
-    [Fact]
-    public void ToolsSpentIsTheSumOfToolPricesOrNullWithNone()
-    {
-        Assert.Null(SpareRules.ToolsSpent([F.Seed()]));
-        Assert.Null(SpareRules.ToolsSpent([Tool(paid: null)]));
-        Assert.Equal(
-            70.5m,
-            SpareRules.ToolsSpent([
-                Tool("t-1", paid: 40m),
-                Tool("t-2", paid: 30.5m),
-                F.Seed(),
-            ])
-        );
-    }
-
     [Theory]
     [InlineData("All", 2)]
     [InlineData("Tool", 1)]
@@ -273,7 +258,7 @@ public class ToolFacts
     [InlineData(LogbookCaller.Lookout, false)]
     [InlineData(LogbookCaller.Editor, true)]
     [InlineData(LogbookCaller.Owner, true)]
-    public async Task PriceDateReceiptAndToolsSpentAreForMoneyReadersOnly(
+    public async Task PriceDateAndReceiptAreForMoneyReadersOnly(
         LogbookCaller caller,
         bool seesMoney
     )
@@ -297,7 +282,6 @@ public class ToolFacts
         SpareResponse tool = result.Value.Items.Single();
         Assert.Equal(seesMoney ? 40m : null, tool.Paid);
         Assert.Equal(seesMoney, tool.PurchasedAt is not null);
-        Assert.Equal(seesMoney ? 40m : null, result.Value.ToolsSpent);
         Assert.Equal(
             seesMoney ? ["a-receipt", "a-photo"] : ["a-photo"],
             tool.Attachments.Select(attachment => attachment.Id)
@@ -306,40 +290,6 @@ public class ToolFacts
             seesMoney,
             tool.Attachments.Single(a => a.Id == "a-photo").Capture is not null
         );
-    }
-
-    [Fact]
-    public async Task ToolsSpentIsNotNarrowedByTheKindFilter()
-    {
-        InventoryFixture fixture = await WithToolAsync();
-
-        Result<InventoryResponse> result = await fixture.Api.ListAsync(
-            LogbookApiFixture.Editor,
-            Vessel,
-            null,
-            null,
-            "Spare",
-            default
-        );
-
-        Assert.Equal(40m, result.Value.ToolsSpent);
-    }
-
-    [Fact]
-    public async Task ToolsSpentIsNullWhenNoToolHasAPrice()
-    {
-        InventoryFixture fixture = await WithToolAsync(Tool(paid: null));
-
-        Result<InventoryResponse> result = await fixture.Api.ListAsync(
-            LogbookApiFixture.Owner,
-            Vessel,
-            null,
-            null,
-            null,
-            default
-        );
-
-        Assert.Null(result.Value.ToolsSpent);
     }
 
     [Fact]

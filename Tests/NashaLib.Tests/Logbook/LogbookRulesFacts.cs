@@ -471,28 +471,6 @@ public class LogbookRulesFacts
         );
     }
 
-    [Theory]
-    [InlineData("USD", true)]
-    [InlineData("EUR", true)]
-    [InlineData("usd", false)]
-    [InlineData("US", false)]
-    [InlineData("USDX", false)]
-    [InlineData("", false)]
-    [InlineData(null, false)]
-    public void TheCurrencyIsAThreeLetterCode(string? currency, bool valid) =>
-        Assert.Equal(
-            valid,
-            LogbookRules
-                .ValidateProject(
-                    ValidProject() with
-                    {
-                        Money = new ProjectMoney(10m, currency!),
-                    },
-                    _options
-                )
-                .IsSuccess
-        );
-
     // ---- ValidateTask ----
 
     [Fact]
@@ -1226,7 +1204,7 @@ public class LogbookRulesFacts
             StartDate = _now,
             CompletedDate = _now.AddDays(-1),
             DueDate = _now.ToOffset(TimeSpan.FromHours(2)).AddDays(-1),
-            Money = new ProjectMoney(-1m, "usd"),
+            Money = new ProjectMoney(-1m),
         };
 
         IReadOnlyDictionary<string, string[]> fields = FieldsOf(
@@ -1242,7 +1220,6 @@ public class LogbookRulesFacts
                 "dueDate",
                 "completedDate",
                 "money.budget",
-                "money.currency",
             ],
             fields.Keys
         );

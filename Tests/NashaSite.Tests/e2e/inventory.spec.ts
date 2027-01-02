@@ -12,7 +12,7 @@
  *
  *      The Inventory tab against a mocked /api: the cards, the minus and plus
  *      on a row, Bought, Add by hand, the Add item dialog, Tools (the kind
- *      choice, the All / Spares / Tools / Equipment switch, the Tool tag, Tools spent, a
+ *      choice, the All / Spares / Tools / Equipment switch, the Tool tag, a
  *      price and the Files area), what Crew can and cannot do, the phone
  *      layout and axe in both themes. Every /api call is stubbed here.
  *
@@ -46,6 +46,8 @@ import {
   stubSignIn,
   test,
 } from './support';
+
+import { MONEY_PATH, moneyAnswerFor } from './money-stub';
 
 const API = '/api/vessels/nasha';
 
@@ -141,6 +143,9 @@ async function mockInventory(
         canEdit: role === 'owner',
       });
     }
+    if (path === MONEY_PATH) {
+      return json(route, 200, moneyAnswerFor(url.searchParams));
+    }
     calls.push({
       method,
       path,
@@ -167,17 +172,7 @@ async function mockInventory(
           item.name.toLowerCase().includes(q) &&
           (view !== 'LowStock' || item.low),
       );
-      const spentOn = (ofType: string): number | undefined => {
-        const priced = spares.filter(
-          (item) => item.kind === ofType && item.paid !== undefined,
-        );
-        return money && priced.length > 0
-          ? priced.reduce((sum, item) => sum + (item.paid ?? 0), 0)
-          : undefined;
-      };
-      const toolsSpent = spentOn('Tool');
-      const equipmentSpent = spentOn('Equipment');
-      const all = answer(ofKind, toolsSpent);
+      const all = answer(ofKind);
       const cursor = url.searchParams.get('cursor');
       const start = cursor === null ? 0 : Number(cursor.slice(1));
       const limit = Math.min(
@@ -190,7 +185,6 @@ async function mockInventory(
         items: shown.slice(start, end).map(seen),
         total: shown.length,
         nextCursor: end < shown.length ? `c${String(end)}` : null,
-        ...(equipmentSpent === undefined ? {} : { equipmentSpent }),
       });
     }
     if (path === `${API}/inventory` && method === 'POST') {
@@ -667,6 +661,11 @@ test.describe('inventory', () => {
   });
 
   test('a change keeps the rows that were loaded', async ({ page }) => {
+    // Only the button loads more: the card arriving moves the page, and an
+    // observer would load the rest on its own and race the click.
+    await page.addInitScript(() => {
+      Reflect.deleteProperty(window, 'IntersectionObserver');
+    });
     const { calls } = await mockInventory(page, 'owner', 60);
     await page.goto('/logbook/inventory/');
     await page.getByRole('button', { name: /Load more/ }).click();
@@ -687,13 +686,59 @@ test.describe('inventory', () => {
     await expect(rows(page)).toHaveCount(64);
   });
 
-  test('Tools spent is shown to the Owner', async ({ page }) => {
+  test('the Money card is shown to the Owner, by Kind', async ({ page }) => {
     await mockInventory(page);
+    const asked: URLSearchParams[] = [];
+    page.on('request', (request) => {
+      const url = new URL(request.url());
+      if (url.pathname === MONEY_PATH) {
+        asked.push(url.searchParams);
+      }
+    });
     await page.goto('/logbook/inventory/');
     const card = page.getByRole('group', { name: 'Money' });
     await expect(card.getByRole('heading', { name: 'Money' })).toBeVisible();
-    await expect(card.getByText('Tools spent')).toBeVisible();
-    await expect(card.getByText('$129.99')).toBeVisible();
+    await expect(card).toContainText('$1,000.00');
+    expect(asked[0]?.get('area')).toBe('Inventory');
+    await expect(card.getByLabel('Group by').locator('option')).toHaveText([
+      'Total',
+      'Year',
+      'Month',
+      'Category',
+      'Kind',
+    ]);
+    await card.getByLabel('Group by').selectOption('Kind');
+    await expect(card.getByText('Tools', { exact: true })).toBeVisible();
+    await expect(card.getByText('$750.00')).toBeVisible();
+  });
+
+  test('a list refresh keeps the card figures until the new ones arrive', async ({
+    page,
+  }) => {
+    await mockInventory(page);
+    let hold: (() => void) | null = null;
+    let asks = 0;
+    await page.route(`**${MONEY_PATH}*`, async (route) => {
+      asks += 1;
+      if (asks > 1) {
+        await new Promise<void>((release) => {
+          hold = release;
+        });
+      }
+      await json(
+        route,
+        200,
+        moneyAnswerFor(new URL(route.request().url()).searchParams),
+      );
+    });
+    await page.goto('/logbook/inventory/');
+    const card = page.getByRole('group', { name: 'Money' });
+    await expect(card).toContainText('$1,000.00');
+    await page.getByRole('button', { name: 'Add one Fuel filter' }).click();
+    await expect.poll(() => asks).toBeGreaterThan(1);
+    await expect(card).toContainText('$1,000.00');
+    await expect(card).not.toContainText('Loading');
+    (hold as (() => void) | null)?.();
   });
 
   test('the Money card is above To buy in the right-hand column', async ({
@@ -712,14 +757,20 @@ test.describe('inventory', () => {
     expect(card.x).toBeGreaterThan(list.x + list.width - 1);
   });
 
-  test('Crew see no Tools spent, no price and no receipt, but the files and links', async ({
+  test('Crew see no Money card, no price and no receipt, but the files and links', async ({
     page,
   }) => {
     await mockInventory(page, 'crew');
+    const asked: string[] = [];
+    page.on('request', (request) => {
+      if (new URL(request.url()).pathname === MONEY_PATH) {
+        asked.push(request.url());
+      }
+    });
     await page.goto('/logbook/inventory/');
     await expect(rows(page)).toHaveCount(4);
-    await expect(page.getByText('Tools spent')).toHaveCount(0);
     await expect(page.getByRole('group', { name: 'Money' })).toHaveCount(0);
+    expect(asked).toHaveLength(0);
     await openView(page, 'Cordless drill');
     const dialog = page.getByRole('dialog');
     await expect(dialog.getByText('Tool', { exact: true })).toBeVisible();
@@ -801,18 +852,6 @@ test.describe('inventory', () => {
     );
     await expect(rows(page).first().locator('.inv-c-min')).toHaveText('-');
     expect(calls.at(-1)?.search).toContain('kind=Equipment');
-  });
-
-  test('the Money card has a line for Equipment only when it has a value', async ({
-    page,
-  }) => {
-    await mockInventory(page, 'owner', 0, [VHF]);
-    await page.goto('/logbook/inventory/');
-    const card = page.getByRole('group', { name: 'Money' });
-    await expect(card.getByText('Tools spent')).toBeVisible();
-    await expect(card.getByText('$129.99')).toBeVisible();
-    await expect(card.getByText('Equipment', { exact: true })).toBeVisible();
-    await expect(card.getByText('$150.00')).toBeVisible();
   });
 
   test('Crew see no Money card with Equipment aboard', async ({ page }) => {
@@ -1123,6 +1162,18 @@ test.describe('inventory', () => {
       await expect(
         page.getByRole('button', { name: /Load more/ }),
       ).toBeVisible();
+      await expectNoBlockingAxeViolations(page);
+    });
+
+    test(`has no blocking axe violations in the Money card by Kind, ${colorScheme} theme`, async ({
+      page,
+    }) => {
+      await mockInventory(page);
+      await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+      await page.goto('/logbook/inventory/');
+      const card = page.getByRole('group', { name: 'Money' });
+      await card.getByLabel('Group by').selectOption('Kind');
+      await expect(card.locator('.lb-money-rows li')).toHaveCount(2);
       await expectNoBlockingAxeViolations(page);
     });
 

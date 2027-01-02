@@ -261,7 +261,15 @@ describe('the Maintenance list', () => {
     expect(html).not.toContain('New project');
     expect(html).not.toContain('Spent of budget');
     expect(html).not.toContain('Next task');
+    // The one Money card, with the Series grouping only jobs have.
+    expect(html).toContain('aria-label="Money"');
+    expect(html).toContain('<option value="Series">Series</option>');
+  });
+
+  it('draws no Money card for Crew', () => {
+    const html = jobsView(jobsOverview('crew'));
     expect(html).not.toContain('aria-label="Money"');
+    expect(html).not.toContain('data-money');
   });
 
   it('says there are no jobs yet, and offers the first to an editor', () => {

@@ -68,7 +68,7 @@ async function mockNotes(page: Page, role: Role, budget: number | null = 6800) {
       ...base,
       project: {
         ...base.project,
-        money: role === 'owner' ? { budget, spent, currency: 'USD' } : null,
+        money: role === 'owner' ? { budget, spent } : null,
       },
       latestNotes: notes.slice(0, 5),
       notesTotal: notes.length,

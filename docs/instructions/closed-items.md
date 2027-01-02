@@ -4,6 +4,15 @@
 
 | # | Item | Closed |
 |---|---|---|
+| 310 | A short first part of the Logbook home list auto-loads the next part without the reader scrolling; the page does not grow. Closed by Navin as accepted. | 2027-01-02 |
+| 309 | The Logbook home scroll box is a tab stop even when the list is short. Closed by Navin as accepted. | 2027-01-02 |
+| 304 | The Logbook home lists (Projects, Maintenance jobs, Tasks-for and search views) keep "Load more" but no longer make the page longer: one shared `ScrollBox` wrapper serves them and Inventory. Closed by Navin as accepted; the box's extra tab stop and the short first part auto-loading stay open as #309 and #310. | 2027-01-02 |
+| 311 | One Money card on Projects, Maintenance and Inventory: a period (Last 12 months by default, This year, a calendar year, All time) and a grouping (total, year, month, category; series on Maintenance; kind on Inventory), everything in USD with the project `currency` field removed, Editor and Owner only (404 for others). Design: `docs/architecture/logbook/money-card.md`. Closed after Navin's `scripts/check.sh` passed. | 2027-01-02 |
+| 315 | The Money figures' small server edges: a note cost is limited to 0 to 1,000,000 with two decimals and the month key ignores the culture; the rest accepted as built. Done and committed with the Money card; the card's own check is on the Money card item. | 2027-01-02 |
+| 314 | The Money card ignores a late answer, keeps its figures on a refresh and has one polite live region. Done and committed with the Money card. | 2027-01-02 |
+| 313 | The Money card re-asks after a project change on the Logbook home. Done and committed with the Money card. | 2027-01-02 |
+| 317 | `sharedBasemapAccess` and `publicFilesAnswer` are `async` functions, which clears the two editor hints from `astro check`. | 2027-01-02 |
+| 316 | Two wording slips from the Money card review: the inventory tool description ("the price (paid) and the purchase date are Money area data") and the note-cost comment in `LogbookContracts.cs`. | 2027-01-02 |
 | 288 | A second site cannot have its own vessel id (`Vessels` is fixed to `nasha` and `sim`). Closed by Navin: dropped; a second site keeps the vessel id `nasha` in its own tenant, as the archive design says. | 2027-01-02 |
 | 280 | Local keeps no files in folders: the note and item files, the raw GPS payloads, the export and import blob target and the site files are rows of the SQLite database (`blobs` and `blob_chunks`, written and read in chunks, an overwrite is atomic), behind the same store interfaces and signed local links. The folder stores and their settings (`MediaPath`, `RawPath`, `SiteFilesDirectory`) are gone. No migration of old folders. | 2027-01-02 |
 | 278 | The inventory item's view dialog has structure: a bold-titled Details card (muted labels over larger values, two columns on a desktop, one on a phone), a Money card with the lock icon for Money readers only, a Files card whose long names wrap at hyphens, and a Recent changes card; the kind shows as a chip under the name. The Edit form is unchanged apart from sharing the Recent changes card. | 2027-01-02 |

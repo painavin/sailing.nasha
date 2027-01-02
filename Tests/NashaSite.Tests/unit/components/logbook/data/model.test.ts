@@ -37,7 +37,7 @@ import {
   listHref,
   loadedAnnouncement,
   makeContext,
-  moneyTotals,
+  formatMoney,
   visibleNote,
   nextTask,
   parseListReturn,
@@ -299,88 +299,10 @@ describe('the one list pane', () => {
 });
 
 describe('money', () => {
-  it('totals open projects for Editor and Owner', () => {
-    expect(moneyTotals(sampleDashboard('owner'))).toEqual([
-      {
-        budget: 6800 + 9500 + 450 + 1200,
-        spent: 5420 + 7180 + 389,
-        left: 17950 - 12989,
-        percentSpent: 72,
-        spentWithoutBudget: 0,
-        currency: 'USD',
-        completed: {
-          budget: 0,
-          spent: 0,
-          left: 0,
-          percentSpent: 0,
-          spentWithoutBudget: 0,
-        },
-      },
-    ]);
-  });
-
-  it('leaves what was spent without a budget out of left', () => {
-    const dashboard = {
-      ...sampleDashboard('owner'),
-      money: [
-        {
-          currency: 'USD',
-          budget: 2500,
-          spent: 850,
-          projectCount: 1,
-          spentWithoutBudget: 4135,
-        },
-      ],
-    };
-    expect(moneyTotals(dashboard)).toEqual([
-      {
-        budget: 2500,
-        spent: 850,
-        left: 1650,
-        percentSpent: 34,
-        spentWithoutBudget: 4135,
-        currency: 'USD',
-        completed: {
-          budget: 0,
-          spent: 0,
-          left: 0,
-          percentSpent: 0,
-          spentWithoutBudget: 0,
-        },
-      },
-    ]);
-  });
-
-  it('totals completed projects apart from open ones', () => {
-    const dashboard = {
-      ...sampleDashboard('owner'),
-      money: [
-        {
-          currency: 'EUR',
-          budget: 0,
-          spent: 0,
-          projectCount: 0,
-          spentWithoutBudget: 0,
-          completedBudget: 1000,
-          completedSpent: 1250,
-          completedProjectCount: 1,
-          completedSpentWithoutBudget: 75,
-        },
-      ],
-    };
-    const [total] = moneyTotals(dashboard);
-    expect(total?.completed).toEqual({
-      budget: 1000,
-      spent: 1250,
-      left: -250,
-      percentSpent: 125,
-      spentWithoutBudget: 75,
-    });
-    expect(total?.budget).toBe(0);
-  });
-
-  it('has nothing to total for Crew, because the API sends no money', () => {
-    expect(moneyTotals(sampleDashboard('crew'))).toEqual([]);
+  it('formats every amount as US dollars', () => {
+    expect(formatMoney(1200)).toBe('$1,200');
+    expect(formatMoney(1200.5, 2)).toBe('$1,200.50');
+    expect(formatMoney(-50)).toBe('-$50');
   });
 
   it('offers the budget sort only to those who see money', () => {

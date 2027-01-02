@@ -220,26 +220,21 @@ public static class VerifyRules
         );
     }
 
-    // 5: the legacy actualCost is gone; a budget or a note cost needs a
-    // currency, and neither is negative.
+    // 5: the legacy actualCost is gone, and neither a budget nor a note cost
+    // is negative.
     private static VerifyCheck Money(
         IReadOnlyList<JsonObject> documents,
         List<JsonObject> projects
     )
     {
         List<string> bad = new();
-        Dictionary<string, bool> hasCurrency = new(StringComparer.Ordinal);
         foreach (JsonObject project in projects)
         {
             JsonObject? money = project["money"] as JsonObject;
-            bool currencySet = !string.IsNullOrEmpty(Text(money, "currency"));
-            hasCurrency[Text(project, "projectId") ?? string.Empty] =
-                currencySet;
             bool budgetSet = money?["budget"] is not null;
             decimal? budget = Number(money, "budget");
             if (
                 money?.ContainsKey("actualCost") == true
-                || (budgetSet && !currencySet)
                 || budget < 0
                 || (budgetSet && budget is null)
             )
@@ -254,10 +249,12 @@ public static class VerifyRules
         )
         {
             decimal? cost = Number(note, "cost");
-            bool currencyKnown =
-                Text(note, "projectId") is { } parent
-                && hasCurrency.GetValueOrDefault(parent);
-            if (cost is null || cost < 0 || !currencyKnown)
+            if (
+                cost is null
+                || cost < 0
+                || cost > LogbookLimits.MaxNoteCost
+                || decimal.Round(cost.Value, 2) != cost
+            )
             {
                 bad.Add(IdOf(note));
             }
@@ -286,12 +283,7 @@ public static class VerifyRules
             }
         }
 
-        return Check(
-            5,
-            "Money: no legacy cost, currency present, costs not negative",
-            bad,
-            []
-        );
+        return Check(5, "Money: no legacy cost, costs not negative", bad, []);
     }
 
     // 6: ids are unique in the partition, match their record id, and imported
