@@ -201,6 +201,16 @@ internal sealed class CosmosAuditIndex : IAuditIndex, IAuditSearch
             document["parentId"] = entry.ParentId;
         }
 
+        if (record.Imported is { } mark)
+        {
+            document["imported"] = new JsonObject
+            {
+                ["source"] = mark.Source,
+                ["archive"] = mark.Archive,
+                ["at"] = StoredInstant.ToEpochMilliseconds(mark.At),
+            };
+        }
+
         return document;
     }
 
@@ -233,7 +243,27 @@ internal sealed class CosmosAuditIndex : IAuditIndex, IAuditSearch
             {
                 ParentId = (string?)document["parentId"],
             }
-        );
+        )
+        {
+            Imported = document["imported"] is JsonObject mark
+                ? new ImportMark(
+                    (string?)mark["source"]
+                        ?? throw new InvalidDataException(
+                            "An audit index mark has no source."
+                        ),
+                    (string?)mark["archive"]
+                        ?? throw new InvalidDataException(
+                            "An audit index mark has no archive."
+                        ),
+                    StoredInstant.FromEpochMilliseconds(
+                        (long?)mark["at"]
+                            ?? throw new InvalidDataException(
+                                "An audit index mark has no at."
+                            )
+                    )
+                )
+                : null,
+        };
     }
 
     // Newest first; the cursor and the one extra row that says there is a next

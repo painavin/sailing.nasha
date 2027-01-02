@@ -163,26 +163,35 @@ public sealed class InventoryExportImportFacts
                 new FakeConsole(true)
             );
             await SeedAsync(source.GetRequiredService<IInventoryStore>());
-            string archive = Path.Combine(root, "archive");
+            string archive = Path.Combine(root, "archive.sqlite");
             ExportHarness.Succeeded(
                 await source
                     .GetRequiredService<ExportCommand>()
-                    .RunAsync(null, archive, false, None)
+                    .RunAsync(
+                        ExportHarness.ExportOptionsFor(null, archive),
+                        None
+                    )
             );
             ExportHarness.Succeeded(
                 await source
                     .GetRequiredService<ArchiveVerifyCommand>()
-                    .RunAsync(archive, None)
+                    .RunAsync(ExportHarness.VerifyOptions(archive), None)
             );
-            JsonObject manifest = JsonNode
-                .Parse(
-                    File.ReadAllText(Path.Combine(archive, "manifest.json"))
-                )!
-                .AsObject();
-            Assert.Contains(
-                "\"spare\": 3",
-                manifest.ToJsonString().Replace("\":", "\": ")
-            );
+            Result<IArchiveReader> opened = await source
+                .GetRequiredService<IArchiveFiles>()
+                .OpenAsync(archive, None);
+            await using (IArchiveReader reader = opened.Value)
+            {
+                ArchiveFileManifest manifest = (
+                    await reader.ReadManifestAsync(None)
+                )!;
+                Assert.Equal(
+                    3,
+                    manifest.Parts.Documents!.Containers.Values.Sum(container =>
+                        container.Types.GetValueOrDefault("spare")
+                    )
+                );
+            }
 
             FakeConsole console = new(true);
             using ServiceProvider target = Build(
@@ -235,11 +244,14 @@ public sealed class InventoryExportImportFacts
                 new FakeConsole(true)
             );
             await SeedAsync(source.GetRequiredService<IInventoryStore>());
-            string archive = Path.Combine(root, "archive");
+            string archive = Path.Combine(root, "archive.sqlite");
             ExportHarness.Succeeded(
                 await source
                     .GetRequiredService<ExportCommand>()
-                    .RunAsync(null, archive, false, None)
+                    .RunAsync(
+                        ExportHarness.ExportOptionsFor(null, archive),
+                        None
+                    )
             );
             using ServiceProvider target = Build(
                 Path.Combine(root, "b"),

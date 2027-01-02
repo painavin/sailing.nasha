@@ -9,7 +9,7 @@
  *
  * Abstract
  *
- *      Registers the settings part and the people formats.
+ *      Registers the settings part.
  *
  * Author
  *
@@ -30,7 +30,6 @@ internal static class ExportExtrasServices
         services.AddTransient<SettingsTransfer>();
         services.AddTransient<IArchiveExporter, SettingsExporter>();
         services.AddTransient<IArchiveImporter, SettingsImporter>();
-        services.AddTransient<IArchiveExporter, PeopleExporter>();
         return services;
     }
 }

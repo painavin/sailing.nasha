@@ -5,11 +5,11 @@
  *
  * Reference
  *
- *      docs/architecture/export/export-and-backups.md section 11
+ *      docs/architecture/export/sqlite-archive.md section 6
  *
  * Abstract
  *
- *      The export and verify steps of one part of an archive, and what they are given.
+ *      The export step of one part of an archive, and what it is given.
  *
  * Author
  *
@@ -27,9 +27,12 @@ namespace NashaLib.Export;
 
 public sealed class ExportContext
 {
-    // The new archive folder (named ...-unfinished until the manifest is
-    // written).
-    public required string Folder { get; init; }
+    // The archive being written; null when the settings part is exported
+    // alone, to its own JSON file.
+    public IArchiveWriter? Archive { get; init; }
+
+    // The settings part alone: the file to write.
+    public string? SettingsPath { get; init; }
 
     public required string VesselId { get; init; }
 
@@ -49,23 +52,14 @@ public sealed class ExportContext
     public bool Template { get; init; }
 }
 
-public sealed class VerifyContext
-{
-    public required string Folder { get; init; }
-
-    public required ArchiveManifest Manifest { get; init; }
-
-    public required TextWriter Out { get; init; }
-}
-
 public sealed record PartVerifyResult(
     string Part,
     bool Ok,
     IReadOnlyList<string> Problems
 );
 
-// Writes one part into the archive folder and adds it to the manifest builder.
-// A failure is a Result error: the run stops and the folder stays unfinished.
+// Writes one part into the archive file and adds it to the manifest builder.
+// A failure is a Result error: the run stops and the file stays unfinished.
 public interface IArchiveExporter
 {
     string Name { get; }
@@ -73,12 +67,6 @@ public interface IArchiveExporter
     Task<Result> ExportAsync(
         ExportContext context,
         ArchiveManifestBuilder manifest,
-        CancellationToken cancellationToken
-    );
-
-    // Re-reads the part from the folder and checks it against the manifest.
-    Task<PartVerifyResult> VerifyAsync(
-        VerifyContext context,
         CancellationToken cancellationToken
     );
 }

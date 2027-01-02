@@ -44,7 +44,7 @@ internal static class ImportCommands
         Argument<string[]> target = new("target")
         {
             Description =
-                "[settings|documents|files] <path>: the archive folder, or the settings file with the settings part.",
+                "[settings|documents|files|audit] <path>: the archive file, or the settings file with the settings part.",
             Arity = new ArgumentArity(1, 2),
         };
         Option<bool> apply = new("--apply")
@@ -60,6 +60,11 @@ internal static class ImportCommands
             Description =
                 "Move the old people's work to the new ids in this map.",
         };
+        Option<string?> sourceName = new("--source-name")
+        {
+            Description =
+                "Names the source site for imported audit entries. Default: <exportedFrom>-<vessel>.",
+        };
         Option<bool> overwrite = new("--overwrite")
         {
             Description =
@@ -69,6 +74,7 @@ internal static class ImportCommands
         import.Options.Add(apply);
         import.Options.Add(asVessel);
         import.Options.Add(personMap);
+        import.Options.Add(sourceName);
         import.Options.Add(overwrite);
         cli.SetVerbAction<ImportCommand>(
             import,
@@ -80,6 +86,7 @@ internal static class ImportCommands
                         Apply = parse.GetValue(apply),
                         AsVessel = parse.GetValue(asVessel),
                         PersonMap = parse.GetValue(personMap),
+                        SourceName = parse.GetValue(sourceName),
                         Overwrite = parse.GetValue(overwrite),
                         Environment = parse.GetValue(cli.EnvOption),
                     },
@@ -88,9 +95,9 @@ internal static class ImportCommands
             writes: _ => true
         );
 
-        Argument<string> folder = new("folder")
+        Argument<string> file = new("file")
         {
-            Description = "The archive folder.",
+            Description = "The archive file.",
         };
         Option<string?> output = new("--out")
         {
@@ -102,14 +109,14 @@ internal static class ImportCommands
             "Match the archive's former people to the people who signed in here, by email, and write a map file."
         )
         {
-            folder,
+            file,
             output,
         };
         cli.SetVerbAction<PeopleMapCommand>(
             map,
             (command, parse, token) =>
                 command.RunAsync(
-                    parse.GetRequiredValue(folder),
+                    parse.GetRequiredValue(file),
                     parse.GetValue(output),
                     token
                 ),
@@ -149,6 +156,7 @@ internal sealed class ImportCommand(
         ArchivePartNames.Settings,
         ArchivePartNames.Documents,
         ArchivePartNames.Files,
+        ArchivePartNames.Audit,
     ];
 
     public async Task<Result> RunAsync(
@@ -162,17 +170,10 @@ internal sealed class ImportCommand(
 
         string? part = target.Count == 2 ? target[0] : null;
         string path = target[^1];
-        if (part == ArchivePartNames.People)
-        {
-            return Error.Validation(
-                "The people part is export only: it is never read back."
-            );
-        }
-
         if (part is not null && !_parts.Contains(part))
         {
             return Error.Validation(
-                $"\"{part}\" is not a part to import: use settings, documents or files, or no part for the whole archive."
+                $"\"{part}\" is not a part to import: use settings, documents, files or audit, or no part for the whole archive."
             );
         }
 
@@ -198,6 +199,7 @@ internal sealed class ImportCommand(
                 Overwrite = options.Overwrite,
                 AsVessel = options.AsVessel,
                 PersonMapPath = options.PersonMap,
+                SourceName = options.SourceName,
                 Actor = SettingsCommands.ActorFor(nasha.Value, guard.Value),
             },
             cancellationToken
@@ -206,69 +208,64 @@ internal sealed class ImportCommand(
 }
 
 internal sealed class PeopleMapCommand(
+    IArchiveFiles archiveFiles,
+    ArchiveVerifier verifier,
     IPeopleDirectory directory,
     INashaConsole console
 )
 {
     public async Task<Result> RunAsync(
-        string folder,
+        string file,
         string? output,
         CancellationToken cancellationToken
     )
     {
-        string path = CliPaths.Expand(folder);
-        if (!Directory.Exists(path))
+        string path = CliPaths.Expand(file);
+        if (!File.Exists(path))
         {
-            return Error.NotFound($"Archive folder not found: {path}");
+            return Error.NotFound($"Archive file not found: {path}");
         }
 
-        Result<ArchiveManifest> manifest = await ArchiveFiles.ReadManifestAsync(
+        Result<IArchiveReader> opened = await archiveFiles.OpenAsync(
             path,
             cancellationToken
         );
-        if (manifest.IsFailure)
+        if (opened.IsFailure)
         {
-            return manifest.Error;
+            return opened.Error;
+        }
+
+        await using IArchiveReader reader = opened.Value;
+        ArchiveVerification found = await verifier.VerifyAsync(
+            reader,
+            cancellationToken
+        );
+        if (found.Manifest is not { } manifest || found.Problems.Count > 0)
+        {
+            foreach (string problem in found.Problems)
+            {
+                await console.Out.WriteLineAsync($"  problem  {problem}");
+            }
+
+            return Error.Validation("The archive was refused.");
         }
 
         if (
-            !manifest.Value.Containers.TryGetValue(
-                "logbook",
-                out ManifestContainer? logbook
-            )
+            manifest.Parts.Documents?.Containers.ContainsKey(
+                StorageOptions.LogbookContainer
+            ) != true
         )
         {
             return Error.Validation("The archive has no logbook container.");
         }
 
-        List<PersonMapEntry> former = [];
-        await foreach (
-            ExportDocument document in ImportArchive.ReadDocumentsAsync(
-                path,
-                logbook,
-                cancellationToken
-            )
-        )
-        {
-            if (document.Type != "person")
-            {
-                continue;
-            }
-
-            JsonObject body = (JsonObject)JsonNode.Parse(document.Json)!;
-            former.Add(
-                new PersonMapEntry(
-                    (string?)body["objectId"] ?? document.Id,
-                    null,
-                    (string?)body["displayName"] ?? string.Empty,
-                    (string?)body["email"],
-                    PersonMapFormat.NotMatched
-                )
-            );
-        }
-
+        IReadOnlyList<PersonMapEntry> former = await ArchivePeople.ReadAsync(
+            reader,
+            manifest,
+            cancellationToken
+        );
         PersonMapFile map = PersonMapBuilder.Build(
-            manifest.Value.VesselId,
+            manifest.VesselId,
             former,
             await directory.ListAsync(cancellationToken)
         );
@@ -319,7 +316,7 @@ internal sealed class PeopleMapCommand(
             ? Path.Combine(
                 root,
                 NashaDataFolder.Name,
-                ArchiveFormat.ExportsFolderName,
+                ArchiveFileFormat.ExportsFolderName,
                 "people-map.json"
             )
             : null;

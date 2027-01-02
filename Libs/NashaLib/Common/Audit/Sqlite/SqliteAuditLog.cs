@@ -8,12 +8,17 @@
  *      docs/architecture/common/security.md section 1
  *      docs/architecture/tech-stack.md section 8
  *      docs/architecture/common/audit-search.md section 2
+ *      docs/architecture/export/sqlite-archive.md section 9.2
  *
  * Abstract
  *
  *      The audit log on Local's SQLite file: one row per entry, with its own
  *      entryId, under the same limits as BlobAuditLog. Searchable
- *      through the table's indexes. Append only by convention; unlike the write-once blob container nothing enforces it.
+ *      through the table's indexes. Append only by convention; unlike the
+ *      write-once blob container nothing enforces it. An entry imported from
+ *      another site's archive carries its ImportMark in the `imported` column
+ *      (NULL for the site's own); a Local file made before the column exists
+ *      must be deleted.
  *
  * Author
  *
@@ -196,8 +201,8 @@ internal sealed class SqliteAuditLog : IAuditLog, IAuditSearch
         return new AuditPage(records, AuditCursor.Encode(records[^1]));
     }
 
-    private const string SelectColumns =
-        "SELECT entry_id, at, actor, vessel_id, action, target_type, target_id, parent_id, changed_fields";
+    internal const string SelectColumns =
+        "SELECT entry_id, at, actor, vessel_id, action, target_type, target_id, parent_id, changed_fields, imported";
 
     private static string EpochText(DateTimeOffset at) =>
         StoredInstant
@@ -221,7 +226,7 @@ internal sealed class SqliteAuditLog : IAuditLog, IAuditSearch
         command.Parameters.AddWithValue(parameter, value);
     }
 
-    private static AuditRecord ReadRecord(SqliteDataReader reader) =>
+    internal static AuditRecord ReadRecord(SqliteDataReader reader) =>
         new(
             reader.GetString(0),
             new AuditEntry(
@@ -242,5 +247,13 @@ internal sealed class SqliteAuditLog : IAuditLog, IAuditSearch
             {
                 ParentId = reader.IsDBNull(7) ? null : reader.GetString(7),
             }
-        );
+        )
+        {
+            Imported = reader.IsDBNull(9)
+                ? null
+                : JsonSerializer.Deserialize<ImportMark>(
+                    reader.GetString(9),
+                    StorageJson.Options
+                ),
+        };
 }

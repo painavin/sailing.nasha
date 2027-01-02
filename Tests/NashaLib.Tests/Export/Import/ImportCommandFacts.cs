@@ -5,11 +5,11 @@
  *
  * Reference
  *
- *      docs/architecture/export/export-and-backups.md section 5
+ *      docs/architecture/export/sqlite-archive.md section 6
  *
  * Abstract
  *
- *      The import verb's arguments: the parts it takes, the people part it
+ *      The import verb's arguments: the parts it takes, the parts it
  *      refuses, and the warning for the Memory provider.
  *
  * Author
@@ -52,13 +52,13 @@ public sealed class ImportCommandFacts
         new() { Environment = NashaEnvironment.Local };
 
     [Fact]
-    public async Task The_people_part_is_export_only()
+    public async Task The_people_formats_are_no_part_to_import()
     {
         Result result = await Command(new ImportRig())
             .RunAsync(["people", "x"], Local(), CancellationToken.None);
 
         Assert.True(result.IsFailure);
-        Assert.Contains("export only", result.Error.Message);
+        Assert.Contains("\"people\" is not a part", result.Error.Message);
     }
 
     [Fact]
@@ -75,7 +75,7 @@ public sealed class ImportCommandFacts
     }
 
     [Fact]
-    public async Task A_folder_alone_imports_the_whole_archive_and_memory_warns()
+    public async Task A_file_alone_imports_the_whole_archive_and_memory_warns()
     {
         using ImportTestArchive archive = ImportTestArchive.Create(
             new Dictionary<string, string[]>
@@ -89,7 +89,7 @@ public sealed class ImportCommandFacts
         ImportRig rig = new();
 
         Result result = await Command(rig)
-            .RunAsync([archive.Folder], Local(), CancellationToken.None);
+            .RunAsync([archive.Path], Local(), CancellationToken.None);
 
         Assert.True(result.IsSuccess);
         Assert.Contains("Memory storage provider forgets", rig.Output);
@@ -111,8 +111,10 @@ public sealed class ImportCommandFacts
             }
         );
         ImportRig rig = new();
-        string output = Path.Combine(archive.Folder, "map.json");
+        string output = archive.Path + ".map.json";
         PeopleMapCommand command = new(
+            InMemoryArchiveFiles.Shared,
+            new ArchiveVerifier(),
             new FixedDirectory([
                 new PortalPerson("new-1", "Anna", [], "anna@example.org"),
             ]),
@@ -120,7 +122,7 @@ public sealed class ImportCommandFacts
         );
 
         Result result = await command.RunAsync(
-            archive.Folder,
+            archive.Path,
             output,
             CancellationToken.None
         );

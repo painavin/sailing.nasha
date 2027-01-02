@@ -5,12 +5,13 @@
  *
  * Reference
  *
- *      docs/architecture/export/export-and-backups.md section 5
+ *      docs/architecture/export/sqlite-archive.md section 6.1
  *
  * Abstract
  *
- *      "NashaApp verify <folder>": reads the folder only, re-hashes every
- *      part against the manifest and prints the census. No network.
+ *      "NashaApp verify <file>": opens the archive read-only, runs the
+ *      integrity check, recounts every table and prints the census. No
+ *      network.
  *
  * Author
  *
@@ -34,21 +35,24 @@ internal static class ArchiveVerifyCommands
     {
         ArgumentNullException.ThrowIfNull(cli);
 
-        Argument<string> folder = new("folder")
+        Argument<string> file = new("file")
         {
-            Description = "The export folder to check.",
+            Description = "The archive file to check.",
         };
         Command verify = new(
             "verify",
-            "Check an export folder against its manifest (no network)."
+            "Check an archive file: integrity check and counts against its manifest (no network)."
         )
         {
-            folder,
+            file,
         };
         cli.SetVerbAction<ArchiveVerifyCommand>(
             verify,
             (command, parse, token) =>
-                command.RunAsync(parse.GetValue(folder)!, token),
+                command.RunAsync(
+                    new VerifyCommandOptions { File = parse.GetValue(file)! },
+                    token
+                ),
             writes: _ => false
         );
         return verify;
@@ -56,101 +60,102 @@ internal static class ArchiveVerifyCommands
 }
 
 internal sealed class ArchiveVerifyCommand(
-    IEnumerable<IArchiveExporter> exporters,
+    IArchiveFiles archiveFiles,
+    ArchiveVerifier verifier,
     INashaConsole console
 )
 {
     public async Task<Result> RunAsync(
-        string folder,
+        VerifyCommandOptions options,
         CancellationToken cancellationToken
     )
     {
-        string path = CliPaths.Expand(folder);
-        if (!Directory.Exists(path))
+        ArgumentNullException.ThrowIfNull(options);
+
+        string path = CliPaths.Expand(options.File);
+        if (!File.Exists(path))
         {
-            return Error.NotFound($"{path} is not a folder.");
+            return Error.NotFound($"{path} is not a file.");
         }
 
-        Result<ArchiveManifest> read = await ArchiveFiles.ReadManifestAsync(
+        if (
+            path.EndsWith(
+                ArchiveFileFormat.UnfinishedSuffix,
+                StringComparison.Ordinal
+            )
+        )
+        {
+            return Error.Validation(
+                $"{path} is an unfinished export; it is refused."
+            );
+        }
+
+        Result<IArchiveReader> opened = await archiveFiles.OpenAsync(
             path,
             cancellationToken
         );
-        if (read.IsFailure)
+        if (opened.IsFailure)
         {
-            return read.Error;
+            return opened.Error;
         }
 
-        ArchiveManifest manifest = read.Value;
-        await console.Out.WriteLineAsync(
-            $"{ArchiveFormat.Format} version {manifest.Version}, vessel {manifest.VesselId}, exported from {manifest.ExportedFrom}, {manifest.FinishedAt:u}."
+        await using IArchiveReader reader = opened.Value;
+        ArchiveVerification found = await verifier.VerifyAsync(
+            reader,
+            cancellationToken
         );
-        VerifyContext context = new()
-        {
-            Folder = path,
-            Manifest = manifest,
-            Out = console.Out,
-        };
-        List<string> problems = [];
-        foreach (string name in ArchivePartNames.ExportOrder)
-        {
-            // A part that was not exported has nothing to check; people is
-            // always checked, for files the manifest does not list.
-            if (name != ArchivePartNames.People && !IsPresent(manifest, name))
-            {
-                continue;
-            }
-
-            IArchiveExporter? exporter = exporters.FirstOrDefault(found =>
-                found.Name == name
-            );
-            if (exporter is null)
-            {
-                if (IsPresent(manifest, name))
-                {
-                    problems.Add($"{name}: no checker is registered.");
-                }
-
-                continue;
-            }
-
-            PartVerifyResult result = await exporter.VerifyAsync(
-                context,
-                cancellationToken
-            );
-            problems.AddRange(
-                result.Problems.Select(problem => $"{result.Part}: {problem}")
-            );
-        }
-
-        foreach (string note in manifest.ChangedDuringExport)
+        if (found.Manifest is { } manifest)
         {
             await console.Out.WriteLineAsync(
-                $"changed during the export: {note}"
+                $"{manifest.Format} version {manifest.Version}, vessel {manifest.VesselId}, exported from {manifest.ExportedFrom}, {manifest.FinishedAt:u}."
+            );
+            foreach (string note in manifest.ChangedDuringExport)
+            {
+                await console.Out.WriteLineAsync(
+                    $"changed during the export: {note}"
+                );
+            }
+        }
+
+        ArchiveCounts counts = found.Counts;
+        foreach (
+            KeyValuePair<
+                string,
+                ArchiveContainerCount
+            > pair in counts.Documents.OrderBy(
+                pair => pair.Key,
+                StringComparer.Ordinal
+            )
+        )
+        {
+            await ArchiveCensus.WriteAsync(
+                console.Out,
+                pair.Key,
+                pair.Value.Count,
+                pair.Value.Types
             );
         }
 
-        if (problems.Count == 0)
+        await console.Out.WriteLineAsync(
+            $"  files: {counts.Files} files, {counts.FileBytes} bytes"
+        );
+        await console.Out.WriteLineAsync(
+            $"  settings: {counts.Settings}; audit entries: {counts.AuditEntries}"
+        );
+
+        if (found.Problems.Count == 0)
         {
             await console.Out.WriteLineAsync("0 problems.");
             return Result.Success();
         }
 
-        foreach (string problem in problems)
+        foreach (string problem in found.Problems)
         {
             await console.Out.WriteLineAsync($"problem  {problem}");
         }
 
         return Error.Validation(
-            $"The archive has {problems.Count} problem(s)."
+            $"The archive has {found.Problems.Count} problem(s)."
         );
     }
-
-    private static bool IsPresent(ArchiveManifest manifest, string part) =>
-        part switch
-        {
-            ArchivePartNames.Documents => manifest.Containers.Count > 0,
-            ArchivePartNames.Files => manifest.Files.Sha256.Length > 0,
-            ArchivePartNames.Settings => manifest.Settings is not null,
-            _ => manifest.People.Count > 0,
-        };
 }

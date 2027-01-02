@@ -29,9 +29,8 @@ namespace NashaLib.Export;
 
 public static class ArchiveJson
 {
-    // manifest.json and files-index.json: camelCase, ISO 8601 dates, 2-space
-    // indentation, LF, a trailing newline added by the writer. Never change
-    // it: two exports of unchanged data must be byte-identical.
+    // The manifest row and the people map: camelCase, ISO 8601 dates, 2-space
+    // indentation, LF, a trailing newline added by the writer.
     public static readonly JsonSerializerOptions Options = new(
         JsonSerializerDefaults.Web
     )

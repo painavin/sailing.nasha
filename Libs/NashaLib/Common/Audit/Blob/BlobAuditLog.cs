@@ -100,7 +100,12 @@ internal sealed partial class BlobAuditLog : IAuditLog
 
     // The entry id is fixed before the first attempt, so a line written twice
     // by a retry can be told apart from two edits.
-    public static byte[] LineFor(AuditEntry entry, string entryId)
+    // An imported entry's mark sits beside entryId, never inside the entry.
+    public static byte[] LineFor(
+        AuditEntry entry,
+        string entryId,
+        ImportMark? imported = null
+    )
     {
         JsonObject json = JsonSerializer
             .SerializeToNode(entry, StorageJson.Options)
@@ -109,6 +114,14 @@ internal sealed partial class BlobAuditLog : IAuditLog
                 "An audit entry serialised to nothing."
             );
         json.Insert(0, "entryId", entryId);
+        if (imported is not null)
+        {
+            json.Insert(
+                1,
+                "imported",
+                JsonSerializer.SerializeToNode(imported, StorageJson.Options)
+            );
+        }
 
         // Compact JSON escapes any newline inside a value, so one entry is
         // always exactly one line.
@@ -220,7 +233,7 @@ internal sealed partial class BlobAuditLog : IAuditLog
         string targetId
     );
 
-    private static async Task AppendToPartAsync(
+    internal static async Task AppendToPartAsync(
         AppendBlobClient blob,
         byte[] line,
         CancellationToken cancellationToken

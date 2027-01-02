@@ -232,6 +232,20 @@ public static class NashaStorageServices
                     .GetBlobContainerClient(StorageOptions.AuditContainer)
             )
         );
+        services.TryAddSingleton<IAuditImportedSource>(provider =>
+            (BlobAuditSource)provider.GetRequiredService<IAuditRecordSource>()
+        );
+        services.TryAddSingleton<IAuditImportTarget>(
+            provider => new BlobAuditImportTarget(
+                provider
+                    .GetRequiredService<BlobServiceClient>()
+                    .GetBlobContainerClient(StorageOptions.AuditContainer),
+                provider.GetRequiredService<IAuditIndex>(),
+                provider
+                    .GetRequiredService<ILoggerFactory>()
+                    .CreateLogger<BlobAuditImportTarget>()
+            )
+        );
         services.TryAddSingleton<IAuditLog>(provider => new BlobAuditLog(
             provider
                 .GetRequiredService<BlobServiceClient>()
@@ -450,6 +464,23 @@ public static class NashaStorageServices
         // Local searches the store the entries are written to.
         services.TryAddSingleton<IAuditSearch>(provider =>
             (IAuditSearch)provider.GetRequiredService<IAuditLog>()
+        );
+        // Import and export go to and from the same store.
+        services.TryAddSingleton<IAuditImportTarget>(provider =>
+            IsSqlite(provider)
+                ? (IAuditImportTarget)
+                    new SqliteAuditImportTarget(
+                        provider.GetRequiredService<SqliteDatabase>()
+                    )
+                : (InMemoryAuditLog)provider.GetRequiredService<IAuditLog>()
+        );
+        services.TryAddSingleton<IAuditRecordSource>(provider =>
+            IsSqlite(provider)
+                ? (IAuditRecordSource)
+                    new SqliteAuditSource(
+                        provider.GetRequiredService<SqliteDatabase>()
+                    )
+                : (InMemoryAuditLog)provider.GetRequiredService<IAuditLog>()
         );
         // A `secrets` table in the local database (development
         // only), else memory; and the last test alarm.

@@ -5,7 +5,7 @@
  *
  * Reference
  *
- *      docs/architecture/export/export-and-backups.md section 4.1
+ *      docs/architecture/export/sqlite-archive.md section 1
  *
  * Abstract
  *
@@ -61,7 +61,7 @@ public static class ExportCatalog
             CatalogStore.Blob,
             "audit",
             false,
-            "append-only log written only by the site's code; never exported or imported"
+            "append-only log written only by the site's code; exported as entries by the audit part, never as files"
         ),
         new(
             CatalogStore.Blob,

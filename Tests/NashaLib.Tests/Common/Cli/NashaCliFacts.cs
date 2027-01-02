@@ -500,6 +500,10 @@ public class NashaCliFacts
                 "--apply"
             )
         );
+        Assert.False(Writes("logbook", "reassign-people", "map.json"));
+        Assert.True(
+            Writes("logbook", "reassign-people", "map.json", "--apply")
+        );
         Assert.False(Writes("logbook", "clean-pending"));
         Assert.True(Writes("logbook", "clean-pending", "--apply"));
         Assert.False(Writes("version"));

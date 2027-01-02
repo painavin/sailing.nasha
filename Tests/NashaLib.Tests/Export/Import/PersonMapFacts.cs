@@ -5,7 +5,8 @@
  *
  * Reference
  *
- *      docs/architecture/export/export-and-backups.md sections 5.1 and 5.2
+ *      docs/architecture/export/sqlite-archive.md section 7.2
+ *      docs/architecture/export/sqlite-archive.md section 7.4
  *
  * Abstract
  *
@@ -100,7 +101,7 @@ public sealed class PersonMapFacts
             )!;
 
     [Fact]
-    public async Task The_map_moves_assignments_and_authors_and_retires_the_old_person()
+    public async Task The_map_moves_assignments_and_authors_and_keeps_the_old_person()
     {
         using ImportTestArchive archive = ImportTestArchive.Create(Documents());
         string map = WriteMap(
@@ -140,7 +141,7 @@ public sealed class PersonMapFacts
             );
             Assert.Equal("new-1", (string?)post["createdBy"]);
             Assert.Equal("new-3", (string?)post["updatedBy"]);
-            Assert.Null(
+            Assert.NotNull(
                 await rig.Targets["logbook"]
                     .FindAsync("nasha", "person:old-1", CancellationToken.None)
             );
@@ -209,7 +210,7 @@ public sealed class PersonMapFacts
     }
 
     [Fact]
-    public async Task A_person_holding_an_alarm_channel_is_kept_even_when_mapped()
+    public async Task A_mapped_person_keeps_their_own_document_alarm_channel_or_not()
     {
         using ImportTestArchive archive = ImportTestArchive.Create(Documents());
         string map = WriteMap("nasha", Entry("old-2", "new-2"));
@@ -352,6 +353,8 @@ public sealed class PersonMapFacts
         ImportRig plain = new();
         ArchiveImportRunner runner = new(
             plain.Importers,
+            InMemoryArchiveFiles.Shared,
+            new ArchiveVerifier(),
             plain.Audit,
             plain.Console,
             TimeProvider.System,
@@ -360,7 +363,7 @@ public sealed class PersonMapFacts
         try
         {
             Result result = await runner.RunAsync(
-                new ImportRequest(archive.Folder, NashaEnvironment.Local)
+                new ImportRequest(archive.Path, NashaEnvironment.Local)
                 {
                     Apply = true,
                     PersonMapPath = map,
@@ -395,6 +398,21 @@ public sealed class PersonMapFacts
         string? email,
         DateTimeOffset? leftAt = null
     ) => new(id, "Name", [], email, leftAt);
+
+    [Fact]
+    public void An_old_record_written_by_an_earlier_import_still_matches_a_new_sign_in()
+    {
+        PersonMapFile map = PersonMapBuilder.Build(
+            "nasha",
+            [Former("old-1", "anna@example.org")],
+            [
+                Here("old-1", "anna@example.org"),
+                Here("new-1", "anna@example.org"),
+            ]
+        );
+
+        Assert.Equal("new-1", Assert.Single(map.Entries).NewId);
+    }
 
     [Fact]
     public void A_former_person_matches_the_one_person_here_with_the_same_email()
@@ -484,5 +502,120 @@ public sealed class PersonMapFacts
         PersonMapEntry entry = Assert.Single(map.Entries);
         Assert.Equal("old-1", entry.OldId);
         Assert.Null(entry.NewId);
+    }
+
+    [Fact]
+    public async Task The_map_is_built_from_the_directory_with_a_reason_for_each_former_person()
+    {
+        PersonMapReport report = await PersonMapBuilder.BuildAsync(
+            "nasha",
+            [
+                Former("old-1", "anna@example.org"),
+                Former("old-2", null),
+                Former("old-3", "ben@example.org"),
+                Former("old-4", "cy@example.org"),
+                Former("old-5", "dee@example.org"),
+            ],
+            new FixedDirectory([
+                Here("new-1", "anna@example.org"),
+                Here("new-4", "cy@example.org"),
+                Here("new-5", "cy@example.org"),
+                Here("old-5", "dee@example.org"),
+            ]),
+            CancellationToken.None
+        );
+
+        MappedPerson matched = Assert.Single(report.Matched);
+        Assert.Equal("new-1", matched.NewShortId);
+        Assert.Equal(
+            [
+                FormerPersonReason.NoEmail,
+                FormerPersonReason.NotSignedInYet,
+                FormerPersonReason.Ambiguous,
+            ],
+            report.Former.Select(person => person.Reason)
+        );
+        Assert.Equal(1, report.AlreadyHere);
+    }
+
+    [Fact]
+    public void The_report_text_says_people_must_sign_in_first_and_names_the_reasons()
+    {
+        PersonMapFile map = PersonMapBuilder.Build(
+            "nasha",
+            [Former("old-1", "anna@example.org"), Former("old-2", null)],
+            [Here("new-1", "anna@example.org")]
+        );
+
+        string text = string.Join(
+            "\n",
+            PersonMapReport
+                .Create(
+                    map,
+                    [
+                        Former("old-1", "anna@example.org"),
+                        Former("old-2", null),
+                    ],
+                    [Here("new-1", "anna@example.org")]
+                )
+                .Lines()
+        );
+
+        Assert.Contains("must sign in to the target first", text);
+        Assert.Contains("matched  Name old-1 (old-1) -> Name (new-1)", text);
+        Assert.Contains("no email in the archive", text);
+    }
+
+    [Fact]
+    public async Task A_map_is_read_without_an_archive_vessel_for_reassign_people()
+    {
+        string path = WriteMap("nasha", Entry("old-1", "new-1"));
+        try
+        {
+            Result<PersonMapFile> any = await PersonMapRules.ReadAsync(
+                path,
+                null,
+                CancellationToken.None
+            );
+            Result<PersonMapFile> other = await PersonMapRules.ReadAsync(
+                path,
+                "sim",
+                CancellationToken.None
+            );
+
+            Assert.True(any.IsSuccess);
+            Assert.True(other.IsFailure);
+        }
+        finally
+        {
+            File.Delete(path);
+        }
+    }
+
+    [Fact]
+    public void Count_lists_the_documents_that_name_each_moved_person_by_type()
+    {
+        PersonMapRules rules = new(
+            new PersonMapFile(
+                PersonMapFormat.Format,
+                PersonMapFormat.Version,
+                "nasha",
+                [Entry("old-1", "new-1")]
+            )
+        );
+
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, int>> counts =
+            rules.Count(
+                new[] { Project, Task, Note, Post, Anna }.Select(json =>
+                    (JsonObject)JsonNode.Parse(json)!
+                )
+            );
+
+        IReadOnlyDictionary<string, int> byType = counts["old-1"];
+        Assert.Equal(1, byType["project"]);
+        Assert.Equal(1, byType["task"]);
+        Assert.Equal(1, byType["note"]);
+        Assert.Equal(1, byType["post"]);
+        Assert.False(byType.ContainsKey("person"));
     }
 }

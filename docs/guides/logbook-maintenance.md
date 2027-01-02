@@ -1,6 +1,6 @@
 # Logbook maintenance verbs
 
-> Last updated: 2027-01-01 (clean-pending also removes stale Pending uploads on inventory items). Earlier: 2026-12-31 (the guide is now only the `logbook` verbs `carry-over-costs`, `migrate-statuses`, `verify`, `clean-pending`, `reassign-person`, `retire-person` and `people`, each with its own section).
+> Last updated: 2027-01-02 (`reassign-people` added). Earlier: 2027-01-01 (clean-pending also removes stale Pending uploads on inventory items). Earlier: 2026-12-31 (the guide is now only the `logbook` verbs `carry-over-costs`, `migrate-statuses`, `verify`, `clean-pending`, `reassign-person`, `retire-person` and `people`, each with its own section).
 > Part of project tracking ([architecture §8](../architecture/logbook/logbook.md)).
 > Code: `Libs/NashaLib/Logbook/Commands/`.
 
@@ -226,6 +226,27 @@ NashaApp logbook reassign-person --from <old email|id> --to <keeper email|id> --
 
 Locally, try it on a copy of the database (`$env:Nasha__Storage__Provider = 'Sqlite'`, `$env:Nasha__Storage__SqlitePath = '<copy>'`, `--env local`).
 Delete this section and the verb once the old account is gone and nobody else needs merging.
+
+## Moving former people to their new ids (`logbook reassign-people`)
+
+After an import into another site, people sign in weeks later, or a match was wrong.
+The bulk form of `--merge`, driven by the people map ([archive design, section 7.4](../architecture/export/sqlite-archive.md#74-nashaapp-logbook-reassign-people-map-file)).
+Code: `Libs/NashaLib/Logbook/Commands/ReassignPeopleCommand.cs`, `Libs/NashaLib/Export/Import/PersonMapRules.cs`.
+
+```bash
+NashaApp logbook reassign-people <map-file> [--apply] [--env local|test|prod]
+```
+
+- The map is the `nasha-person-map` file from `import people-map` (or the import's report), read and corrected by you.
+  A map of another format or version is refused; an entry with no new id is skipped and listed.
+- Checks before anything is written: an old id listed twice, a chain or a swap, a new id that is no person at this site.
+- Moves `assignedTo`, `createdBy` and `updatedBy` (also in a `stamp`) on **every** vessel; updated times never change.
+  **Keeps every old person record**, so names stay readable; it deletes nothing, creates no Entra account and changes no role or alert list.
+  `reassign-person --merge` is unchanged and still deletes the old record.
+- Dry run by default: per person, how many documents of which types.
+  `--apply` needs `prod` typed on `--env prod`.
+- Safe to run twice: the second run finds nothing to move.
+  One `person.reassign` audit entry per run, counts only; audit entries already written are immutable and keep the old ids.
 
 ## Retiring a person (`logbook retire-person` and `logbook people`)
 

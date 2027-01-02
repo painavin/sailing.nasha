@@ -5,13 +5,13 @@
  *
  * Reference
  *
- *      docs/architecture/export/export-and-backups.md section 5
+ *      docs/architecture/export/sqlite-archive.md section 6
  *      docs/architecture/export/export-and-backups.md section 7
  *
  * Abstract
  *
- *      "NashaApp export [part]": writes the archive folder, or one part of
- *      it, with the manifest last. Prod needs the typed word and the owner
+ *      "NashaApp export [part]": writes the archive file, or one part of
+ *      it, with the manifest row last. Prod needs the typed word and the owner
  *      sign-in, as for every sensitive read.
  *
  * Author
@@ -42,14 +42,14 @@ internal static class ExportCommands
         Argument<string?> part = new("part")
         {
             Description =
-                "documents, files, settings or people. Omit it for the whole archive.",
+                "settings, documents, files or audit. Omit it for the whole archive.",
             Arity = ArgumentArity.ZeroOrOne,
         };
         part.AcceptOnlyFromAmong(ArchivePartNames.ExportOrder.ToArray());
         Option<string?> output = new("--out")
         {
             Description =
-                "Where to write it: a new folder (a file for settings). Default: <repo>/.nasha-data/exports/, which is git-ignored.",
+                "Where to write it: a new .sqlite file (a JSON file for settings). Default: <repo>/.nasha-data/exports/, which is git-ignored.",
         };
         Option<bool> template = new("--template")
         {
@@ -59,7 +59,7 @@ internal static class ExportCommands
 
         Command export = new(
             "export",
-            "Write the data we create or receive to an archive folder (it holds personal data)."
+            "Write the data we create or receive to one SQLite archive file (it holds personal data)."
         )
         {
             part,
@@ -72,9 +72,13 @@ internal static class ExportCommands
             export,
             (command, parse, token) =>
                 command.RunAsync(
-                    parse.GetValue(part),
-                    parse.GetValue(output),
-                    parse.GetValue(template),
+                    new ExportCommandOptions
+                    {
+                        Part = parse.GetValue(part),
+                        Out = parse.GetValue(output),
+                        Template = parse.GetValue(template),
+                        Environment = parse.GetValue(cli.EnvOption),
+                    },
                     token
                 ),
             writes: _ => true
@@ -84,6 +88,7 @@ internal static class ExportCommands
 }
 
 internal sealed class ExportCommand(
+    IArchiveFiles archiveFiles,
     IEnumerable<IArchiveExporter> exporters,
     IExportContainerDiscovery discovery,
     IAuditLog auditLog,
@@ -94,40 +99,23 @@ internal sealed class ExportCommand(
     IOptions<StorageOptions> storage
 )
 {
-    public const string ReadmeText = """
-        SV Nasha export. THIS FOLDER IS SENSITIVE.
-
-        It holds exact positions and tracks, privacy zones, the people list with
-        email addresses, crew records, journal text and money. It is for the
-        Owner only.
-
-        - Never commit it, never upload it to a public place.
-        - Keep it on an encrypted disk.
-
-        What is here: manifest.json (counts and a SHA-256 of every part),
-        data/ (one JSON document per line), files/ (the original files),
-        settings.json, and people/ (readable copies; they are never imported).
-
-        Check it without any network:   NashaApp verify <this folder>
-        Restore it:                     NashaApp import <this folder>
-        """;
-
     public async Task<Result> RunAsync(
-        string? part,
-        string? output,
-        bool template,
+        ExportCommandOptions options,
         CancellationToken cancellationToken
     )
     {
-        if (template && part != ArchivePartNames.Settings)
+        ArgumentNullException.ThrowIfNull(options);
+
+        string? part = options.Part;
+        if (options.Template && part != ArchivePartNames.Settings)
         {
             return Error.Validation(
                 "--template is for settings only: NashaApp export settings --template."
             );
         }
 
-        NashaEnvironment environment = nasha.Value.Environment;
-        string vesselId = ArchiveFormat.DefaultVessel;
+        NashaEnvironment environment = options.Environment;
+        string vesselId = ArchiveFileFormat.DefaultVessel;
         DateTimeOffset startedAt = clock.GetUtcNow();
         string actor = SettingsCommands.ActorFor(nasha.Value, guard.Value);
 
@@ -167,7 +155,7 @@ internal sealed class ExportCommand(
 
         Result<string> target = ResolveTarget(
             part,
-            output,
+            options.Out,
             environment,
             startedAt,
             vesselId
@@ -177,82 +165,154 @@ internal sealed class ExportCommand(
             return target.Error;
         }
 
-        bool singleFile = part == ArchivePartNames.Settings;
-        string finalPath = target.Value;
-        string workPath = singleFile
-            ? finalPath
-            : finalPath + ArchiveFormat.UnfinishedSuffix;
-        Result prepared = Prepare(singleFile, finalPath, workPath);
-        if (prepared.IsFailure)
+        return part == ArchivePartNames.Settings
+            ? await ExportSettingsFileAsync(
+                options,
+                target.Value,
+                actor,
+                cancellationToken
+            )
+            : await ExportArchiveAsync(
+                options,
+                target.Value,
+                vesselId,
+                startedAt,
+                actor,
+                cancellationToken
+            );
+    }
+
+    // The settings part alone is the small JSON file a person edits.
+    private async Task<Result> ExportSettingsFileAsync(
+        ExportCommandOptions options,
+        string path,
+        string actor,
+        CancellationToken cancellationToken
+    )
+    {
+        if (Directory.Exists(path))
         {
-            return prepared.Error;
+            return Error.Validation($"{path} is a folder; name a file.");
         }
 
+        if (Path.GetDirectoryName(path) is { Length: > 0 } parent)
+        {
+            Directory.CreateDirectory(parent);
+        }
+
+        ExportContext context = new()
+        {
+            SettingsPath = path,
+            VesselId = ArchiveFileFormat.DefaultVessel,
+            Environment = options.Environment,
+            Clock = clock,
+            Actor = actor,
+            Out = console.Out,
+            OnlyPart = ArchivePartNames.Settings,
+            Template = options.Template,
+        };
+        Result ran = await RunPartsAsync(
+            ArchivePartNames.Settings,
+            context,
+            new ArchiveManifestBuilder(
+                context.VesselId,
+                string.Empty,
+                string.Empty,
+                clock.GetUtcNow()
+            ),
+            cancellationToken
+        );
+        if (ran.IsFailure)
+        {
+            await console.Out.WriteLineAsync(
+                $"The export stopped; {path} may be incomplete."
+            );
+            return ran;
+        }
+
+        await console.Out.WriteLineAsync($"Wrote {path}");
+        return Result.Success();
+    }
+
+    private async Task<Result> ExportArchiveAsync(
+        ExportCommandOptions options,
+        string path,
+        string vesselId,
+        DateTimeOffset startedAt,
+        string actor,
+        CancellationToken cancellationToken
+    )
+    {
+        Result<IArchiveWriter> created = await archiveFiles.CreateAsync(
+            path,
+            cancellationToken
+        );
+        if (created.IsFailure)
+        {
+            return created.Error;
+        }
+
+        await using IArchiveWriter writer = created.Value;
         ArchiveManifestBuilder manifest = new(
             vesselId,
-            environment.ToString().ToLowerInvariant(),
+            options.Environment.ToString().ToLowerInvariant(),
+            Guid.NewGuid().ToString(),
             startedAt
         );
         ExportContext context = new()
         {
-            Folder = workPath,
+            Archive = writer,
             VesselId = vesselId,
-            Environment = environment,
+            Environment = options.Environment,
             Clock = clock,
             Actor = actor,
             Out = console.Out,
-            OnlyPart = part,
-            Template = template,
+            OnlyPart = options.Part,
         };
-
         Result ran = await RunPartsAsync(
-            part,
+            options.Part,
             context,
             manifest,
             cancellationToken
         );
         if (ran.IsFailure)
         {
-            await console.Out.WriteLineAsync(StoppedText(singleFile, workPath));
+            await console.Out.WriteLineAsync(StoppedText(writer.Path));
             return ran;
         }
 
-        ArchiveManifest built = manifest.Build(clock.GetUtcNow());
-        if (!singleFile)
+        ArchiveFileManifest built = manifest.Build(clock.GetUtcNow());
+        Result<string> sealedPath = await writer.SealAsync(
+            built,
+            cancellationToken
+        );
+        if (sealedPath.IsFailure)
         {
-            await ArchiveFiles.WriteManifestAsync(
-                workPath,
-                built,
-                cancellationToken
-            );
-            ArchiveFiles.LockDown(workPath);
-            if (Directory.Exists(finalPath))
-            {
-                Directory.Delete(finalPath);
-            }
-
-            Directory.Move(workPath, finalPath);
+            await console.Out.WriteLineAsync(StoppedText(writer.Path));
+            return sealedPath.Error;
         }
 
         await auditLog.AppendAsync(
-            AuditEntryOf(built, part, finalPath, actor, clock.GetUtcNow()),
+            AuditEntryOf(
+                built,
+                options.Part,
+                sealedPath.Value,
+                actor,
+                clock.GetUtcNow()
+            ),
             cancellationToken
         );
-        await console.Out.WriteLineAsync($"Wrote {finalPath}");
-        if (!singleFile)
+        await console.Out.WriteLineAsync($"Wrote {sealedPath.Value}");
+        foreach (string note in built.ChangedDuringExport)
         {
-            foreach (string note in built.ChangedDuringExport)
-            {
-                await console.Out.WriteLineAsync(
-                    $"changed during the export: {note}"
-                );
-            }
-
             await console.Out.WriteLineAsync(
-                "The archive holds personal data: keep it in .nasha-data/ (git-ignored) or on an encrypted disk, and never publish it."
+                $"changed during the export: {note}"
             );
         }
 
+        await console.Out.WriteLineAsync(
+            "The archive holds personal data: keep it in .nasha-data/ (git-ignored) or on an encrypted disk, and never publish it."
+        );
         return Result.Success();
     }
 
@@ -284,15 +344,6 @@ internal sealed class ExportCommand(
 
         try
         {
-            if (part != ArchivePartNames.Settings)
-            {
-                await ArchiveFiles.WriteTextAsync(
-                    Path.Combine(context.Folder, ArchiveFormat.ReadmeFile),
-                    ReadmeText.Replace("\r\n", "\n") + "\n",
-                    cancellationToken
-                );
-            }
-
             foreach (IArchiveExporter exporter in chosen)
             {
                 await console.Out.WriteLineAsync(
@@ -313,7 +364,7 @@ internal sealed class ExportCommand(
             when (exception is not OperationCanceledException)
         {
             await console.Out.WriteLineAsync(
-                StoppedText(part == ArchivePartNames.Settings, context.Folder)
+                StoppedText(context.Archive?.Path ?? context.SettingsPath!)
             );
             await console.Error.WriteLineAsync(exception.Message);
             throw;
@@ -322,10 +373,8 @@ internal sealed class ExportCommand(
         return Result.Success();
     }
 
-    private static string StoppedText(bool singleFile, string path) =>
-        singleFile
-            ? $"The export stopped; {path} may be incomplete."
-            : $"The export stopped. The folder is left as {path}; it has no manifest, so verify and import refuse it.";
+    private static string StoppedText(string path) =>
+        $"The export stopped. The file is left as {path}; it has no manifest row, so verify and import refuse it.";
 
     private static Result<string> ResolveTarget(
         string? part,
@@ -355,7 +404,7 @@ internal sealed class ExportCommand(
         if (root is null)
         {
             return Error.Validation(
-                "Can't find the repository to place the default folder in; pass --out."
+                "Can't find the repository to place the default file in; pass --out."
             );
         }
 
@@ -366,60 +415,14 @@ internal sealed class ExportCommand(
         return Path.Combine(
             root,
             NashaDataFolder.Name,
-            ArchiveFormat.ExportsFolderName,
-            $"nasha-export-{vesselId}-{stamp}"
+            ArchiveFileFormat.ExportsFolderName,
+            $"nasha-export-{vesselId}-{stamp}{ArchiveFileFormat.FileExtension}"
         );
     }
 
-    // A folder is never written into when it already holds anything.
-    private static Result Prepare(
-        bool singleFile,
-        string finalPath,
-        string workPath
-    )
-    {
-        if (singleFile)
-        {
-            if (Directory.Exists(finalPath))
-            {
-                return Error.Validation(
-                    $"{finalPath} is a folder; name a file."
-                );
-            }
-
-            if (Path.GetDirectoryName(finalPath) is { Length: > 0 } parent)
-            {
-                ArchiveFiles.CreateFolder(parent);
-            }
-
-            return Result.Success();
-        }
-
-        if (File.Exists(finalPath) || IsNotEmpty(finalPath))
-        {
-            return Error.Validation(
-                $"{finalPath} already exists and is not empty; choose a new folder."
-            );
-        }
-
-        if (File.Exists(workPath) || Directory.Exists(workPath))
-        {
-            return Error.Validation(
-                $"{workPath} is left from an export that failed; delete it first."
-            );
-        }
-
-        ArchiveFiles.CreateFolder(workPath);
-        return Result.Success();
-    }
-
-    private static bool IsNotEmpty(string folder) =>
-        Directory.Exists(folder)
-        && Directory.EnumerateFileSystemEntries(folder).Any();
-
     // Names and counts only, never content.
     private static AuditEntry AuditEntryOf(
-        ArchiveManifest manifest,
+        ArchiveFileManifest manifest,
         string? part,
         string path,
         string actor,
@@ -432,16 +435,30 @@ internal sealed class ExportCommand(
             $"exportedFrom={manifest.ExportedFrom}",
         ];
         foreach (
-            KeyValuePair<string, ManifestContainer> pair in manifest.Containers
+            KeyValuePair<string, ArchiveContainerCount> pair in manifest
+                .Parts
+                .Documents
+                ?.Containers
+                ?? new Dictionary<string, ArchiveContainerCount>()
         )
         {
             fields.Add($"{pair.Key}={pair.Value.Count}");
         }
 
-        if (manifest.Files.Sha256.Length > 0)
+        if (manifest.Parts.Files is { } files)
         {
-            fields.Add($"files={manifest.Files.Count}");
-            fields.Add($"bytes={manifest.Files.Bytes}");
+            fields.Add($"files={files.Count}");
+            fields.Add($"bytes={files.Bytes}");
+        }
+
+        if (manifest.Parts.Settings is { } settings)
+        {
+            fields.Add($"settings={settings.Count}");
+        }
+
+        if (manifest.Parts.Audit is { } audit)
+        {
+            fields.Add($"audit={audit.Count}");
         }
 
         if (manifest.ChangedDuringExport.Count > 0)
@@ -451,9 +468,7 @@ internal sealed class ExportCommand(
             );
         }
 
-        string target = Path.GetFileName(
-            path.TrimEnd(Path.DirectorySeparatorChar)
-        );
+        string target = Path.GetFileName(path);
         return new AuditEntry(
             at,
             actor,

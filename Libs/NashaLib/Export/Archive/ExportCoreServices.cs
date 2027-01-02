@@ -40,6 +40,13 @@ internal static class ExportCoreServices
         services.AddTransient<ArchiveVerifyCommand>();
         services.AddSingleton<IArchiveExporter, DocumentsExporter>();
         services.AddSingleton<IArchiveExporter, FilesExporter>();
+        services.AddSingleton<IArchiveExporter>(
+            provider => new AuditPartExporter(
+                new Lazy<IAuditRecordSource>(() =>
+                    provider.GetRequiredService<IAuditRecordSource>()
+                )
+            )
+        );
         services.AddSingleton(provider => new RequestUnitPacer(
             provider.GetRequiredService<TimeProvider>()
         ));

@@ -196,30 +196,48 @@ public sealed class SettingsImporter(SettingsTransfer transfer)
         Result<(ParsedSettingsFile File, SettingsImportPlan Plan)>
     > ReadPlanAsync(ImportContext context, CancellationToken cancellationToken)
     {
-        string path = Path.GetFullPath(
-            context.OnlyPart == Name
-                ? context.Folder
-                : Path.Combine(context.Folder, ArchiveFormat.SettingsFile)
-        );
-        FileInfo file = new(path);
-        if (!file.Exists)
+        ParsedSettingsFile parsed;
+        if (context.Archive is null)
         {
-            return Error.NotFound("The settings file does not exist.");
-        }
+            string path = Path.GetFullPath(
+                context.SettingsPath
+                    ?? throw new InvalidOperationException(
+                        "The settings part needs a file or an archive."
+                    )
+            );
+            FileInfo file = new(path);
+            if (!file.Exists)
+            {
+                return Error.NotFound("The settings file does not exist.");
+            }
 
-        if (file.Length > SettingsFile.MaxImportBytes)
-        {
-            return Error.Validation(
-                $"The file is larger than {SettingsFile.MaxImportBytes / 1024} KiB; it was not read."
+            if (file.Length > SettingsFile.MaxImportBytes)
+            {
+                return Error.Validation(
+                    $"The file is larger than {SettingsFile.MaxImportBytes / 1024} KiB; it was not read."
+                );
+            }
+
+            parsed = transfer.Parse(
+                await File.ReadAllBytesAsync(path, cancellationToken)
             );
         }
+        else
+        {
+            List<ArchiveSettingRow> rows = [];
+            await foreach (
+                ArchiveSettingRow row in context.Archive.ReadSettingsAsync(
+                    cancellationToken
+                )
+            )
+            {
+                rows.Add(row);
+            }
 
-        ParsedSettingsFile parsed = MapRecipients(
-            transfer.Parse(
-                await File.ReadAllBytesAsync(path, cancellationToken)
-            ),
-            context.PersonMap
-        );
+            parsed = transfer.FromRows(rows, context.Manifest.ExportedFrom);
+        }
+
+        parsed = MapRecipients(parsed, context.PersonMap);
         Result<SettingsImportPlan> planned = await transfer.PlanAsync(
             parsed,
             cancellationToken

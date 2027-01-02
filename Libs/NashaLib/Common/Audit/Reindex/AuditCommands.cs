@@ -66,7 +66,7 @@ internal sealed class AuditReindexCommand(
         };
         Command verb = new(
             VerbName,
-            "Write the audit search index from the audit blobs (dry run unless --apply)."
+            "Write the audit search index from the audit blobs (own and imported) (dry run unless --apply)."
         )
         {
             apply,
@@ -107,7 +107,8 @@ internal sealed class AuditReindexCommand(
 
         AuditReindexReport report = await new AuditReindexer(
             source,
-            index
+            index,
+            services.GetService<IAuditImportedSource>()
         ).RunAsync(vesselId, apply, cancellationToken);
         await console.Out.WriteLineAsync(
             apply ? "Audit reindex" : "Dry run summary"
@@ -116,6 +117,12 @@ internal sealed class AuditReindexCommand(
             string.Create(
                 CultureInfo.InvariantCulture,
                 $"  Entries read from the blobs: {report.Read}, distinct: {report.Distinct}"
+            )
+        );
+        await console.Out.WriteLineAsync(
+            string.Create(
+                CultureInfo.InvariantCulture,
+                $"  Imported entries read from the blobs: {report.ImportedRead}, distinct: {report.ImportedDistinct}"
             )
         );
         await console.Out.WriteLineAsync(

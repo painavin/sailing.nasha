@@ -353,10 +353,9 @@ public class InventoryMediaCleanupFacts
         string name = M.BlobOf(M.SpareId, M.ReadyId);
         harness.Blobs.Add("media", name, [1, 2, 3], "image/jpeg");
 
-        string folder = await harness.ExportAllAsync();
+        string path = await harness.ExportAllAsync();
 
-        string path = Path.Combine(folder, "files/media", name);
-        Assert.True(File.Exists(path));
-        Assert.Equal([1, 2, 3], await File.ReadAllBytesAsync(path));
+        FakeArchive archive = harness.Files.Archives[Path.GetFullPath(path)];
+        Assert.Equal([1, 2, 3], archive.Files[("media", name)].Bytes);
     }
 }

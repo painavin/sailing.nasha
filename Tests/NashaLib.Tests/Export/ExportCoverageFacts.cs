@@ -98,7 +98,14 @@ public sealed class ExportCoverageFacts
 
         Result result = await harness
             .ExportCommand()
-            .RunAsync("settings", harness.Out("settings.json"), false, None);
+            .RunAsync(
+                new ExportCommandOptions
+                {
+                    Part = "settings",
+                    Out = harness.Out("settings.json"),
+                },
+                None
+            );
 
         ExportHarness.Succeeded(result);
     }
@@ -143,11 +150,12 @@ public sealed class ExportCoverageFacts
         harness.Sources["logbook"].OnRead = _ =>
             harness.Doc("logbook", "b", "task");
 
-        string folder = await harness.ExportAllAsync();
+        string path = await harness.ExportAllAsync();
 
-        ArchiveManifest manifest = (
-            await ArchiveFiles.ReadManifestAsync(folder, None)
-        ).Value;
+        ArchiveFileManifest manifest = harness
+            .Files
+            .Archives[Path.GetFullPath(path)]
+            .Manifest!;
         Assert.Equal(
             ["logbook: 1 documents before the export, 2 after, 2 read"],
             manifest.ChangedDuringExport
@@ -168,14 +176,17 @@ public sealed class ExportCoverageFacts
         ArchiveManifestBuilder builder = new(
             "nasha",
             "local",
+            "archive-id",
             ExportHarness.Start
         );
-        Directory.CreateDirectory(harness.Out("f"));
+        await using IArchiveWriter writer = (
+            await harness.Files.CreateAsync(harness.ArchivePath("f"), None)
+        ).Value;
 
         Result result = await exporter.ExportAsync(
             new ExportContext
             {
-                Folder = harness.Out("f"),
+                Archive = writer,
                 VesselId = "nasha",
                 Environment = NashaEnvironment.Local,
                 Clock = harness.Clock,
@@ -187,8 +198,8 @@ public sealed class ExportCoverageFacts
         );
 
         ExportHarness.Succeeded(result);
-        ArchiveManifest manifest = builder.Build(ExportHarness.Start);
-        Assert.Equal(1, manifest.Files.Count);
+        ArchiveFileManifest manifest = builder.Build(ExportHarness.Start);
+        Assert.Equal(1, manifest.Parts.Files!.Count);
         Assert.Equal(
             [
                 "media/nasha/posts/aaaaaaaa/two was added during the export and is not in this archive",
@@ -207,14 +218,17 @@ public sealed class ExportCoverageFacts
         ArchiveManifestBuilder builder = new(
             "nasha",
             "local",
+            "archive-id",
             ExportHarness.Start
         );
-        Directory.CreateDirectory(harness.Out("f"));
+        await using IArchiveWriter writer = (
+            await harness.Files.CreateAsync(harness.ArchivePath("f"), None)
+        ).Value;
 
         await exporter.ExportAsync(
             new ExportContext
             {
-                Folder = harness.Out("f"),
+                Archive = writer,
                 VesselId = "nasha",
                 Environment = NashaEnvironment.Local,
                 Clock = harness.Clock,
@@ -225,15 +239,13 @@ public sealed class ExportCoverageFacts
             None
         );
 
-        ArchiveManifest manifest = builder.Build(ExportHarness.Start);
-        Assert.Equal(0, manifest.Files.Count);
+        ArchiveFileManifest manifest = builder.Build(ExportHarness.Start);
+        Assert.Equal(0, manifest.Parts.Files!.Count);
         Assert.Contains(
             "media/nasha/posts/aaaaaaaa/one was removed during the export",
             manifest.ChangedDuringExport
         );
-        Assert.False(
-            File.Exists(harness.Out("f/files/media/nasha/posts/aaaaaaaa/one"))
-        );
+        Assert.Empty(harness.Files.Unfinished!.Files);
     }
 
     [Theory]

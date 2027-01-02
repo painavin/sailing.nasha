@@ -43,11 +43,16 @@ public sealed class ImportRequest(string path, NashaEnvironment environment)
 
     public string? PersonMapPath { get; init; }
 
+    // --source-name; null means <exportedFrom>-<vessel>.
+    public string? SourceName { get; init; }
+
     public required string Actor { get; init; }
 }
 
 public sealed class ArchiveImportRunner(
     IEnumerable<IArchiveImporter> importers,
+    IArchiveFiles archiveFiles,
+    ArchiveVerifier verifier,
     IAuditLog auditLog,
     INashaConsole console,
     TimeProvider clock,
@@ -56,7 +61,7 @@ public sealed class ArchiveImportRunner(
 {
     public const string ConfirmationWord = "yes";
 
-    private const int HashPrefixLength = 16;
+    private const int ArchiveIdPrefixLength = 16;
 
     public async Task<Result> RunAsync(
         ImportRequest request,
@@ -77,15 +82,15 @@ public sealed class ArchiveImportRunner(
         }
 
         ImportContext context = prepared.Value;
+        await using IAsyncDisposable? archive = context.Archive;
         List<IArchiveImporter> chosen = [];
         foreach (string part in ArchivePartNames.ImportOrder)
         {
             if (
                 (request.Part is not null && request.Part != part)
                 || (
-                    part == ArchivePartNames.Settings
-                    && request.Part is null
-                    && context.Manifest.Settings is null
+                    request.Part is null
+                    && !HasPart(context.Manifest.Parts, part)
                 )
             )
             {
@@ -105,7 +110,7 @@ public sealed class ArchiveImportRunner(
             chosen.Add(importer);
         }
 
-        int[] totals = new int[2];
+        int[] totals = new int[3];
         Result refused = await PlanAsync(
             context,
             chosen,
@@ -119,6 +124,14 @@ public sealed class ArchiveImportRunner(
 
         if (!request.Apply)
         {
+            if (context.OnlyPart != ArchivePartNames.Settings)
+            {
+                foreach (string line in ImportReminders.Lines)
+                {
+                    await console.Out.WriteLineAsync(line);
+                }
+            }
+
             await console.Out.WriteLineAsync(
                 "Dry run: nothing was written. Add --apply to write."
             );
@@ -162,7 +175,27 @@ public sealed class ArchiveImportRunner(
                     await console.Out.WriteLineAsync($"  note: {note}");
                 }
 
-                changed.Add($"{importer.Name}.written={outcome.Value.Written}");
+                string written = $"{importer.Name}.written";
+                if (!outcome.Value.Counts.ContainsKey(written))
+                {
+                    changed.Add($"{written}={outcome.Value.Written}");
+                }
+
+                foreach (
+                    KeyValuePair<string, int> count in outcome.Value.Counts
+                )
+                {
+                    changed.Add($"{count.Key}={count.Value}");
+                }
+
+                if (outcome.Value.Failure is { } failure)
+                {
+                    await console.Out.WriteLineAsync(
+                        $"Stopped in {importer.Name}: {failure.Message}"
+                    );
+                    return failure;
+                }
+
                 stoppedIn = null;
             }
         }
@@ -198,7 +231,8 @@ public sealed class ArchiveImportRunner(
         }
 
         DateTimeOffset now = clock.GetUtcNow();
-        ArchiveManifest manifest;
+        ArchiveFileManifest manifest;
+        IArchiveReader? reader = null;
         if (request.Part == ArchivePartNames.Settings)
         {
             if (!File.Exists(path))
@@ -206,64 +240,61 @@ public sealed class ArchiveImportRunner(
                 return Error.NotFound($"File not found: {path}");
             }
 
-            manifest = new ArchiveManifest(
-                ArchiveFormat.Format,
-                ArchiveFormat.Version,
-                request.AsVessel ?? ArchiveFormat.DefaultVessel,
-                request.Environment.ToString().ToLowerInvariant(),
-                now,
-                now,
-                new Dictionary<string, ManifestContainer>(),
-                new ManifestFiles(
-                    0,
-                    0,
-                    ArchiveFormat.FilesIndexFile,
-                    string.Empty
-                ),
-                null,
-                new Dictionary<string, ManifestFile>(),
-                []
-            );
+            manifest = new ArchiveFileManifest
+            {
+                Format = ArchiveFileFormat.Format,
+                Version = ArchiveFileFormat.Version,
+                VesselId = request.AsVessel ?? ArchiveFileFormat.DefaultVessel,
+                ExportedFrom = request
+                    .Environment.ToString()
+                    .ToLowerInvariant(),
+                ArchiveId = string.Empty,
+                StartedAt = now,
+                FinishedAt = now,
+                Parts = new ArchiveManifestParts(),
+            };
         }
         else
         {
-            if (!Directory.Exists(path))
+            Result<(
+                IArchiveReader Reader,
+                ArchiveFileManifest Manifest
+            )> opened = await OpenCheckedAsync(path, cancellationToken);
+            if (opened.IsFailure)
             {
-                return Error.NotFound($"Archive folder not found: {path}");
+                return opened.Error;
             }
 
-            Result<ArchiveManifest> read = await ArchiveFiles.ReadManifestAsync(
-                path,
-                cancellationToken
-            );
-            if (read.IsFailure)
-            {
-                return read.Error;
-            }
-
-            manifest = read.Value;
-            IReadOnlyList<string> problems = await ImportArchive.CheckAsync(
-                path,
-                manifest,
-                cancellationToken
-            );
-            if (problems.Count > 0)
-            {
-                foreach (string problem in problems)
-                {
-                    await console.Out.WriteLineAsync($"  problem  {problem}");
-                }
-
-                return Error.Validation(
-                    $"The archive was refused with {problems.Count} problem(s); nothing was written."
-                );
-            }
-
+            reader = opened.Value.Reader;
+            manifest = opened.Value.Manifest;
             await console.Out.WriteLineAsync(
-                $"Archive of vessel {manifest.VesselId} from {manifest.ExportedFrom}, exported {manifest.FinishedAt:u}: every hash matches."
+                $"Archive of vessel {manifest.VesselId} from {manifest.ExportedFrom}, exported {manifest.FinishedAt:u}: every count matches."
             );
         }
 
+        Result<ImportContext> context = await FinishPrepareAsync(
+            request,
+            path,
+            manifest,
+            reader,
+            cancellationToken
+        );
+        if (context.IsFailure && reader is not null)
+        {
+            await reader.DisposeAsync();
+        }
+
+        return context;
+    }
+
+    private async Task<Result<ImportContext>> FinishPrepareAsync(
+        ImportRequest request,
+        string path,
+        ArchiveFileManifest manifest,
+        IArchiveReader? reader,
+        CancellationToken cancellationToken
+    )
+    {
         PersonMapFile? map = null;
         if (request.PersonMapPath is not null)
         {
@@ -280,15 +311,28 @@ public sealed class ArchiveImportRunner(
             map = read.Value;
             Result checkedMap = await CheckMapAsync(
                 map,
-                path,
+                reader,
                 manifest,
-                request.Part,
                 cancellationToken
             );
             if (checkedMap.IsFailure)
             {
                 return checkedMap.Error;
             }
+        }
+        else if (reader is not null && people is not null)
+        {
+            Result<PersonMapFile?> built = await BuildMapAsync(
+                reader,
+                manifest,
+                cancellationToken
+            );
+            if (built.IsFailure)
+            {
+                return built.Error;
+            }
+
+            map = built.Value;
         }
 
         string current = request.Environment.ToString().ToLowerInvariant();
@@ -308,8 +352,11 @@ public sealed class ArchiveImportRunner(
         return Result.Success(
             new ImportContext
             {
-                Folder = path,
+                Archive = reader,
+                SettingsPath = reader is null ? path : null,
                 Manifest = manifest,
+                SourceName = request.SourceName
+                    ?? $"{manifest.ExportedFrom}-{manifest.VesselId}",
                 TargetVesselId = request.AsVessel ?? manifest.VesselId,
                 Environment = request.Environment,
                 Clock = clock,
@@ -323,13 +370,121 @@ public sealed class ArchiveImportRunner(
         );
     }
 
+    private static bool HasPart(ArchiveManifestParts parts, string name) =>
+        name switch
+        {
+            ArchivePartNames.Documents => parts.Documents is not null,
+            ArchivePartNames.Files => parts.Files is not null,
+            ArchivePartNames.Settings => parts.Settings is not null,
+            ArchivePartNames.Audit => parts.Audit is not null,
+            _ => false,
+        };
+
+    // Opens the file read-only and refuses it unless it is whole: a manifest
+    // row, this format and version, counts that match, a clean integrity
+    // check. Nothing is read into the target before this passes.
+    private async Task<
+        Result<(IArchiveReader Reader, ArchiveFileManifest Manifest)>
+    > OpenCheckedAsync(string path, CancellationToken cancellationToken)
+    {
+        if (!File.Exists(path))
+        {
+            return Error.NotFound($"Archive file not found: {path}");
+        }
+
+        if (
+            path.EndsWith(
+                ArchiveFileFormat.UnfinishedSuffix,
+                StringComparison.Ordinal
+            )
+        )
+        {
+            return Error.Validation(
+                $"{path} is an unfinished export; it is refused."
+            );
+        }
+
+        Result<IArchiveReader> opened = await archiveFiles.OpenAsync(
+            path,
+            cancellationToken
+        );
+        if (opened.IsFailure)
+        {
+            return opened.Error;
+        }
+
+        IArchiveReader reader = opened.Value;
+        try
+        {
+            ArchiveVerification found = await verifier.VerifyAsync(
+                reader,
+                cancellationToken
+            );
+            if (found.Manifest is { } manifest && found.Problems.Count == 0)
+            {
+                return (reader, manifest);
+            }
+
+            foreach (string problem in found.Problems)
+            {
+                await console.Out.WriteLineAsync($"  problem  {problem}");
+            }
+
+            await reader.DisposeAsync();
+            return Error.Validation(
+                $"The archive was refused with {found.Problems.Count} problem(s); nothing was written."
+            );
+        }
+        catch
+        {
+            await reader.DisposeAsync();
+            throw;
+        }
+    }
+
+    // The map the import builds itself from the people who have signed in
+    // to the target; the report shows it, --apply uses it.
+    private async Task<Result<PersonMapFile?>> BuildMapAsync(
+        IArchiveReader reader,
+        ArchiveFileManifest manifest,
+        CancellationToken cancellationToken
+    )
+    {
+        IReadOnlyList<PersonMapEntry> archivePeople =
+            await ArchivePeople.ReadAsync(reader, manifest, cancellationToken);
+        if (archivePeople.Count == 0)
+        {
+            return Result.Success<PersonMapFile?>(null);
+        }
+
+        PersonMapReport report = await PersonMapBuilder.BuildAsync(
+            manifest.VesselId,
+            archivePeople,
+            people!,
+            cancellationToken
+        );
+        foreach (string line in report.Lines())
+        {
+            await console.Out.WriteLineAsync(line);
+        }
+
+        Result checkedMap = await CheckMapAsync(
+            report.Map,
+            reader,
+            manifest,
+            cancellationToken
+        );
+        return checkedMap.IsFailure
+            ? checkedMap.Error
+            : Result.Success<PersonMapFile?>(report.Map);
+    }
+
     // A map is applied entry by entry, so it must not chain or swap, and its
     // new ids must be real people.
     private async Task<Result> CheckMapAsync(
         PersonMapFile map,
-        string path,
-        ArchiveManifest manifest,
-        string? part,
+        IArchiveReader? reader,
+        ArchiveFileManifest manifest,
         CancellationToken cancellationToken
     )
     {
@@ -345,17 +500,15 @@ public sealed class ArchiveImportRunner(
             }
 
             if (
-                part != ArchivePartNames.Settings
-                && manifest.Containers.TryGetValue(
-                    "logbook",
-                    out ManifestContainer? logbook
-                )
+                reader is not null
+                && manifest.Parts.Documents?.Containers.ContainsKey(
+                    StorageOptions.LogbookContainer
+                ) == true
             )
             {
                 await foreach (
-                    ExportDocument document in ImportArchive.ReadDocumentsAsync(
-                        path,
-                        logbook,
+                    ArchiveDocument document in reader.ReadDocumentsAsync(
+                        StorageOptions.LogbookContainer,
                         cancellationToken
                     )
                 )
@@ -411,6 +564,10 @@ public sealed class ArchiveImportRunner(
                 different += count.Different;
                 totals[0] += count.New;
                 totals[1] += count.Different;
+                if (plan.Part == ArchivePartNames.Audit)
+                {
+                    totals[2] += count.New;
+                }
             }
 
             foreach (string id in plan.Different)
@@ -444,7 +601,7 @@ public sealed class ArchiveImportRunner(
         // check, no extra yes.
         if (
             context.Environment != NashaEnvironment.Prod
-            || context.TargetVesselId != ArchiveFormat.DefaultVessel
+            || context.TargetVesselId != ArchiveFileFormat.DefaultVessel
             || context.OnlyPart == ArchivePartNames.Settings
         )
         {
@@ -460,7 +617,7 @@ public sealed class ArchiveImportRunner(
 
         string source = context.Manifest.ExportedFrom;
         await console.Out.WriteLineAsync(
-            $"This writes to PRODUCTION data of vessel {context.TargetVesselId}: {totals[0]} new and {totals[1]} different item(s), archive from \"{source}\", --overwrite {(context.Overwrite ? "ON (the archive wins)" : "off")}."
+            $"This writes to PRODUCTION data of vessel {context.TargetVesselId}: {totals[0]} new and {totals[1]} different item(s){(totals[2] > 0 ? $", of them {totals[2]} audit entries, which can never be removed for the retention period" : string.Empty)}, archive from \"{source}\", --overwrite {(context.Overwrite ? "ON (the archive wins)" : "off")}."
         );
         if (
             !string.Equals(
@@ -518,10 +675,7 @@ public sealed class ArchiveImportRunner(
             changed.Add("person-map");
         }
 
-        string hash = await ArchiveFiles.HashFileAsync(
-            Path.Combine(path, ArchiveFormat.ManifestFile),
-            cancellationToken
-        ) ?? string.Empty;
+        string archiveId = context.Manifest.ArchiveId;
         await auditLog.AppendAsync(
             new AuditEntry(
                 clock.GetUtcNow(),
@@ -529,7 +683,7 @@ public sealed class ArchiveImportRunner(
                 context.TargetVesselId,
                 AuditActions.ImportRun,
                 "archive",
-                hash[..Math.Min(hash.Length, HashPrefixLength)],
+                archiveId[..Math.Min(archiveId.Length, ArchiveIdPrefixLength)],
                 changed
             ),
             cancellationToken

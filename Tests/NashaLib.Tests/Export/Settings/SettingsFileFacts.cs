@@ -93,21 +93,15 @@ public sealed class SettingsFileFacts
             SettingsImporter importer = new(transfer);
             ImportContext context = new()
             {
-                Folder = request.Path,
-                Manifest = new ArchiveManifest(
-                    ArchiveFormat.Format,
-                    ArchiveFormat.Version,
-                    ArchiveFormat.DefaultVessel,
+                SettingsPath = request.Path,
+                Manifest = new ArchiveManifestBuilder(
+                    ArchiveFileFormat.DefaultVessel,
                     "test",
-                    DateTimeOffset.UnixEpoch,
-                    DateTimeOffset.UnixEpoch,
-                    new Dictionary<string, ManifestContainer>(),
-                    new ManifestFiles(0, 0, ArchiveFormat.FilesIndexFile, ""),
-                    null,
-                    new Dictionary<string, ManifestFile>(),
-                    []
-                ),
-                TargetVesselId = ArchiveFormat.DefaultVessel,
+                    string.Empty,
+                    DateTimeOffset.UnixEpoch
+                ).Build(DateTimeOffset.UnixEpoch),
+                SourceName = "test-nasha",
+                TargetVesselId = ArchiveFileFormat.DefaultVessel,
                 Environment = nasha.Value.Environment,
                 Clock = TimeProvider.System,
                 Actor = request.Apply
@@ -148,8 +142,8 @@ public sealed class SettingsFileFacts
             await new SettingsExporter(transfer).ExportAsync(
                 new ExportContext
                 {
-                    Folder = path,
-                    VesselId = ArchiveFormat.DefaultVessel,
+                    SettingsPath = path,
+                    VesselId = ArchiveFileFormat.DefaultVessel,
                     Environment = nasha.Value.Environment,
                     Clock = TimeProvider.System,
                     Actor = "test",
@@ -158,8 +152,9 @@ public sealed class SettingsFileFacts
                     Template = template,
                 },
                 new ArchiveManifestBuilder(
-                    ArchiveFormat.DefaultVessel,
+                    ArchiveFileFormat.DefaultVessel,
                     "test",
+                    string.Empty,
                     DateTimeOffset.UnixEpoch
                 ),
                 cancellationToken

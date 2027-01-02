@@ -187,62 +187,71 @@ public sealed class ExportWiringFacts
             );
             ExportCommand command2 =
                 services.GetRequiredService<ExportCommand>();
+            string outDocs = Path.Combine(root, "out-d.sqlite");
+            string outFiles = Path.Combine(root, "out-f.sqlite");
 
             ExportHarness.Succeeded(
                 await command2.RunAsync(
-                    "documents",
-                    Path.Combine(root, "out-d"),
-                    false,
+                    ExportHarness.ExportOptionsFor("documents", outDocs),
                     None
                 )
             );
             ExportHarness.Succeeded(
                 await command2.RunAsync(
-                    "files",
-                    Path.Combine(root, "out-f"),
-                    false,
+                    ExportHarness.ExportOptionsFor("files", outFiles),
                     None
                 )
             );
 
-            Assert.Equal(
-                "{\"id\":\"t1\",\"type\":\"task\",\"vesselId\":\"nasha\"}\n",
-                File.ReadAllText(
-                    Path.Combine(root, "out-d/data/logbook.ndjson")
-                )
-            );
-            ArchiveManifest files = (
-                await ArchiveFiles.ReadManifestAsync(
-                    Path.Combine(root, "out-f"),
+            IArchiveFiles archiveFiles =
+                services.GetRequiredService<IArchiveFiles>();
+            await using (
+                IArchiveReader documents = (
+                    await archiveFiles.OpenAsync(outDocs, None)
+                ).Value
+            )
+            {
+                ArchiveDocument row = Assert.Single(
+                    await documents.ReadDocumentsAsync(null, None).ToListAsync()
+                );
+                Assert.Equal(
+                    "{\"id\":\"t1\",\"type\":\"task\",\"vesselId\":\"nasha\"}",
+                    row.Body
+                );
+            }
+
+            await using (
+                IArchiveReader files = (
+                    await archiveFiles.OpenAsync(outFiles, None)
+                ).Value
+            )
+            {
+                List<ArchiveFileInfo> index = await files
+                    .ReadFileIndexAsync(None)
+                    .ToListAsync();
+                Assert.Equal(2, index.Count);
+                Assert.Contains(index, file =>
+                    file.Container == "raw"
+                    && file.Name == "raw/kml/2026/12/a.kml.gz"
+                );
+                Assert.Null(
+                    (await files.ReadManifestAsync(None))!.Parts.Documents
+                );
+            }
+
+            ArchiveVerifyCommand verify =
+                services.GetRequiredService<ArchiveVerifyCommand>();
+            ExportHarness.Succeeded(
+                await verify.RunAsync(
+                    ExportHarness.VerifyOptions(outDocs),
                     None
                 )
-            ).Value;
-            IReadOnlyList<FilesIndexEntry> index = (
-                await ImportArchive.ReadFilesIndexAsync(
-                    Path.Combine(root, "out-f"),
-                    files,
+            );
+            ExportHarness.Succeeded(
+                await verify.RunAsync(
+                    ExportHarness.VerifyOptions(outFiles),
                     None
                 )
-            ).Value;
-            Assert.Equal(2, index.Count);
-            Assert.True(
-                File.Exists(
-                    Path.Combine(
-                        root,
-                        "out-f/files/raw/raw/kml/2026/12/a.kml.gz"
-                    )
-                )
-            );
-            Assert.Empty(files.Containers);
-            ExportHarness.Succeeded(
-                await services
-                    .GetRequiredService<ArchiveVerifyCommand>()
-                    .RunAsync(Path.Combine(root, "out-d"), None)
-            );
-            ExportHarness.Succeeded(
-                await services
-                    .GetRequiredService<ArchiveVerifyCommand>()
-                    .RunAsync(Path.Combine(root, "out-f"), None)
             );
         }
         finally

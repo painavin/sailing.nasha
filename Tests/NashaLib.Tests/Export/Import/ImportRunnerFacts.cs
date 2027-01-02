@@ -324,22 +324,13 @@ public sealed class ImportRunnerFacts
     }
 
     [Fact]
-    public async Task One_wrong_hash_refuses_the_archive_before_anything_is_planned()
+    public async Task A_damaged_file_refuses_the_archive_before_anything_is_planned()
     {
         using ImportTestArchive archive = ImportTestArchive.Create(
             Documents(),
             [new TestFile("media", "nasha/a", "photo")]
         );
-        System.IO.File.WriteAllText(
-            System.IO.Path.Combine(
-                archive.Folder,
-                "files",
-                "media",
-                "nasha",
-                "a"
-            ),
-            "other"
-        );
+        archive.Archive.Integrity = "database disk image is malformed";
         ImportRig rig = new();
 
         Result result = await rig.RunAsync(archive, apply: true);
@@ -360,13 +351,15 @@ public sealed class ImportRunnerFacts
         FailingFilesImporter failing = new();
         ArchiveImportRunner broken = new(
             [rig.Importers[0], failing],
+            InMemoryArchiveFiles.Shared,
+            new ArchiveVerifier(),
             rig.Audit,
             rig.Console,
             new Microsoft.Extensions.Time.Testing.FakeTimeProvider()
         );
 
         Result first = await broken.RunAsync(
-            new ImportRequest(archive.Folder, NashaEnvironment.Local)
+            new ImportRequest(archive.Path, NashaEnvironment.Local)
             {
                 Apply = true,
                 Actor = "local:tester",
@@ -475,6 +468,8 @@ public sealed class ImportRunnerFacts
             ImportRig rig = new(false);
             ArchiveImportRunner runner = new(
                 [new RecordingSettingsImporter()],
+                InMemoryArchiveFiles.Shared,
+                new ArchiveVerifier(),
                 rig.Audit,
                 rig.Console,
                 TimeProvider.System
@@ -570,16 +565,7 @@ public sealed class ImportRunnerFacts
                 ],
                 CancellationToken.None
             );
-        ImportContext context = new()
-        {
-            Folder = archive.Folder,
-            Manifest = archive.Manifest,
-            TargetVesselId = "nasha",
-            Environment = NashaEnvironment.Local,
-            Clock = TimeProvider.System,
-            Actor = "x",
-            Out = System.IO.TextWriter.Null,
-        };
+        ImportContext context = await ImportRig.ContextAsync(archive);
 
         PartVerifyResult result = await rig.Importers[0]
             .VerifyAppliedAsync(context, CancellationToken.None);
@@ -599,16 +585,7 @@ public sealed class ImportRunnerFacts
             [new TestFile("media", "nasha/a", "photo")]
         );
         ImportRig rig = new();
-        ImportContext context = new()
-        {
-            Folder = archive.Folder,
-            Manifest = archive.Manifest,
-            TargetVesselId = "nasha",
-            Environment = NashaEnvironment.Local,
-            Clock = TimeProvider.System,
-            Actor = "x",
-            Out = System.IO.TextWriter.Null,
-        };
+        ImportContext context = await ImportRig.ContextAsync(archive);
 
         PartVerifyResult result = await rig.Importers[1]
             .VerifyAppliedAsync(context, CancellationToken.None);
@@ -650,6 +627,8 @@ public sealed class ImportRunnerFacts
             ImportRig rig = new();
             ArchiveImportRunner runner = new(
                 [new RecordingSettingsImporter()],
+                InMemoryArchiveFiles.Shared,
+                new ArchiveVerifier(),
                 rig.Audit,
                 rig.Console,
                 TimeProvider.System
@@ -698,12 +677,14 @@ public sealed class ImportRunnerFacts
         FakePermissions permissions = new(answer);
         ArchiveImportRunner runner = new(
             [rig.Importers[0], new FilesImporter(rig.Blobs, permissions)],
+            InMemoryArchiveFiles.Shared,
+            new ArchiveVerifier(),
             rig.Audit,
             rig.Console,
             new Microsoft.Extensions.Time.Testing.FakeTimeProvider()
         );
         Result result = await runner.RunAsync(
-            new ImportRequest(archive.Folder, NashaEnvironment.Local)
+            new ImportRequest(archive.Path, NashaEnvironment.Local)
             {
                 Apply = true,
                 Actor = "local:tester",

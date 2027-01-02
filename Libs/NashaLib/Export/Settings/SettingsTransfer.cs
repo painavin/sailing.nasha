@@ -26,10 +26,12 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
 using NashaLib.Common;
+using NashaLib.Export;
 
 namespace NashaLib.Settings;
 
@@ -87,6 +89,91 @@ public sealed class SettingsTransfer(
 
     public ParsedSettingsFile Parse(byte[] content) =>
         SettingsFile.Parse(content, _catalog);
+
+    // One archive row per exported setting: its entry of the settings file.
+    public static IReadOnlyList<ArchiveSettingRow> RowsOf(string fileText)
+    {
+        ArgumentNullException.ThrowIfNull(fileText);
+
+        List<ArchiveSettingRow> rows = [];
+        JsonObject areas =
+            (JsonNode.Parse(fileText) as JsonObject)?["areas"] as JsonObject
+            ?? throw new FormatException("The settings text has no areas.");
+        foreach ((string _, JsonNode? sections) in areas)
+        {
+            foreach ((string _, JsonNode? entries) in sections!.AsObject())
+            {
+                foreach ((string key, JsonNode? entry) in entries!.AsObject())
+                {
+                    rows.Add(new ArchiveSettingRow(key, entry!.ToJsonString()));
+                }
+            }
+        }
+
+        rows.Sort((left, right) => string.CompareOrdinal(left.Key, right.Key));
+        return rows;
+    }
+
+    // The archive's rows as a parsed file. A key that is no setting, a body
+    // that is not an object with a value, or a key twice is a problem that
+    // refuses the import (the archive is untrusted input).
+    public ParsedSettingsFile FromRows(
+        IEnumerable<ArchiveSettingRow> rows,
+        string? exportedFrom
+    )
+    {
+        ArgumentNullException.ThrowIfNull(rows);
+
+        List<KeyValuePair<string, JsonNode?>> values = [];
+        List<SettingsFileProblem> problems = [];
+        HashSet<string> seen = new(StringComparer.Ordinal);
+        foreach (ArchiveSettingRow row in rows)
+        {
+            if (!_catalog.Any(setting => setting.Key == row.Key))
+            {
+                problems.Add(
+                    new SettingsFileProblem(
+                        string.Empty,
+                        $"The archive holds a setting that does not exist: \"{SettingsFile.Clip(row.Key)}\"."
+                    )
+                );
+                continue;
+            }
+
+            if (!seen.Add(row.Key))
+            {
+                problems.Add(
+                    new SettingsFileProblem(row.Key, "It is listed twice.")
+                );
+                continue;
+            }
+
+            JsonObject? body;
+            try
+            {
+                body = JsonNode.Parse(row.Body) as JsonObject;
+            }
+            catch (JsonException)
+            {
+                body = null;
+            }
+
+            if (body is null || !body.ContainsKey("value"))
+            {
+                problems.Add(
+                    new SettingsFileProblem(
+                        row.Key,
+                        "Its row is not an object with a value."
+                    )
+                );
+                continue;
+            }
+
+            values.Add(new(row.Key, body["value"]?.DeepClone()));
+        }
+
+        return new ParsedSettingsFile(values, problems, exportedFrom);
+    }
 
     public async Task<Result<SettingsExport>> ExportAsync(
         bool template,

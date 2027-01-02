@@ -20,6 +20,7 @@ using System;
 using Azure.Core;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using NashaLib.Common;
 
@@ -57,6 +58,16 @@ internal static class ImportCoreServices
             new LazyExportBlobs(provider),
             provider.GetRequiredService<IBlobPermissionReader>()
         ));
+        services.AddSingleton<IArchiveImporter>(
+            provider => new AuditPartImporter(
+                new Lazy<IAuditImportTarget>(() =>
+                    provider.GetRequiredService<IAuditImportTarget>()
+                ),
+                provider.GetRequiredService<RequestUnitPacer>(),
+                provider.GetRequiredService<IBlobPermissionReader>(),
+                provider.GetService<ILogger<AuditPartImporter>>()
+            )
+        );
         services.AddTransient<ArchiveImportRunner>();
         services.AddTransient<ImportCommand>();
         services.AddTransient<PeopleMapCommand>();

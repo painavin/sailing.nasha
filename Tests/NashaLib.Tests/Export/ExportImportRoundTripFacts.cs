@@ -47,7 +47,7 @@ public sealed class ExportImportRoundTripFacts
         TimeSpan.Zero
     );
 
-    private static JsonObject ProjectDoc() =>
+    internal static JsonObject ProjectDoc() =>
         CosmosDocumentMapping.ToDocument(
             new Project(
                 "p1",
@@ -69,7 +69,7 @@ public sealed class ExportImportRoundTripFacts
             }
         );
 
-    private static JsonObject PersonDoc(string objectId = "old-1") =>
+    internal static JsonObject PersonDoc(string objectId = "old-1") =>
         CosmosDocumentMapping.ToDocument(
             new PersonRecord(
                 objectId,
@@ -80,9 +80,9 @@ public sealed class ExportImportRoundTripFacts
             )
         );
 
-    private static CancellationToken None => CancellationToken.None;
+    internal static CancellationToken None => CancellationToken.None;
 
-    private static ServiceProvider Build(string root, FakeConsole console)
+    internal static ServiceProvider Build(string root, FakeConsole console)
     {
         string key(string name) => $"{StorageOptions.SectionName}:{name}";
         IConfigurationRoot configuration = new ConfigurationBuilder()
@@ -116,7 +116,7 @@ public sealed class ExportImportRoundTripFacts
             );
     }
 
-    private static async Task InsertAsync(
+    internal static async Task InsertAsync(
         ServiceProvider services,
         JsonObject document
     )
@@ -134,7 +134,7 @@ public sealed class ExportImportRoundTripFacts
         await command.ExecuteNonQueryAsync(None);
     }
 
-    private static async Task<string?> BodyAsync(
+    internal static async Task<string?> BodyAsync(
         ServiceProvider services,
         string id
     )
@@ -149,7 +149,7 @@ public sealed class ExportImportRoundTripFacts
         return (string?)await command.ExecuteScalarAsync(None);
     }
 
-    private static ImportCommandOptions Options(
+    internal static ImportCommandOptions Options(
         bool apply,
         string? personMap = null
     ) =>
@@ -186,21 +186,26 @@ public sealed class ExportImportRoundTripFacts
                     new SqliteBlobWrite(),
                     None
                 );
-            string archive = Path.Combine(root, "archive");
+            string archive = Path.Combine(root, "archive.sqlite");
 
             ExportHarness.Succeeded(
                 await source
                     .GetRequiredService<ExportCommand>()
-                    .RunAsync(null, archive, false, None)
+                    .RunAsync(
+                        ExportHarness.ExportOptionsFor(null, archive),
+                        None
+                    )
             );
             ExportHarness.Succeeded(
                 await source
                     .GetRequiredService<ArchiveVerifyCommand>()
-                    .RunAsync(archive, None)
+                    .RunAsync(ExportHarness.VerifyOptions(archive), None)
             );
             Assert.Contains("0 problems.", sourceConsole.OutWriter.ToString());
-            Assert.True(File.Exists(Path.Combine(archive, "settings.json")));
-            Assert.True(File.Exists(Path.Combine(archive, "manifest.json")));
+            Assert.True(File.Exists(archive));
+            Assert.False(
+                File.Exists(archive + ArchiveFileFormat.UnfinishedSuffix)
+            );
 
             FakeConsole targetConsole = new(true);
             using ServiceProvider target = Build(
@@ -238,12 +243,23 @@ public sealed class ExportImportRoundTripFacts
             ExportHarness.Succeeded(
                 await target
                     .GetRequiredService<ExportCommand>()
-                    .RunAsync(null, Path.Combine(root, "archive2"), false, None)
+                    .RunAsync(
+                        ExportHarness.ExportOptionsFor(
+                            null,
+                            Path.Combine(root, "archive2.sqlite")
+                        ),
+                        None
+                    )
             );
             ExportHarness.Succeeded(
                 await target
                     .GetRequiredService<ArchiveVerifyCommand>()
-                    .RunAsync(Path.Combine(root, "archive2"), None)
+                    .RunAsync(
+                        ExportHarness.VerifyOptions(
+                            Path.Combine(root, "archive2.sqlite")
+                        ),
+                        None
+                    )
             );
         }
         finally
@@ -268,11 +284,17 @@ public sealed class ExportImportRoundTripFacts
             );
             await InsertAsync(source, ProjectDoc());
             await InsertAsync(source, PersonDoc());
-            string archive = Path.Combine(root, "archive");
+            string archive = Path.Combine(root, "archive.sqlite");
             ExportHarness.Succeeded(
                 await source
                     .GetRequiredService<ExportCommand>()
-                    .RunAsync(ArchivePartNames.Documents, archive, false, None)
+                    .RunAsync(
+                        ExportHarness.ExportOptionsFor(
+                            ArchivePartNames.Documents,
+                            archive
+                        ),
+                        None
+                    )
             );
 
             FakeConsole console = new(true);
@@ -335,11 +357,17 @@ public sealed class ExportImportRoundTripFacts
             );
             await InsertAsync(source, original);
             await InsertAsync(source, PersonDoc());
-            string archive = Path.Combine(root, "archive");
+            string archive = Path.Combine(root, "archive.sqlite");
             ExportHarness.Succeeded(
                 await source
                     .GetRequiredService<ExportCommand>()
-                    .RunAsync(ArchivePartNames.Documents, archive, false, None)
+                    .RunAsync(
+                        ExportHarness.ExportOptionsFor(
+                            ArchivePartNames.Documents,
+                            archive
+                        ),
+                        None
+                    )
             );
 
             FakeConsole console = new(true);

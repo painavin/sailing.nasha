@@ -5,7 +5,7 @@
  *
  * Reference
  *
- *      docs/architecture/export/export-and-backups.md section 5
+ *      docs/architecture/export/sqlite-archive.md section 7
  *
  * Abstract
  *
@@ -19,6 +19,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using NashaLib.Common;
@@ -47,12 +48,14 @@ public sealed class DocumentsImporter(
         List<string> different = [];
         List<string> notes = [];
         int leftOut = 0,
-            retired = 0,
             alertHolders = 0,
             people = 0;
-        foreach (
-            (string name, ManifestContainer container) in Containers(context)
-        )
+        PersonMapRules? rules = context.PersonMap is { } map
+            ? new PersonMapRules(map)
+            : null;
+        int stillNaming = 0;
+        HashSet<string> stillNamed = new(StringComparer.OrdinalIgnoreCase);
+        foreach (string name in Containers(context))
         {
             Result<IImportDocumentTarget> target = TargetOf(name);
             if (target.IsFailure)
@@ -64,9 +67,9 @@ public sealed class DocumentsImporter(
                 same = 0,
                 changed = 0;
             await foreach (
-                ExportDocument archived in ImportArchive.ReadDocumentsAsync(
-                    context.Folder,
-                    container,
+                ExportDocument archived in ReadAsync(
+                    context,
+                    name,
                     cancellationToken
                 )
             )
@@ -80,15 +83,7 @@ public sealed class DocumentsImporter(
                 ExportDocument? prepared = preparer.Prepare(archived);
                 if (prepared is null)
                 {
-                    if (preparer.IsLeftOut(archived))
-                    {
-                        leftOut++;
-                    }
-                    else
-                    {
-                        retired++;
-                    }
-
+                    leftOut++;
                     continue;
                 }
 
@@ -98,6 +93,15 @@ public sealed class DocumentsImporter(
                     prepared,
                     cancellationToken
                 );
+                if (
+                    rules is { IsEmpty: false }
+                    && stored is not null
+                    && CountNamed(rules, stored.Json, stillNamed)
+                )
+                {
+                    stillNaming++;
+                }
+
                 switch (ImportClassifier.Classify(prepared.Json, stored?.Json))
                 {
                     case ImportClass.New:
@@ -135,17 +139,17 @@ public sealed class DocumentsImporter(
             );
         }
 
-        if (retired > 0)
-        {
-            notes.Add(
-                $"{retired} former person document(s) are not written: the people map moves their work to the new accounts."
-            );
-        }
-
         if (people > 0 && context.PersonMap is null)
         {
             notes.Add(
                 $"{people} person document(s) come from the old tenant and are written as former people; run import people-map and use --person-map to move their work to the people who sign in here."
+            );
+        }
+
+        if (stillNaming > 0)
+        {
+            notes.Add(
+                $"{stillNaming} documents already imported still name {stillNamed.Count} people the people map can now match: run NashaApp logbook reassign-people with the reviewed map file."
             );
         }
 
@@ -169,9 +173,7 @@ public sealed class DocumentsImporter(
         ImportDocumentPreparer preparer = new(context);
         int written = 0,
             skipped = 0;
-        foreach (
-            (string name, ManifestContainer container) in Containers(context)
-        )
+        foreach (string name in Containers(context))
         {
             Result<IImportDocumentTarget> target = TargetOf(name);
             if (target.IsFailure)
@@ -182,9 +184,9 @@ public sealed class DocumentsImporter(
             List<ExportDocument> batch = [];
             string? batchPartition = null;
             await foreach (
-                ExportDocument archived in ImportArchive.ReadDocumentsAsync(
-                    context.Folder,
-                    container,
+                ExportDocument archived in ReadAsync(
+                    context,
+                    name,
                     cancellationToken
                 )
             )
@@ -211,6 +213,18 @@ public sealed class DocumentsImporter(
                 {
                     skipped++;
                     continue;
+                }
+
+                // The target owns the person fields once a document exists.
+                if (kind == ImportClass.Different && stored is not null)
+                {
+                    prepared = prepared with
+                    {
+                        Json = ImportClassifier.KeepTargetPersonFields(
+                            prepared.Json,
+                            stored.Json
+                        ),
+                    };
                 }
 
                 if (kind == ImportClass.Different && !context.Overwrite)
@@ -265,9 +279,7 @@ public sealed class DocumentsImporter(
         ImportDocumentPreparer preparer = new(context);
         List<string> problems = [];
         int total = 0;
-        foreach (
-            (string name, ManifestContainer container) in Containers(context)
-        )
+        foreach (string name in Containers(context))
         {
             Result<IImportDocumentTarget> target = TargetOf(name);
             if (target.IsFailure)
@@ -277,9 +289,9 @@ public sealed class DocumentsImporter(
             }
 
             await foreach (
-                ExportDocument archived in ImportArchive.ReadDocumentsAsync(
-                    context.Folder,
-                    container,
+                ExportDocument archived in ReadAsync(
+                    context,
+                    name,
                     cancellationToken
                 )
             )
@@ -321,13 +333,27 @@ public sealed class DocumentsImporter(
         return new PartVerifyResult(Name, problems.Count == 0, problems);
     }
 
-    private static IEnumerable<
-        KeyValuePair<string, ManifestContainer>
-    > Containers(ImportContext context) =>
-        context.Manifest.Containers.OrderBy(
-            pair => pair.Key,
+    private static IEnumerable<string> Containers(ImportContext context) =>
+        (context.Manifest.Parts.Documents?.Containers.Keys ?? []).Order(
             StringComparer.Ordinal
         );
+
+    private static async IAsyncEnumerable<ExportDocument> ReadAsync(
+        ImportContext context,
+        string container,
+        [EnumeratorCancellation] CancellationToken cancellationToken
+    )
+    {
+        await foreach (
+            ArchiveDocument row in context.Archive!.ReadDocumentsAsync(
+                container,
+                cancellationToken
+            )
+        )
+        {
+            yield return new ExportDocument(row.Id, row.Type, row.Body);
+        }
+    }
 
     private Result<IImportDocumentTarget> TargetOf(string container)
     {
@@ -361,6 +387,22 @@ public sealed class DocumentsImporter(
         target is IImportArchivedLookup lookup
             ? lookup.FindAsync(partition, prepared, cancellationToken)
             : target.FindAsync(partition, prepared.Id, cancellationToken);
+
+    // True when the stored document names a person the map moves.
+    private static bool CountNamed(
+        PersonMapRules rules,
+        string json,
+        HashSet<string> named
+    )
+    {
+        IReadOnlyDictionary<string, IReadOnlyDictionary<string, int>> found =
+            rules.Count([
+                (System.Text.Json.Nodes.JsonObject)
+                    System.Text.Json.Nodes.JsonNode.Parse(json)!,
+            ]);
+        named.UnionWith(found.Keys);
+        return found.Count > 0;
+    }
 
     private static bool HoldsChannel(ExportDocument person) =>
         ImportDocumentPreparer.HoldsAlertChannel(

@@ -5,7 +5,7 @@
  *
  * Reference
  *
- *      docs/architecture/export/export-and-backups.md section 5
+ *      docs/architecture/export/sqlite-archive.md section 6
  *
  * Abstract
  *
@@ -38,7 +38,7 @@ public sealed class FilesImporter(
         CancellationToken cancellationToken
     )
     {
-        Result<IReadOnlyList<FilesIndexEntry>> index = await ReadIndexAsync(
+        Result<IReadOnlyList<ArchiveFileInfo>> index = await ReadIndexAsync(
             context,
             cancellationToken
         );
@@ -51,7 +51,7 @@ public sealed class FilesImporter(
         Dictionary<string, int[]> byContainer = new(StringComparer.Ordinal);
         HashSet<string> written = new(StringComparer.Ordinal);
         List<string> different = [];
-        foreach (FilesIndexEntry entry in index.Value)
+        foreach (ArchiveFileInfo entry in index.Value)
         {
             string name = preparer.RewriteBlobName(entry.Container, entry.Name);
             ImportClass kind = await ClassifyAsync(
@@ -125,7 +125,7 @@ public sealed class FilesImporter(
         CancellationToken cancellationToken
     )
     {
-        Result<IReadOnlyList<FilesIndexEntry>> index = await ReadIndexAsync(
+        Result<IReadOnlyList<ArchiveFileInfo>> index = await ReadIndexAsync(
             context,
             cancellationToken
         );
@@ -137,7 +137,7 @@ public sealed class FilesImporter(
         ImportDocumentPreparer preparer = new(context);
         int written = 0,
             skipped = 0;
-        foreach (FilesIndexEntry entry in index.Value)
+        foreach (ArchiveFileInfo entry in index.Value)
         {
             string name = preparer.RewriteBlobName(entry.Container, entry.Name);
             ImportClass kind = await ClassifyAsync(
@@ -158,8 +158,10 @@ public sealed class FilesImporter(
                 );
             }
 
-            await using FileStream content = File.OpenRead(
-                ImportArchive.FilePathOf(context.Folder, entry)
+            await using Stream content = await context.Archive!.OpenFileAsync(
+                entry.Container,
+                entry.Name,
+                cancellationToken
             );
             await blobs.UploadAsync(
                 new ExportBlob(
@@ -185,7 +187,7 @@ public sealed class FilesImporter(
         CancellationToken cancellationToken
     )
     {
-        Result<IReadOnlyList<FilesIndexEntry>> index = await ReadIndexAsync(
+        Result<IReadOnlyList<ArchiveFileInfo>> index = await ReadIndexAsync(
             context,
             cancellationToken
         );
@@ -197,7 +199,7 @@ public sealed class FilesImporter(
         ImportDocumentPreparer preparer = new(context);
         List<string> problems = [];
         int total = 0;
-        foreach (FilesIndexEntry entry in index.Value)
+        foreach (ArchiveFileInfo entry in index.Value)
         {
             string name = preparer.RewriteBlobName(entry.Container, entry.Name);
             ImportClass kind = await ClassifyAsync(
@@ -225,22 +227,42 @@ public sealed class FilesImporter(
         return new PartVerifyResult(Name, problems.Count == 0, problems);
     }
 
-    private async Task<Result<IReadOnlyList<FilesIndexEntry>>> ReadIndexAsync(
+    private async Task<Result<IReadOnlyList<ArchiveFileInfo>>> ReadIndexAsync(
         ImportContext context,
         CancellationToken cancellationToken
     )
     {
-        Result<IReadOnlyList<FilesIndexEntry>> index =
-            await ImportArchive.ReadFilesIndexAsync(
-                context.Folder,
-                context.Manifest,
-                cancellationToken
-            );
-        if (index.IsFailure)
+        if (context.Archive is null)
         {
-            return index;
+            return Result.Success<IReadOnlyList<ArchiveFileInfo>>([]);
         }
 
+        List<ArchiveFileInfo> entries = [];
+        await foreach (
+            ArchiveFileInfo entry in context.Archive.ReadFileIndexAsync(
+                cancellationToken
+            )
+        )
+        {
+            if (
+                ArchiveBlobNames.Unsafe(entry.Name) is not null
+                || entry.Container.Length == 0
+                || entry.Container.Contains('/')
+                || entry.Container.Contains('\\')
+                || entry.Container is "." or ".."
+            )
+            {
+                return Error.Validation(
+                    $"The archive names an unsafe file: {entry.Container}/{entry.Name}."
+                );
+            }
+
+            entries.Add(entry);
+        }
+
+        Result<IReadOnlyList<ArchiveFileInfo>> index = Result.Success<
+            IReadOnlyList<ArchiveFileInfo>
+        >(entries);
         foreach (
             string container in index
                 .Value.Select(entry => entry.Container)
@@ -262,7 +284,7 @@ public sealed class FilesImporter(
     }
 
     private async Task<ImportClass> ClassifyAsync(
-        FilesIndexEntry entry,
+        ArchiveFileInfo entry,
         string name,
         CancellationToken cancellationToken
     )

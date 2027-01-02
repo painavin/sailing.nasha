@@ -52,6 +52,7 @@ public static class NashaCommandServices
         services.AddTransient<CleanOrphansCommand>();
         services.AddTransient<AuditReindexCommand>();
         services.AddTransient<MigrateStatusesCommand>();
+        services.AddTransient<ReassignPeopleCommand>();
         services.AddTransient<ReassignPersonCommand>();
         services.AddTransient<VerifyCommand>();
         services.AddTransient<LogbookPeopleCommand>();

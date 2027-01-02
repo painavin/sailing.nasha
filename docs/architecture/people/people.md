@@ -1,7 +1,7 @@
 # People
 
 > Feature: [People administration](../../features.md#people-administration), [Roles and area access](../../features.md#roles-and-area-access), [Sign-in and account](../../features.md#sign-in-and-account).
-> Last updated: 2026-12-31 (links to the logbook maintenance guide; the registration lists the callbacks of both domains; docs review: the site's address `www.svnasha.com`, closed item numbers removed, links and statuses corrected). Earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; earlier: 2026-12-15. The people part of the logbook API (moved from `architecture.md` section 8), plus how people are administered. Roles themselves are Entra app roles: [people, security model](../people/people.md#5-sign-in-and-how-roles-reach-the-api). Operations: [section 4](#4-operations-the-owners-step-by-step))
+> Last updated: 2027-01-02 (`reassign-people`). Earlier: 2026-12-31 (links to the logbook maintenance guide; the registration lists the callbacks of both domains; docs review: the site's address `www.svnasha.com`, closed item numbers removed, links and statuses corrected). Earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; earlier: 2026-12-15. The people part of the logbook API (moved from `architecture.md` section 8), plus how people are administered. Roles themselves are Entra app roles: [people, security model](../people/people.md#5-sign-in-and-how-roles-reach-the-api). Operations: [section 4](#4-operations-the-owners-step-by-step))
 
 ## 1. The people list and person keys
 
@@ -79,6 +79,7 @@ Code: `Libs/NashaLib/People/` (records in `Domain/`, stores in `Storage/`, the E
 - **Erasure** (`--erase`) is for someone who asks for their data to be removed.
   - It needs a typed confirmation (`erase <first 8 characters of the id>`, on any environment, never from redirected input), cannot be undone, and does exactly this: the display name becomes "Former crew member" and the stored email is removed; the id, roles, `lastSeen`, `LeftAt`, assignments and authorship stay.
 - **Merge:** one human with two sign-in identities is merged by `NashaApp logbook reassign-person`, never automatically.
+- **After an import:** `NashaApp logbook reassign-people <map-file>` moves former people's work to their new ids in bulk and keeps every old record ([logbook maintenance guide](../../guides/logbook-maintenance.md#moving-former-people-to-their-new-ids-logbook-reassign-people)).
   - Assignments always move; authorship moves only with `--include-authors`; the old person document is retired with `--retire-from` (refused while anything still points at the old id) or removed with `--merge`.
   - It is a dry run unless `--apply`, counts only in its report, and one audit entry per changed document names the fields only. `logbook verify` check 3 flags an assignee with no person document.
 - Every writing verb is idempotent and goes through the production guard; `logbook people` is the read-only list.

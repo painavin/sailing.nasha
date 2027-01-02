@@ -52,129 +52,117 @@ internal sealed class ImportTestArchive : IDisposable
         TimeSpan.Zero
     );
 
-    private ImportTestArchive(string folder)
+    private ImportTestArchive(string path, FakeArchive archive)
     {
-        Folder = folder;
+        Path = path;
+        Archive = archive;
     }
 
-    public string Folder { get; }
+    // The archive file (a placeholder on disk; its rows are in memory).
+    public string Path { get; }
 
-    public ArchiveManifest Manifest { get; private set; } = null!;
+    public FakeArchive Archive { get; }
+
+    public ArchiveFileManifest Manifest => Archive.Manifest!;
 
     public static ImportTestArchive Create(
         IReadOnlyDictionary<string, string[]> documents,
         IReadOnlyList<TestFile>? files = null,
         string vessel = "nasha",
         string exportedFrom = "prod",
-        string? settingsText = null
+        IReadOnlyList<ArchiveSettingRow>? settings = null,
+        IReadOnlyList<AuditRecord>? audit = null
     )
     {
-        string folder = Path.Combine(
-            Path.GetTempPath(),
-            $"nasha-import-{Guid.NewGuid():N}"
+        string path = System.IO.Path.Combine(
+            System.IO.Path.GetTempPath(),
+            $"nasha-import-{Guid.NewGuid():N}{ArchiveFileFormat.FileExtension}"
         );
-        Directory.CreateDirectory(Path.Combine(folder, "data"));
-        ArchiveManifestBuilder builder = new(vessel, exportedFrom, Start);
+        FakeArchive archive = new();
+        ArchiveManifestBuilder builder = new(
+            vessel,
+            exportedFrom,
+            Guid.NewGuid().ToString(),
+            Start
+        );
+        Dictionary<string, ArchiveContainerCount> containers = [];
         foreach ((string container, string[] lines) in documents)
         {
-            string path = Path.Combine(
-                folder,
-                ArchiveFormat.DataFile(container)
-            );
-            File.WriteAllText(
-                path,
-                string.Concat(
-                    lines.Select(line => ArchiveJson.ForExport(line) + "\n")
-                )
-            );
-            Dictionary<string, int> types = lines
-                .GroupBy(line =>
-                    JsonDocument
-                        .Parse(line)
-                        .RootElement.GetProperty("type")
-                        .GetString()!
-                )
-                .ToDictionary(group => group.Key, group => group.Count());
-            builder.AddContainer(
-                container,
-                new ManifestContainer(
-                    ArchiveFormat.DataFile(container),
-                    lines.Length,
-                    ArchiveJson.Sha256Hex(File.ReadAllBytes(path)),
-                    types
-                )
+            Dictionary<string, int> types = [];
+            foreach (string line in lines)
+            {
+                JsonElement root = JsonDocument.Parse(line).RootElement;
+                string type = root.GetProperty("type").GetString()!;
+                types[type] = types.GetValueOrDefault(type) + 1;
+                archive.Documents.Add(
+                    new ArchiveDocument(
+                        container,
+                        vessel,
+                        root.GetProperty("id").GetString()!,
+                        type,
+                        ArchiveJson.ForExport(line)
+                    )
+                );
+            }
+
+            containers[container] = new ArchiveContainerCount(
+                lines.Length,
+                types
             );
         }
 
-        List<FilesIndexEntry> index = [];
-        foreach (
-            TestFile file in (files ?? [])
-                .OrderBy(file => file.Container, StringComparer.Ordinal)
-                .ThenBy(file => file.Name, StringComparer.Ordinal)
-        )
+        builder.SetDocuments(
+            new ArchiveDocumentsCount(containers, new Dictionary<string, int>())
+        );
+        long bytes = 0;
+        foreach (TestFile file in files ?? [])
         {
-            byte[] bytes = Encoding.UTF8.GetBytes(file.Text);
-            string path = Path.Combine(
-                folder,
-                ArchiveFormat.FilePath(file.Container, file.Name)
-            );
-            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
-            File.WriteAllBytes(path, bytes);
-            index.Add(
-                new FilesIndexEntry(
+            byte[] content = Encoding.UTF8.GetBytes(file.Text);
+            archive.Files[(file.Container, file.Name)] = (
+                new ArchiveFileInfo(
                     file.Container,
                     file.Name,
-                    bytes.Length,
-                    ArchiveJson.Sha256Hex(bytes),
                     file.ContentType,
-                    new Dictionary<string, string>()
-                )
+                    new Dictionary<string, string>(),
+                    content.Length,
+                    ArchiveJson.Sha256Hex(content)
+                ),
+                content
             );
+            bytes += content.Length;
         }
 
-        byte[] indexBytes = Encoding.UTF8.GetBytes(
-            JsonSerializer.Serialize(index, ArchiveJson.Options) + "\n"
-        );
-        File.WriteAllBytes(
-            Path.Combine(folder, ArchiveFormat.FilesIndexFile),
-            indexBytes
-        );
-        builder.SetFiles(
-            new ManifestFiles(
-                index.Count,
-                index.Sum(entry => entry.Size),
-                ArchiveFormat.FilesIndexFile,
-                ArchiveJson.Sha256Hex(indexBytes)
-            )
-        );
-        if (settingsText is not null)
+        builder.SetFiles(new ArchiveFilesCount(archive.Files.Count, bytes));
+        if (settings is not null)
         {
-            byte[] settings = Encoding.UTF8.GetBytes(settingsText);
-            File.WriteAllBytes(
-                Path.Combine(folder, ArchiveFormat.SettingsFile),
-                settings
-            );
-            builder.SetSettings(
-                new ManifestFile(
-                    ArchiveFormat.SettingsFile,
-                    ArchiveJson.Sha256Hex(settings)
+            archive.Settings.AddRange(settings);
+            builder.SetSettings(new ArchiveSettingsCount(settings.Count));
+        }
+
+        if (audit is not null)
+        {
+            archive.Audit.AddRange(audit);
+            builder.SetAudit(
+                new ArchiveAuditCount(
+                    audit.Count,
+                    audit.Count == 0 ? null : audit.Min(r => r.Entry.At),
+                    audit.Count == 0 ? null : audit.Max(r => r.Entry.At)
                 )
             );
         }
 
-        ArchiveManifest manifest = builder.Build(Start.AddMinutes(6));
-        File.WriteAllText(
-            Path.Combine(folder, ArchiveFormat.ManifestFile),
-            JsonSerializer.Serialize(manifest, ArchiveJson.Options) + "\n"
-        );
-        return new ImportTestArchive(folder) { Manifest = manifest };
+        archive.Manifest = builder.Build(Start.AddMinutes(6));
+        File.WriteAllText(path, "archive");
+        InMemoryArchiveFiles.Shared.Archives[path] = archive;
+        return new ImportTestArchive(path, archive);
     }
 
     public void Dispose()
     {
-        if (Directory.Exists(Folder))
+        InMemoryArchiveFiles.Shared.Archives.Remove(Path, out _);
+        if (File.Exists(Path))
         {
-            Directory.Delete(Folder, recursive: true);
+            File.Delete(Path);
         }
     }
 }
@@ -294,9 +282,16 @@ internal sealed class ImportRig
                 targets ?? [.. Targets.Values.Cast<IImportDocumentTarget>()]
             ),
             new FilesImporter(Blobs),
+            new AuditPartImporter(
+                new Lazy<IAuditImportTarget>(() => AuditTarget ?? Audit),
+                new RequestUnitPacer(TimeProvider.System),
+                permissions: null
+            ),
         ];
         Runner = new ArchiveImportRunner(
             Importers,
+            InMemoryArchiveFiles.Shared,
+            new ArchiveVerifier(),
             Audit,
             Console,
             new FakeTimeProvider(ImportTestArchive.Start.AddDays(1))
@@ -306,6 +301,9 @@ internal sealed class ImportRig
     public FakeConsole Console { get; }
 
     public InMemoryAuditLog Audit { get; }
+
+    // Replaces the audit import target (the default is Audit).
+    public IAuditImportTarget? AuditTarget { get; set; }
 
     public FakeExportBlobs Blobs { get; } = new();
 
@@ -317,6 +315,29 @@ internal sealed class ImportRig
 
     public string Output => Console.OutWriter.ToString();
 
+    // A context over the archive, for calling an importer's steps directly.
+    public static async Task<ImportContext> ContextAsync(
+        ImportTestArchive archive
+    )
+    {
+        Result<IArchiveReader> opened =
+            await InMemoryArchiveFiles.Shared.OpenAsync(
+                archive.Path,
+                CancellationToken.None
+            );
+        return new ImportContext
+        {
+            Archive = opened.Value,
+            Manifest = archive.Manifest,
+            SourceName = "prod-nasha",
+            TargetVesselId = "nasha",
+            Environment = NashaEnvironment.Local,
+            Clock = TimeProvider.System,
+            Actor = "x",
+            Out = TextWriter.Null,
+        };
+    }
+
     public Task<Result> RunAsync(
         ImportTestArchive archive,
         bool apply = false,
@@ -326,7 +347,7 @@ internal sealed class ImportRig
         NashaEnvironment environment = NashaEnvironment.Local
     ) =>
         Runner.RunAsync(
-            new ImportRequest(archive.Folder, environment)
+            new ImportRequest(archive.Path, environment)
             {
                 Apply = apply,
                 Overwrite = overwrite,

@@ -54,18 +54,16 @@ drop_broken_node_modules() {
   fi
 }
 
-# An export archive holds exact positions, emails and money: none may be tracked by git
-# (docs/architecture/export/export-and-backups.md section 8).
+# An export archive holds exact positions, emails and money: no SQLite file may be tracked by git
+# (docs/architecture/export/sqlite-archive.md section 4).
 check_no_tracked_archive() {
   local file found=""
-  step "export: no archive manifest is tracked by git"
+  step "export: no SQLite archive file is tracked by git"
   while IFS= read -r -d '' file; do
-    if grep -q '"format"[[:space:]]*:[[:space:]]*"nasha-export"' "$CHECK_ROOT/$file" 2>/dev/null; then
-      found+="  $file"$'\n'
-    fi
-  done < <(git -C "$CHECK_ROOT" ls-files -z -- '*manifest.json')
+    found+="  $file"$'\n'
+  done < <(git -C "$CHECK_ROOT" ls-files -z -- '*.sqlite' '*.db')
   if [ -n "$found" ]; then
-    printf 'An export archive is tracked by git; remove it (git rm --cached) and never commit one:\n%s' "$found" >&2
+    printf 'A SQLite file is tracked by git; remove it (git rm --cached) and never commit one:\n%s' "$found" >&2
     return 1
   fi
 }

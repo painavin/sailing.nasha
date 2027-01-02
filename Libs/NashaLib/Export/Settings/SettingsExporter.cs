@@ -46,10 +46,6 @@ public sealed class SettingsExporter(SettingsTransfer transfer)
         ArgumentNullException.ThrowIfNull(context);
         ArgumentNullException.ThrowIfNull(manifest);
 
-        bool alone = context.OnlyPart == Name;
-        string target = alone
-            ? context.Folder
-            : Path.Combine(context.Folder, ArchiveFormat.SettingsFile);
         Result<SettingsExport> exported = await transfer.ExportAsync(
             context.Template,
             context.Environment.ToString().ToLowerInvariant(),
@@ -60,16 +56,27 @@ public sealed class SettingsExporter(SettingsTransfer transfer)
             return exported.Error;
         }
 
-        byte[] bytes = _utf8.GetBytes(exported.Value.Text);
-        await OwnerOnlyFile.WriteAsync(target, bytes, cancellationToken);
-        if (!alone)
+        string target;
+        if (context.Archive is null)
         {
-            manifest.SetSettings(
-                new ManifestFile(
-                    ArchiveFormat.SettingsFile,
-                    ArchiveJson.Sha256Hex(bytes)
-                )
+            target = context.SettingsPath
+                ?? throw new InvalidOperationException(
+                    "The settings part needs a file or an archive."
+                );
+            await OwnerOnlyFile.WriteAsync(
+                target,
+                _utf8.GetBytes(exported.Value.Text),
+                cancellationToken
             );
+        }
+        else
+        {
+            IReadOnlyList<ArchiveSettingRow> rows = SettingsTransfer.RowsOf(
+                exported.Value.Text
+            );
+            await context.Archive.AddSettingsAsync(rows, cancellationToken);
+            manifest.SetSettings(new ArchiveSettingsCount(rows.Count));
+            target = context.Archive.Path;
         }
 
         string kind = context.Template ? "catalog defaults" : "current values";
@@ -83,60 +90,5 @@ public sealed class SettingsExporter(SettingsTransfer transfer)
             "The file holds personal data (locations, emails): keep it in .nasha-data/ (git-ignored) or outside the repository."
         );
         return Result.Success();
-    }
-
-    public async Task<PartVerifyResult> VerifyAsync(
-        VerifyContext context,
-        CancellationToken cancellationToken
-    )
-    {
-        ArgumentNullException.ThrowIfNull(context);
-
-        List<string> problems = [];
-        string path = Path.Combine(context.Folder, ArchiveFormat.SettingsFile);
-        if (context.Manifest.Settings is null)
-        {
-            problems.Add("The manifest names no settings file.");
-        }
-        else if (!File.Exists(path))
-        {
-            problems.Add($"{ArchiveFormat.SettingsFile} is missing.");
-        }
-        else
-        {
-            byte[] bytes = await File.ReadAllBytesAsync(
-                path,
-                cancellationToken
-            );
-            if (
-                !string.Equals(
-                    ArchiveJson.Sha256Hex(bytes),
-                    context.Manifest.Settings.Sha256,
-                    StringComparison.Ordinal
-                )
-            )
-            {
-                problems.Add(
-                    $"{ArchiveFormat.SettingsFile} does not match the manifest's SHA-256."
-                );
-            }
-            else
-            {
-                foreach (
-                    SettingsFileProblem problem in transfer
-                        .Parse(bytes)
-                        .Problems
-                )
-                {
-                    problems.Add(
-                        problem.Key.Length == 0
-                            ? problem.Reason
-                            : $"{problem.Key}: {problem.Reason}"
-                    );
-                }
-            }
-        }
-
-        return new PartVerifyResult(Name, problems.Count == 0, problems);
     }
 }

@@ -5,12 +5,12 @@
  *
  * Reference
  *
- *      docs/architecture/export/export-and-backups.md section 11
+ *      docs/architecture/export/sqlite-archive.md section 6
  *
  * Abstract
  *
- *      Facts about the settings part inside an archive folder: settings.json
- *      in the manifest, verify, and the import read back.
+ *      Facts about the settings part inside an archive: the rows and their
+ *      count in the manifest, and the import read back.
  *
  * Author
  *
@@ -84,24 +84,57 @@ public sealed class SettingsPartFacts
 
         public string Folder { get; }
 
+        public InMemoryArchiveFiles Files { get; } = new();
+
         public StringWriter Out { get; } = new();
 
-        public ExportContext Export() =>
-            new()
-            {
-                Folder = Folder,
-                VesselId = "nasha",
-                Environment = NashaEnvironment.Local,
-                Clock = TimeProvider.System,
-                Actor = "test",
-                Out = Out,
-            };
+        public string ArchivePath => Path.Combine(Folder, "a.sqlite");
 
-        public ImportContext Import(bool apply, PersonMapFile? map = null) =>
-            new()
+        public string FilePath => Path.Combine(Folder, "settings.json");
+
+        // The settings part exported into an archive (its rows).
+        public async Task<FakeArchive> ExportAsync()
+        {
+            await Files.MakeAsync(
+                ArchivePath,
+                async (writer, builder) =>
+                {
+                    Result exported = await new SettingsExporter(
+                        Transfer
+                    ).ExportAsync(
+                        new ExportContext
+                        {
+                            Archive = writer,
+                            VesselId = "nasha",
+                            Environment = NashaEnvironment.Local,
+                            Clock = TimeProvider.System,
+                            Actor = "test",
+                            Out = Out,
+                        },
+                        builder,
+                        CancellationToken.None
+                    );
+                    Assert.True(exported.IsSuccess, exported.ToString());
+                },
+                exportedFrom: "local"
+            );
+            return Files.Archives[ArchivePath];
+        }
+
+        public async Task<ImportContext> ImportAsync(
+            bool apply,
+            PersonMapFile? map = null
+        )
+        {
+            Result<IArchiveReader> reader = await Files.OpenAsync(
+                ArchivePath,
+                CancellationToken.None
+            );
+            return new ImportContext
             {
-                Folder = Folder,
-                Manifest = Manifest(),
+                Archive = reader.Value,
+                Manifest = Files.Archives[ArchivePath].Manifest!,
+                SourceName = "local-nasha",
                 TargetVesselId = "nasha",
                 Environment = NashaEnvironment.Local,
                 Clock = TimeProvider.System,
@@ -110,104 +143,113 @@ public sealed class SettingsPartFacts
                 Apply = apply,
                 PersonMap = map,
             };
+        }
 
-        public ArchiveManifest Manifest(ManifestFile? settings = null) =>
-            new ArchiveManifestBuilder("nasha", "local", _now).Build(_now) with
+        // The settings part alone, from its own JSON file.
+        public ImportContext FileImport(bool apply) =>
+            new()
             {
-                Settings = settings,
+                SettingsPath = FilePath,
+                Manifest = new ArchiveManifestBuilder(
+                    "nasha",
+                    "local",
+                    "",
+                    _now
+                ).Build(_now),
+                SourceName = "local-nasha",
+                TargetVesselId = "nasha",
+                Environment = NashaEnvironment.Local,
+                Clock = TimeProvider.System,
+                Actor = "test",
+                Out = Out,
+                Apply = apply,
+                OnlyPart = ArchivePartNames.Settings,
             };
 
         public void Dispose() => Directory.Delete(Folder, recursive: true);
     }
 
-    private static async Task<ManifestFile> ExportAsync(Rig rig)
+    // Sets the value of one setting in the archive's rows.
+    private static void SetRow(FakeArchive archive, string key, JsonNode value)
     {
-        ArchiveManifestBuilder builder = new("nasha", "local", _now);
-        Result exported = await new SettingsExporter(rig.Transfer).ExportAsync(
-            rig.Export(),
-            builder,
-            CancellationToken.None
+        int rowIdx = archive.Settings.FindIndex(row => row.Key == key);
+        JsonObject entry = JsonNode
+            .Parse(archive.Settings[rowIdx].Body)!
+            .AsObject();
+        entry["value"] = value;
+        archive.Settings[rowIdx] = new ArchiveSettingRow(
+            key,
+            entry.ToJsonString()
         );
-        Assert.True(exported.IsSuccess, exported.ToString());
-        return builder.Build(_now).Settings!;
     }
 
     [Fact]
-    public async Task TheExportWritesSettingsJsonAndNamesItsHashInTheManifest()
+    public async Task TheExportWritesOneRowPerEditableSettingAndCountsThem()
     {
         using Rig rig = new();
 
-        ManifestFile entry = await ExportAsync(rig);
+        FakeArchive archive = await rig.ExportAsync();
 
-        string path = Path.Combine(rig.Folder, "settings.json");
-        Assert.Equal("settings.json", entry.File);
-        Assert.Equal(
-            ArchiveJson.Sha256Hex(await File.ReadAllBytesAsync(path)),
-            entry.Sha256
+        int editable = SettingsCatalog.All.Count(SettingsFile.IsExportable);
+        Assert.Equal(editable, archive.Settings.Count);
+        Assert.Equal(editable, archive.Manifest!.Parts.Settings!.Count);
+        ArchiveSettingRow row = archive.Settings.Single(found =>
+            found.Key == Page
         );
+        Assert.True(JsonNode.Parse(row.Body)!.AsObject().ContainsKey("value"));
+        Assert.Equal(
+            archive
+                .Settings.Select(found => found.Key)
+                .Order(StringComparer.Ordinal),
+            archive.Settings.Select(found => found.Key)
+        );
+    }
+
+    [Fact]
+    public async Task TheExportAloneWritesTheSettingsJsonFileAndNoRows()
+    {
+        using Rig rig = new();
+
+        Result exported = await new SettingsExporter(rig.Transfer).ExportAsync(
+            new ExportContext
+            {
+                SettingsPath = rig.FilePath,
+                VesselId = "nasha",
+                Environment = NashaEnvironment.Local,
+                Clock = TimeProvider.System,
+                Actor = "test",
+                Out = rig.Out,
+                OnlyPart = ArchivePartNames.Settings,
+            },
+            new ArchiveManifestBuilder("nasha", "local", "", _now),
+            CancellationToken.None
+        );
+
+        Assert.True(exported.IsSuccess, exported.ToString());
         Assert.Contains(
             "\"format\": \"nasha-settings\"",
-            File.ReadAllText(path)
+            File.ReadAllText(rig.FilePath)
         );
     }
 
     [Fact]
-    public async Task VerifyAcceptsTheFileAndRefusesAChangedByteOrAMissingFile()
+    public async Task TheImportReadsTheRowsAndApplyWritesOnlyTheChangedKeys()
     {
         using Rig rig = new();
-        ManifestFile entry = await ExportAsync(rig);
-        SettingsExporter exporter = new(rig.Transfer);
-        VerifyContext verify = new()
-        {
-            Folder = rig.Folder,
-            Manifest = rig.Manifest(entry),
-            Out = rig.Out,
-        };
-
-        PartVerifyResult ok = await exporter.VerifyAsync(
-            verify,
-            CancellationToken.None
-        );
-        string path = Path.Combine(rig.Folder, "settings.json");
-        File.AppendAllText(path, " ");
-        PartVerifyResult changed = await exporter.VerifyAsync(
-            verify,
-            CancellationToken.None
-        );
-        File.Delete(path);
-        PartVerifyResult missing = await exporter.VerifyAsync(
-            verify,
-            CancellationToken.None
-        );
-
-        Assert.True(ok.Ok);
-        Assert.False(changed.Ok);
-        Assert.Contains("SHA-256", changed.Problems.Single());
-        Assert.False(missing.Ok);
-        Assert.Contains("missing", missing.Problems.Single());
-    }
-
-    [Fact]
-    public async Task TheImportReadsSettingsJsonFromTheArchiveAndApplyWritesOnlyItsKeys()
-    {
-        using Rig rig = new();
-        await ExportAsync(rig);
-        string path = Path.Combine(rig.Folder, "settings.json");
-        JsonNode root = JsonNode.Parse(File.ReadAllText(path))!;
-        SetValue(root, Page, JsonValue.Create(55));
-        File.WriteAllText(path, root.ToJsonString());
+        FakeArchive archive = await rig.ExportAsync();
+        SetRow(archive, Page, JsonValue.Create(55));
         SettingsImporter importer = new(rig.Transfer);
 
         Result<PartImportPlan> plan = await importer.PlanAsync(
-            rig.Import(apply: false),
+            await rig.ImportAsync(apply: false),
             CancellationToken.None
         );
         Result<PartImportOutcome> applied = await importer.ApplyAsync(
-            rig.Import(apply: true),
+            await rig.ImportAsync(apply: true),
             CancellationToken.None
         );
         PartVerifyResult after = await importer.VerifyAppliedAsync(
-            rig.Import(apply: true),
+            await rig.ImportAsync(apply: true),
             CancellationToken.None
         );
 
@@ -230,18 +272,56 @@ public sealed class SettingsPartFacts
     }
 
     [Fact]
-    public async Task APersonMapMovesTheAlertRecipientsOfTheFile()
+    public async Task ARowForASettingThatDoesNotExistRefusesTheImport()
     {
         using Rig rig = new();
-        await ExportAsync(rig);
-        string path = Path.Combine(rig.Folder, "settings.json");
-        JsonNode root = JsonNode.Parse(File.ReadAllText(path))!;
-        SetValue(
-            root,
+        FakeArchive archive = await rig.ExportAsync();
+        archive.Settings.Add(
+            new ArchiveSettingRow("Nasha:No:Such", "{\"value\":1}")
+        );
+
+        Result<PartImportPlan> plan = await new SettingsImporter(
+            rig.Transfer
+        ).PlanAsync(
+            await rig.ImportAsync(apply: false),
+            CancellationToken.None
+        );
+
+        Assert.True(plan.IsFailure);
+        Assert.Contains("refused with 1 problem", plan.Error!.Message);
+        Assert.Contains("does not exist", rig.Out.ToString());
+    }
+
+    [Fact]
+    public async Task ARowWithNoValueRefusesTheImport()
+    {
+        using Rig rig = new();
+        FakeArchive archive = await rig.ExportAsync();
+        archive.Settings[0] = new ArchiveSettingRow(
+            archive.Settings[0].Key,
+            "{}"
+        );
+
+        Result<PartImportPlan> plan = await new SettingsImporter(
+            rig.Transfer
+        ).PlanAsync(
+            await rig.ImportAsync(apply: false),
+            CancellationToken.None
+        );
+
+        Assert.True(plan.IsFailure);
+    }
+
+    [Fact]
+    public async Task APersonMapMovesTheAlertRecipientsOfTheRows()
+    {
+        using Rig rig = new();
+        FakeArchive archive = await rig.ExportAsync();
+        SetRow(
+            archive,
             SettingKeys.AlertRecipients,
             new JsonArray(OldPerson, OtherPerson)
         );
-        File.WriteAllText(path, root.ToJsonString());
         PersonMapFile map = new(
             PersonMapFormat.Format,
             PersonMapFormat.Version,
@@ -249,7 +329,7 @@ public sealed class SettingsPartFacts
             [new PersonMapEntry(OldPerson, NewPerson, "Anna", null, "email")]
         );
         SettingsImporter importer = new(rig.Transfer);
-        ImportContext context = rig.Import(apply: true, map);
+        ImportContext context = await rig.ImportAsync(apply: true, map);
 
         Result<PartImportOutcome> applied = await importer.ApplyAsync(
             context,
@@ -277,23 +357,48 @@ public sealed class SettingsPartFacts
     }
 
     [Fact]
-    public async Task AFileExportedFromAnotherEnvironmentIsANoteNotARefusal()
+    public async Task AnArchiveExportedFromAnotherEnvironmentIsANoteNotARefusal()
     {
         using Rig rig = new();
-        await ExportAsync(rig);
-        string path = Path.Combine(rig.Folder, "settings.json");
-        File.WriteAllText(
-            path,
-            File.ReadAllText(path)
-                .Replace("\"local\"", "\"prod\"", StringComparison.Ordinal)
+        FakeArchive archive = await rig.ExportAsync();
+        archive.Manifest = archive.Manifest! with { ExportedFrom = "prod" };
+
+        Result<PartImportPlan> plan = await new SettingsImporter(
+            rig.Transfer
+        ).PlanAsync(
+            await rig.ImportAsync(apply: false),
+            CancellationToken.None
+        );
+
+        Assert.True(plan.IsSuccess, plan.ToString());
+        Assert.Contains("exported from \"prod\"", plan.Value.Notes.Single());
+    }
+
+    [Fact]
+    public async Task TheSettingsFileAloneIsReadFromItsPath()
+    {
+        using Rig rig = new();
+        await new SettingsExporter(rig.Transfer).ExportAsync(
+            new ExportContext
+            {
+                SettingsPath = rig.FilePath,
+                VesselId = "nasha",
+                Environment = NashaEnvironment.Local,
+                Clock = TimeProvider.System,
+                Actor = "test",
+                Out = rig.Out,
+                OnlyPart = ArchivePartNames.Settings,
+            },
+            new ArchiveManifestBuilder("nasha", "local", "", _now),
+            CancellationToken.None
         );
 
         Result<PartImportPlan> plan = await new SettingsImporter(
             rig.Transfer
-        ).PlanAsync(rig.Import(apply: false), CancellationToken.None);
+        ).PlanAsync(rig.FileImport(apply: false), CancellationToken.None);
 
         Assert.True(plan.IsSuccess, plan.ToString());
-        Assert.Contains("exported from \"prod\"", plan.Value.Notes.Single());
+        Assert.Equal(0, Assert.Single(plan.Value.Counts).New);
     }
 
     [Fact]
@@ -303,22 +408,8 @@ public sealed class SettingsPartFacts
 
         Result<PartImportPlan> plan = await new SettingsImporter(
             rig.Transfer
-        ).PlanAsync(rig.Import(apply: false), CancellationToken.None);
+        ).PlanAsync(rig.FileImport(apply: false), CancellationToken.None);
 
         Assert.Equal(ErrorKind.NotFound, plan.Error!.Kind);
-    }
-
-    // The short form of an entry: the key and its value.
-    private static void SetValue(JsonNode root, string key, JsonNode value)
-    {
-        SettingsCatalog.TryGet(key, out SettingDefinition? definition);
-        JsonObject areas = root["areas"]!.AsObject();
-        JsonObject area =
-            areas[definition!.Area] as JsonObject ?? new JsonObject();
-        areas[definition.Area] = area;
-        JsonObject section =
-            area[definition.Section] as JsonObject ?? new JsonObject();
-        area[definition.Section] = section;
-        section[key] = value;
     }
 }

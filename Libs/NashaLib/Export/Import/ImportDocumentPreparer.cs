@@ -5,7 +5,7 @@
  *
  * Reference
  *
- *      docs/architecture/export/export-and-backups.md section 5.1
+ *      docs/architecture/export/sqlite-archive.md section 7.1
  *
  * Abstract
  *
@@ -24,7 +24,8 @@ using NashaLib.Logbook;
 namespace NashaLib.Export;
 
 // Person documents sit in the Nasha partition whatever the vessel (people are
-// portal-wide), and settings documents travel in settings.json.
+// portal-wide), and settings documents travel in the settings part. A mapped
+// person's own document is written as it is: the name stays readable.
 internal sealed class ImportDocumentPreparer(ImportContext context)
 {
     private readonly PersonMapRules? _people = context.PersonMap is null
@@ -43,7 +44,7 @@ internal sealed class ImportDocumentPreparer(ImportContext context)
             ? context.Manifest.VesselId
             : context.TargetVesselId;
 
-    // Null when the map retires this person: the new account replaces them.
+    // Null for a settings document (the settings part restores it).
     public ExportDocument? Prepare(ExportDocument document)
     {
         if (IsLeftOut(document))
@@ -52,16 +53,6 @@ internal sealed class ImportDocumentPreparer(ImportContext context)
         }
 
         JsonObject body = (JsonObject)JsonNode.Parse(document.Json)!;
-        if (
-            _people is { IsEmpty: false }
-            && document.Type == CosmosDocumentMapping.PersonType
-            && _people.NewIdOf((string?)body["objectId"] ?? string.Empty)
-                is not null
-            && !HoldsAlertChannel(body)
-        )
-        {
-            return null;
-        }
 
         string id = document.Id;
         if (
@@ -91,8 +82,7 @@ internal sealed class ImportDocumentPreparer(ImportContext context)
         );
     }
 
-    // A person who holds a Pushover key or an alert email stays a former
-    // person, as reassign-person --merge refuses to drop an alarm channel.
+    // Listed in the dry run: who holds an alert channel must be reviewed.
     public static bool HoldsAlertChannel(JsonObject person) =>
         !string.IsNullOrEmpty((string?)person["pushoverKey"])
         || !string.IsNullOrEmpty((string?)person["alertEmail"]);
@@ -119,7 +109,7 @@ internal sealed class ImportDocumentPreparer(ImportContext context)
         string prefix = context.Manifest.VesselId + "/";
         return
             context.RewritesVessel
-            && container == ArchiveFormat.VesselPrefixedBlobContainer
+            && container == ArchiveBlobNames.VesselPrefixedContainer
             && name.StartsWith(prefix, StringComparison.Ordinal)
             ? context.TargetVesselId + "/" + name[prefix.Length..]
             : name;

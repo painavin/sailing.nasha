@@ -887,6 +887,7 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
   - **Searchable (2026-12-31, Navin):** the log can be read back, because a record nobody can ask questions of is not much of an audit. An Owner-only `GET /api/audit` and the assistant tool `search_audit_log` answer "when was X last changed" and "show me every change to project X" (newest first, filtered by time, action, target, project and actor, paged). The blobs stay the record; the search reads a **copy** in a Cosmos `audit` container (partition key the vessel, document id the entry's own id) that is written after the blob, filled again from the blobs by the command-line-only `NashaApp audit reindex` (a dry run unless `--apply`), and that nothing else calls. A note, task or attachment entry now carries its project.
   - Was (2026-12-07): Cosmos rejected as the audit record. That stands: a Cosmos container is never the record. It is only a copy that can be made again for search, so losing or wrongly changing it loses nothing.
   - **Promise and what is built (2026-12-31):** the **What** line promises every edit, command, role change and every device certificate issued or revoked. Built: the edits and commands listed in [audit search §1](architecture/common/audit-search.md#1-what-entries-can-answer). Not built: post create and update, person create and update, device certificates, boat commands, alarm acknowledgements and escalations, and role changes ([audit search §7](architecture/common/audit-search.md#7-not-recorded-today)). Proposed wording, for Navin to accept: "an audit log of every edit the site stores, every command sent to the boat and every device certificate issued or revoked; role changes are in Entra's own log".
+  - **In the archive (2027-01-02, Navin):** the vessel's own entries go into the one-file archive (the `audit` part) and are imported into another site as history under `imported/`, marked and never mixed into that site's own log; the search route and tool are unchanged. Was: the log was left out of the archive and only the history package for a sale was to carry it, with person ids replaced by aliases or roles (that package is still planned, apart). Design: [the SQLite archive, section 9](architecture/export/sqlite-archive.md#9-the-audit-part).
 - **Design:** [storage, the audit container](architecture/common/storage.md#2-blob-storage-svnashastorage-keys-disabled-entra-only), [audit search](architecture/common/audit-search.md), [people, security model](architecture/people/people.md#5-sign-in-and-how-roles-reach-the-api).
 - **Code:**
 
@@ -900,22 +901,23 @@ Sources of the original list: Shannon's concept PDF ([`docs/site-design/concepts
 
 ### Export and backups
 
-- **Status:** Built (2026-12-25; status corrected 2026-12-30). The settings export and import (`NashaApp export settings` and `import settings`); the data export, verify and import by CLI (an archive folder of documents, files and people formats; everything including personal content by default; a dry-run import); the readable people formats (JSON, GPX per Leg, journal Markdown); Cosmos backup in Bicep. Not built: printable documents, and the automatic off-Azure copy (Navin: where it goes is decided later). The live run against real Cosmos and Blob is still to be checked.
+- **Status:** Built (2026-12-25; status corrected 2026-12-30). The settings export and import (`NashaApp export settings` and `import settings`); the data export, verify and import by CLI (one SQLite archive file of documents, files and settings; everything including personal content by default; a dry-run import; the audit part is built too); Cosmos backup in Bicep. Not built: printable documents, and the automatic off-Azure copy (Navin: where it goes is decided later). The live run against real Cosmos and Blob is still to be checked.
 - **Who sees it:** Owner.
-- **What:** **Export everything**, data and files, in open formats: JSON, **GPX for tracks**, and the original files.
+- **What:** **Export everything**, data and files, into one SQLite file (an open format): the documents as plain JSON and the original files as uploaded.
   - **Printable documents:** a **season logbook** (PDF) and a **history package for a sale** (a PDF summary plus attachments) for a buyer or surveyor. **Automatic backups** of the database and files from the start; restoring is tested.
   - **Backups outside Azure:** a regular automatic export to storage the Owner controls, so the boat's history never depends on one cloud account. Settings can be exported to and imported from a JSON file by the CLI (`export settings`, `import settings`); import is a dry run with a diff that validates everything first and writes only the keys in the file.
-- **Why:** No CSV (2026-12-25, Navin): JSON is the one data format of an export; rejected CSV files (a second format to keep in step with the documents). GPX stays for tracks because it is the open format map programs read.
+- **Why:** No CSV (2026-12-25, Navin): JSON is the one data format of the documents; rejected CSV files (a second format to keep in step with the documents). One SQLite file (2027-01-02, Navin): the export needs nothing of the site to be read, and no other readable copy is made.
   - Repeatable exports are not a requirement (2027-01-02, Navin): byte-identical archives of unchanged data were a goal of the folder design; a restore needs the data back, not matching hashes, so a SQLite archive need not keep it. Was: a fixed key and line order so two exports of unchanged data are byte-identical.
   - Settings import (2026-12-11): a new site or a restore needs dozens of settings set in one reviewed step; refusing the whole file on one error means a typo never half-applies; alarm and privacy settings are never reset as a side effect.
   - Rejected: a file of defaults in the repository (it would drift from the catalog), an import with no dry run, skipping bad entries, a guard refusing a path inside the repository (Navin: "we do not want to plan for user stupidity"), a `--replace` that resets absent settings.
-- **Design:** [export-and-backups](architecture/export/export-and-backups.md).
+- **Design:** [export-and-backups](architecture/export/export-and-backups.md), [the SQLite archive](architecture/export/sqlite-archive.md).
 - **Code:**
 
   ```text
   Libs/NashaLib/Export/Settings/SettingsTransfer.cs
   Libs/NashaLib/Export/Settings/SettingsExporter.cs
-  Libs/NashaLib/Export/People/PeopleExporter.cs
+  Libs/NashaLib/Export/Parts/DocumentsExporter.cs
+  Libs/NashaLib/Export/Parts/FilesExporter.cs
   Libs/NashaLib/Export/Commands/ExportCommands.cs
   Libs/NashaLib/Export/Commands/ImportCommands.cs
   Libs/NashaLib/Export/Commands/ArchiveVerifyCommands.cs

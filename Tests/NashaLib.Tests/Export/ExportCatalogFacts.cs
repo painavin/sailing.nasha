@@ -222,6 +222,18 @@ public sealed partial class ExportCatalogFacts
     }
 
     [Fact]
+    public void TheAuditBlobsTravelThroughTheAuditPartNotTheFilesPart()
+    {
+        ExportCatalogEntry audit = ExportCatalog.Find(
+            CatalogStore.Blob,
+            "audit"
+        )!;
+
+        Assert.False(audit.Included);
+        Assert.Contains("audit part", audit.Reason);
+    }
+
+    [Fact]
     public void TheCosmosAuditIndexIsAnExcludedCopyOfTheBlobs()
     {
         Assert.Equal(
@@ -295,13 +307,13 @@ public sealed partial class ExportCatalogFacts
     }
 
     [Fact]
-    public void TheCheckScriptRefusesATrackedArchiveManifest()
+    public void TheCheckScriptRefusesATrackedSqliteFile()
     {
         string script = File.ReadAllText(
             Path.Combine(RepoRoot(), "scripts/check.sh")
         );
 
-        Assert.Contains("\"nasha-export\"", script);
+        Assert.Contains("'*.sqlite' '*.db'", script);
         Assert.Contains("git -C \"$CHECK_ROOT\" ls-files", script);
         Assert.Matches(
             @"check_dotnet\(\) \{\s+cd ""\$CHECK_ROOT""\s+check_no_tracked_archive",

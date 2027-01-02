@@ -5,7 +5,7 @@
  *
  * Reference
  *
- *      docs/architecture/export/export-and-backups.md section 5.1
+ *      docs/architecture/export/sqlite-archive.md sections 7.2 and 7.4
  *
  * Abstract
  *
@@ -52,6 +52,8 @@ public sealed class PersonMapRules
     }
 
     public bool IsEmpty => _moves.Count == 0;
+
+    public IReadOnlyList<PersonMapEntry> Moves => _moves;
 
     // Problems that make the map unsafe to apply: an old id listed twice, a
     // new id that is itself moved away (a chain or a swap), or a new id that
@@ -116,7 +118,7 @@ public sealed class PersonMapRules
 
     public static async Task<Result<PersonMapFile>> ReadAsync(
         string path,
-        string archiveVesselId,
+        string? archiveVesselId,
         CancellationToken cancellationToken
     )
     {
@@ -145,8 +147,10 @@ public sealed class PersonMapRules
                 );
             }
 
+            // reassign-people has no archive, so it passes no vessel.
             if (
-                !string.Equals(
+                archiveVesselId is not null
+                && !string.Equals(
                     map.ArchiveVesselId,
                     archiveVesselId,
                     StringComparison.Ordinal
@@ -211,32 +215,82 @@ public sealed class PersonMapRules
         JsonObject current = document;
         foreach (PersonMapEntry entry in _moves)
         {
-            string type = (string?)current["type"] ?? string.Empty;
-            if (
-                type
-                is CosmosDocumentMapping.ProjectType
-                    or CosmosDocumentMapping.TaskType
-                    or CosmosDocumentMapping.NoteType
-            )
-            {
-                ReassignPlan plan = ReassignPersonRules.Plan(
-                    [current],
-                    entry.OldId,
-                    entry.NewId!,
-                    includeAuthors: true
-                );
-                if (plan.Changes.Count > 0)
-                {
-                    current = plan.Changes[0].Body;
-                }
-            }
-            else
-            {
-                current = Replace(current, entry);
-            }
+            current = ApplyOne(current, entry);
         }
 
         return current;
+    }
+
+    // Per moved person, the documents that name them, counted by type. No
+    // person record is counted: those are never rewritten.
+    public IReadOnlyDictionary<string, IReadOnlyDictionary<string, int>> Count(
+        IEnumerable<JsonObject> documents
+    )
+    {
+        ArgumentNullException.ThrowIfNull(documents);
+
+        Dictionary<string, SortedDictionary<string, int>> counts = new(
+            StringComparer.OrdinalIgnoreCase
+        );
+        foreach (JsonObject document in documents)
+        {
+            string type = (string?)document["type"] ?? string.Empty;
+            if (type == CosmosDocumentMapping.PersonType)
+            {
+                continue;
+            }
+
+            foreach (PersonMapEntry entry in _moves)
+            {
+                if (JsonNode.DeepEquals(document, ApplyOne(document, entry)))
+                {
+                    continue;
+                }
+
+                if (
+                    !counts.TryGetValue(
+                        entry.OldId,
+                        out SortedDictionary<string, int>? byType
+                    )
+                )
+                {
+                    byType = new SortedDictionary<string, int>(
+                        StringComparer.Ordinal
+                    );
+                    counts[entry.OldId] = byType;
+                }
+
+                byType[type] = byType.GetValueOrDefault(type) + 1;
+            }
+        }
+
+        return counts.ToDictionary(
+            pair => pair.Key,
+            pair => (IReadOnlyDictionary<string, int>)pair.Value,
+            StringComparer.OrdinalIgnoreCase
+        );
+    }
+
+    private static JsonObject ApplyOne(JsonObject current, PersonMapEntry entry)
+    {
+        string type = (string?)current["type"] ?? string.Empty;
+        if (
+            type
+            is CosmosDocumentMapping.ProjectType
+                or CosmosDocumentMapping.TaskType
+                or CosmosDocumentMapping.NoteType
+        )
+        {
+            ReassignPlan plan = ReassignPersonRules.Plan(
+                [current],
+                entry.OldId,
+                entry.NewId!,
+                includeAuthors: true
+            );
+            return plan.Changes.Count > 0 ? plan.Changes[0].Body : current;
+        }
+
+        return Replace(current, entry);
     }
 
     // Other kinds (posts, readings): the same three fields where they sit.

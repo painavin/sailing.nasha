@@ -5,7 +5,7 @@
  *
  * Reference
  *
- *      docs/architecture/export/export-and-backups.md section 5
+ *      docs/architecture/export/sqlite-archive.md section 6
  *
  * Abstract
  *
@@ -27,9 +27,18 @@ namespace NashaLib.Export;
 
 public sealed class ImportContext
 {
-    public required string Folder { get; init; }
+    // The archive being read; null when the settings part is imported alone
+    // from its own JSON file.
+    public IArchiveReader? Archive { get; init; }
 
-    public required ArchiveManifest Manifest { get; init; }
+    // The settings part alone: the file to read.
+    public string? SettingsPath { get; init; }
+
+    public required ArchiveFileManifest Manifest { get; init; }
+
+    // The short label of the source site, the prefix of imported audit
+    // blobs: --source-name, else <exportedFrom>-<vessel>.
+    public required string SourceName { get; init; }
 
     // The vessel id in the target: the archive's own, or --as-vessel.
     public required string TargetVesselId { get; init; }
@@ -74,7 +83,15 @@ public sealed record PartImportOutcome(
     int Written,
     int Skipped,
     IReadOnlyList<string> Notes
-);
+)
+{
+    // Numbers the import.run entry carries, by name (audit.written).
+    public IReadOnlyDictionary<string, int> Counts { get; init; } =
+        new Dictionary<string, int>();
+
+    // Set when the part wrote what it could but the run must end red.
+    public Error? Failure { get; init; }
+}
 
 // The import runs every importer's plan first and refuses the whole archive
 // on one error; only then, with Apply, does it call ApplyAsync in order.

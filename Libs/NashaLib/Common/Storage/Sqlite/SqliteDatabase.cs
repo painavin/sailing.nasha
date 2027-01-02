@@ -63,7 +63,8 @@ internal sealed class SqliteDatabase
             target_type    TEXT NOT NULL,
             target_id      TEXT NOT NULL,
             parent_id      TEXT NULL,
-            changed_fields TEXT NOT NULL
+            changed_fields TEXT NOT NULL,
+            imported       TEXT NULL
         );
         CREATE INDEX IF NOT EXISTS audit_by_time ON audit_log (vessel_id, at DESC, entry_id DESC);
         CREATE INDEX IF NOT EXISTS audit_by_target ON audit_log (vessel_id, target_id, at DESC);

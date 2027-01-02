@@ -31,6 +31,9 @@ public static class ExportServices
     {
         ArgumentNullException.ThrowIfNull(services);
 
+        services.AddSingleton<IArchiveFiles, ArchiveFileStore>();
+        services.AddSingleton<ArchiveVerifier>();
+
         return services.AddExportCore().AddImportCore().AddExportExtras();
     }
 }

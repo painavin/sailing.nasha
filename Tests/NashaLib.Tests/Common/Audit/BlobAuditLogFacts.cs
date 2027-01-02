@@ -55,7 +55,7 @@ public class BlobAuditLogFacts
         ["status", "blockedReason"]
     );
 
-    private readonly FakeAuditContainer _container = new();
+    private readonly FakeAuditBlobContainer _container = new();
 
     private BlobAuditLog Log => new(_container);
 
@@ -64,7 +64,7 @@ public class BlobAuditLogFacts
     {
         await Log.AppendAsync(_entry, CancellationToken.None);
 
-        FakeAppendBlob blob = _container.Blobs["nasha/2026/12/08.jsonl"];
+        FakeAuditAppendBlob blob = _container.Blobs["nasha/2026/12/08.jsonl"];
         Assert.Equal(1, blob.Creates);
         Assert.Equal(BlobAuditLog.ContentType, blob.ContentType);
         string line = Assert.Single(blob.Lines);
@@ -105,7 +105,7 @@ public class BlobAuditLogFacts
             CancellationToken.None
         );
 
-        FakeAppendBlob blob = _container.Blobs["nasha/2026/12/08.jsonl"];
+        FakeAuditAppendBlob blob = _container.Blobs["nasha/2026/12/08.jsonl"];
         Assert.Equal(1, blob.Creates);
         Assert.Equal(2, blob.Lines.Count);
     }
@@ -362,7 +362,7 @@ public class BlobAuditLogFacts
     [Fact]
     public async Task TheBlobLineIsTheSameWithOrWithoutAnIndex()
     {
-        FakeAuditContainer other = new();
+        FakeAuditBlobContainer other = new();
         await new BlobAuditLog(other).AppendAsync(
             _entry,
             CancellationToken.None
@@ -449,7 +449,7 @@ public class BlobAuditLogFacts
         Assert.Contains("\"parentId\":\"p1\"", lines[1]);
     }
 
-    private sealed class RecordingIndex(FakeAuditContainer container)
+    private sealed class RecordingIndex(FakeAuditBlobContainer container)
         : IAuditIndex
     {
         public List<AuditRecord> Records { get; } = [];
@@ -473,172 +473,6 @@ public class BlobAuditLogFacts
 
             Records.Add(record);
             return Task.CompletedTask;
-        }
-    }
-
-    private sealed class FakeAuditContainer : BlobContainerClient
-    {
-        public Dictionary<string, FakeAppendBlob> Blobs { get; } = [];
-
-        public FakeAppendBlob Blob(string name)
-        {
-            if (!Blobs.TryGetValue(name, out FakeAppendBlob? blob))
-            {
-                blob = new FakeAppendBlob();
-                Blobs[name] = blob;
-            }
-
-            return blob;
-        }
-
-        protected override AppendBlobClient GetAppendBlobClientCore(
-            string blobName
-        ) => Blob(blobName);
-    }
-
-    private sealed class FakeAppendBlob : AppendBlobClient
-    {
-        private bool _exists;
-
-        public List<string> Lines { get; } = [];
-
-        public int Creates { get; private set; }
-
-        public string? ContentType { get; private set; }
-
-        public bool CreatedByAnotherAppend { get; set; }
-
-        public RequestFailedException? Failure { get; set; }
-
-        public RequestFailedException? CreateFailure { get; set; }
-
-        // Holds its 50,000 blocks already.
-        public bool Full { get; set; }
-
-        public int Attempts { get; private set; }
-
-        public override Task<Response<BlobAppendInfo>> AppendBlockAsync(
-            Stream content,
-            AppendBlobAppendBlockOptions? options = null,
-            CancellationToken cancellationToken = default
-        )
-        {
-            Attempts++;
-            if (Failure is not null)
-            {
-                throw Failure;
-            }
-
-            if (Full)
-            {
-                throw new RequestFailedException(
-                    409,
-                    "The committed block count cannot exceed the maximum limit.",
-                    BlobErrorCode.BlockCountExceedsLimit.ToString(),
-                    null
-                );
-            }
-
-            if (!_exists)
-            {
-                throw new RequestFailedException(
-                    404,
-                    "The specified blob does not exist.",
-                    BlobErrorCode.BlobNotFound.ToString(),
-                    null
-                );
-            }
-
-            using StreamReader reader = new StreamReader(
-                content,
-                Encoding.UTF8
-            );
-            Lines.Add(reader.ReadToEnd());
-            return Task.FromResult(
-                Response.FromValue(
-                    BlobsModelFactory.BlobAppendInfo(
-                        new ETag("\"1\""),
-                        DateTimeOffset.UnixEpoch,
-                        null,
-                        null,
-                        null,
-                        Lines.Count,
-                        false,
-                        null,
-                        null
-                    ),
-                    new FakeResponse(201)
-                )
-            );
-        }
-
-        public override Task<Response<BlobContentInfo>> CreateIfNotExistsAsync(
-            AppendBlobCreateOptions options,
-            CancellationToken cancellationToken = default
-        )
-        {
-            if (CreateFailure is not null)
-            {
-                throw CreateFailure;
-            }
-
-            // Already there: the SDK answers null rather than throwing.
-            if (CreatedByAnotherAppend || _exists)
-            {
-                _exists = true;
-                return Task.FromResult<Response<BlobContentInfo>>(null!);
-            }
-
-            _exists = true;
-            Creates++;
-            ContentType = options?.HttpHeaders?.ContentType;
-            return Task.FromResult(
-                Response.FromValue(
-                    BlobsModelFactory.BlobContentInfo(
-                        new ETag("\"0\""),
-                        DateTimeOffset.UnixEpoch,
-                        null,
-                        null,
-                        0
-                    ),
-                    new FakeResponse(201)
-                )
-            );
-        }
-    }
-
-    private sealed class FakeResponse(int status) : Response
-    {
-        public override int Status => status;
-
-        public override string ReasonPhrase => string.Empty;
-
-        public override Stream? ContentStream { get; set; }
-
-        public override string ClientRequestId { get; set; } = string.Empty;
-
-        public override void Dispose() { }
-
-        protected override bool ContainsHeader(string name) => false;
-
-        protected override IEnumerable<HttpHeader> EnumerateHeaders() => [];
-
-        protected override bool TryGetHeader(
-            string name,
-            [NotNullWhen(true)] out string? value
-        )
-        {
-            value = null;
-            return false;
-        }
-
-        protected override bool TryGetHeaderValues(
-            string name,
-            [NotNullWhen(true)] out IEnumerable<string>? values
-        )
-        {
-            values = null;
-            return false;
         }
     }
 }

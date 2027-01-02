@@ -5,22 +5,24 @@
  *
  * Reference
  *
- *      docs/architecture/export/export-and-backups.md section 12
+ *      docs/architecture/export/sqlite-archive.md sections 4 and 6
  *
  * Abstract
  *
- *      The export verb: the archive's layout, its census, byte-identical re-exports, owner-only modes, the unfinished folder and the audit entry.
+ *      The export writes every part into one archive file through the
+ *      writer, in the right order, with the manifest last, and leaves an
+ *      unfinished file behind when a part fails. (The real file is tested
+ *      by ExportImportRoundTripFacts and the archive file facts.)
  *
  * Author
  *
  *      Navin Pai
  *
  */
-using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Security.Cryptography;
-using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using NashaLib.Common;
@@ -47,154 +49,87 @@ public sealed class ExportArchiveFacts
             "nasha/posts/aaaaaaaa/bbbb",
             [1, 2, 3],
             "image/jpeg",
-            new System.Collections.Generic.Dictionary<string, string>
-            {
-                ["kind"] = "photo",
-            }
+            new Dictionary<string, string> { ["kind"] = "photo" }
         );
         harness.Blobs.Add("raw", "raw/kml/2026/12/abc.kml.gz", [9]);
         return harness;
     }
 
+    private static FakeArchive Made(ExportHarness harness, string path) =>
+        harness.Files.Archives[Path.GetFullPath(path)];
+
     [Fact]
-    public async Task WritesEveryPartAndTheManifestLast()
+    public async Task WritesEveryPartAndSealsWithTheManifestLast()
     {
         using ExportHarness harness = Seeded();
 
-        string folder = await harness.ExportAllAsync();
+        string path = await harness.ExportAllAsync();
 
-        Assert.True(File.Exists(Path.Combine(folder, "manifest.json")));
-        Assert.True(File.Exists(Path.Combine(folder, "README.txt")));
-        Assert.True(File.Exists(Path.Combine(folder, "settings.json")));
-        Assert.True(File.Exists(Path.Combine(folder, "people/people.json")));
-        Assert.True(File.Exists(Path.Combine(folder, "data/telemetry.ndjson")));
-        Assert.True(
-            File.Exists(
-                Path.Combine(folder, "files/media/nasha/posts/aaaaaaaa/bbbb")
-            )
-        );
-        Assert.False(Directory.Exists(folder + "-unfinished"));
-        Assert.Contains(
-            "SENSITIVE",
-            File.ReadAllText(Path.Combine(folder, "README.txt"))
-        );
+        FakeArchive archive = Made(harness, path);
+        Assert.True(File.Exists(path));
+        Assert.False(File.Exists(path + ArchiveFileFormat.UnfinishedSuffix));
+        Assert.NotNull(archive.Manifest);
+        Assert.Equal(ArchiveFileFormat.Format, archive.Manifest.Format);
+        Assert.Equal(ArchiveFileFormat.Version, archive.Manifest.Version);
+        Assert.Equal("nasha", archive.Manifest.VesselId);
+        Assert.Equal("local", archive.Manifest.ExportedFrom);
+        Assert.NotEmpty(archive.Manifest.ArchiveId);
+        Assert.Equal(ExportHarness.Start, archive.Manifest.StartedAt);
+        Assert.Equal(1, archive.Manifest.Parts.Settings!.Count);
+        Assert.Equal(0, archive.Manifest.Parts.Audit!.Count);
     }
 
     [Fact]
-    public async Task DocumentsAreSortedByIdAndLeaveOutSettingsDocuments()
-    {
-        using ExportHarness harness = Seeded();
-
-        string folder = await harness.ExportAllAsync();
-
-        string[] lines = File.ReadAllLines(
-            Path.Combine(folder, "data/logbook.ndjson")
-        );
-        Assert.Equal(
-            [
-                "{\"id\":\"project-a\",\"type\":\"project\",\"vesselId\":\"nasha\"}",
-                "{\"id\":\"task-b\",\"type\":\"task\",\"vesselId\":\"nasha\"}",
-            ],
-            lines
-        );
-    }
-
-    [Fact]
-    public async Task ManifestHoldsCountsHashesAndTheCensusByType()
+    public async Task DocumentsLeaveOutSettingsDocumentsAndCountByType()
     {
         using ExportHarness harness = Seeded();
         harness.Doc("logbook", "task-c", "task");
 
-        string folder = await harness.ExportAllAsync();
+        string path = await harness.ExportAllAsync();
 
-        ArchiveManifest manifest = (
-            await ArchiveFiles.ReadManifestAsync(folder, None)
-        ).Value;
-        ManifestContainer logbook = manifest.Containers["logbook"];
+        FakeArchive archive = Made(harness, path);
+        ArchiveDocumentsCount documents = archive.Manifest!.Parts.Documents!;
+        ArchiveContainerCount logbook = documents.Containers["logbook"];
         Assert.Equal(3, logbook.Count);
         Assert.Equal(2, logbook.Types["task"]);
         Assert.Equal(1, logbook.Types["project"]);
         Assert.False(logbook.Types.ContainsKey("setting"));
+        Assert.Equal(1, documents.LeftOut["setting"]);
         Assert.Equal(
-            Convert.ToHexStringLower(
-                SHA256.HashData(
-                    File.ReadAllBytes(
-                        Path.Combine(folder, "data/logbook.ndjson")
-                    )
-                )
-            ),
-            logbook.Sha256
+            ["project-a", "task-b", "task-c"],
+            archive
+                .Documents.Where(row => row.Container == "logbook")
+                .Select(row => row.Id)
+                .Order()
         );
-        Assert.Equal(4, manifest.Containers.Count);
-        Assert.Equal(2, manifest.Files.Count);
-        Assert.Equal(4, manifest.Files.Bytes);
-        Assert.Equal("nasha", manifest.VesselId);
-        Assert.Equal("local", manifest.ExportedFrom);
-        Assert.Equal(ExportHarness.Start, manifest.StartedAt);
-        Assert.Empty(manifest.ChangedDuringExport);
-    }
-
-    [Fact]
-    public async Task FilesIndexRecordsContentTypeAndMetadata()
-    {
-        using ExportHarness harness = Seeded();
-
-        string folder = await harness.ExportAllAsync();
-
-        FilesIndexEntry[] index = JsonSerializer.Deserialize<FilesIndexEntry[]>(
-            File.ReadAllText(Path.Combine(folder, "files-index.json")),
-            ArchiveJson.Options
-        )!;
-        Assert.Equal(["media", "raw"], index.Select(entry => entry.Container));
-        Assert.Equal("image/jpeg", index[0].ContentType);
-        Assert.Equal("photo", index[0].Metadata["kind"]);
-        Assert.Null(index[1].ContentType);
-        Assert.Equal(
-            Convert.ToHexStringLower(SHA256.HashData(new byte[] { 9 })),
-            index[1].Sha256
+        Assert.All(archive.Documents, row =>
+            Assert.Equal("nasha", row.VesselId)
         );
     }
 
     [Fact]
-    public async Task TwoExportsOfUnchangedDataAreByteIdentical()
+    public async Task FilesKeepTheirTypeMetadataSizeAndSha256()
     {
         using ExportHarness harness = Seeded();
 
-        string first = await harness.ExportAllAsync("one");
-        string second = await harness.ExportAllAsync("two");
+        string path = await harness.ExportAllAsync();
 
-        foreach (
-            string path in Directory.EnumerateFiles(
-                first,
-                "*",
-                SearchOption.AllDirectories
-            )
-        )
-        {
-            string other = Path.Combine(
-                second,
-                Path.GetRelativePath(first, path)
-            );
-            Assert.Equal(File.ReadAllBytes(path), File.ReadAllBytes(other));
-        }
-    }
-
-    [Fact]
-    public async Task TheOrderTheStoreAnswersInDoesNotChangeTheFile()
-    {
-        using ExportHarness forward = new();
-        forward.Doc("logbook", "a", "task");
-        forward.Doc("logbook", "b", "task");
-        using ExportHarness backward = new();
-        backward.Doc("logbook", "b", "task");
-        backward.Doc("logbook", "a", "task");
-
-        string one = await forward.ExportAllAsync();
-        string two = await backward.ExportAllAsync();
-
+        FakeArchive archive = Made(harness, path);
+        ArchiveFilesCount files = archive.Manifest!.Parts.Files!;
+        Assert.Equal(2, files.Count);
+        Assert.Equal(4, files.Bytes);
+        ArchiveFileInfo media = archive
+            .Files[("media", "nasha/posts/aaaaaaaa/bbbb")]
+            .Info;
+        Assert.Equal("image/jpeg", media.ContentType);
+        Assert.Equal("photo", media.Metadata["kind"]);
+        ArchiveFileInfo raw = archive
+            .Files[("raw", "raw/kml/2026/12/abc.kml.gz")]
+            .Info;
+        Assert.Null(raw.ContentType);
         Assert.Equal(
-            File.ReadAllBytes(Path.Combine(one, "data/logbook.ndjson")),
-            File.ReadAllBytes(Path.Combine(two, "data/logbook.ndjson"))
+            System.Convert.ToHexStringLower(SHA256.HashData(new byte[] { 9 })),
+            raw.Sha256
         );
     }
 
@@ -209,11 +144,11 @@ public sealed class ExportArchiveFacts
                 "{\"vesselId\":\"nasha\",\"type\":\"task\",\"id\":\"t1\",\"_rid\":\"x\",\"_etag\":\"y\",\"_ts\":1,\"_self\":\"s\",\"_attachments\":\"a\",\"title\":\"Mend \\\"it\\\"\",\"cost\":12.50}"
             );
 
-        string folder = await harness.ExportAllAsync();
+        string path = await harness.ExportAllAsync();
 
         Assert.Equal(
             "{\"cost\":12.50,\"id\":\"t1\",\"title\":\"Mend \\u0022it\\u0022\",\"type\":\"task\",\"vesselId\":\"nasha\"}",
-            File.ReadAllText(Path.Combine(folder, "data/logbook.ndjson")).Trim()
+            Assert.Single(Made(harness, path).Documents).Body
         );
     }
 
@@ -228,45 +163,52 @@ public sealed class ExportArchiveFacts
                 "{\"id\":\"s1\",\"type\":\"task\",\"vesselId\":\"sim\"}"
             );
 
-        string folder = await harness.ExportAllAsync();
+        string path = await harness.ExportAllAsync();
 
-        Assert.Empty(
-            File.ReadAllText(Path.Combine(folder, "data/logbook.ndjson"))
+        Assert.Empty(Made(harness, path).Documents);
+    }
+
+    [Fact]
+    public async Task ThePartsAreWrittenInTheOrderDocumentsFilesSettings()
+    {
+        using ExportHarness harness = Seeded();
+
+        await harness.ExportAllAsync();
+
+        string text = harness.Console.OutWriter.ToString();
+        Assert.True(
+            text.IndexOf("Exporting documents", System.StringComparison.Ordinal)
+                < text.IndexOf(
+                    "Exporting files",
+                    System.StringComparison.Ordinal
+                )
+                && text.IndexOf(
+                    "Exporting files",
+                    System.StringComparison.Ordinal
+                )
+                    < text.IndexOf(
+                        "Exporting settings",
+                        System.StringComparison.Ordinal
+                    )
         );
     }
 
     [Fact]
-    public async Task FoldersAreOwnerOnly()
+    public async Task OnePartAloneMakesAnArchiveWithOnlyThatPart()
     {
-        if (OperatingSystem.IsWindows())
-        {
-            return;
-        }
-
         using ExportHarness harness = Seeded();
 
-        string folder = await harness.ExportAllAsync();
+        Result result = await harness.ExportAsync("documents");
 
-        Assert.Equal(ArchiveFiles.FolderMode, File.GetUnixFileMode(folder));
-        foreach (
-            string path in Directory.EnumerateFileSystemEntries(
-                folder,
-                "*",
-                SearchOption.AllDirectories
-            )
-        )
-        {
-            Assert.Equal(
-                Directory.Exists(path)
-                    ? ArchiveFiles.FolderMode
-                    : ArchiveFiles.OwnerFileMode,
-                File.GetUnixFileMode(path)
-            );
-        }
+        ExportHarness.Succeeded(result);
+        FakeArchive archive = Made(harness, harness.ArchivePath("archive"));
+        Assert.NotNull(archive.Manifest!.Parts.Documents);
+        Assert.Null(archive.Manifest.Parts.Files);
+        Assert.Empty(archive.Files);
     }
 
     [Fact]
-    public async Task AFailedPartLeavesAnUnfinishedFolderWithNoManifest()
+    public async Task AFailedPartLeavesAnUnfinishedFileWithNoManifestRow()
     {
         using ExportHarness harness = Seeded();
         harness.ExtraParts[0] = new FailingPart(ArchivePartNames.Settings);
@@ -274,41 +216,43 @@ public sealed class ExportArchiveFacts
         Result result = await harness.ExportAsync();
 
         Assert.True(result.IsFailure);
-        Assert.False(Directory.Exists(harness.Out("archive")));
-        Assert.True(Directory.Exists(harness.Out("archive-unfinished")));
-        Assert.False(
-            File.Exists(harness.Out("archive-unfinished/manifest.json"))
+        string path = harness.ArchivePath("archive");
+        Assert.False(File.Exists(path));
+        Assert.True(File.Exists(path + ArchiveFileFormat.UnfinishedSuffix));
+        Assert.Null(harness.Files.Unfinished!.Manifest);
+        Assert.Contains(
+            "no manifest row",
+            harness.Console.OutWriter.ToString()
         );
-        Assert.Contains("unfinished", harness.Console.OutWriter.ToString());
         Assert.Empty(harness.Audit.Entries);
         Result verified = await harness
             .VerifyCommand()
-            .RunAsync(harness.Out("archive-unfinished"), None);
+            .RunAsync(
+                new VerifyCommandOptions
+                {
+                    File = path + ArchiveFileFormat.UnfinishedSuffix,
+                },
+                None
+            );
         Assert.True(verified.IsFailure);
     }
 
     [Fact]
-    public async Task AFolderThatIsNotEmptyIsNeverWrittenInto()
+    public async Task AnExistingFileOrALeftoverIsNeverWrittenInto()
     {
         using ExportHarness harness = Seeded();
-        Directory.CreateDirectory(harness.Out("archive"));
-        File.WriteAllText(harness.Out("archive/keep.txt"), "x");
+        File.WriteAllText(harness.ArchivePath("archive"), "keep");
 
         Result result = await harness.ExportAsync();
 
         Assert.Equal(ErrorKind.Validation, result.Error!.Kind);
-        Assert.Equal("x", File.ReadAllText(harness.Out("archive/keep.txt")));
-    }
-
-    [Fact]
-    public async Task AnEmptyFolderIsUsed()
-    {
-        using ExportHarness harness = Seeded();
-        Directory.CreateDirectory(harness.Out("archive"));
-
-        ExportHarness.Succeeded(await harness.ExportAsync());
-
-        Assert.True(File.Exists(harness.Out("archive/manifest.json")));
+        Assert.Equal("keep", File.ReadAllText(harness.ArchivePath("archive")));
+        File.Delete(harness.ArchivePath("archive"));
+        File.WriteAllText(
+            harness.ArchivePath("archive") + ArchiveFileFormat.UnfinishedSuffix,
+            "left"
+        );
+        Assert.True((await harness.ExportAsync()).IsFailure);
     }
 
     [Fact]
@@ -318,36 +262,89 @@ public sealed class ExportArchiveFacts
 
         Result result = await harness
             .ExportCommand()
-            .RunAsync(null, harness.Out("archive"), true, None);
+            .RunAsync(
+                new ExportCommandOptions
+                {
+                    Out = harness.ArchivePath("archive"),
+                    Template = true,
+                },
+                None
+            );
 
         Assert.Equal(ErrorKind.Validation, result.Error!.Kind);
-        Assert.False(Directory.Exists(harness.Out("archive-unfinished")));
+        Assert.False(File.Exists(harness.ArchivePath("archive")));
     }
 
     [Fact]
-    public async Task ASettingsExportWritesOnlyThatFileAndNoManifest()
+    public async Task ASettingsExportWritesOnlyThatFileAndNoArchive()
     {
         using ExportHarness harness = Seeded();
 
         Result result = await harness
             .ExportCommand()
-            .RunAsync("settings", harness.Out("sub/settings.json"), true, None);
+            .RunAsync(
+                new ExportCommandOptions
+                {
+                    Part = "settings",
+                    Out = harness.Out("sub/settings.json"),
+                    Template = true,
+                },
+                None
+            );
 
         ExportHarness.Succeeded(result);
         Assert.True(File.Exists(harness.Out("sub/settings.json")));
         Assert.Single(Directory.GetFileSystemEntries(harness.Out("sub")));
+        Assert.Empty(harness.Files.Archives);
+        Assert.Empty(harness.Audit.Entries);
     }
 
     [Fact]
     public async Task AWholeExportFailsWhenAPartHasNoExporter()
     {
         using ExportHarness harness = Seeded();
-        harness.ExtraParts.RemoveAt(1);
+        harness.ExtraParts.RemoveAt(0);
 
         Result result = await harness.ExportAsync();
 
-        Assert.Contains("people", result.Error!.Message);
-        Assert.True(Directory.Exists(harness.Out("archive-unfinished")));
+        Assert.Contains("settings", result.Error!.Message);
+    }
+
+    [Fact]
+    public async Task AnAuditExportAloneWritesTheVesselsEntriesOnly()
+    {
+        using ExportHarness harness = Seeded();
+        await harness.Audit.AppendAsync(
+            new AuditEntry(
+                ExportHarness.Start,
+                "local:tester",
+                "nasha",
+                AuditActions.ExportRun,
+                "archive",
+                "a",
+                []
+            ),
+            None
+        );
+        await harness.Audit.AppendAsync(
+            new AuditEntry(
+                ExportHarness.Start,
+                "local:tester",
+                "sim",
+                AuditActions.ExportRun,
+                "archive",
+                "b",
+                []
+            ),
+            None
+        );
+
+        Result result = await harness.ExportAsync("audit");
+
+        ExportHarness.Succeeded(result);
+        FakeArchive archive = Made(harness, harness.ArchivePath("archive"));
+        Assert.Equal(1, archive.Manifest!.Parts.Audit!.Count);
+        Assert.Null(archive.Manifest.Parts.Documents);
     }
 
     [Fact]
@@ -360,10 +357,11 @@ public sealed class ExportArchiveFacts
         AuditEntry entry = Assert.Single(harness.Audit.Entries);
         Assert.Equal(AuditActions.ExportRun, entry.Action);
         Assert.Equal("nasha", entry.VesselId);
-        Assert.Equal("archive", entry.TargetId);
+        Assert.Equal("archive.sqlite", entry.TargetId);
         Assert.StartsWith("local:", entry.Actor);
         Assert.Contains("logbook=2", entry.ChangedFields);
         Assert.Contains("files=2", entry.ChangedFields);
+        Assert.Contains("settings=1", entry.ChangedFields);
         Assert.Contains("part=all", entry.ChangedFields);
         Assert.DoesNotContain(entry.ChangedFields, field =>
             field.Contains("task")

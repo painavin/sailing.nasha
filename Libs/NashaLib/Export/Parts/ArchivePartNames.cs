@@ -5,7 +5,7 @@
  *
  * Reference
  *
- *      docs/architecture/export/export-and-backups.md section 11
+ *      docs/architecture/export/sqlite-archive.md section 6
  *
  * Abstract
  *
@@ -28,16 +28,15 @@ public static class ArchivePartNames
 
     public const string Settings = "settings";
 
-    // Export only: readable JSON, GPX and Markdown copies.
-    public const string People = "people";
+    public const string Audit = "audit";
 
-    // The order the whole archive is written in; import skips People.
+    // The order the whole archive is written in.
     public static readonly IReadOnlyList<string> ExportOrder =
     [
         Documents,
         Files,
         Settings,
-        People,
+        Audit,
     ];
 
     public static readonly IReadOnlyList<string> ImportOrder =
@@ -45,5 +44,6 @@ public static class ArchivePartNames
         Documents,
         Files,
         Settings,
+        Audit,
     ];
 }

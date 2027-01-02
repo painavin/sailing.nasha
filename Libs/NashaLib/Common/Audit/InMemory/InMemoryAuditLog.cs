@@ -21,13 +21,18 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using NashaLib.Logbook;
 
 namespace NashaLib.Common;
 
-public sealed class InMemoryAuditLog : IAuditLog, IAuditSearch
+public sealed class InMemoryAuditLog
+    : IAuditLog,
+        IAuditSearch,
+        IAuditImportTarget,
+        IAuditRecordSource
 {
     private readonly Lock _gate = new();
 
@@ -58,6 +63,92 @@ public sealed class InMemoryAuditLog : IAuditLog, IAuditSearch
         }
 
         return Task.CompletedTask;
+    }
+
+    public Task<IReadOnlySet<string>> ExistingEntryIdsAsync(
+        string source,
+        string vesselId,
+        CancellationToken cancellationToken
+    )
+    {
+        AuditImportNames.EnsureSafeSource(source);
+        lock (_gate)
+        {
+            return Task.FromResult<IReadOnlySet<string>>(
+                _records
+                    .Where(record =>
+                        record.Imported?.Source == source
+                        && record.Entry.VesselId == vesselId
+                    )
+                    .Select(record => record.EntryId)
+                    .ToHashSet(StringComparer.Ordinal)
+            );
+        }
+    }
+
+    public Task AppendBatchAsync(
+        string source,
+        IReadOnlyList<AuditRecord> records,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(records);
+        AuditImportNames.EnsureSafeSource(source);
+
+        lock (_gate)
+        {
+            foreach (AuditRecord record in records)
+            {
+                if (record.Imported?.Source != source)
+                {
+                    throw new ArgumentException(
+                        $"Entry {record.EntryId} has no import mark for {source}."
+                    );
+                }
+
+                if (_records.Any(held => held.EntryId == record.EntryId))
+                {
+                    throw new InvalidOperationException(
+                        $"Audit entry id {record.EntryId} is already in the log."
+                    );
+                }
+
+                _records.Add(record);
+            }
+        }
+
+        return Task.CompletedTask;
+    }
+
+    // The entries are searched where they are written.
+    public Task<Result> IndexAsync(
+        AuditRecord record,
+        CancellationToken cancellationToken
+    ) => Task.FromResult(Result.Success());
+
+    // Own entries only, as the blob source reads them.
+    public async IAsyncEnumerable<AuditRecord> ReadAllAsync(
+        string vesselId,
+        [EnumeratorCancellation] CancellationToken cancellationToken
+    )
+    {
+        AuditRecord[] own;
+        lock (_gate)
+        {
+            own =
+            [
+                .. _records.Where(record =>
+                    record.Imported is null && record.Entry.VesselId == vesselId
+                ),
+            ];
+        }
+
+        foreach (AuditRecord record in own)
+        {
+            yield return record;
+        }
+
+        await Task.CompletedTask;
     }
 
     public Task<Result<AuditPage>> SearchAsync(
