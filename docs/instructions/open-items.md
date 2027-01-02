@@ -60,17 +60,42 @@
 ### 284. A bulk command to move former people to their new ids (Navin, 2027-01-02)
 
 - Today the people map is applied during an import (`--person-map`), or one person at a time with `NashaApp logbook reassign-person`. Add `NashaApp logbook reassign-people <map-file>`: the same reviewed map file, a dry run first that lists what changes, the map checks of `PersonMapRules` (a duplicate old id, a chain, a new id that is no person), `--apply` and the typed confirmation on prod, the code of `reassign-person --merge`. It lets people sign in to the new site weeks after the import, and fixes a wrong email match later; it creates no Entra accounts. Not verified: what a second import does with documents that were already remapped.
-- **Waits on:** Navin: go-ahead (an agent builds it).
+- **Waits on:** item 287 (built as part of it).
 
 ### 285. The import builds the people map itself (Navin, 2027-01-02)
 
 - `NashaApp import` would build the people map in memory from the target's directory (the people who have signed in), show it in the dry-run report, and use it on `--apply`: only an unambiguous single email match is used, everyone else stays a former person; `--person-map <file>` stays as an optional override. People must have signed in to the new site before the import. Today `import people-map` writes a file to review and `--person-map` passes it back.
-- **Waits on:** Navin: go-ahead (an agent builds it); best done with #284.
+- **Waits on:** item 287 (built as part of it).
 
 ### 286. Export and import the audit log (Navin, 2027-01-02)
 
 - Today the audit log is in neither the archive nor the import, so losing the Azure account loses it. Add an `audit` part: export the vessel's entries (read-only, exactly as written, the `sim` vessel left out, person ids kept); import them as history, never into the live day blobs: into a separate area of the same `audit` container (a prefix naming the source site, under the same immutability policy), each entry marked imported with its source, the archive hash and the import time, the original `entryId` kept (so a re-run skips what is there), vessel and actor ids kept (names shown through the people map at read time). The import writes the blob first and then the search copy with the same entry id (as a normal write does; an index failure is listed and repaired with `audit reindex`, which must also read the imported prefix), throttled like the other import writes; the dry run and the `import.run` entry carry the counts; Owner only. Local's SQLite `audit_log` takes the rows. Repeatable exports are not required (Navin, 2027-01-02). A design document comes first (the archive rule "the audit log is not in the archive", 2026-12-25, changes: dated note with a "Was:" line). Open points for the design: the marker's name and place, how the audit search shows imported entries, whether the Reader role on the storage account covers the `audit` container, retention of imported blobs (restarts at their creation).
-- **Waits on:** Navin: go-ahead for a design document (an agent writes it first).
+- **Waits on:** item 287 (built as part of it).
+
+### 287. The export is one SQLite file that imports into another site (Navin, 2027-01-02)
+
+- Replace the archive folder with one SQLite file holding everything the archive holds today: the documents, the files (as rows, written and read in chunks), the settings, the manifest (format, version, vessel, counts, content checksums), and the audit entries (#286); people formats as the design decides. Repeatable exports are not required. It imports into another site (`--as-vessel`, the people map) and is tested by importing into Local (SQLite), where Local's own `documents`, `blobs` and `blob_chunks` tables (#280) suggest sharing table shapes. Includes #284 (`reassign-people`), #285 (the import builds the people map itself) and #286 (audit export and import). The folder format is replaced, not kept beside it (pre-production, no compatibility), unless the design shows a reason.
+- The agent writes the design document first and pauses for Navin's review; nothing is built before his go.
+- Decided by Navin (2027-01-02): the people formats (JSON summaries, GPX tracks, journal Markdown, the `export people` part) are dropped completely, every trace removed in the same build; the restore never used them. Was: GPX stays for tracks, an export in open formats (2026-12-25); the SQLite file is itself an open format.
+- The design is written: [sqlite-archive.md](../architecture/export/sqlite-archive.md) on `agent/sqlite-archive` (not in main), with 20 decisions for Navin in its section 15. Leftovers from the design, to handle when it is built: the creation of new append blobs under the `audit` container's immutability policy is unverified (a trial on a test storage account before prod); a `check.sh` rule against a tracked `*.sqlite` or `*.db` file replaces the `manifest.json` check; Local's `audit_log` gains an `imported` column (older Local databases must be deleted); the docs that say the audit log is not exported change (`export-and-backups.md` sections 4 and 5, the `ExportCatalog` reason for `audit`, the "No export code yet" line in `storage.md`); a re-run skipping imported entries holds one source's entry ids in memory (about 100 MB per million entries); importing 100,000 audit entries is estimated at 20 to 50 minutes under the existing write cap (not measured).
+- Navin accepted all the design's defaults (2027-01-02) with these changes: no whole-file checksum and no per-part content checksums (counts and SQLite's integrity check only), no person alias documents (a merge keeps the old person record as a former person), no audit search filter or name lookup yet, no `sourceTenantId` (the other-site list is always printed), and the people formats dropped. The design agent applies them; then the main session writes the shared contract and agents build in parallel streams.
+- Contract written in main (uncommitted; compiles) and four build agents launched: `agent/sqlite-archive-file` (A1, the file), `agent/sqlite-archive-parts` (A2, parts, runner, CLI, erasing the folder and people formats), `agent/sqlite-archive-audit` (B) and `agent/sqlite-archive-people` (C). Then one integration agent, one review agent and the doc pass.
+- **Waits on:** the four build agents.
+
+### 288. A second site cannot have its own vessel id (Navin, 2027-01-02)
+
+- Found by the #287 design: `Vessels` is fixed to `nasha` and `sim` in code, so `--as-vessel svnabie` would fail today. The design keeps the vessel id `nasha` on a second site (its own tenant, subscription and domain); a site with its own boat id is a code change across the vessel list, the settings and the routes.
+- **Waits on:** Navin: confirm the second site keeps `nasha` (the design's default), or ask for a separate item to make the vessel id configurable.
+
+### 289. A mapped person shows twice in the people list (Navin, 2027-01-02)
+
+- Found by the #287 design: the import and `reassign-people` now keep every old person record (no alias documents, no delete), so a person who has been mapped to a new id appears twice in the people list until the Owner retires the old record by hand (`logbook reassign-person --retire-from`). Written in section 7.2 of the design; nobody has decided whether that is acceptable.
+- **Waits on:** Navin: accept it, or have the people list hide a former person whose id is mapped.
+
+### 290. Imported audit entries show old actor ids, with no names (Navin, 2027-01-02)
+
+- Deferred by Navin from #287: the audit search route and tool do not change, so an imported entry shows the imported mark and the old actor id, not the person's name, and there is no `imported` filter. Names can be added later (the old person records are kept).
+- **Waits on:** Navin: ask for the filter and the name lookup when wanted.
 
 ## Future todo
 

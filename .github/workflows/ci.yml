@@ -163,34 +163,33 @@ jobs:
             echo "sha=$sha" >> "$GITHUB_OUTPUT"
           fi
 
-      # What the tests read: the site (they run against its built dist/), the specs and their fixtures,
-      # the Node version, and this workflow. Nothing else (.NET, docs, scripts) reaches them.
-      - uses: dorny/paths-filter@v4
-        id: changes
-        if: ${{ github.event_name == 'pull_request' || steps.base.outputs.sha != '' }}
-        with:
-          base: ${{ github.event_name == 'push' && steps.base.outputs.sha || '' }}
-          filters: |
-            e2e:
-              - 'Webs/NashaSite/**'
-              - 'Tests/NashaSite.Tests/**'
-              - '.nvmrc'
-              - '.github/workflows/ci.yml'
-
-      # Run unless the filter ran and found nothing: manual runs and anything unclear always run the tests.
+      # Run unless the changes since the base touch nothing the tests read: the site (they run against its built
+      # dist/), the specs and their fixtures, the Node version and this workflow. Nothing else (.NET, docs, scripts)
+      # reaches them. Plain git, not dorny/paths-filter: this repository's commit ids are SHA-256 (64 characters) and
+      # the action only knows 40-character ones. A manual run, no base, or any git error always runs the tests.
       - name: Decide
         id: decide
         working-directory: .
         env:
-          FILTERED: ${{ steps.changes.outcome == 'success' }}
-          CHANGED: ${{ steps.changes.outputs.e2e }}
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ steps.base.outputs.sha }}
+          BASE_REF: ${{ github.base_ref }}
         run: |
-          if [ "$FILTERED" = true ] && [ "$CHANGED" != true ]; then
-            echo "run=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::No end-to-end test input changed since the last green commit: tests skipped."
+          run=true
+          changed=
+          if [ "$EVENT" = push ] && [ -n "$BASE_SHA" ]; then
+            changed="$(git diff --name-only "$BASE_SHA" HEAD)" && have=true || have=false
+          elif [ "$EVENT" = pull_request ]; then
+            changed="$(git diff --name-only "origin/$BASE_REF...HEAD")" && have=true || have=false
           else
-            echo "run=true" >> "$GITHUB_OUTPUT"
+            have=false
           fi
+          if [ "$have" = true ] && ! printf '%s\n' "$changed" |
+            grep -Eq '^(Webs/NashaSite/|Tests/NashaSite\.Tests/|\.nvmrc$|\.github/workflows/ci\.yml$)'; then
+            run=false
+            echo "::notice::No end-to-end test input changed since the last green commit: tests skipped."
+          fi
+          echo "run=$run" >> "$GITHUB_OUTPUT"
 
       # pnpm first, so setup-node can find its store for the cache. Version comes from packageManager.
       - uses: pnpm/action-setup@v6
