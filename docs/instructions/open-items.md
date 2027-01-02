@@ -1,6 +1,6 @@
 # Open items
 
-> Last updated: 2027-01-01. The live list of what is still open, so a tangent never loses the main thread.
+> Last updated: 2027-01-02. The live list of what is still open, so a tangent never loses the main thread.
 
 ## How to use this list
 
@@ -32,6 +32,45 @@
 
 - Found by the #260 agent: the project edit and delete routes need `If-Match`, and a bump changes the project's ETag. Someone (or an assistant) writing a note while you have the project form open now makes your save fail with 412. The site reloads after its own writes, so ordinary use is unaffected. A fix would be on the site (reload on 412, or refresh the project's ETag after a note or task write), not on the server.
 - **Waits on:** Navin: watch whether it bites; if it does, an agent changes the site.
+
+### 279. The Playwright tests cost too much to run, locally and on CI (Navin, 2027-01-02)
+
+- The full `pnpm test:e2e` (32 spec files, one Edge project, one CI job of 8 to 10 minutes) is expensive on Navin's machine and in the pipeline. First step: measure where the time goes (slowest specs and tests, setup and build time, CI step times) without changing code. The options, cheapest first: cache the CI build, shard the CI job, move browser-free checks to vitest, merge specs that repeat the same setup, cut duplicate axe runs, drop the CI retry. Navin picks after the measurement.
+- Measured (agent, 2027-01-02): CI e2e job median 427 s, of which tests 383 s on 2 workers (586 tests) and about 45 s setup, build included (21 s, not cached); locally 72 s on 8 workers. Waits: 8 fixed `waitForTimeout` calls and a real 20 s abort, about 46 s of test time (9%). Axe: about 9% of test time. No retries or flakes in 10 runs. Options by value: raise CI workers from 2 to 4 (trial), path filters, `page.clock` for the fixed waits, sharding, cache the build.
+- Navin approved the low-risk ones (build cache, path filter, `page.clock` for the fixed waits); the 4-worker trial, sharding and the rest are not approved.
+- Built on `agent/e2e-cost-measure` (3 commits, not staged): the e2e build cache, the path filter (compares with the last green main commit), and `page.clock` for the fixed waits (`our-story` 41.6 to 6.4 s, `logbook-timeouts` 27.9 to 1.6 s; the full suite 71.7 to 65.5 s locally, 608 passed, 0 flaky). The two workflow changes were only read and parsed, never run. To try on CI: a docs-only push (tests skipped, job green, publish runs), a backend-only push, a push touching `Webs/NashaSite/src` (first a cache miss), a failing e2e push then a docs-only push (tests must still run), and a manual run. Watch: the four `logbook.spec.ts` "nothing happened" checks now rest on two animation frames; the cache key in `ci.yml` must grow with anything new that feeds the site build.
+- The CI worker change (2 to 4, a public repository's runner has 4 vCPUs) is not built: the agent's edit was refused by its own permission check.
+- **Waits on:** Navin: stage the branch, then the worker change.
+
+### 281. Local with the Memory provider has no site files (Navin, 2027-01-02)
+
+- Found by the #280 agent: site files (`/site-files`) now live only in the SQLite database. With `Nasha:Storage:Provider` Memory (the Local default) there are none; before, a hand-copied `.nasha-data/site-files` folder worked in any Local mode. Site photos in local work now need the Sqlite provider plus an import.
+- **Waits on:** Navin: accept it, or have the Memory provider serve site files from memory.
+
+### 282. Orphan upload chunks are swept only on a later delete (Navin, 2027-01-02)
+
+- Found by the #280 agent: a crash during an upload can leave `blob_chunks` rows that nothing points at; they are removed (after an hour) only when some later delete runs, never at startup. Harmless in Local but untidy; a sweep at startup would close it.
+- **Waits on:** Navin: go-ahead (small; main session or the #280 agent).
+
+### 283. A raw payload written locally is stored as `application/gzip` (Navin, 2027-01-02)
+
+- Found by the #280 agent: a raw payload imported from Azure keeps its own content type, one written in Local is stored as `application/gzip`, so an export compared across the two could show a content-type difference.
+- **Waits on:** Navin: watch item, or have the agent make the two alike.
+
+### 284. A bulk command to move former people to their new ids (Navin, 2027-01-02)
+
+- Today the people map is applied during an import (`--person-map`), or one person at a time with `NashaApp logbook reassign-person`. Add `NashaApp logbook reassign-people <map-file>`: the same reviewed map file, a dry run first that lists what changes, the map checks of `PersonMapRules` (a duplicate old id, a chain, a new id that is no person), `--apply` and the typed confirmation on prod, the code of `reassign-person --merge`. It lets people sign in to the new site weeks after the import, and fixes a wrong email match later; it creates no Entra accounts. Not verified: what a second import does with documents that were already remapped.
+- **Waits on:** Navin: go-ahead (an agent builds it).
+
+### 285. The import builds the people map itself (Navin, 2027-01-02)
+
+- `NashaApp import` would build the people map in memory from the target's directory (the people who have signed in), show it in the dry-run report, and use it on `--apply`: only an unambiguous single email match is used, everyone else stays a former person; `--person-map <file>` stays as an optional override. People must have signed in to the new site before the import. Today `import people-map` writes a file to review and `--person-map` passes it back.
+- **Waits on:** Navin: go-ahead (an agent builds it); best done with #284.
+
+### 286. Export and import the audit log (Navin, 2027-01-02)
+
+- Today the audit log is in neither the archive nor the import, so losing the Azure account loses it. Add an `audit` part: export the vessel's entries (read-only, exactly as written, the `sim` vessel left out, person ids kept); import them as history, never into the live day blobs: into a separate area of the same `audit` container (a prefix naming the source site, under the same immutability policy), each entry marked imported with its source, the archive hash and the import time, the original `entryId` kept (so a re-run skips what is there), vessel and actor ids kept (names shown through the people map at read time). The import writes the blob first and then the search copy with the same entry id (as a normal write does; an index failure is listed and repaired with `audit reindex`, which must also read the imported prefix), throttled like the other import writes; the dry run and the `import.run` entry carry the counts; Owner only. Local's SQLite `audit_log` takes the rows. Repeatable exports are not required (Navin, 2027-01-02). A design document comes first (the archive rule "the audit log is not in the archive", 2026-12-25, changes: dated note with a "Was:" line). Open points for the design: the marker's name and place, how the audit search shows imported entries, whether the Reader role on the storage account covers the `audit` container, retention of imported blobs (restarts at their creation).
+- **Waits on:** Navin: go-ahead for a design document (an agent writes it first).
 
 ## Future todo
 

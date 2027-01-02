@@ -1,9 +1,10 @@
 # Closed items
 
-> Last updated: 2027-01-01. What was closed, one row per item, newest first. The live list is [open-items.md](open-items.md).
+> Last updated: 2027-01-02. What was closed, one row per item, newest first. The live list is [open-items.md](open-items.md).
 
 | # | Item | Closed |
 |---|---|---|
+| 280 | Local keeps no files in folders: the note and item files, the raw GPS payloads, the export and import blob target and the site files are rows of the SQLite database (`blobs` and `blob_chunks`, written and read in chunks, an overwrite is atomic), behind the same store interfaces and signed local links. The folder stores and their settings (`MediaPath`, `RawPath`, `SiteFilesDirectory`) are gone. No migration of old folders. | 2027-01-02 |
 | 278 | The inventory item's view dialog has structure: a bold-titled Details card (muted labels over larger values, two columns on a desktop, one on a phone), a Money card with the lock icon for Money readers only, a Files card whose long names wrap at hyphens, and a Recent changes card; the kind shows as a chip under the name. The Edit form is unchanged apart from sharing the Recent changes card. | 2027-01-02 |
 | 277 | The note request's always-refused `Attachments` field is removed, with its type, its check, its tests, the generated files and every doc that named it. | 2027-01-02 |
 | 276 | A caption or a link's title can be changed from the site (an Edit control on the PDF row, the link card and the photo view, Editor and Owner) and from the assistant (`update_attachment`, Editor), through the existing `PUT .../attachments/{id}` route. | 2027-01-02 |
