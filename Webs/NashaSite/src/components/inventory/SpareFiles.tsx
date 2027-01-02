@@ -72,33 +72,43 @@ export function SpareFilesView(props: {
     return null;
   }
   return (
-    <section aria-labelledby="sp-files-h" className="inv-files">
-      <h3 id="sp-files-h" className="inv-history-h">
-        Files
-      </h3>
-      <NoteAttachments
-        api={readApi}
-        projectId=""
-        projectTitle={spare.name}
-        note={{ id: spare.id, attachments, authorName: '' }}
-        timeZone={timeZone}
-        onSaveText={
-          onChanged === undefined
-            ? undefined
-            : async (item, text) => {
-                const saved = await api.updateAttachment(
-                  spare.id,
-                  item.id,
-                  isLinkAttachment(item) ? { title: text } : { caption: text },
-                );
-                if (!saved.ok) {
-                  return writeFailure(saved).message;
+    <section
+      aria-labelledby="sp-files-h"
+      className="lb-panel inv-card inv-files"
+    >
+      <div className="lb-panel-head">
+        <h3 id="sp-files-h" className="lb-panel-h">
+          Files
+        </h3>
+        <span className="lb-count">{attachments.length}</span>
+      </div>
+      <div className="inv-card-body">
+        <NoteAttachments
+          api={readApi}
+          projectId=""
+          projectTitle={spare.name}
+          note={{ id: spare.id, attachments, authorName: '' }}
+          timeZone={timeZone}
+          onSaveText={
+            onChanged === undefined
+              ? undefined
+              : async (item, text) => {
+                  const saved = await api.updateAttachment(
+                    spare.id,
+                    item.id,
+                    isLinkAttachment(item)
+                      ? { title: text }
+                      : { caption: text },
+                  );
+                  if (!saved.ok) {
+                    return writeFailure(saved).message;
+                  }
+                  onChanged(saved.data);
+                  return null;
                 }
-                onChanged(saved.data);
-                return null;
-              }
-        }
-      />
+          }
+        />
+      </div>
     </section>
   );
 }

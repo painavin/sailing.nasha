@@ -33,11 +33,6 @@
 - Found by the #260 agent: the project edit and delete routes need `If-Match`, and a bump changes the project's ETag. Someone (or an assistant) writing a note while you have the project form open now makes your save fail with 412. The site reloads after its own writes, so ordinary use is unaffected. A fix would be on the site (reload on 412, or refresh the project's ETag after a note or task write), not on the server.
 - **Waits on:** Navin: watch whether it bites; if it does, an agent changes the site.
 
-### 278. The inventory item's view dialog needs structure (Navin, 2027-01-02)
-
-- The view dialog (`SpareDetailsDialog`) shows the fields as plain label and value lines, with no grouping: labels and values look alike, the Money fields (Paid, Purchased) sit among the others, the Files area and a long PDF file name wrap badly, and Recent changes is a bare line. Give it structure: bold titles, cards or panels that group the details, the Money values (Money readers only) and the files and links, a tidy file card, and a clear Recent changes block; light and dark, phone and desktop.
-- **Waits on:** agent `agent/inventory-view-dialog`.
-
 ## Future todo
 
 Ideas that are not wanted now, one line each. Move one back to Open (with its details) when Navin asks for it.

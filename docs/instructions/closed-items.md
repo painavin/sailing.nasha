@@ -4,6 +4,7 @@
 
 | # | Item | Closed |
 |---|---|---|
+| 278 | The inventory item's view dialog has structure: a bold-titled Details card (muted labels over larger values, two columns on a desktop, one on a phone), a Money card with the lock icon for Money readers only, a Files card whose long names wrap at hyphens, and a Recent changes card; the kind shows as a chip under the name. The Edit form is unchanged apart from sharing the Recent changes card. | 2027-01-02 |
 | 277 | The note request's always-refused `Attachments` field is removed, with its type, its check, its tests, the generated files and every doc that named it. | 2027-01-02 |
 | 276 | A caption or a link's title can be changed from the site (an Edit control on the PDF row, the link card and the photo view, Editor and Owner) and from the assistant (`update_attachment`, Editor), through the existing `PUT .../attachments/{id}` route. | 2027-01-02 |
 | 272 | Every attachment, a link included, works the same: one add route and tool (`create_attachment`; a link is Ready at once with no upload address), an id made once for life, one read route (a link answers with its own address and no expiry), one delete, one audit trail, and a new `PUT .../attachments/{id}` for a caption or a link's title. The `links` field is gone from the note and item requests, the four assistant tools and the site forms, with every doc, test and generated file. | 2027-01-02 |

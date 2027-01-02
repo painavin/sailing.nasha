@@ -169,6 +169,30 @@ describe('SpareDetailsDialog', () => {
     expect(html).not.toContain('Paid');
   });
 
+  it('draws Details, Files and Recent changes as cards, Money only with a price', () => {
+    const draw = (item: typeof DRILL) =>
+      renderToStaticMarkup(
+        <SpareDetailsDialog
+          api={api}
+          spare={item}
+          timeZone="UTC"
+          onClose={() => undefined}
+        />,
+      );
+    const owner = draw(DRILL);
+    for (const heading of ['Details', 'Money', 'Files', 'Recent changes']) {
+      expect(owner).toMatch(
+        new RegExp(`<h3[^>]*>(?:<svg.*</svg> )?${heading}</h3>`),
+      );
+    }
+    expect(owner).toContain('lb-panel');
+    expect(owner).toContain('No changes yet.');
+    const crewView = { ...DRILL };
+    delete crewView.paid;
+    delete crewView.purchasedAt;
+    expect(draw(crewView)).not.toContain('sp-money-h');
+  });
+
   it('has an Edit button only when it is given a way to edit', () => {
     const draw = (onEdit?: () => void) =>
       renderToStaticMarkup(

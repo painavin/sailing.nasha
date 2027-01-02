@@ -581,45 +581,80 @@ export function SpareDetailsDialog(props: {
 }) {
   const { api, spare, timeZone } = props;
   const owned = spare.kind !== 'Spare';
-  // The server leaves the price and date null for anyone but Money readers.
-  const rows: [string, string | null | undefined][] = [
-    ['Kind', kindLabel(spare.kind ?? 'Spare')],
-    ['Category', spare.category],
-    ['Location', spare.location],
+  const facts: [string, string | null | undefined, boolean?][] = [
     ['On hand', String(spare.onHand)],
     ['Minimum', owned ? null : String(spare.minimum)],
+    ['Location', spare.location],
     ['Part number', spare.partNumber],
     ['Fits', spare.fits],
-    ['Notes', spare.notes],
-    [
-      'Paid',
-      spare.paid === undefined || spare.paid === null
-        ? null
-        : formatMoney(spare.paid, 'USD', 2),
-    ],
-    [
-      'Purchased',
-      spare.purchasedAt === undefined || spare.purchasedAt === null
-        ? null
-        : formatFullDay(spare.purchasedAt, timeZone),
-    ],
+    ['Notes', spare.notes, true],
   ];
+  // The server leaves the price and date null for anyone but Money readers.
+  const paid =
+    spare.paid === undefined || spare.paid === null
+      ? null
+      : formatMoney(spare.paid, 'USD', 2);
+  const purchased =
+    spare.purchasedAt === undefined || spare.purchasedAt === null
+      ? null
+      : formatFullDay(spare.purchasedAt, timeZone);
+  const money: [string, string][] = [];
+  if (paid !== null) {
+    money.push(['Paid', paid]);
+  }
+  if (purchased !== null) {
+    money.push(['Purchased', purchased]);
+  }
   return (
     <Modal
       title={spare.name}
       onClose={props.onClose}
       className="lb-form-dialog"
     >
-      <dl className="inv-details">
-        {rows
-          .filter(([, value]) => value !== undefined && value !== null)
-          .map(([label, value]) => (
-            <div key={label}>
-              <dt>{label}</dt>
-              <dd>{value}</dd>
-            </div>
-          ))}
-      </dl>
+      <p className="inv-tags">
+        <span className="inv-kind-tag">{kindLabel(spare.kind ?? 'Spare')}</span>
+        {spare.category !== '' && (
+          <span className="inv-cat">{spare.category}</span>
+        )}
+      </p>
+      <section className="lb-panel inv-card" aria-labelledby="sp-details-h">
+        <div className="lb-panel-head">
+          <h3 id="sp-details-h" className="lb-panel-h">
+            Details
+          </h3>
+        </div>
+        <dl className="inv-details">
+          {facts
+            .filter(([, value]) => value !== undefined && value !== null)
+            .map(([label, value, wide]) => (
+              <div key={label} className={wide === true ? 'inv-wide' : ''}>
+                <dt>{label}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+        </dl>
+      </section>
+      {money.length > 0 && (
+        <section
+          className="lb-panel lb-money inv-card"
+          aria-labelledby="sp-money-h"
+          data-money="true"
+        >
+          <div className="lb-panel-head">
+            <h3 id="sp-money-h" className="lb-panel-h">
+              <Icon name="lock" /> Money
+            </h3>
+          </div>
+          <dl className="inv-details">
+            {money.map(([label, value]) => (
+              <div key={label}>
+                <dt>{label}</dt>
+                <dd>{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </section>
+      )}
       <SpareFilesView
         api={api}
         spare={spare}
@@ -647,17 +682,22 @@ export function SpareDetailsDialog(props: {
 
 function History({ spare, timeZone }: { spare: Spare; timeZone: string }) {
   return (
-    <section aria-labelledby="sp-history-h">
-      <h3 id="sp-history-h" className="inv-history-h">
-        Recent changes
-      </h3>
+    <section className="lb-panel inv-card" aria-labelledby="sp-history-h">
+      <div className="lb-panel-head">
+        <h3 id="sp-history-h" className="lb-panel-h">
+          Recent changes
+        </h3>
+      </div>
       {spare.changes.length === 0 ? (
-        <p className="lb-help">No changes yet.</p>
+        <p className="lb-help inv-card-body">No changes yet.</p>
       ) : (
         <ul className="inv-history">
           {spare.changes.slice(0, 10).map((change) => (
             <li key={`${change.at}-${String(change.delta)}`}>
-              {formatStamp(change.at, timeZone)}: {changeText(change)}
+              <span className="inv-change-t">
+                {formatStamp(change.at, timeZone)}
+              </span>
+              <span>{changeText(change)}</span>
             </li>
           ))}
         </ul>

@@ -961,6 +961,76 @@ test.describe('inventory', () => {
     ).toHaveCount(0);
   });
 
+  test('the view is cards: Details, Money, Files and Recent changes', async ({
+    page,
+  }) => {
+    await mockInventory(page);
+    await page.goto('/logbook/inventory/');
+    await openView(page, 'Cordless drill');
+    const dialog = page.getByRole('dialog');
+    for (const name of ['Details', 'Money', 'Files', 'Recent changes']) {
+      await expect(dialog.getByRole('heading', { name })).toBeVisible();
+    }
+    const money = dialog.getByRole('region', { name: 'Money' });
+    await expect(money.getByText('$129.99')).toBeVisible();
+    await expect(money.getByText('Purchased')).toBeVisible();
+    await expect(dialog.getByText('No changes yet.')).toBeVisible();
+    await expect(
+      dialog.getByRole('button', { name: 'Close', exact: true }),
+    ).toBeVisible();
+  });
+
+  test('Crew see no Money card in the view', async ({ page }) => {
+    await mockInventory(page, 'crew');
+    await page.goto('/logbook/inventory/');
+    await openView(page, 'Cordless drill');
+    const dialog = page.getByRole('dialog');
+    await expect(
+      dialog.getByRole('heading', { name: 'Details' }),
+    ).toBeVisible();
+    await expect(dialog.getByRole('heading', { name: 'Money' })).toHaveCount(0);
+  });
+
+  for (const viewport of [
+    { width: 1280, height: 900 },
+    { width: 375, height: 812 },
+  ]) {
+    test(`a long file name stays inside the view, ${String(viewport.width)} wide`, async ({
+      page,
+    }) => {
+      const name = 'invoice-112-7563808-8019447-with-a-very-long-tail.pdf';
+      const DRILL_MANUAL = DRILL.attachments?.find(
+        (file) => file.id === 'a-manual',
+      );
+      if (DRILL_MANUAL === undefined) {
+        throw new Error('The drill fixture should have its manual.');
+      }
+      const longName: Spare = {
+        ...DRILL,
+        id: 's-long',
+        name: 'Long file item',
+        attachments: [{ ...DRILL_MANUAL, fileName: name }],
+      };
+      await page.setViewportSize(viewport);
+      await mockInventory(page, 'owner', 0, [longName]);
+      await page.goto('/logbook/inventory/');
+      await openView(page, 'Long file item');
+      const dialog = page.getByRole('dialog');
+      const file = dialog.getByText(name, { exact: true }).first();
+      await expect(file).toBeVisible();
+      const inside = await file.evaluate((node) => {
+        const box = node.getBoundingClientRect();
+        const card = node.closest('dialog');
+        return (
+          card !== null &&
+          box.right <= card.getBoundingClientRect().right &&
+          card.scrollWidth <= card.clientWidth
+        );
+      });
+      expect(inside).toBe(true);
+    });
+  }
+
   test('the phone view has no sideways scroll, with the dialog open too', async ({
     page,
   }) => {
@@ -1033,6 +1103,21 @@ test.describe('inventory', () => {
       await expect(
         page.getByText('drill-manual.pdf', { exact: true }).first(),
       ).toBeVisible();
+      await expectNoBlockingAxeViolations(page);
+    });
+
+    test(`has no blocking axe violations in the view with a Money card, ${colorScheme} theme`, async ({
+      page,
+    }) => {
+      await mockInventory(page);
+      await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+      await page.goto('/logbook/inventory/');
+      await openView(page, 'Cordless drill');
+      await expect(
+        page.getByRole('dialog').getByRole('heading', { name: 'Money' }),
+      ).toBeVisible();
+      await expectNoBlockingAxeViolations(page);
+      await page.setViewportSize({ width: 375, height: 812 });
       await expectNoBlockingAxeViolations(page);
     });
 
