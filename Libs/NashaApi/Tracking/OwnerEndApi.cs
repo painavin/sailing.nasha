@@ -121,12 +121,23 @@ public sealed class OwnerEndApi(
             );
 
         // A run rewrites the segments, so the change takes the run lock for
-        // its audit entry and its writes.
+        // its writes and its audit entry.
         Result<bool> set = await runLock.EditAsync(
             Vessels.Nasha,
             async lockedToken =>
             {
-                // Written first, so a change is never unaudited; a repeat is
+                Result<bool> changed = await legEnd.SetAsync(
+                    Vessels.Nasha,
+                    segmentId,
+                    ended,
+                    lockedToken
+                );
+                if (changed.IsFailure)
+                {
+                    return changed;
+                }
+
+                // Only a change the store accepted is audited; a repeat is
                 // audited too (Owner only, rare). Field name only.
                 await auditLog.AppendAsync(
                     new AuditEntry(
@@ -140,12 +151,7 @@ public sealed class OwnerEndApi(
                     ),
                     lockedToken
                 );
-                return await legEnd.SetAsync(
-                    Vessels.Nasha,
-                    segmentId,
-                    ended,
-                    lockedToken
-                );
+                return changed;
             },
             cancellationToken
         );
@@ -161,11 +167,10 @@ public sealed class OwnerEndApi(
 
         // Also on a repeat: if the run failed to queue the first time, a retry
         // must still queue it.
-        await processRequests.RequestAsync(
+        await processRequests.RequestPressAsync(
             Vessels.Nasha,
-            0,
-            cancellationToken,
-            immediate: true
+            new ProcessPress(actor),
+            cancellationToken
         );
         return new OwnerEndResponse(ended);
     }

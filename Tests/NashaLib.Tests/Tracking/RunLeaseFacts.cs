@@ -587,8 +587,7 @@ public sealed class RunLeaseFacts
         public Task RequestAsync(
             string vesselId,
             int lateGpsFixes,
-            CancellationToken cancellationToken,
-            bool immediate = false
+            CancellationToken cancellationToken
         ) => Task.CompletedTask;
     }
 

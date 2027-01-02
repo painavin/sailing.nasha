@@ -742,8 +742,8 @@ public class McpWriteToolFacts
         Assert.True(noKind.IsError);
         Assert.Equal(written, CallerAudit(server).Count);
 
-        // The API audits the attempt before it refuses a Leg, as it says in
-        // StayKindApi; what matters is that nothing is marked.
+        // A refused call is not audited and marks nothing.
+        int beforeRefusal = CallerAudit(server).Count;
         CallToolResult notAStay = await owner.CallToolAsync(
             "set_stay_kind",
             new Dictionary<string, object?>
@@ -753,6 +753,7 @@ public class McpWriteToolFacts
             }
         );
         Assert.True(notAStay.IsError);
+        Assert.Equal(beforeRefusal, CallerAudit(server).Count);
         IReadOnlyList<Segment> stored = (
             await Api<ISegmentStore>(server)
                 .ListAsync(Vessels.Nasha, new SegmentRange(), default)
@@ -762,6 +763,34 @@ public class McpWriteToolFacts
             StayKind.Anchor,
             stored.Single(segment => segment.Id == stay.Id).StayKind
         );
+    }
+
+    [Fact]
+    public async Task TheTwoTrackingWritesBackToBackAreNotRefusedAsBusy()
+    {
+        await using McpTestHost server = await McpTestHost.StartAsync("web");
+        (Segment stay, Segment leg) = await SeedSegmentsAsync(server);
+        await using McpClient owner = await ConnectAsync(server, "owner");
+
+        CallToolResult ended = await owner.CallToolAsync(
+            "set_leg_end",
+            new Dictionary<string, object?>
+            {
+                ["segmentId"] = leg.Id,
+                ["ended"] = true,
+            }
+        );
+        CallToolResult kind = await owner.CallToolAsync(
+            "set_stay_kind",
+            new Dictionary<string, object?>
+            {
+                ["segmentId"] = stay.Id,
+                ["kind"] = "Anchor",
+            }
+        );
+
+        Assert.NotEqual(true, ended.IsError);
+        Assert.NotEqual(true, kind.IsError);
     }
 
     [Fact]
@@ -800,8 +829,8 @@ public class McpWriteToolFacts
         Assert.True(noAnswer.IsError);
         Assert.Equal(written, CallerAudit(server).Count);
 
-        // The API audits the attempt before it refuses a Stay, as it says
-        // in OwnerEndApi; what matters is that the Stay is not marked.
+        // A refused call is not audited and marks nothing.
+        int beforeRefusal = CallerAudit(server).Count;
         CallToolResult notALeg = await owner.CallToolAsync(
             "set_leg_end",
             new Dictionary<string, object?>
@@ -811,6 +840,7 @@ public class McpWriteToolFacts
             }
         );
         Assert.True(notALeg.IsError);
+        Assert.Equal(beforeRefusal, CallerAudit(server).Count);
         Segment storedStay = (
             await Api<ISegmentStore>(server)
                 .ListAsync(Vessels.Nasha, new SegmentRange(), default)

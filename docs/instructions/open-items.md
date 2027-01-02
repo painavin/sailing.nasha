@@ -33,11 +33,6 @@
 - The immediate and delayed run messages share one `Requested` flag. If a delayed message (from new GPS fixes) is already waiting, a Stay kind change or an end-of-Leg mark does not get its own immediate message and waits for the delayed one. Decide whether an immediate request should always queue its own message. Also `RequestAsync` now has four parameters (`vesselId`, `lateGpsFixes`, `ct`, `immediate`), which CLAUDE.md says should be an options class; a small change if wanted.
 - **Waits on:** Navin: decision.
 
-### 248. Tracking writes audit before refusing, and a second tracking write answers Busy (Claude, 2026-12-31)
-
-- Found by the write-tools agent. `OwnerEndApi` and `StayKindApi` write their audit entry and take the run lock before the store refuses, so a refused `set_leg_end` on a Stay (or `set_stay_kind` on a Leg) leaves an audit line with no change. Also in its tests a `set_stay_kind` right after a `set_leg_end` (or the reverse) answered "Processing is running, try again" from the run lock; the test clock was frozen, so it may be an artefact, but it should be checked against a real clock. Decide whether the audit entry should be written only after a successful change, and check the Busy answer.
-- **Waits on:** Navin: decision, then an agent.
-
 ### 261. Flaky spec: the New job dialog by keyboard, under one worker (Navin, 2027-01-01)
 
 - `logbook-maintenance.spec.ts:488` "the New job dialog works by keyboard and returns focus to its opener" failed once in a run of the logbook group with `--workers=1` and passed 10 of 10 alone. Not investigated.
@@ -48,6 +43,11 @@
 
 - Found by the #260 agent: the project edit and delete routes need `If-Match`, and a bump changes the project's ETag. Someone (or an assistant) writing a note while you have the project form open now makes your save fail with 412. The site reloads after its own writes, so ordinary use is unaffected. A fix would be on the site (reload on 412, or refresh the project's ETag after a note or task write), not on the server.
 - **Waits on:** Navin: watch whether it bites; if it does, an agent changes the site.
+
+### 270. The hide-passage route also audits before it writes (Claude, 2027-01-02)
+
+- Found by the #248 agent: `PassageVisibilityApi` writes its audit entry before the write, the same pattern #248 changes for the end-of-Leg mark and the Stay kind. A refused hide leaves an audit line with no change. Decide whether it follows the same order (with the same trade: a failed audit append after a successful hide leaves the hide in place).
+- **Waits on:** Navin: decision, then an agent.
 
 ## Future todo
 

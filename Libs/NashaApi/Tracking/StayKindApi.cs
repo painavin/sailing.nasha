@@ -88,12 +88,23 @@ public sealed class StayKindApi(
             );
 
         // A run rewrites the segments, so the change takes the run lock for
-        // its audit entry and its write.
+        // its write and its audit entry.
         Result<bool> set = await runLock.EditAsync(
             Vessels.Nasha,
             async lockedToken =>
             {
-                // The entry is written first, so a change is never unaudited.
+                Result<bool> changed = await segmentStore.SetStayKindAsync(
+                    Vessels.Nasha,
+                    segmentId,
+                    kind,
+                    lockedToken
+                );
+                if (changed.IsFailure)
+                {
+                    return changed;
+                }
+
+                // Only a change the store accepted is audited.
                 // Field name only: no id, no time, no value.
                 await auditLog.AppendAsync(
                     new AuditEntry(
@@ -107,12 +118,7 @@ public sealed class StayKindApi(
                     ),
                     lockedToken
                 );
-                return await segmentStore.SetStayKindAsync(
-                    Vessels.Nasha,
-                    segmentId,
-                    kind,
-                    lockedToken
-                );
+                return changed;
             },
             cancellationToken
         );
@@ -131,11 +137,10 @@ public sealed class StayKindApi(
         // Also when the kind was already set: if the recount failed to queue
         // the first time, a retry must still queue it (the request is
         // idempotent).
-        await processRequests.RequestAsync(
+        await processRequests.RequestPressAsync(
             Vessels.Nasha,
-            0,
-            cancellationToken,
-            immediate: true
+            new ProcessPress(actor),
+            cancellationToken
         );
         return new StayKindResponse(kind, ValueSource.Owner);
     }

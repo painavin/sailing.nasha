@@ -1318,7 +1318,48 @@ public sealed class PassageVisibilityApiFacts
     }
 
     [Fact]
-    public async Task AFailedAuditAppendFailsLoudlyAndNothingIsChanged()
+    public async Task ARefusedHideLeavesNoAuditEntryAndFreesTheLockForTheNextCall()
+    {
+        (Segment leg, _) = await SeedAsync();
+        PassageVisibilityApi api = Api;
+
+        Result<PassageVisibilityResponse> refused = await api.SetAsync(
+            LogbookApiFixture.Owner,
+            "no-such-segment",
+            new PassageVisibilityRequest(false),
+            None
+        );
+        Assert.Equal(ErrorKind.NotFound, refused.Error!.Kind);
+        Assert.Empty(_audit.Entries);
+
+        Result<PassageVisibilityResponse> next = await api.SetAsync(
+            LogbookApiFixture.Owner,
+            leg.Id,
+            new PassageVisibilityRequest(false),
+            None
+        );
+        Assert.True(next.IsSuccess);
+        Assert.Equal(["hidden"], Assert.Single(_audit.Entries).ChangedFields);
+    }
+
+    [Fact]
+    public async Task ASuccessfulHideAuditsOnce()
+    {
+        (Segment leg, _) = await SeedAsync();
+
+        await Api.SetAsync(
+            LogbookApiFixture.Owner,
+            leg.Id,
+            new PassageVisibilityRequest(false),
+            None
+        );
+
+        AuditEntry entry = Assert.Single(_audit.Entries);
+        Assert.Equal(AuditActions.TrackingPassageVisibility, entry.Action);
+    }
+
+    [Fact]
+    public async Task AFailedAuditAppendAfterTheChangeFailsLoudlyAndTheHideStands()
     {
         (Segment leg, _) = await SeedAsync();
         PassageVisibilityApi api = new(
@@ -1343,7 +1384,9 @@ public sealed class PassageVisibilityApiFacts
             )
         );
 
-        Assert.True(
+        // The audit follows the change, so a failed append is loud but the
+        // change stands.
+        Assert.False(
             (await _segments.ListAsync(Vessels.Nasha, new SegmentRange(), None))
                 .Value.Single(segment => segment.Id == leg.Id)
                 .PublicVisible

@@ -89,22 +89,44 @@ public sealed class ProcessModesFacts
     }
 
     [Fact]
-    public async Task AnImmediateRequestQueuesAtOnceAndALaterGpsFixRequestAddsItsLateCountWithoutAnotherMessage()
+    public async Task APressQueuesAtOnceAndALaterGpsFixRequestQueuesItsOwnDelayedMessage()
     {
         ProcessHarness harness = new();
 
-        await harness.Requests.RequestAsync(
+        await harness.Requests.RequestPressAsync(
             Vessels.Nasha,
-            0,
-            None,
-            immediate: true
+            new ProcessPress("owner"),
+            None
         );
         await harness.Requests.RequestAsync(Vessels.Nasha, 2, None);
 
         TrackingRun run = await RecordAsync(harness);
         Assert.Equal((true, 2), (run.Owed, run.LateGpsFixes));
-        Assert.Single(harness.Queue.Sent);
+        Assert.Equal(2, harness.Queue.Sent.Count);
         Assert.Equal(TimeSpan.Zero, harness.Queue.Sent[0].Delay);
+        Assert.NotEqual(TimeSpan.Zero, harness.Queue.Sent[1].Delay);
+    }
+
+    [Fact]
+    public async Task APressQueuesAtOnceWhileADelayedRequestIsAlreadyWaiting()
+    {
+        ProcessHarness harness = new();
+
+        await harness.Requests.RequestAsync(Vessels.Nasha, 2, None);
+        await harness.Requests.RequestPressAsync(
+            Vessels.Nasha,
+            new ProcessPress("owner"),
+            None
+        );
+
+        TrackingRun run = await RecordAsync(harness);
+        Assert.Equal(
+            (true, true, 2),
+            (run.Requested, run.PressRequested, run.LateGpsFixes)
+        );
+        Assert.Equal(2, harness.Queue.Sent.Count);
+        Assert.NotEqual(TimeSpan.Zero, harness.Queue.Sent[0].Delay);
+        Assert.Equal(TimeSpan.Zero, harness.Queue.Sent[1].Delay);
     }
 
     [Fact]
@@ -129,11 +151,10 @@ public sealed class ProcessModesFacts
             StayKind.Anchor,
             None
         );
-        await harness.Requests.RequestAsync(
+        await harness.Requests.RequestPressAsync(
             Vessels.Nasha,
-            0,
-            None,
-            immediate: true
+            new ProcessPress("owner"),
+            None
         );
 
         await harness.Handler.HandleAsync(Vessels.Nasha, 1, None);
@@ -260,11 +281,10 @@ public sealed class ProcessModesFacts
         harness.GpsFixReads.ReadError = Error.Conflict(
             "The GPS fix store is busy."
         );
-        await harness.Requests.RequestAsync(
+        await harness.Requests.RequestPressAsync(
             Vessels.Nasha,
-            0,
-            None,
-            immediate: true
+            new ProcessPress("owner"),
+            None
         );
         await Assert.ThrowsAsync<ProcessStepFailedException>(() =>
             harness.Handler.HandleAsync(Vessels.Nasha, 1, None)

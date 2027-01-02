@@ -648,20 +648,19 @@ public sealed class OwnerEndApiFacts
 
         public void Clear() => Count++;
 
+        public Task RequestAsync(
+            string vesselId,
+            int lateGpsFixes,
+            CancellationToken cancellationToken
+        ) => throw new InvalidOperationException("The mark is not batched.");
+
         public Task RequestPressAsync(
             string vesselId,
             ProcessPress press,
             CancellationToken cancellationToken
-        ) => throw new InvalidOperationException();
-
-        public Task RequestAsync(
-            string vesselId,
-            int lateGpsFixes,
-            CancellationToken cancellationToken,
-            bool immediate = false
         )
         {
-            Assert.True(immediate, "The Owner's mark is not batched.");
+            Assert.False(press.Reprocess, "A mark does not reprocess.");
             Count++;
             return Task.CompletedTask;
         }
@@ -820,7 +819,44 @@ public sealed class OwnerEndApiFacts
     }
 
     [Fact]
-    public async Task AFailedAuditAppendFailsLoudlyAndTheLegIsNotMarked()
+    public async Task ARefusedCallLeavesNoAuditEntryAndFreesTheLockForTheNextCall()
+    {
+        Segment leg = await SeedOpenLegAsync();
+        Segment stay = SegmentStoreContract.Make(0, SegmentKind.Stay);
+        await _segments.UpsertAsync(Vessels.Nasha, [stay], None);
+        OwnerEndApi api = Api();
+
+        Result<OwnerEndResponse> onStay = await api.SetAsync(
+            LogbookApiFixture.Owner,
+            stay.Id,
+            new OwnerEndRequest(true),
+            None
+        );
+        Result<OwnerEndResponse> unknown = await api.SetAsync(
+            LogbookApiFixture.Owner,
+            "segment:nasha:leg:none",
+            new OwnerEndRequest(true),
+            None
+        );
+        Assert.True(onStay.IsFailure);
+        Assert.True(unknown.IsFailure);
+        Assert.Empty(_audit.Entries);
+
+        // The same frozen clock: the lock was released, so this is not Busy.
+        Result<OwnerEndResponse> next = await api.SetAsync(
+            LogbookApiFixture.Owner,
+            leg.Id,
+            new OwnerEndRequest(true),
+            None
+        );
+        Assert.True(next.IsSuccess);
+        AuditEntry entry = Assert.Single(_audit.Entries);
+        Assert.Equal(AuditActions.TrackingLegEnd, entry.Action);
+        Assert.Equal(["ended"], entry.ChangedFields);
+    }
+
+    [Fact]
+    public async Task AFailedAuditAppendAfterTheChangeFailsLoudly()
     {
         Segment leg = await SeedOpenLegAsync();
 
@@ -834,7 +870,7 @@ public sealed class OwnerEndApiFacts
                 )
         );
 
-        Assert.Null(
+        Assert.NotNull(
             (await _segments.ListAsync(Vessels.Nasha, new SegmentRange(), None))
                 .Value.Single()
                 .OwnerEndAt

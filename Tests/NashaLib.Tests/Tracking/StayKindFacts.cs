@@ -908,23 +908,22 @@ public sealed class StayKindApiFacts
 
         public bool FailNext { get; set; }
 
+        public Task RequestAsync(
+            string vesselId,
+            int lateGpsFixes,
+            CancellationToken cancellationToken
+        ) =>
+            throw new InvalidOperationException(
+                "A kind change is not batched."
+            );
+
         public Task RequestPressAsync(
             string vesselId,
             ProcessPress press,
             CancellationToken cancellationToken
-        ) =>
-            throw new InvalidOperationException(
-                "A kind change is not a button press."
-            );
-
-        public Task RequestAsync(
-            string vesselId,
-            int lateGpsFixes,
-            CancellationToken cancellationToken,
-            bool immediate = false
         )
         {
-            Assert.True(immediate, "A kind change is not batched.");
+            Assert.False(press.Reprocess, "A kind change does not reprocess.");
             if (FailNext)
             {
                 FailNext = false;
@@ -1112,6 +1111,7 @@ public sealed class StayKindApiFacts
         Assert.All(new[] { noKind, badKind, noBody }, result =>
             Assert.Equal(ErrorKind.Validation, result.Error!.Kind)
         );
+        Assert.Empty(_audit.Entries);
         Assert.All(
             (
                 await _segments.ListAsync(
@@ -1135,7 +1135,48 @@ public sealed class StayKindApiFacts
     }
 
     [Fact]
-    public async Task AFailedAuditAppendFailsLoudlyAndTheKindIsNotChanged()
+    public async Task ARefusedCallLeavesNoAuditEntryAndFreesTheLockForTheNextCall()
+    {
+        (Segment leg, Segment stay) = await SeedAsync();
+        InMemoryProcessRunStore runs = new();
+        StayKindApi api = new(
+            _segments,
+            _cache,
+            _requests,
+            _audit,
+            new RunLock(
+                runs,
+                new InMemoryAuditLog(),
+                new FixedTimeProvider(_now)
+            ),
+            new RoleGuard(),
+            new FixedTimeProvider(_now)
+        );
+
+        Result<StayKindResponse> refused = await api.SetAsync(
+            LogbookApiFixture.Owner,
+            leg.Id,
+            new StayKindRequest(StayKind.Anchor),
+            None
+        );
+        Assert.Equal(ErrorKind.NotFound, refused.Error!.Kind);
+        Assert.Empty(_audit.Entries);
+
+        // The same frozen clock: the lock was released, so this is not Busy.
+        Result<StayKindResponse> next = await api.SetAsync(
+            LogbookApiFixture.Owner,
+            stay.Id,
+            new StayKindRequest(StayKind.Anchor),
+            None
+        );
+        Assert.True(next.IsSuccess);
+        AuditEntry entry = Assert.Single(_audit.Entries);
+        Assert.Equal(AuditActions.TrackingStayKind, entry.Action);
+        Assert.Equal(["kind"], entry.ChangedFields);
+    }
+
+    [Fact]
+    public async Task AFailedAuditAppendAfterTheChangeFailsLoudly()
     {
         (_, Segment stay) = await SeedAsync();
         StayKindApi api = new(
@@ -1161,8 +1202,10 @@ public sealed class StayKindApiFacts
             )
         );
 
+        // The audit follows the change, so a failed append is loud but the
+        // change stands.
         Assert.Equal(
-            StayKind.Marina,
+            StayKind.Anchor,
             (await _segments.ListAsync(Vessels.Nasha, new SegmentRange(), None))
                 .Value.Single(segment => segment.Kind == SegmentKind.Stay)
                 .StayKind

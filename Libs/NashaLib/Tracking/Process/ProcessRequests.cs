@@ -37,17 +37,16 @@ public interface IProcessRequests
     // A run is owed: new GPS fixes were written (lateGpsFixes of them are at or
     // before the end of the newest stored segment; only a Reprocess reprocesses
     // those), or the Owner changed something a run applies. What is unprocessed
-    // is derived from the data. The message waits the process delay, or is
-    // visible at once when immediate (an Owner's own change).
+    // is derived from the data. The message waits the process delay.
     Task RequestAsync(
         string vesselId,
         int lateGpsFixes,
-        CancellationToken cancellationToken,
-        bool immediate = false
+        CancellationToken cancellationToken
     );
 
-    // An Owner pressed Process positions or Reprocess: record the request on the
-    // run record and queue ONE message, visible at once. The run happens in the
+    // An Owner pressed Process positions or Reprocess, or made a change a run
+    // applies (a Stay kind, an end-of-Leg mark): record the request on the run
+    // record and queue ONE message, visible at once. The run happens in the
     // queue handler.
     Task RequestPressAsync(
         string vesselId,
@@ -114,8 +113,7 @@ public sealed class ManualProcessRequests(IProcessRunStore? store = null)
     public async Task RequestAsync(
         string vesselId,
         int lateGpsFixes,
-        CancellationToken cancellationToken,
-        bool immediate = false
+        CancellationToken cancellationToken
     )
     {
         if (store is null || lateGpsFixes <= 0)
@@ -200,12 +198,11 @@ public sealed class ProcessRequests(
     public Task RequestAsync(
         string vesselId,
         int lateGpsFixes,
-        CancellationToken cancellationToken,
-        bool immediate = false
+        CancellationToken cancellationToken
     ) =>
         MergeAsync(
             vesselId,
-            immediate ? TimeSpan.Zero : options.CurrentValue.Delay,
+            options.CurrentValue.Delay,
             press: false,
             run =>
                 run with

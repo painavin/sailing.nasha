@@ -419,8 +419,7 @@ public sealed class RunLockFacts
         public Task RequestAsync(
             string vesselId,
             int lateGpsFixes,
-            CancellationToken cancellationToken,
-            bool immediate = false
+            CancellationToken cancellationToken
         ) => Task.CompletedTask;
     }
 }

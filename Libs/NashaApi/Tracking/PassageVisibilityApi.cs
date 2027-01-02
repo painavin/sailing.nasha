@@ -118,14 +118,24 @@ public sealed class PassageVisibilityApi(
             );
 
         // A run rewrites the segments, so the change takes the run lock for
-        // its audit entry and its write.
+        // its write and its audit entry.
         Result<bool> set = await runLock.EditAsync(
             Vessels.Nasha,
             async lockedToken =>
             {
-                // The entry is written first, so a change is never unaudited;
-                // a repeat is audited too (Owner only, rare). Field names
-                // only: no id and no time.
+                Result<bool> changed = await segmentStore.SetPublicVisibleAsync(
+                    Vessels.Nasha,
+                    segmentId,
+                    visible,
+                    lockedToken
+                );
+                if (changed.IsFailure)
+                {
+                    return changed;
+                }
+
+                // Only a change the store accepted is audited; a repeat is
+                // audited too (Owner only, rare). Field names only.
                 await auditLog.AppendAsync(
                     new AuditEntry(
                         timeProvider.GetUtcNow(),
@@ -138,12 +148,7 @@ public sealed class PassageVisibilityApi(
                     ),
                     lockedToken
                 );
-                return await segmentStore.SetPublicVisibleAsync(
-                    Vessels.Nasha,
-                    segmentId,
-                    visible,
-                    lockedToken
-                );
+                return changed;
             },
             cancellationToken
         );

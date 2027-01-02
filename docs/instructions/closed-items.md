@@ -4,6 +4,7 @@
 
 | # | Item | Closed |
 |---|---|---|
+| 248 | The end-of-Leg mark and the Stay kind write their audit entry only after the store change succeeded (lock, change, then audit, once); a refused call leaves no audit line and holds no lock. Navin accepted the trade: if the audit append fails after a successful change, the call fails loudly and the change stands. The Busy answer could not be reproduced (two writes back to back are not refused). | 2027-01-02 |
 | 269 | Inventory: clicking an item's name opens the view dialog for everyone who can read (details, photos, PDF and link cards that open), the row's Edit button is gone, and Editor and Owner get an Edit button inside the view that switches to the form. Closed by Navin. | 2027-01-02 |
 | 268 | The `delete_attachment` assistant tool: removes a file, photo or link from a note (`projectId` + `noteId`) or from an inventory item (`spareId`); Editor and Owner, destructive; forwards to the API's own delete call; no `confirm` argument (its description asks the assistant to confirm with the person first). Built and tested; to be deployed and tried. Closed by Navin. | 2027-01-02 |
 | 267 | The Tools spent total on the Inventory page is a Money card like the Logbook's, under the at-a-glance tiles, for Money readers only. | 2027-01-02 |
