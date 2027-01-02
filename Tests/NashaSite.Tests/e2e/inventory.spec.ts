@@ -48,6 +48,18 @@ import {
 
 const API = '/api/vessels/nasha';
 
+// The item's name opens the view; Edit inside it switches to the form.
+async function openView(page: Page, name: string) {
+  await page.getByRole('button', { name, exact: true }).click();
+  await expect(page.getByRole('dialog', { name })).toBeVisible();
+}
+
+async function openEdit(page: Page, name: string) {
+  await openView(page, name);
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(page.getByRole('dialog', { name: 'Edit item' })).toBeVisible();
+}
+
 function json(route: Route, status: number, body: unknown) {
   return route.fulfill({
     status,
@@ -391,7 +403,7 @@ test.describe('inventory', () => {
   test('the edit dialog shows the last changes', async ({ page }) => {
     await mockInventory(page);
     await page.goto('/logbook/inventory/');
-    await page.getByRole('button', { name: 'Edit Impeller' }).click();
+    await openEdit(page, 'Impeller');
     await expect(page.getByText('-1 by Navin')).toBeVisible();
   });
 
@@ -403,6 +415,9 @@ test.describe('inventory', () => {
     await expect(rows(page)).toHaveCount(4);
     await expect(page.getByRole('button', { name: 'Add item' })).toHaveCount(0);
     await expect(page.getByRole('button', { name: /^Edit / })).toHaveCount(0);
+    await expect(page.getByRole('button', { name: /^Details / })).toHaveCount(
+      0,
+    );
     await expect(page.getByRole('button', { name: /^Take one / })).toHaveCount(
       0,
     );
@@ -410,9 +425,59 @@ test.describe('inventory', () => {
     await expect(page.getByRole('button', { name: 'Add by hand' })).toHaveCount(
       0,
     );
-    await page.getByRole('button', { name: 'Details of Impeller' }).click();
+    await openView(page, 'Impeller');
     await expect(page.getByText('-1 by Navin')).toBeVisible();
     await expect(page.getByRole('button', { name: 'Delete' })).toHaveCount(0);
+  });
+
+  test('clicking an item opens its view with the PDF and the link', async ({
+    page,
+  }) => {
+    await mockInventory(page);
+    await page.goto('/logbook/inventory/');
+    await expect(page.getByRole('button', { name: /^Edit / })).toHaveCount(0);
+    await openView(page, 'Cordless drill');
+    const dialog = page.getByRole('dialog');
+    await expect(
+      dialog.getByText('drill-manual.pdf', { exact: true }).first(),
+    ).toBeVisible();
+    await expect(
+      dialog.getByRole('link', { name: /Drill support page/ }),
+    ).toHaveAttribute('href', 'https://example.com/drill');
+    await expect(dialog.getByRole('button', { name: 'Edit' })).toBeVisible();
+    await expect(dialog.getByLabel('Name')).toHaveCount(0);
+  });
+
+  test('Edit inside the view switches to the form', async ({ page }) => {
+    await mockInventory(page);
+    await page.goto('/logbook/inventory/');
+    await openEdit(page, 'Impeller');
+    await expect(page.getByRole('dialog').getByLabel('Name')).toHaveValue(
+      'Impeller',
+    );
+  });
+
+  test('Crew get the view with no Edit button', async ({ page }) => {
+    await mockInventory(page, 'crew');
+    await page.goto('/logbook/inventory/');
+    await openView(page, 'Impeller');
+    await expect(
+      page.getByRole('dialog').getByRole('button', { name: 'Edit' }),
+    ).toHaveCount(0);
+  });
+
+  test('the item name opens by keyboard, Escape closes, focus returns', async ({
+    page,
+  }) => {
+    await mockInventory(page);
+    await page.goto('/logbook/inventory/');
+    const opener = page.getByRole('button', { name: 'Impeller', exact: true });
+    await opener.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByRole('dialog', { name: 'Impeller' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(opener).toBeFocused();
   });
 
   test('the minus and plus are reachable by keyboard', async ({ page }) => {
@@ -493,9 +558,7 @@ test.describe('inventory', () => {
     await expect(rows(page)).toHaveCount(4);
     await expect(page.getByText('Tools spent')).toHaveCount(0);
     await expect(page.getByRole('group', { name: 'Money' })).toHaveCount(0);
-    await page
-      .getByRole('button', { name: 'Details of Cordless drill' })
-      .click();
+    await openView(page, 'Cordless drill');
     const dialog = page.getByRole('dialog');
     await expect(dialog.getByText('Tool', { exact: true })).toBeVisible();
     await expect(
@@ -518,7 +581,7 @@ test.describe('inventory', () => {
   }) => {
     await mockInventory(page);
     await page.goto('/logbook/inventory/');
-    await page.getByRole('button', { name: 'Edit Cordless drill' }).click();
+    await openEdit(page, 'Cordless drill');
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('button', { name: 'More details' }).click();
     await expect(dialog.getByLabel('Paid (USD)')).toHaveValue('129.99');
@@ -566,7 +629,7 @@ test.describe('inventory', () => {
   test('a Spare has no price fields', async ({ page }) => {
     await mockInventory(page);
     await page.goto('/logbook/inventory/');
-    await page.getByRole('button', { name: 'Edit Impeller' }).click();
+    await openEdit(page, 'Impeller');
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('button', { name: 'More details' }).click();
     await expect(dialog.getByLabel('Paid (USD)')).toHaveCount(0);
@@ -578,7 +641,7 @@ test.describe('inventory', () => {
   }) => {
     const { calls } = await mockInventory(page);
     await page.goto('/logbook/inventory/');
-    await page.getByRole('button', { name: 'Edit Cordless drill' }).click();
+    await openEdit(page, 'Cordless drill');
     const dialog = page.getByRole('dialog');
     await dialog.getByRole('button', { name: /^Attach/ }).click();
     const chooser = page.waitForEvent('filechooser');
@@ -603,6 +666,8 @@ test.describe('inventory', () => {
     await expect(dialog).toBeHidden();
     const steps = calls
       .filter((call) => call.path !== `${API}/inventory`)
+      // The view asked for the PDFs' read addresses before Edit.
+      .filter((call) => call.method !== 'GET')
       .map((call) => `${call.method} ${call.path.replace(API, '')}`)
       .filter((step) => !step.includes('logbook/settings'));
     expect(steps).toEqual([
@@ -626,7 +691,7 @@ test.describe('inventory', () => {
   }) => {
     const { calls } = await mockInventory(page);
     await page.goto('/logbook/inventory/');
-    await page.getByRole('button', { name: 'Edit Cordless drill' }).click();
+    await openEdit(page, 'Cordless drill');
     const dialog = page.getByRole('dialog').first();
     await dialog
       .getByRole('button', { name: /Remove drill-manual\.pdf/ })
@@ -659,7 +724,7 @@ test.describe('inventory', () => {
         () => document.documentElement.scrollWidth > window.innerWidth,
       );
     expect(await overflows()).toBe(false);
-    await page.getByRole('button', { name: 'Edit Cordless drill' }).click();
+    await openEdit(page, 'Cordless drill');
     await expect(page.getByRole('dialog')).toBeVisible();
     expect(await overflows()).toBe(false);
     const dialogOverflows = await page
@@ -677,7 +742,7 @@ test.describe('inventory', () => {
       await page.goto('/logbook/inventory/');
       await expect(rows(page)).toHaveCount(4);
       await expectNoBlockingAxeViolations(page);
-      await page.getByRole('button', { name: 'Edit Impeller' }).click();
+      await openEdit(page, 'Impeller');
       await expect(page.getByRole('dialog')).toBeVisible();
       await expectNoBlockingAxeViolations(page);
     });
@@ -689,7 +754,7 @@ test.describe('inventory', () => {
       await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
       await page.goto('/logbook/inventory/');
       await expect(rows(page)).toHaveCount(4);
-      await page.getByRole('button', { name: 'Edit Cordless drill' }).click();
+      await openEdit(page, 'Cordless drill');
       const dialog = page.getByRole('dialog');
       await dialog.getByRole('button', { name: 'More details' }).click();
       await expect(dialog.getByLabel('Paid (USD)')).toBeVisible();
@@ -702,9 +767,7 @@ test.describe('inventory', () => {
       await mockInventory(page, 'crew');
       await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
       await page.goto('/logbook/inventory/');
-      await page
-        .getByRole('button', { name: 'Details of Cordless drill' })
-        .click();
+      await openView(page, 'Cordless drill');
       await expect(
         page.getByText('drill-manual.pdf', { exact: true }).first(),
       ).toBeVisible();
@@ -720,7 +783,7 @@ test.describe('inventory', () => {
       await page.goto('/logbook/inventory/');
       await expect(rows(page)).toHaveCount(4);
       await expectNoBlockingAxeViolations(page);
-      await page.getByRole('button', { name: 'Edit Cordless drill' }).click();
+      await openEdit(page, 'Cordless drill');
       await expect(page.getByRole('dialog')).toBeVisible();
       await expectNoBlockingAxeViolations(page);
     });

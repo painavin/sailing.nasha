@@ -160,10 +160,6 @@
   .inv-c-when {
     display: none;
   }
-  .inv-c-edit {
-    grid-column: 1 / -1;
-    justify-self: start;
-  }
 }
 
 .inv-details {
@@ -192,6 +188,22 @@
   font-weight: 700;
   border: 1px solid var(--lb-control-line);
   color: var(--nasha-ink);
+}
+.inv-name-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 700;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+.inv-name-btn:focus-visible {
+  outline: 3px solid var(--nasha-accent);
+  outline-offset: 2px;
 }
 .inv-money {
   margin-bottom: 1.25rem;

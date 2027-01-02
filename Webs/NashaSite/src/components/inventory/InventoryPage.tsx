@@ -346,8 +346,8 @@ export default function InventoryPage({
                   timeZone={timeZone}
                   onSort={onSort}
                   onUse={(spare, delta) => void use(spare, { delta })}
-                  onEdit={(spare) => {
-                    setDialog({ kind: canEdit ? 'edit' : 'view', spare });
+                  onOpen={(spare) => {
+                    setDialog({ kind: 'view', spare });
                   }}
                 />
               )}
@@ -372,6 +372,13 @@ export default function InventoryPage({
           api={api}
           spare={dialog.spare}
           timeZone={timeZone}
+          onEdit={
+            canEdit
+              ? () => {
+                  setDialog({ kind: 'edit', spare: dialog.spare });
+                }
+              : undefined
+          }
           onClose={() => {
             setDialog(null);
           }}
@@ -407,7 +414,7 @@ interface TableProps {
   timeZone: string;
   onSort: (key: SortKey) => void;
   onUse: (spare: Spare, delta: number) => void;
-  onEdit: (spare: Spare) => void;
+  onOpen: (spare: Spare) => void;
 }
 
 const COLUMNS: readonly { key: SortKey; label: string; cell: string }[] = [
@@ -427,7 +434,7 @@ function SpareTable({
   timeZone,
   onSort,
   onUse,
-  onEdit,
+  onOpen,
 }: TableProps) {
   return (
     <table className="lb-table inv-table" aria-label={label}>
@@ -456,16 +463,22 @@ function SpareTable({
               </button>
             </th>
           ))}
-          <th scope="col" className="inv-c-edit">
-            <span className="sr-only">{canEdit ? 'Edit' : 'Details'}</span>
-          </th>
         </tr>
       </thead>
       <tbody>
         {rows.map((spare) => (
           <tr key={spare.id}>
             <td className="inv-c-name">
-              <strong>{spare.name}</strong>
+              <button
+                type="button"
+                className="inv-name-btn"
+                aria-haspopup="dialog"
+                onClick={() => {
+                  onOpen(spare);
+                }}
+              >
+                {spare.name}
+              </button>
               {spare.kind === 'Tool' && (
                 <span className="inv-kind-tag">Tool</span>
               )}
@@ -520,18 +533,6 @@ function SpareTable({
             </td>
             <td className="inv-c-when">
               {formatFullDay(spare.updatedAt, timeZone)}
-            </td>
-            <td className="inv-c-edit">
-              <button
-                type="button"
-                className="lb-btn lb-small"
-                aria-label={`${canEdit ? 'Edit' : 'Details of'} ${spare.name}`}
-                onClick={() => {
-                  onEdit(spare);
-                }}
-              >
-                {canEdit ? 'Edit' : 'Details'}
-              </button>
             </td>
           </tr>
         ))}

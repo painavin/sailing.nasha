@@ -32,6 +32,7 @@ import {
 } from 'react';
 import { ConfirmDialog, FailureNote, Modal } from '../logbook/project/Dialogs';
 import { Field, focusFirstError } from '../logbook/project/Field';
+import { Icon } from '../logbook/project/Icons';
 import { formatMoney, plural } from '../logbook/data/model';
 import { formatFullDay, formatStamp } from '../logbook/data/time';
 import { writeFailure } from '../logbook/data/session';
@@ -563,6 +564,8 @@ export function SpareDetailsDialog(props: {
   api: InventoryApi;
   spare: Spare;
   timeZone: string;
+  // Only given to Editor and Owner: switches the dialog to the edit form.
+  onEdit?: (() => void) | undefined;
   onClose: () => void;
 }) {
   const { api, spare, timeZone } = props;
@@ -591,7 +594,11 @@ export function SpareDetailsDialog(props: {
     ],
   ];
   return (
-    <Modal title={spare.name} onClose={props.onClose}>
+    <Modal
+      title={spare.name}
+      onClose={props.onClose}
+      className="lb-form-dialog"
+    >
       <dl className="inv-details">
         {rows
           .filter(([, value]) => value !== undefined && value !== null)
@@ -605,6 +612,15 @@ export function SpareDetailsDialog(props: {
       <SpareFilesView api={api} spare={spare} timeZone={timeZone} />
       <History spare={spare} timeZone={timeZone} />
       <div className="lb-actions">
+        {props.onEdit !== undefined && (
+          <button
+            type="button"
+            className="lb-btn lb-primary"
+            onClick={props.onEdit}
+          >
+            <Icon name="pencil" /> Edit
+          </button>
+        )}
         <button type="button" className="lb-btn" onClick={props.onClose}>
           Close
         </button>

@@ -169,6 +169,21 @@ describe('SpareDetailsDialog', () => {
     expect(html).not.toContain('Paid');
   });
 
+  it('has an Edit button only when it is given a way to edit', () => {
+    const draw = (onEdit?: () => void) =>
+      renderToStaticMarkup(
+        <SpareDetailsDialog
+          api={api}
+          spare={IMPELLER}
+          timeZone="UTC"
+          onEdit={onEdit}
+          onClose={() => undefined}
+        />,
+      );
+    expect(draw(() => undefined)).toContain('Edit</button>');
+    expect(draw()).not.toContain('Edit</button>');
+  });
+
   it('shows a Tool with its price and date, no Minimum, and its files', () => {
     const html = renderToStaticMarkup(
       <SpareDetailsDialog
