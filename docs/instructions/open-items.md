@@ -35,9 +35,19 @@
 
 ### 272. Links are added and edited differently from files (Navin, 2027-01-02)
 
-- Files, photos and links are all attachments, but a file is added one at a time (upload tools) and never replaced, while a link is added through the `links` list on `create_note`, `update_note`, `create_spare` and `update_spare`, and an update replaces every stored link and gives the kept ones new ids. Delete is now the same for all three. Navin's rule: one behaviour for the attachment class, keep it simple.
-- Proposal (not decided): one tool adds one link (or the attachment tools take a link), and `links` leaves `update_note` and `update_spare`; the site forms and the API's `links` field need a look first. Reading stays different (a file needs a short-lived address, a link carries its own).
-- **Waits on:** Navin: decision on the shape, then an agent.
+- Files, photos and links are all attachments, but a file is added one at a time and never replaced, while a link is added through a `links` list on `create_note`, `update_note`, `create_spare` and `update_spare`, and an update replaces every stored link and gives the kept ones new ids.
+- **Decision (Navin, 2027-01-02):** every attachment works identically; a link is no exception. The same add route and tool (a link is `Ready` at once, no upload address), the same id for life, the same delete, the same read route (a link answers with its own address), the same audit entries. The `links` field is dropped everywhere (API, tools, site forms, docs, tests, generated files: every trace).
+- **Waits on:** agent `agent/links-as-attachments`.
+
+### 276. Nobody can change an attachment's caption or title from the site or the assistant (Claude, 2027-01-02)
+
+- Found by the #272 agent: no route existed to change a file's caption or a link's title, so it added `PUT .../attachments/{id}` (`{caption | title}`, audited `note.attachment.update` and `inventory.attachment.update`) for notes and items. It has no site control and no assistant tool yet, so a caption or title can only be changed by the API. Decide whether a control in the attachments area and an `update_attachment` tool are wanted, or whether delete and add is enough.
+- **Waits on:** Navin: decision.
+
+### 277. `Attachments` on the note request is always refused (Claude, 2027-01-02)
+
+- Found by the #272 agent: `ProjectNoteRequest.Attachments` (`NoteAttachmentRequest`) is still in the request and is always refused (400), a leftover of the old create-with-files path. Remove the field, its type, its check, the generated files and every doc and test that names it, or say why it stays.
+- **Waits on:** Navin: go-ahead, then an agent (with the next attachment change).
 
 ## Future todo
 

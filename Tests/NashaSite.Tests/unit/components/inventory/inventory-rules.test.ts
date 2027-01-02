@@ -29,6 +29,8 @@ import {
   updateBodyFrom,
   validateSpare,
   wholeCount,
+  KIND_LABELS,
+  isOwned,
 } from '@site/components/inventory/inventory-rules';
 import { DRILL, FILTER, FLAGGED, IMPELLER, spare } from './inventory-fixtures';
 
@@ -194,6 +196,42 @@ describe('a Tool', () => {
       paid: '129.99',
       purchasedAt: '2026-11-03',
     });
+  });
+});
+
+describe('Equipment', () => {
+  const money = { timeZone: 'UTC', canSeeMoney: true };
+  const form = {
+    ...emptySpareForm('Engines'),
+    kind: 'Equipment' as const,
+    name: 'Binoculars',
+  };
+
+  it('is owned like a Tool: no minimum, a price only when typed', () => {
+    expect(validateSpare({ ...form, minimum: 'many' }, true, true)).toEqual({});
+    expect(
+      validateSpare({ ...form, paid: '1.234' }, true, true).paid,
+    ).toBeDefined();
+  });
+
+  it('sends Minimum 0, Critical false and the price', () => {
+    expect(
+      updateBodyFrom(
+        { ...form, minimum: '4', critical: true, paid: '90' },
+        money,
+      ),
+    ).toMatchObject({
+      kind: 'Equipment',
+      minimum: 0,
+      critical: false,
+      paid: 90,
+    });
+  });
+
+  it('is labelled Equipment on the kind switch', () => {
+    expect(KIND_LABELS.Equipment).toBe('Equipment');
+    expect(isOwned({ kind: 'Equipment' })).toBe(true);
+    expect(isOwned({ kind: 'Spare' })).toBe(false);
   });
 });
 

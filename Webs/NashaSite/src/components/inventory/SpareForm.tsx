@@ -89,7 +89,7 @@ interface Props {
   onClose: () => void;
 }
 
-const kindLabel = (kind: string) => (kind === 'Tool' ? 'Tool' : 'Spare');
+const kindLabel = (kind: string) => (kind === 'Spare' ? 'Spare' : kind);
 
 function attachSummary(failed: number): FailureView {
   return {
@@ -142,7 +142,7 @@ export function SpareFormDialog(props: Props) {
   const [saved, setSaved] = useState<Spare | null>(null);
   const [dropping, setDropping] = useState<string | null>(null);
   const attachRef = useRef<HTMLButtonElement>(null);
-  const tool = form.kind === 'Tool';
+  const owned = form.kind !== 'Spare';
   const locked = saved !== null;
   const [errors, setErrors] = useState<SpareErrors>({});
   const [failure, setFailure] = useState<FailureView | null>(null);
@@ -299,7 +299,7 @@ export function SpareFormDialog(props: Props) {
           <fieldset className="lb-form inv-lock" disabled={locked}>
             <fieldset className="lb-seg lb-big inv-kind">
               <legend>Kind</legend>
-              {(['Spare', 'Tool'] as const).map((kind) => (
+              {(['Spare', 'Tool', 'Equipment'] as const).map((kind) => (
                 <label key={kind}>
                   <input
                     type="radio"
@@ -367,7 +367,7 @@ export function SpareFormDialog(props: Props) {
                   )}
                 </Field>
               )}
-              {!tool && (
+              {!owned && (
                 <Field
                   id="sp-minimum"
                   label="Minimum"
@@ -419,7 +419,11 @@ export function SpareFormDialog(props: Props) {
                 id="sp-notes"
                 label="Notes"
                 error={errors.notes}
-                help="Write the unit or the supplier here if it matters."
+                help={
+                  form.kind === 'Equipment'
+                    ? 'Write the serial number, install date, warranty and insured value here.'
+                    : 'Write the unit or the supplier here if it matters.'
+                }
               >
                 {(describedBy, invalid) => (
                   <textarea
@@ -429,7 +433,7 @@ export function SpareFormDialog(props: Props) {
                   />
                 )}
               </Field>
-              {tool && canSeeMoney && (
+              {owned && canSeeMoney && (
                 <div className="lb-form-row">
                   <Field
                     id="sp-paid"
@@ -460,7 +464,7 @@ export function SpareFormDialog(props: Props) {
                   </Field>
                 </div>
               )}
-              {!tool && (
+              {!owned && (
                 <label className="lb-checkline">
                   <input
                     type="checkbox"
@@ -569,14 +573,14 @@ export function SpareDetailsDialog(props: {
   onClose: () => void;
 }) {
   const { api, spare, timeZone } = props;
-  const tool = spare.kind === 'Tool';
+  const owned = spare.kind !== 'Spare';
   // The server leaves the price and date null for anyone but Money readers.
   const rows: [string, string | null | undefined][] = [
     ['Kind', kindLabel(spare.kind ?? 'Spare')],
     ['Category', spare.category],
     ['Location', spare.location],
     ['On hand', String(spare.onHand)],
-    ['Minimum', tool ? null : String(spare.minimum)],
+    ['Minimum', owned ? null : String(spare.minimum)],
     ['Part number', spare.partNumber],
     ['Fits', spare.fits],
     ['Notes', spare.notes],

@@ -103,6 +103,17 @@ export const DRILL = spare('s-drill', {
   ],
 });
 
+export const VHF = spare('s-vhf', {
+  name: 'Handheld VHF',
+  kind: 'Equipment',
+  onHand: 1,
+  minimum: 0,
+  location: 'Nav station',
+  paid: 150,
+  purchasedAt: '2026-10-03T17:00:00Z',
+  notes: 'Serial 1234',
+});
+
 export function answer(items: Spare[], toolsSpent?: number): InventoryAnswer {
   const toBuy = items.filter((item) => item.low || item.toBuy);
   return {
@@ -113,6 +124,8 @@ export function answer(items: Spare[], toolsSpent?: number): InventoryAnswer {
       recentlyUsed: items.filter((item) => item.lastUsedAt).length,
     },
     items,
+    total: items.length,
+    nextCursor: null,
     toBuy,
     locations: ['Lazarette', 'Port engine bay'],
     ...(toolsSpent === undefined ? {} : { toolsSpent }),

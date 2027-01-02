@@ -11,8 +11,8 @@
  * Abstract
  *
  *      The Inventory tab of the logbook: the four cards, the search and the
- *      All / Spares / Tools switch, the sortable list with a minus and a plus
- *      on every row, and the To buy panel. Crew use the stock; Editors and the
+ *      All / Spares / Tools / Equipment switch, the sortable list with a
+ *      minus and a plus on every row, and the To buy panel. Crew use the stock; Editors and the
  *      Owner add and edit items, and see what the tools cost.
  *
  * Author
@@ -20,9 +20,10 @@
  *      Navin Pai
  *
  */
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { FailureNote } from '../logbook/project/Dialogs';
 import { Icon } from '../logbook/project/Icons';
+import { MoreControl, type MoreStatus } from '../logbook/project/MoreControl';
 import { SlowNotice } from '../logbook/project/SlowNotice';
 import type { FailureView } from '../logbook/data/forms';
 import { JOBS_HREF } from '../logbook/data/kind';
@@ -35,10 +36,14 @@ import {
 } from '../logbook/data/session';
 import { formatMoney } from '../logbook/data/model';
 import { formatFullDay } from '../logbook/data/time';
+import type { ApiResult } from '../logbook/data/logbook-api';
 import { inventoryApi, type InventoryApi } from './inventory-api';
 import {
   KIND_LABELS,
   VIEW_LABELS,
+  isOwned,
+  mergeSpares,
+  needsEveryRow,
   replaceSpare,
   sortSpares,
   type Sort,
@@ -66,8 +71,48 @@ const COUNT_KEY: Record<InventoryView, keyof InventoryAnswer['counts']> = {
   ToBuy: 'toBuy',
   RecentlyUsed: 'recentlyUsed',
 };
-const KINDS: readonly KindFilter[] = ['All', 'Spare', 'Tool'];
+const hasAmount = (amount: number | null | undefined): amount is number =>
+  amount !== undefined && amount !== null;
+
+const KINDS: readonly KindFilter[] = ['All', 'Spare', 'Tool', 'Equipment'];
 const SEARCH_DELAY_MS = 300;
+const NO_MORE: MoreStatus = { loading: false, failure: null };
+
+// The first part, or after a change as many rows as were on screen, so the
+// reader keeps their place; the server cuts a part to its own most.
+async function fetchRows(
+  api: InventoryApi,
+  list: { view: InventoryView; q: string; kind: KindFilter },
+  target: number,
+): Promise<ApiResult<InventoryAnswer>> {
+  let result = await api.list(
+    list.view,
+    list.q,
+    list.kind,
+    target > 0 ? { limit: target } : {},
+  );
+  while (
+    result.ok &&
+    result.data.nextCursor !== null &&
+    result.data.nextCursor !== undefined &&
+    result.data.items.length < target
+  ) {
+    const next = await api.list(list.view, list.q, list.kind, {
+      cursor: result.data.nextCursor,
+      limit: target - result.data.items.length,
+    });
+    result = next.ok
+      ? {
+          ok: true,
+          data: {
+            ...next.data,
+            items: mergeSpares(result.data.items, next.data.items),
+          },
+        }
+      : next;
+  }
+  return result;
+}
 
 type Dialog =
   | null
@@ -134,20 +179,37 @@ export default function InventoryPage({
     setRefresh((count) => count + 1);
   };
 
+  const [more, setMore] = useState<MoreStatus>(NO_MORE);
+  // Rows on screen and the list they belong to, so a refresh reloads as many
+  // and a new card, kind or search starts from the first part.
+  const loaded = useRef(0);
+  const listKey = useRef('');
+  const generation = useRef(0);
+  const loadingMore = useRef(false);
+  const focusAfter = useRef<string | null>(null);
+
   useEffect(() => {
     const live = { on: true };
+    const key = `${view}|${kind}|${q}`;
+    const target = listKey.current === key ? loaded.current : 0;
+    listKey.current = key;
+    generation.current += 1;
+    loadingMore.current = false;
     const stillHere = () => live.on;
-    void api.list(view, q, kind).then(async (result) => {
+    void fetchRows(api, { view, q, kind }, target).then(async (result) => {
       if (!live.on) {
         return;
       }
       if (result.ok) {
         signInWorked();
+        loaded.current = result.data.items.length;
+        setMore(NO_MORE);
         setData(result.data);
         setFailure(null);
       } else {
         const shown = await readFailure(result);
         if (stillHere()) {
+          setMore(NO_MORE);
           setFailure(shown);
         }
       }
@@ -156,6 +218,62 @@ export default function InventoryPage({
       live.on = false;
     };
   }, [api, view, q, kind, refresh]);
+
+  // The next part. Only the latest list's answer counts.
+  const loadMore = useCallback(
+    (via: 'button' | 'scroll') => {
+      const cursor = data?.nextCursor ?? null;
+      if (cursor === null || loadingMore.current) {
+        return;
+      }
+      loadingMore.current = true;
+      setMore({ loading: true, failure: null });
+      const started = generation.current;
+      void api.list(view, q, kind, { cursor }).then(async (result) => {
+        if (started !== generation.current) {
+          return;
+        }
+        loadingMore.current = false;
+        if (!result.ok) {
+          setMore({ loading: false, failure: await readFailure(result) });
+          return;
+        }
+        if (via === 'button') {
+          focusAfter.current = result.data.items[0]?.id ?? null;
+        }
+        setData((current) => {
+          const rows = mergeSpares(current?.items ?? [], result.data.items);
+          loaded.current = rows.length;
+          return { ...result.data, items: rows };
+        });
+        setSaid(
+          `${String(result.data.items.length)} more loaded. ` +
+            `${String(loaded.current)} of ${String(result.data.total)} shown.`,
+        );
+        setMore(NO_MORE);
+      });
+    },
+    [api, data, view, q, kind],
+  );
+
+  // Focus the first new row after the button, never after the scroll.
+  useEffect(() => {
+    const id = focusAfter.current;
+    if (id !== null) {
+      focusAfter.current = null;
+      document
+        .querySelector<HTMLElement>(`tr[data-spare-id="${id}"] button`)
+        ?.focus();
+    }
+  }, [data]);
+
+  // A column order the server doesn't give needs every row: load the rest.
+  const everyRow = needsEveryRow(sort, view);
+  useEffect(() => {
+    if (everyRow && more.failure === null && !more.loading) {
+      loadMore('scroll');
+    }
+  }, [everyRow, more, loadMore]);
 
   const canEdit = settings?.canEdit === true;
 
@@ -279,35 +397,11 @@ export default function InventoryPage({
               ))}
             </div>
           </section>
-          {data.toolsSpent !== undefined && data.toolsSpent !== null && (
-            <section
-              className="lb-panel lb-money inv-money"
-              role="group"
-              aria-label="Money"
-              data-money="true"
-            >
-              <div className="lb-panel-head">
-                <h2>
-                  <Icon name="lock" /> Money
-                </h2>
-              </div>
-              <div className="lb-money-body">
-                <span className="lb-row">
-                  <span>
-                    <span className="lb-n lb-num">
-                      {formatMoney(data.toolsSpent, 'USD', 2)}
-                    </span>{' '}
-                    <span className="lb-s">Tools spent</span>
-                  </span>
-                </span>
-              </div>
-            </section>
-          )}
           <div className="inv-split">
             <section className="lb-panel lb-list" aria-labelledby="inv-list-h">
               <div className="lb-panel-head">
                 <h2 id="inv-list-h">{shownView}</h2>
-                <span className="lb-count">{rows.length} shown</span>
+                <span className="lb-count">{data.total} shown</span>
                 <div className="lb-search">
                   <input
                     type="search"
@@ -351,19 +445,69 @@ export default function InventoryPage({
                   }}
                 />
               )}
+              {rows.length > 0 && data.nextCursor != null && (
+                <MoreControl
+                  loaded={rows.length}
+                  text={`${String(rows.length)} of ${String(data.total)} shown`}
+                  label={shownView}
+                  noun="items"
+                  status={more}
+                  auto
+                  onMore={loadMore}
+                />
+              )}
             </section>
-            <ToBuyPanel
-              api={api}
-              items={data.toBuy}
-              canEdit={canEdit}
-              onBought={(spare, quantity) =>
-                use(spare, { delta: quantity, toBuy: false })
-              }
-              onFlagged={(spare) => use(spare, { toBuy: true })}
-              onAddNew={() => {
-                setDialog({ kind: 'add', toBuy: true });
-              }}
-            />
+            <div className="inv-side">
+              {(hasAmount(data.toolsSpent) ||
+                hasAmount(data.equipmentSpent)) && (
+                <section
+                  className="lb-panel lb-money inv-money"
+                  role="group"
+                  aria-label="Money"
+                  data-money="true"
+                >
+                  <div className="lb-panel-head">
+                    <h2>
+                      <Icon name="lock" /> Money
+                    </h2>
+                  </div>
+                  <div className="lb-money-body">
+                    {hasAmount(data.toolsSpent) && (
+                      <span className="lb-row">
+                        <span>
+                          <span className="lb-n lb-num">
+                            {formatMoney(data.toolsSpent, 'USD', 2)}
+                          </span>{' '}
+                          <span className="lb-s">Tools spent</span>
+                        </span>
+                      </span>
+                    )}
+                    {hasAmount(data.equipmentSpent) && (
+                      <span className="lb-row">
+                        <span>
+                          <span className="lb-n lb-num">
+                            {formatMoney(data.equipmentSpent, 'USD', 2)}
+                          </span>{' '}
+                          <span className="lb-s">Equipment</span>
+                        </span>
+                      </span>
+                    )}
+                  </div>
+                </section>
+              )}
+              <ToBuyPanel
+                api={api}
+                items={data.toBuy}
+                canEdit={canEdit}
+                onBought={(spare, quantity) =>
+                  use(spare, { delta: quantity, toBuy: false })
+                }
+                onFlagged={(spare) => use(spare, { toBuy: true })}
+                onAddNew={() => {
+                  setDialog({ kind: 'add', toBuy: true });
+                }}
+              />
+            </div>
           </div>
         </>
       )}
@@ -467,7 +611,7 @@ function SpareTable({
       </thead>
       <tbody>
         {rows.map((spare) => (
-          <tr key={spare.id}>
+          <tr key={spare.id} data-spare-id={spare.id}>
             <td className="inv-c-name">
               <button
                 type="button"
@@ -479,8 +623,8 @@ function SpareTable({
               >
                 {spare.name}
               </button>
-              {spare.kind === 'Tool' && (
-                <span className="inv-kind-tag">Tool</span>
+              {spare.kind !== undefined && spare.kind !== 'Spare' && (
+                <span className="inv-kind-tag">{spare.kind}</span>
               )}
               {spare.critical && (
                 <span className="inv-critical" title="Critical spare">
@@ -526,10 +670,10 @@ function SpareTable({
               {spare.low && <span className="inv-low">Low</span>}
             </td>
             <td className="inv-c-min" data-label="Minimum">
-              {spare.kind === 'Tool' ? '-' : spare.minimum}
+              {isOwned(spare) ? '-' : spare.minimum}
             </td>
             <td className="inv-c-fits" data-label="Fits">
-              {spare.kind === 'Tool' ? '-' : (spare.fits ?? '')}
+              {isOwned(spare) ? '-' : (spare.fits ?? '')}
             </td>
             <td className="inv-c-when">
               {formatFullDay(spare.updatedAt, timeZone)}

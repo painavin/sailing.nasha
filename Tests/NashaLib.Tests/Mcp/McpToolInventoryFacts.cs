@@ -135,6 +135,50 @@ public class McpToolInventoryFacts
     }
 
     [Fact]
+    public async Task ListSparesPassesTheCursorAndLimitAndAnswersTheTotal()
+    {
+        await using McpTestHost server = await McpTestHost.StartAsync("web");
+        await SeedToolAsync(server);
+        InventoryApi inventory = Inventory(server);
+        await inventory.CreateAsync(
+            McpWriteToolFacts.PrincipalOf("owner"),
+            Vessels.Nasha,
+            new CreateSpareRequest("Zinc", "Engines", 1, 0),
+            default
+        );
+        await using McpClient client = await ConnectAsync(server, "crew");
+
+        JsonNode first = JsonOf(
+            await client.CallToolAsync(
+                "list_spares",
+                new Dictionary<string, object?> { ["limit"] = "1" }
+            )
+        );
+        Assert.Equal(2, first["total"]!.GetValue<int>());
+        Assert.Single(first["items"]!.AsArray());
+        string cursor = first["nextCursor"]!.GetValue<string>();
+
+        JsonNode second = JsonOf(
+            await client.CallToolAsync(
+                "list_spares",
+                new Dictionary<string, object?>
+                {
+                    ["limit"] = "1",
+                    ["cursor"] = cursor,
+                }
+            )
+        );
+        Assert.Equal("Zinc", second["items"]![0]!["name"]!.GetValue<string>());
+        Assert.Null(second["nextCursor"]);
+
+        CallToolResult bad = await client.CallToolAsync(
+            "list_spares",
+            new Dictionary<string, object?> { ["cursor"] = "nope" }
+        );
+        Assert.True(bad.IsError);
+    }
+
+    [Fact]
     public async Task ListSparesShowsThePriceToMoneyReadersOnly()
     {
         await using McpTestHost server = await McpTestHost.StartAsync("web");
@@ -160,6 +204,7 @@ public class McpToolInventoryFacts
             );
             Assert.Null(hidden["items"]![0]!["paid"]);
             Assert.Null(hidden["toolsSpent"]);
+            Assert.Null(hidden["equipmentSpent"]);
         }
     }
 

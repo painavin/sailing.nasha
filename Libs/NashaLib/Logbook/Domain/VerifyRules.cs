@@ -263,7 +263,7 @@ public static class VerifyRules
             }
         }
 
-        // A spare's price: a Tool's only, 0 to the limit, two decimals.
+        // A spare's price: a Tool's or Equipment's only, 0 to the limit, two decimals.
         foreach (
             JsonObject spare in Of(documents, "spare")
                 .Where(spare => spare["paid"] is not null)
@@ -271,7 +271,11 @@ public static class VerifyRules
         {
             decimal? paid = Number(spare, "paid");
             if (
-                Text(spare, "kind") != nameof(SpareKind.Tool)
+                Text(spare, "kind")
+                    is not (
+                        nameof(SpareKind.Tool)
+                        or nameof(SpareKind.Equipment)
+                    )
                 || paid is null
                 || paid < 0
                 || paid > SpareLimits.MaxPaid

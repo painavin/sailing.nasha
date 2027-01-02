@@ -12,7 +12,7 @@
  *
  *      The Inventory tab against a mocked /api: the cards, the minus and plus
  *      on a row, Bought, Add by hand, the Add item dialog, Tools (the kind
- *      choice, the All / Spares / Tools switch, the Tool tag, Tools spent, a
+ *      choice, the All / Spares / Tools / Equipment switch, the Tool tag, Tools spent, a
  *      price and the Files area), what Crew can and cannot do, the phone
  *      layout and axe in both themes. Every /api call is stubbed here.
  *
@@ -35,6 +35,7 @@ import type {
 import {
   answer,
   DRILL,
+  VHF,
   FILTER,
   FLAGGED,
   IMPELLER,
@@ -78,14 +79,35 @@ interface Call {
 
 // A small stateful inventory: a use changes the count, a create adds a row,
 // and an item's files go through the upload steps.
-async function mockInventory(page: Page, role: 'owner' | 'crew' = 'owner') {
+// Like the server: the default part is 50 rows, and the cursor is a place.
+const PART = 50;
+
+async function mockInventory(
+  page: Page,
+  role: 'owner' | 'crew' = 'owner',
+  // Extra spares after the four, to make a table longer than one part.
+  extraRows = 0,
+  // Equipment and the like, added to the four.
+  extra: Spare[] = [],
+) {
   await page.clock.setFixedTime(SAMPLE_NOW);
-  const spares: Spare[] = [IMPELLER, FILTER, FLAGGED, DRILL].map((item) => ({
-    ...item,
-    ...(item.attachments === undefined
-      ? {}
-      : { attachments: item.attachments.map((file) => ({ ...file })) }),
-  }));
+  const spares: Spare[] = [IMPELLER, FILTER, FLAGGED, DRILL, ...extra].map(
+    (item) => ({
+      ...item,
+      ...(item.attachments === undefined
+        ? {}
+        : { attachments: item.attachments.map((file) => ({ ...file })) }),
+    }),
+  );
+  for (let extraIdx = 0; extraIdx < extraRows; extraIdx++) {
+    const n = String(extraIdx).padStart(3, '0');
+    spares.push({
+      ...FILTER,
+      id: `s-extra-${n}`,
+      name: `Zz extra ${n}`,
+      attachments: [],
+    });
+  }
   const calls: Call[] = [];
   const money = role === 'owner';
   // What the server sends: Crew get no price and no receipt.
@@ -145,13 +167,30 @@ async function mockInventory(page: Page, role: 'owner' | 'crew' = 'owner') {
           item.name.toLowerCase().includes(q) &&
           (view !== 'LowStock' || item.low),
       );
-      const tools = spares.filter((item) => item.kind === 'Tool');
-      const spent = tools.reduce((sum, tool) => sum + (tool.paid ?? 0), 0);
-      const all = answer(ofKind, money ? spent : undefined);
+      const spentOn = (ofType: string): number | undefined => {
+        const priced = spares.filter(
+          (item) => item.kind === ofType && item.paid !== undefined,
+        );
+        return money && priced.length > 0
+          ? priced.reduce((sum, item) => sum + (item.paid ?? 0), 0)
+          : undefined;
+      };
+      const toolsSpent = spentOn('Tool');
+      const equipmentSpent = spentOn('Equipment');
+      const all = answer(ofKind, toolsSpent);
+      const cursor = url.searchParams.get('cursor');
+      const start = cursor === null ? 0 : Number(cursor.slice(1));
+      const limit = Math.min(
+        Number(url.searchParams.get('limit') ?? PART),
+        100,
+      );
+      const end = start + limit;
       return json(route, 200, {
         ...all,
-        items: shown.map(seen),
-        ...(money ? { toolsSpent: spent } : {}),
+        items: shown.slice(start, end).map(seen),
+        total: shown.length,
+        nextCursor: end < shown.length ? `c${String(end)}` : null,
+        ...(equipmentSpent === undefined ? {} : { equipmentSpent }),
       });
     }
     if (path === `${API}/inventory` && method === 'POST') {
@@ -541,6 +580,67 @@ test.describe('inventory', () => {
     expect(calls.at(-1)?.search).not.toContain('kind=');
   });
 
+  test('the next part loads when the table is scrolled to its end', async ({
+    page,
+  }) => {
+    const { calls } = await mockInventory(page, 'owner', 60);
+    await page.goto('/logbook/inventory/');
+    await expect(rows(page)).toHaveCount(PART);
+    await expect(page.getByText(`${String(PART)} of 64 shown`)).toBeVisible();
+    await page.mouse.wheel(0, 100000);
+    await expect(rows(page)).toHaveCount(64);
+    expect(
+      calls.filter((call) => call.search.includes('cursor=')),
+    ).toHaveLength(1);
+    await expect(page.getByRole('button', { name: /Load more/ })).toHaveCount(
+      0,
+    );
+  });
+
+  test('Load more is a button for the keyboard', async ({ page }) => {
+    await mockInventory(page, 'owner', 60);
+    await page.goto('/logbook/inventory/');
+    await expect(rows(page)).toHaveCount(PART);
+    const more = page.getByRole('button', { name: /Load more/ });
+    await more.focus();
+    await page.keyboard.press('Enter');
+    await expect(rows(page)).toHaveCount(64);
+  });
+
+  test('a new search starts again from the first part', async ({ page }) => {
+    const { calls } = await mockInventory(page, 'owner', 60);
+    await page.goto('/logbook/inventory/');
+    await expect(rows(page)).toHaveCount(PART);
+    await page.getByRole('button', { name: /Load more/ }).click();
+    await expect(rows(page)).toHaveCount(64);
+    await page.getByLabel('Search inventory').fill('Zz');
+    await expect(rows(page)).toHaveCount(PART);
+    const last = calls.at(-1);
+    expect(last?.search).toContain('q=Zz');
+    expect(last?.search).not.toContain('cursor=');
+  });
+
+  test('a change keeps the rows that were loaded', async ({ page }) => {
+    const { calls } = await mockInventory(page, 'owner', 60);
+    await page.goto('/logbook/inventory/');
+    await page.getByRole('button', { name: /Load more/ }).click();
+    await expect(rows(page)).toHaveCount(64);
+    await page.getByRole('button', { name: 'Add one Fuel filter' }).click();
+    await expect(rows(page).filter({ hasText: 'Fuel filter' })).toContainText(
+      '5',
+    );
+    await expect(rows(page)).toHaveCount(64);
+    expect(calls.at(-1)?.search).toContain('limit=64');
+  });
+
+  test('sorting by a column loads every row first', async ({ page }) => {
+    await mockInventory(page, 'owner', 60);
+    await page.goto('/logbook/inventory/');
+    await expect(rows(page)).toHaveCount(PART);
+    await table(page).getByRole('button', { name: 'On hand' }).click();
+    await expect(rows(page)).toHaveCount(64);
+  });
+
   test('Tools spent is shown to the Owner', async ({ page }) => {
     await mockInventory(page);
     await page.goto('/logbook/inventory/');
@@ -548,6 +648,22 @@ test.describe('inventory', () => {
     await expect(card.getByRole('heading', { name: 'Money' })).toBeVisible();
     await expect(card.getByText('Tools spent')).toBeVisible();
     await expect(card.getByText('$129.99')).toBeVisible();
+  });
+
+  test('the Money card is above To buy in the right-hand column', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await mockInventory(page);
+    await page.goto('/logbook/inventory/');
+    const card = await page.getByRole('group', { name: 'Money' }).boundingBox();
+    const toBuy = await page.locator('.inv-tobuy').boundingBox();
+    const list = await page.locator('.lb-list').boundingBox();
+    if (card === null || toBuy === null || list === null) {
+      throw new Error('The card, To buy and the list should all be drawn.');
+    }
+    expect(card.y).toBeLessThan(toBuy.y);
+    expect(card.x).toBeGreaterThan(list.x + list.width - 1);
   });
 
   test('Crew see no Tools spent, no price and no receipt, but the files and links', async ({
@@ -624,6 +740,66 @@ test.describe('inventory', () => {
     expect((created?.body as { purchasedAt: string }).purchasedAt).toMatch(
       /^2026-12-01T/,
     );
+  });
+
+  test('the switch has an Equipment choice that sends kind=Equipment', async ({
+    page,
+  }) => {
+    const { calls } = await mockInventory(page, 'owner', 0, [VHF]);
+    await page.goto('/logbook/inventory/');
+    await kindSwitch(page, 'Equipment');
+    await expect(rows(page)).toHaveCount(1);
+    await expect(rows(page).first()).toContainText('Handheld VHF');
+    await expect(rows(page).first().locator('.inv-kind-tag')).toHaveText(
+      'Equipment',
+    );
+    await expect(rows(page).first().locator('.inv-c-min')).toHaveText('-');
+    expect(calls.at(-1)?.search).toContain('kind=Equipment');
+  });
+
+  test('the Money card has a line for Equipment only when it has a value', async ({
+    page,
+  }) => {
+    await mockInventory(page, 'owner', 0, [VHF]);
+    await page.goto('/logbook/inventory/');
+    const card = page.getByRole('group', { name: 'Money' });
+    await expect(card.getByText('Tools spent')).toBeVisible();
+    await expect(card.getByText('$129.99')).toBeVisible();
+    await expect(card.getByText('Equipment', { exact: true })).toBeVisible();
+    await expect(card.getByText('$150.00')).toBeVisible();
+  });
+
+  test('Crew see no Money card with Equipment aboard', async ({ page }) => {
+    await mockInventory(page, 'crew', 0, [VHF]);
+    await page.goto('/logbook/inventory/');
+    await expect(page.getByRole('group', { name: 'Money' })).toHaveCount(0);
+  });
+
+  test('Equipment in the Add dialog hints at the notes and sends a price', async ({
+    page,
+  }) => {
+    const { calls } = await mockInventory(page);
+    await page.goto('/logbook/inventory/');
+    await page.getByRole('button', { name: 'Add item' }).click();
+    const dialog = page.getByRole('dialog');
+    await dialog.getByRole('radio', { name: 'Equipment' }).check();
+    await expect(dialog.getByLabel('Minimum')).toHaveCount(0);
+    await dialog.getByRole('button', { name: 'More details' }).click();
+    await expect(dialog.getByLabel(/Critical spare/)).toBeHidden();
+    await expect(dialog.getByText(/serial number, install date/)).toBeVisible();
+    await dialog.getByLabel('Name').fill('Binoculars');
+    await dialog.getByLabel('Paid (USD)').fill('90');
+    await dialog.getByRole('button', { name: 'Add item', exact: true }).click();
+    await expect(rows(page).filter({ hasText: 'Binoculars' })).toBeVisible();
+    const created = calls.find(
+      (call) => call.method === 'POST' && call.path === `${API}/inventory`,
+    );
+    expect(created?.body).toMatchObject({
+      kind: 'Equipment',
+      minimum: 0,
+      critical: false,
+      paid: 90,
+    });
   });
 
   test('a Spare has no price fields', async ({ page }) => {
@@ -744,6 +920,19 @@ test.describe('inventory', () => {
       await expectNoBlockingAxeViolations(page);
       await openEdit(page, 'Impeller');
       await expect(page.getByRole('dialog')).toBeVisible();
+      await expectNoBlockingAxeViolations(page);
+    });
+
+    test(`has no blocking axe violations with Load more, ${colorScheme} theme`, async ({
+      page,
+    }) => {
+      await mockInventory(page, 'owner', 60);
+      await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+      await page.goto('/logbook/inventory/');
+      await expect(rows(page)).toHaveCount(PART);
+      await expect(
+        page.getByRole('button', { name: /Load more/ }),
+      ).toBeVisible();
       await expectNoBlockingAxeViolations(page);
     });
 

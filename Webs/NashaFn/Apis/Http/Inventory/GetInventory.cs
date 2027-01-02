@@ -50,9 +50,14 @@ public sealed class GetInventory(
             await inventoryApi.ListAsync(
                 principal,
                 vesselId,
-                request.Query[InventoryRoutes.ViewParameter],
-                request.Query[InventoryRoutes.QueryParameter],
-                request.Query[InventoryRoutes.KindParameter],
+                new InventoryListQuery
+                {
+                    View = request.Query[InventoryRoutes.ViewParameter],
+                    Query = request.Query[InventoryRoutes.QueryParameter],
+                    Kind = request.Query[InventoryRoutes.KindParameter],
+                    Cursor = request.Query[InventoryRoutes.CursorParameter],
+                    Limit = request.Query[InventoryRoutes.LimitParameter],
+                },
                 cancellationToken
             ),
             principal

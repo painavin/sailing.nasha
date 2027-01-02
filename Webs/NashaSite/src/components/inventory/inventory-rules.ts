@@ -44,10 +44,12 @@ export const KIND_LABELS: Record<KindFilter, string> = {
   All: 'All',
   Spare: 'Spares',
   Tool: 'Tools',
+  Equipment: 'Equipment',
 };
 
-export const isTool = (spare: Pick<Spare, 'kind'>): boolean =>
-  spare.kind === 'Tool';
+// A Tool or Equipment is owned, not consumed: no minimum, may have a price.
+export const isOwned = (spare: Pick<Spare, 'kind'>): boolean =>
+  spare.kind === 'Tool' || spare.kind === 'Equipment';
 
 // "12.5" or "1,200" as dollars, two decimals at most; null when it is not.
 export function parsePaid(text: string): number | null {
@@ -106,6 +108,21 @@ export function sortSpares(
 // How many to buy to reach the minimum; 1 for an item flagged by hand.
 export function shortBy(spare: Spare): number {
   return Math.max(spare.minimum - spare.onHand, 1);
+}
+
+// The server's order is name, ascending; any other order or the critical-first
+// Low stock view needs every row loaded to be true.
+export function needsEveryRow(sort: Sort, view: InventoryView): boolean {
+  return view === 'LowStock' || sort.key !== 'name' || sort.descending;
+}
+
+// Rows loaded later join the end; one already loaded is not drawn twice.
+export function mergeSpares(
+  current: readonly Spare[],
+  more: readonly Spare[],
+): Spare[] {
+  const known = new Set(current.map((spare) => spare.id));
+  return [...current, ...more.filter((spare) => !known.has(spare.id))];
 }
 
 export function replaceSpare(list: readonly Spare[], next: Spare): Spare[] {
@@ -202,9 +219,9 @@ export function validateSpare(
   check('notes', tooLong(form.notes, limits.notes));
   const range = `Enter a whole number from 0 to ${String(limits.count)}.`;
   check('onHand', adding && wholeCount(form.onHand) === null ? range : null);
-  const tool = form.kind === 'Tool';
-  check('minimum', !tool && wholeCount(form.minimum) === null ? range : null);
-  if (tool && canSeeMoney) {
+  const owned = form.kind !== 'Spare';
+  check('minimum', !owned && wholeCount(form.minimum) === null ? range : null);
+  if (owned && canSeeMoney) {
     check(
       'paid',
       form.paid.trim() !== '' && parsePaid(form.paid) === null
@@ -239,9 +256,9 @@ export function updateBodyFrom(
   form: SpareForm,
   options: BodyOptions,
 ): UpdateSpareBody {
-  const tool = form.kind === 'Tool';
-  // A blank price or date on a Tool goes as null, so an edit can clear it.
-  const money = tool && options.canSeeMoney;
+  const owned = form.kind !== 'Spare';
+  // A blank price or date on a Tool or Equipment goes as null, so an edit can clear it.
+  const money = owned && options.canSeeMoney;
   const paid = parsePaid(form.paid);
   const purchasedAt = fromDateInput(form.purchasedAt, options.timeZone);
   const location = optional(form.location);
@@ -252,8 +269,8 @@ export function updateBodyFrom(
     name: form.name.trim(),
     category: form.category,
     kind: form.kind,
-    minimum: tool ? 0 : (wholeCount(form.minimum) ?? 0),
-    critical: tool ? false : form.critical,
+    minimum: owned ? 0 : (wholeCount(form.minimum) ?? 0),
+    critical: owned ? false : form.critical,
     ...(money ? { paid, purchasedAt } : {}),
     ...(options.links === undefined ? {} : { links: options.links }),
     ...(location === undefined ? {} : { location }),

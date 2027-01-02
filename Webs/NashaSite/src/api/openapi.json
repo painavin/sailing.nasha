@@ -7042,6 +7042,29 @@
               "string"
             ],
             "format": "double"
+          },
+          "equipmentSpent": {
+            "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",
+            "type": [
+              "null",
+              "number",
+              "string"
+            ],
+            "format": "double"
+          },
+          "total": {
+            "pattern": "^-?(?:0|[1-9]\\d*)$",
+            "type": [
+              "integer",
+              "string"
+            ],
+            "format": "int32"
+          },
+          "nextCursor": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -10334,7 +10357,8 @@
       "SpareKind": {
         "enum": [
           "Spare",
-          "Tool"
+          "Tool",
+          "Equipment"
         ]
       },
       "SpareResponse": {

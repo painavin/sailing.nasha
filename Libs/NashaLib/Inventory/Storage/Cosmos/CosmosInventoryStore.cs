@@ -160,7 +160,7 @@ internal sealed class CosmosInventoryStore(ILogbookDocuments documents)
             ?? throw new InvalidOperationException("A spare is an object.");
         document[CosmosDocumentMapping.IdProperty] = IdPrefix + spare.Id;
 
-        // Stored only for a Tool: an absent kind is a Spare.
+        // Stored for every kind but Spare: an absent kind is a Spare.
         if (spare.Kind == SpareKind.Spare)
         {
             document.Remove("kind");

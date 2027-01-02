@@ -38,6 +38,7 @@ import {
 } from '../../../lib/roles-cache';
 import { TABS_CHANGED_EVENT } from '../../../lib/site-tabs';
 import { FailureNote } from './Dialogs';
+import { MoreControl, type MoreStatus } from './MoreControl';
 import type { FailureView } from '../data/forms';
 import { Icon } from './Icons';
 import { SlowNotice } from './SlowNotice';
@@ -151,13 +152,6 @@ export type PaneFetch =
   | { kind: 'idle' }
   | { kind: 'loading' }
   | { kind: 'failed'; failure: FailureView };
-
-// What the pane's "Load more" is doing: loading now, or why the last try
-// failed.
-export interface MoreStatus {
-  loading: boolean;
-  failure: FailureView | null;
-}
 
 const IDLE: MoreStatus = { loading: false, failure: null };
 const FETCH_IDLE: PaneFetch = { kind: 'idle' };
@@ -1139,7 +1133,8 @@ export function ProjectsView({
             pane.nextCursor !== null &&
             onMore !== undefined && (
               <MoreControl
-                pane={pane}
+                loaded={pane.items.length}
+                text={shownText(pane)}
                 label={viewLabel(state, kind)}
                 noun={words.many}
                 status={more}
@@ -1159,80 +1154,6 @@ export function ProjectsView({
         />
       </div>
     </>
-  );
-}
-
-interface MoreProps {
-  pane: Pane;
-  label: string;
-  noun: string;
-  status: MoreStatus;
-  // Load as the end of the list scrolls into view. Off while Tasks for narrows
-  // the list, so a short filtered list doesn't keep loading page after page.
-  auto: boolean;
-  onMore: (via: 'button' | 'scroll') => void;
-}
-
-// A visible Load more button (keyboard and screen readers), plus an unseen
-// marker that loads the next page when scrolled into view. Neither moves focus
-// unless the person pressed the button.
-function MoreControl({ pane, label, noun, status, auto, onMore }: MoreProps) {
-  const marker = useRef<HTMLDivElement>(null);
-  const loaded = pane.items.length;
-  const failed = status.failure !== null;
-  useEffect(() => {
-    const node = marker.current;
-    if (
-      !auto ||
-      node === null ||
-      status.loading ||
-      failed ||
-      typeof IntersectionObserver === 'undefined'
-    ) {
-      return;
-    }
-    const observer = new IntersectionObserver(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          onMore('scroll');
-        }
-      },
-      { rootMargin: '0px 0px 240px 0px' },
-    );
-    observer.observe(node);
-    return () => {
-      observer.disconnect();
-    };
-  }, [auto, loaded, status.loading, failed, onMore]);
-
-  return (
-    <div className="lb-more">
-      <p className="lb-muted">{shownText(pane)}</p>
-      <button
-        type="button"
-        className="lb-btn lb-small"
-        disabled={status.loading}
-        aria-disabled={status.loading}
-        onClick={() => {
-          onMore('button');
-        }}
-      >
-        {status.loading ? 'Loading…' : 'Load more'}
-        <span className="sr-only">
-          {' '}
-          {noun} in {label}
-        </span>
-      </button>
-      {status.failure !== null && (
-        <FailureNote
-          failure={status.failure}
-          onReload={() => {
-            onMore('button');
-          }}
-        />
-      )}
-      <div ref={marker} className="lb-sentinel" aria-hidden="true" />
-    </div>
   );
 }
 

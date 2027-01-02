@@ -38,7 +38,7 @@ type NarrowValue<V> = [number] extends [Exclude<V, null | undefined>]
 
 export type InventoryView = 'All' | 'LowStock' | 'ToBuy' | 'RecentlyUsed';
 
-export type KindFilter = 'All' | 'Spare' | 'Tool';
+export type KindFilter = 'All' | 'Spare' | 'Tool' | 'Equipment';
 export type SpareKind = NonNullable<Schemas['SpareResponse']['kind']>;
 
 export type SpareChange = Narrow<Schemas['SpareChangeResponse']>;

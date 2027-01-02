@@ -181,6 +181,7 @@
 }
 .inv-kind-tag {
   display: inline-block;
+  white-space: nowrap;
   margin-left: 0.5rem;
   padding: 0 0.45rem;
   border-radius: 999px;
@@ -205,8 +206,11 @@
   outline: 3px solid var(--nasha-accent);
   outline-offset: 2px;
 }
-.inv-money {
-  margin-bottom: 1.25rem;
+/* The side column: the Money card above To buy; after the list on a phone. */
+.inv-side {
+  display: grid;
+  gap: 1.25rem;
+  min-width: 0;
 }
 
 /* The dialog: the kind choice, the locked form and the Files area. */

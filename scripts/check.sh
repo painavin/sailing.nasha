@@ -46,7 +46,8 @@ use_site_node() {
 drop_broken_node_modules() {
   local modules="$CHECK_SITE_DIR/node_modules" broken
   [ -d "$modules/.pnpm/node_modules" ] || return 0
-  broken="$(find "$modules/.pnpm/node_modules" "$modules" -maxdepth 2 -type l ! -exec test -e {} \; -print 2>/dev/null | head -1)"
+  # `|| true`: head closes the pipe after one line, and find's SIGPIPE would end the script silently.
+  broken="$(find "$modules/.pnpm/node_modules" "$modules" -maxdepth 2 -type l ! -exec test -e {} \; -print 2>/dev/null | head -1 || true)"
   if [ -n "$broken" ]; then
     step "site: node_modules has a broken link ($broken); removing it for a fresh install"
     rm -rf "$modules"

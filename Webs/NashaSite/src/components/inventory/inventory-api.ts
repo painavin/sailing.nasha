@@ -30,11 +30,18 @@ import type {
   UseSpareBody,
 } from './inventory-types';
 
+// Which part of the table to ask for: after `cursor`, up to `limit` rows.
+export interface ListPart {
+  cursor?: string | null;
+  limit?: number;
+}
+
 export interface InventoryApi {
   list: (
     view: InventoryView,
     q: string,
     kind?: KindFilter,
+    part?: ListPart,
   ) => Promise<ApiResult<InventoryAnswer>>;
   create: (body: CreateSpareBody) => Promise<ApiResult<Spare>>;
   update: (id: string, body: UpdateSpareBody) => Promise<ApiResult<Spare>>;
@@ -90,8 +97,14 @@ export function inventoryApi(): InventoryApi {
   const file = (id: string, attId?: string) =>
     `${one(id)}/attachments${attId === undefined ? '' : `/${encodeURIComponent(attId)}`}`;
   return {
-    list: (view, q, kind = 'All') => {
+    list: (view, q, kind = 'All', part = {}) => {
       const query = new URLSearchParams({ view });
+      if (part.cursor !== undefined && part.cursor !== null) {
+        query.set('cursor', part.cursor);
+      }
+      if (part.limit !== undefined) {
+        query.set('limit', String(part.limit));
+      }
       if (kind !== 'All') {
         query.set('kind', kind);
       }

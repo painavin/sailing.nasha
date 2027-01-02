@@ -45,10 +45,54 @@ public sealed record SpareFilter(SpareView View, string? Query)
     public SpareKindFilter Kind { get; init; }
 }
 
+// A place in the list's order (name, then id), never an offset.
+public sealed record SparePosition(string Name, string Id);
+
+// One part of the ordered list; Next is the place after the last item, or
+// null when there is no more.
+public sealed record SpareSlice(
+    IReadOnlyList<Spare> Items,
+    SparePosition? Next
+);
+
 public static class SpareRules
 {
+    // `ordered` is Page's Items. Items strictly after `after` are taken, so an
+    // item added, changed or deleted between pages cannot repeat or skip one.
+    public static SpareSlice Slice(
+        IReadOnlyList<Spare> ordered,
+        SparePosition? after,
+        int limit
+    )
+    {
+        ArgumentNullException.ThrowIfNull(ordered);
+        ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
+        List<Spare> rest = after is null
+            ? [.. ordered]
+            : ordered.Where(spare => IsAfter(spare, after)).ToList();
+        List<Spare> taken = rest.Take(limit).ToList();
+        SparePosition? next =
+            rest.Count > limit
+                ? new SparePosition(taken[^1].Name, taken[^1].Id)
+                : null;
+        return new SpareSlice(taken, next);
+    }
+
+    private static bool IsAfter(Spare spare, SparePosition after)
+    {
+        int byName = StringComparer.OrdinalIgnoreCase.Compare(
+            spare.Name,
+            after.Name
+        );
+        return byName > 0
+            || (
+                byName == 0
+                && StringComparer.Ordinal.Compare(spare.Id, after.Id) > 0
+            );
+    }
+
     // Exactly at the minimum is not low; a minimum of 0 is never low, and a
-    // Tool is never low.
+    // Tool or Equipment is never low.
     public static bool IsLow(Spare spare)
     {
         ArgumentNullException.ThrowIfNull(spare);
@@ -103,15 +147,23 @@ public static class SpareRules
         {
             SpareKindFilter.Spare => spare.Kind == SpareKind.Spare,
             SpareKindFilter.Tool => spare.Kind == SpareKind.Tool,
+            SpareKindFilter.Equipment => spare.Kind == SpareKind.Equipment,
             _ => true,
         };
 
     // Sum of every Tool's price; null when no Tool has one.
-    public static decimal? ToolsSpent(IReadOnlyList<Spare> spares)
+    public static decimal? ToolsSpent(IReadOnlyList<Spare> spares) =>
+        SpentOn(spares, SpareKind.Tool);
+
+    // Sum of every Equipment's price; null when none has one.
+    public static decimal? EquipmentSpent(IReadOnlyList<Spare> spares) =>
+        SpentOn(spares, SpareKind.Equipment);
+
+    private static decimal? SpentOn(IReadOnlyList<Spare> spares, SpareKind kind)
     {
         ArgumentNullException.ThrowIfNull(spares);
         List<decimal> prices = spares
-            .Where(spare => spare.Kind == SpareKind.Tool)
+            .Where(spare => spare.Kind == kind)
             .Select(spare => spare.Paid)
             .OfType<decimal>()
             .ToList();
@@ -286,22 +338,24 @@ public static class SpareRules
         return errors.Count == 0 ? Result.Success() : Error.Validation(errors);
     }
 
-    // A Tool has no minimum and is not critical; only a Tool has a price.
+    // A Tool or Equipment has no minimum and is not critical; only those two
+    // have a price.
     private static void KindRules(
         Dictionary<string, string[]> errors,
         Spare spare
     )
     {
-        if (spare.Kind == SpareKind.Tool)
+        if (spare.Kind != SpareKind.Spare)
         {
+            string kind = spare.Kind == SpareKind.Tool ? "A tool" : "Equipment";
             if (spare.Minimum != 0)
             {
-                errors["minimum"] = ["A tool has no minimum: use 0."];
+                errors["minimum"] = [$"{kind} has no minimum: use 0."];
             }
 
             if (spare.Critical)
             {
-                errors["critical"] = ["A tool cannot be a critical spare."];
+                errors["critical"] = [$"{kind} cannot be a critical spare."];
             }
 
             if (
@@ -325,12 +379,15 @@ public static class SpareRules
 
         if (spare.Paid is not null)
         {
-            errors["paid"] = ["Only a tool has a price."];
+            errors["paid"] = ["Only a tool or equipment has a price."];
         }
 
         if (spare.PurchasedAt is not null)
         {
-            errors["purchasedAt"] = ["Only a tool has a purchase date."];
+            errors["purchasedAt"] =
+            [
+                "Only a tool or equipment has a purchase date.",
+            ];
         }
     }
 

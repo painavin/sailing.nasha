@@ -1212,6 +1212,11 @@ export interface components {
             locations: string[];
             /** Format: double */
             toolsSpent?: null | number | string;
+            /** Format: double */
+            equipmentSpent?: null | number | string;
+            /** Format: int32 */
+            total?: number | string;
+            nextCursor?: null | string;
         };
         JsonNode: unknown;
         LatestGpsFixResponse: {
@@ -1952,7 +1957,7 @@ export interface components {
             delta: number | string;
         };
         /** @enum {unknown} */
-        SpareKind: "Spare" | "Tool";
+        SpareKind: "Spare" | "Tool" | "Equipment";
         SpareResponse: {
             id: string;
             name: string;

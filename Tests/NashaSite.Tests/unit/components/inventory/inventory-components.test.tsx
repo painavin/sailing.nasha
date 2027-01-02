@@ -27,7 +27,7 @@ import {
 } from '@site/components/inventory/SpareForm';
 import { ToBuyPanel } from '@site/components/inventory/ToBuyPanel';
 import type { Settings } from '@site/components/logbook/data/logbook-api';
-import { DRILL, FLAGGED, IMPELLER } from './inventory-fixtures';
+import { DRILL, FLAGGED, IMPELLER, VHF } from './inventory-fixtures';
 
 const api = {} as InventoryApi;
 const settings = (canSeeMoney: boolean) =>
@@ -219,6 +219,39 @@ describe('SpareDetailsDialog', () => {
   });
 });
 
+describe('SpareFormDialog for Equipment', () => {
+  const draw = (spare: typeof VHF | null) =>
+    renderToStaticMarkup(
+      <SpareFormDialog
+        api={api}
+        settings={settings(true)}
+        onFilesChanged={() => undefined}
+        categories={['Engines']}
+        locations={[]}
+        timeZone="UTC"
+        spare={spare}
+        onSaved={() => undefined}
+        onDeleted={() => undefined}
+        onClose={() => undefined}
+      />,
+    );
+
+  it('offers the three kinds and hints at the notes for Equipment', () => {
+    const html = draw(VHF);
+    expect(html).toContain('value="Equipment"');
+    expect(html).toMatch(
+      /value="Equipment"[^>]*checked|checked[^>]*value="Equipment"/,
+    );
+    expect(html).toContain('serial number, install date, warranty');
+    expect(html).not.toContain('id="sp-minimum"');
+    expect(html).toContain('Paid (USD)');
+  });
+
+  it('gives no serial-number hint for a Tool', () => {
+    expect(draw(DRILL)).not.toContain('serial number');
+  });
+});
+
 describe('inventoryApi', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -254,6 +287,21 @@ describe('inventoryApi', () => {
       '/api/vessels/nasha/inventory?view=All&kind=Tool',
     );
     expect(calls[1]?.[0]).toBe('/api/vessels/nasha/inventory?view=All');
+  });
+
+  it('sends the cursor and the limit of a part', async () => {
+    const fetchMock = vi.fn(() =>
+      Promise.resolve(new Response('{}', { status: 200 })),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    await inventoryApi().list('All', 'saw', 'All', {
+      cursor: 'abc',
+      limit: 20,
+    });
+    const calls = fetchMock.mock.calls as unknown as [string, RequestInit][];
+    expect(calls[0]?.[0]).toBe(
+      '/api/vessels/nasha/inventory?view=All&cursor=abc&limit=20&q=saw',
+    );
   });
 
   it('calls the five file routes of an item', async () => {

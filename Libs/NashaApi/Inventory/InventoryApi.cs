@@ -16,7 +16,7 @@
  *      vessel and the Logbook area (Crew, Lookout, Editor and Owner read;
  *      Editor and Owner add, edit, delete and change a count), calls
  *      IInventoryStore, then appends to IAuditLog once after the write. Every
- *      refusal is a 404. A Tool's price and date are Money-area data.
+ *      refusal is a 404. A Tool's or Equipment's price and date are Money-area data.
  *
  * Author
  *
@@ -94,24 +94,44 @@ public sealed class InventoryApi(
         CancellationToken cancellationToken
     ) => ListAsync(principal, vesselId, view, query, null, cancellationToken);
 
-    // `kind` (All, Spare or Tool) narrows the list, the counts and the To buy
-    // panel; Tools spent is over every Tool.
-    public async Task<Result<InventoryResponse>> ListAsync(
+    public Task<Result<InventoryResponse>> ListAsync(
         NashaPrincipal principal,
         string vesselId,
         string? view,
         string? query,
         string? kind,
         CancellationToken cancellationToken
+    ) =>
+        ListAsync(
+            principal,
+            vesselId,
+            new InventoryListQuery
+            {
+                View = view,
+                Query = query,
+                Kind = kind,
+            },
+            cancellationToken
+        );
+
+    // `kind` (All, Spare, Tool or Equipment) narrows the list, the counts and the To buy
+    // panel; Tools spent is over every Tool. Items is one page of the name
+    // order; the counts, To buy, locations and Tools spent are never paged.
+    public async Task<Result<InventoryResponse>> ListAsync(
+        NashaPrincipal principal,
+        string vesselId,
+        InventoryListQuery request,
+        CancellationToken cancellationToken
     )
     {
+        ArgumentNullException.ThrowIfNull(request);
         Result access = CheckAccess(principal, vesselId, edit: false);
         if (access.IsFailure)
         {
             return access.Error;
         }
 
-        if (!TryParseView(view, out SpareView parsed))
+        if (!TryParseView(request.View, out SpareView parsed))
         {
             return Error.Validation(
                 InventoryRoutes.ViewParameter,
@@ -119,12 +139,39 @@ public sealed class InventoryApi(
             );
         }
 
-        if (!TryParseKind(kind, out SpareKindFilter kindFilter))
+        if (!TryParseKind(request.Kind, out SpareKindFilter kindFilter))
         {
             return Error.Validation(
                 InventoryRoutes.KindParameter,
-                "The kind must be All, Spare or Tool."
+                "The kind must be All, Spare, Tool or Equipment."
             );
+        }
+
+        Result<int> limit = ParseLimit(request.Limit);
+        if (limit.IsFailure)
+        {
+            return limit.Error;
+        }
+
+        InventoryScope scope = InventoryScope.Of(
+            parsed,
+            kindFilter,
+            request.Query
+        );
+        SparePosition? after = null;
+        if (!string.IsNullOrEmpty(request.Cursor))
+        {
+            Result<SparePosition> decoded = InventoryCursor.Decode(
+                request.Cursor,
+                vesselId,
+                scope
+            );
+            if (decoded.IsFailure)
+            {
+                return decoded.Error;
+            }
+
+            after = decoded.Value;
         }
 
         IReadOnlySet<Role> roles = roleGuard.GetEffectiveRoles(principal);
@@ -134,9 +181,10 @@ public sealed class InventoryApi(
         );
         SparePage page = SpareRules.Page(
             spares,
-            new SpareFilter(parsed, query) { Kind = kindFilter },
+            new SpareFilter(parsed, request.Query) { Kind = kindFilter },
             timeProvider.GetUtcNow()
         );
+        SpareSlice slice = SpareRules.Slice(page.Items, after, limit.Value);
         LogbookPeople people = await PeopleAsync(cancellationToken);
         return new InventoryResponse(
             new InventoryCounts(
@@ -145,7 +193,8 @@ public sealed class InventoryApi(
                 page.ToBuy,
                 page.RecentlyUsed
             ),
-            page.Items.Select(spare => ToResponse(spare, roles, people))
+            slice
+                .Items.Select(spare => ToResponse(spare, roles, people))
                 .ToList(),
             page.ToBuyPanel.Select(spare => ToResponse(spare, roles, people))
                 .ToList(),
@@ -155,7 +204,37 @@ public sealed class InventoryApi(
             ToolsSpent = AreaRules.CanRead(roles, Area.Money)
                 ? SpareRules.ToolsSpent(spares)
                 : null,
+            EquipmentSpent = AreaRules.CanRead(roles, Area.Money)
+                ? SpareRules.EquipmentSpent(spares)
+                : null,
+            Total = page.Items.Count,
+            NextCursor = slice.Next is null
+                ? null
+                : InventoryCursor.Encode(vesselId, scope, slice.Next),
         };
+    }
+
+    // Absent is the default page; a larger number is cut to the most.
+    private static Result<int> ParseLimit(string? limit)
+    {
+        if (string.IsNullOrEmpty(limit))
+        {
+            return SpareLimits.DefaultPage;
+        }
+
+        return
+            int.TryParse(
+                limit,
+                System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture,
+                out int asked
+            )
+            && asked >= 1
+            ? Math.Min(asked, SpareLimits.MaxPage)
+            : Error.Validation(
+                InventoryRoutes.LimitParameter,
+                "The limit must be a whole number of 1 or more."
+            );
     }
 
     public async Task<Result<SpareResponse>> CreateAsync(

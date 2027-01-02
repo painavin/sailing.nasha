@@ -43,8 +43,13 @@ public static class InventoryRoutes
 
     public const string QueryParameter = "q";
 
-    // All (default), Spare or Tool.
+    // All (default), Spare, Tool or Equipment.
     public const string KindParameter = "kind";
+
+    // The next part of the table, and how many rows a part holds.
+    public const string CursorParameter = "cursor";
+
+    public const string LimitParameter = "limit";
 
     // An item's photos, PDFs and links, as a note's: POST asks for an upload
     // slot (Editor, Owner), GET gives a read link (Crew and above; a receipt:
@@ -64,6 +69,20 @@ public static class InventoryRoutes
         "vessels/{vesselId}/inventory/{spareId}/attachments/{attachmentId}/upload";
 }
 
+// The list route's query string, as sent.
+public sealed record InventoryListQuery
+{
+    public string? View { get; init; }
+
+    public string? Query { get; init; }
+
+    public string? Kind { get; init; }
+
+    public string? Cursor { get; init; }
+
+    public string? Limit { get; init; }
+}
+
 // What the page needs in one answer.
 public sealed record InventoryResponse(
     InventoryCounts Counts,
@@ -75,6 +94,15 @@ public sealed record InventoryResponse(
     // Sum of every Tool's Paid: a number for Editor and Owner, null for
     // everyone else and when no Tool has a price.
     public decimal? ToolsSpent { get; init; }
+
+    // Sum of every Equipment's Paid, with the same Money rules.
+    public decimal? EquipmentSpent { get; init; }
+
+    // The table's rows are one page: Total counts every row of the view and
+    // search, NextCursor is null on the last page.
+    public int Total { get; init; }
+
+    public string? NextCursor { get; init; }
 }
 
 // Each view's count, never narrowed by the search text.
@@ -149,8 +177,8 @@ public sealed record CreateSpareRequest(
     // Flag it for the To buy list as it is created ("Add by hand").
     public bool ToBuy { get; init; }
 
-    // Null or Spare for a spare. A Tool takes Minimum 0 and Critical false
-    // (400 on the field otherwise); Paid and PurchasedAt are for a Tool only
+    // Null or Spare for a spare. A Tool or Equipment takes Minimum 0 and Critical false
+    // (400 on the field otherwise); Paid and PurchasedAt are for a Tool or Equipment only
     // and Money-area: refused (400) from a caller who cannot edit Money.
     public SpareKind? Kind { get; init; }
 

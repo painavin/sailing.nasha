@@ -37,21 +37,24 @@ public enum SpareView
     RecentlyUsed = 3,
 }
 
-// A Tool is owned, not consumed: no minimum, never Low stock or Recently used.
+// A Tool or Equipment is owned, not consumed: no minimum, never Low stock or
+// Recently used.
 [JsonConverter(typeof(JsonStringEnumConverter<SpareKind>))]
 public enum SpareKind
 {
     Spare = 0,
     Tool = 1,
+    Equipment = 2,
 }
 
-// The list's `kind` filter; Spare and Tool narrow the list and the counts.
+// The list's `kind` filter; a kind narrow the list and the counts.
 [JsonConverter(typeof(JsonStringEnumConverter<SpareKindFilter>))]
 public enum SpareKindFilter
 {
     All = 0,
     Spare = 1,
     Tool = 2,
+    Equipment = 3,
 }
 
 // One entry of a spare's history. Actors are External ID object ids.
@@ -86,10 +89,10 @@ public sealed record Spare(
     // Newest first, at most SpareLimits.MaxChanges.
     public IReadOnlyList<SpareChange> Changes { get; init; } = [];
 
-    // Stored only for a Tool; absent means Spare.
+    // Stored for every kind but Spare; absent means Spare.
     public SpareKind Kind { get; init; }
 
-    // A Tool's price and purchase date: Money-area data (USD, whole amount
+    // A Tool's or Equipment's price and purchase date: Money-area data (USD, whole amount
     // paid, not multiplied by the count). Null for a Spare.
     public decimal? Paid { get; init; }
 
@@ -131,6 +134,12 @@ public static class SpareLimits
 
     [FixedLimit(FixedLimitArea.Logbook, "Spares in the To buy panel", "spares")]
     public const int ToBuyPanel = 50;
+
+    [FixedLimit(FixedLimitArea.Logbook, "Spares in a first page", "spares")]
+    public const int DefaultPage = 50;
+
+    [FixedLimit(FixedLimitArea.Logbook, "Most spares in one page", "spares")]
+    public const int MaxPage = 100;
 
     [FixedLimit(FixedLimitArea.Logbook, "Largest price paid for a tool", "USD")]
     public const int MaxPaid = 1000000;

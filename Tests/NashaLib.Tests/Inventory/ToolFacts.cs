@@ -131,7 +131,10 @@ public class ToolFacts
             _categories
         );
 
-        Assert.True(minimum.Error!.FieldErrors!.ContainsKey("minimum"));
+        Assert.Equal(
+            "A tool has no minimum: use 0.",
+            minimum.Error!.FieldErrors!["minimum"].Single()
+        );
         Assert.True(critical.Error!.FieldErrors!.ContainsKey("critical"));
     }
 

@@ -42,10 +42,15 @@ public sealed class McpInventoryTools(InventoryApi inventoryApi)
                 + "changes), the To buy list and the known locations. "
                 + "view is All (default), LowStock, ToBuy or "
                 + "RecentlyUsed; q searches the items; kind is All "
-                + "(default), Spare or Tool. Each item has a kind; a "
-                + "Tool has no minimum, and the price (paid), the "
-                + "purchase date and toolsSpent are Money area, left "
-                + "out for anyone who may not read it. vesselId "
+                + "(default), Spare, Tool or Equipment. Each item has a "
+                + "kind; a Tool or Equipment has no minimum, and the "
+                + "price (paid), the purchase date, toolsSpent and "
+                + "equipmentSpent are Money area, left "
+                + "out for anyone who may not read it. The items are "
+                + "one page of up to 100 (limit, 50 by default): total "
+                + "counts every match, and while nextCursor is set, "
+                + "pass it as cursor to get the next page (keep view, "
+                + "q and kind the same). vesselId "
                 + "defaults to 'nasha'. Read only: it never changes "
                 + "stock."
         )
@@ -56,16 +61,23 @@ public sealed class McpInventoryTools(InventoryApi inventoryApi)
         string? vesselId = null,
         string? view = null,
         string? q = null,
-        string? kind = null
+        string? kind = null,
+        string? cursor = null,
+        string? limit = null
     ) =>
         McpToolCalls.AsCallerAsync(context, async principal =>
             McpToolResults.From(
                 await inventoryApi.ListAsync(
                     principal,
                     vesselId ?? Vessels.Nasha,
-                    view,
-                    q,
-                    kind,
+                    new InventoryListQuery
+                    {
+                        View = view,
+                        Query = q,
+                        Kind = kind,
+                        Cursor = cursor,
+                        Limit = limit,
+                    },
                     cancellationToken
                 )
             )
