@@ -303,7 +303,7 @@ internal sealed class LogbookApiFixture
 
     public static ProjectNoteRequest NoteRequest(
         string text = "Membrane housing mounted."
-    ) => new(text, null);
+    ) => new(text);
 
     public static AuditStamp Stamp(Guid actor, DateTimeOffset at) =>
         new(actor.ToString("D"), at, actor.ToString("D"), at);

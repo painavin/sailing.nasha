@@ -11,8 +11,9 @@
  * Abstract
  *
  *      Links on a note: added through the Attach menu and the attachment route
- *      like a file, shown, removed by id, and the click-to-play YouTube player,
- *      against a stateful stub of the notes API.
+ *      like a file, shown, removed by id, the click-to-play YouTube player,
+ *      and the one Edit control that changes a link's title or a file's
+ *      caption, against a stateful stub of the notes API.
  *
  * Author
  *
@@ -100,7 +101,42 @@ async function addLink(page: Page, url: string, title?: string) {
   }
 }
 
-async function mockNotes(page: Page, withLinks = false) {
+interface MockOptions {
+  withLinks?: boolean;
+  // Also a Ready PDF and a Ready photo on the first note.
+  withFiles?: boolean;
+  role?: 'owner' | 'crew';
+  // The server refuses a text of this value (400).
+  refuse?: string;
+}
+
+const PDF = {
+  id: 'att-pdf',
+  kind: 'Document',
+  fileName: 'manual.pdf',
+  contentType: 'application/pdf',
+  sizeBytes: 1000,
+  isMoney: false,
+  status: 'Ready',
+};
+
+const PHOTO = {
+  ...PDF,
+  id: 'att-photo',
+  kind: 'Photo',
+  fileName: 'bow.jpg',
+  contentType: 'image/jpeg',
+};
+
+async function mockNotes(page: Page, options: MockOptions | boolean = false) {
+  const {
+    withLinks = false,
+    withFiles = false,
+    role = 'owner',
+    refuse,
+  }: MockOptions = typeof options === 'boolean'
+    ? { withLinks: options }
+    : options;
   await page.clock.setFixedTime(SAMPLE_NOW);
   const base = sampleDetails('owner')[0];
   if (base === undefined) {
@@ -120,7 +156,18 @@ async function mockNotes(page: Page, withLinks = false) {
         : note,
     );
   }
+  if (withFiles) {
+    notes = notes.map((note, noteIdx) =>
+      noteIdx === 0
+        ? ({
+            ...note,
+            attachments: [...note.attachments, PDF, PHOTO],
+          } as Note)
+        : note,
+    );
+  }
   const bodies: unknown[] = [];
+  const texts: { attachmentId: string; body: unknown }[] = [];
   const added: SentLink[] = [];
   const removed: string[] = [];
   const youtubeRequests: string[] = [];
@@ -133,7 +180,7 @@ async function mockNotes(page: Page, withLinks = false) {
     const path = new URL(request.url()).pathname;
     const method = request.method();
     if (path === `${API}/logbook/settings`) {
-      return json(route, 200, sampleSettings('owner'));
+      return json(route, 200, sampleSettings(role));
     }
     if (path === `${API}/projects`) {
       return json(route, 200, { projects: sampleListItems('owner') });
@@ -180,6 +227,38 @@ async function mockNotes(page: Page, withLinks = false) {
         noteEtag: '"note-new"',
       });
     }
+    if (attachmentPath !== null && method === 'PUT') {
+      const sent = request.postDataJSON() as {
+        caption?: string;
+        title?: string;
+      };
+      const text = sent.caption ?? sent.title;
+      if (text === refuse) {
+        return json(route, 400, {
+          status: 400,
+          title: 'Bad Request',
+          detail: 'That text is not accepted.',
+        });
+      }
+      texts.push({ attachmentId: attachmentPath[2] ?? '', body: sent });
+      notes = notes.map((note) =>
+        note.id === attachmentPath[1]
+          ? {
+              ...note,
+              attachments: note.attachments.map((attachment) =>
+                attachment.id === attachmentPath[2]
+                  ? { ...attachment, ...sent }
+                  : attachment,
+              ),
+            }
+          : note,
+      );
+      return json(
+        route,
+        200,
+        notes.find((note) => note.id === attachmentPath[1]),
+      );
+    }
     if (attachmentPath !== null && method === 'DELETE') {
       removed.push(attachmentPath[2] ?? '');
       notes = notes.map((note) =>
@@ -223,8 +302,8 @@ async function mockNotes(page: Page, withLinks = false) {
       detail: 'No such record.',
     });
   });
-  await stubSignIn(page, 'owner');
-  return { bodies, added, removed, youtubeRequests };
+  await stubSignIn(page, role);
+  return { bodies, texts, added, removed, youtubeRequests };
 }
 
 test.describe('links on a note', () => {
@@ -345,6 +424,157 @@ test.describe('links on a note', () => {
       1,
     );
   });
+
+  test('Edit title changes a link’s title and the focus returns to it', async ({
+    page,
+  }) => {
+    const { texts } = await mockNotes(page, true);
+    await page.goto('/logbook/project/?id=watermaker');
+    const edit = page.getByRole('button', {
+      name: /^Edit title of Install video/,
+    });
+    await edit.click();
+
+    const dialog = page.getByRole('dialog', { name: 'Change link title' });
+    await expect(dialog.getByRole('textbox', { name: 'Title' })).toHaveValue(
+      'Install video',
+    );
+    await dialog
+      .getByRole('textbox', { name: 'Title' })
+      .fill('  Watermaker install  ');
+    await page.keyboard.press('Enter');
+
+    await expect(dialog).toHaveCount(0);
+    await expect(
+      page.getByRole('link', { name: /Watermaker install/ }),
+    ).toBeVisible();
+    expect(texts).toEqual([
+      {
+        attachmentId: expect.any(String),
+        body: { title: 'Watermaker install' },
+      },
+    ]);
+    await expect(
+      page.getByRole('button', { name: /^Edit title of Watermaker install/ }),
+    ).toBeFocused();
+  });
+
+  test('Edit caption changes a PDF’s caption with the same control', async ({
+    page,
+  }) => {
+    const { texts } = await mockNotes(page, { withFiles: true });
+    await page.goto('/logbook/project/?id=watermaker');
+    await page
+      .getByRole('button', { name: /^Edit caption of manual\.pdf/ })
+      .click();
+
+    const dialog = page.getByRole('dialog', { name: 'Change caption' });
+    await dialog
+      .getByRole('textbox', { name: 'Caption' })
+      .fill('Owner’s manual');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+
+    await expect(dialog).toHaveCount(0);
+    await expect(page.getByText('Owner’s manual')).toBeVisible();
+    expect(texts).toEqual([
+      { attachmentId: 'att-pdf', body: { caption: 'Owner’s manual' } },
+    ]);
+    await expect(
+      page.getByRole('button', { name: /^Edit caption of manual\.pdf/ }),
+    ).toBeFocused();
+  });
+
+  test('a photo’s caption is changed from its viewer, and Cancel sends nothing', async ({
+    page,
+  }) => {
+    const { texts } = await mockNotes(page, { withFiles: true });
+    await page.goto('/logbook/project/?id=watermaker');
+    await page.getByRole('button', { name: /^Open photo 1 of 1/ }).click();
+    const edit = page.getByRole('button', {
+      name: /^Edit caption of bow\.jpg/,
+    });
+    await edit.click();
+    const dialog = page.getByRole('dialog', { name: 'Change caption' });
+    await dialog.getByRole('textbox', { name: 'Caption' }).fill('Bow roller');
+    await page.keyboard.press('ArrowLeft');
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect(dialog).toHaveCount(0);
+    await expect(edit).toBeFocused();
+    expect(texts).toHaveLength(0);
+
+    await edit.click();
+    await dialog.getByRole('textbox', { name: 'Caption' }).fill('Bow roller');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect(page.locator('.lb-lb-cap')).toHaveText('Bow roller');
+    expect(texts).toEqual([
+      { attachmentId: 'att-photo', body: { caption: 'Bow roller' } },
+    ]);
+  });
+
+  test('a refused text stays in the dialog with the reason, and nothing changes', async ({
+    page,
+  }) => {
+    const { texts } = await mockNotes(page, { withLinks: true, refuse: 'bad' });
+    await page.goto('/logbook/project/?id=watermaker');
+    await page
+      .getByRole('button', { name: /^Edit title of Install video/ })
+      .click();
+    await page.getByRole('textbox', { name: 'Title' }).fill('bad');
+    await page.getByRole('button', { name: 'Save' }).click();
+
+    await expect(page.getByRole('alert')).toContainText(
+      'That text is not accepted.',
+    );
+    await expect(
+      page.getByRole('dialog', { name: 'Change link title' }),
+    ).toBeVisible();
+    expect(texts).toHaveLength(0);
+  });
+
+  test('Crew get no Edit control on a link, a PDF or a photo', async ({
+    page,
+  }) => {
+    await mockNotes(page, { withLinks: true, withFiles: true, role: 'crew' });
+    await page.goto('/logbook/project/?id=watermaker');
+    await expect(
+      page.getByRole('link', { name: /Install video/ }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: /^Edit (title|caption)/ }),
+    ).toHaveCount(0);
+    await page.getByRole('button', { name: /^Open photo 1 of 1/ }).click();
+    await expect(
+      page.getByRole('button', { name: /^Edit (title|caption)/ }),
+    ).toHaveCount(0);
+  });
+
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test(`axe is fine with the Edit form open (${colorScheme})`, async ({
+      page,
+    }, testInfo) => {
+      await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+      await mockNotes(page, { withLinks: true, withFiles: true });
+      await page.goto('/logbook/project/?id=watermaker');
+      await page
+        .getByRole('button', { name: /^Edit title of Install video/ })
+        .click();
+      const dialog = page.getByRole('dialog', { name: 'Change link title' });
+      await expect(dialog).toBeVisible();
+      await expectNoBlockingAxeViolations(page);
+      await page.screenshot({
+        path: testInfo.outputPath(`edit-title-${colorScheme}.png`),
+      });
+      await dialog.getByRole('button', { name: 'Cancel' }).click();
+      await page.getByRole('button', { name: /^Open photo 1 of 1/ }).click();
+      await expect(
+        page.getByRole('button', { name: /^Edit caption of bow\.jpg/ }),
+      ).toBeVisible();
+      await expectNoBlockingAxeViolations(page);
+      await page.screenshot({
+        path: testInfo.outputPath(`edit-viewer-${colorScheme}.png`),
+      });
+    });
+  }
 
   for (const colorScheme of ['light', 'dark'] as const) {
     test(`axe and layout are fine with links, the form and the player open (${colorScheme})`, async ({

@@ -508,6 +508,7 @@ public class McpAttachmentToolFacts
                 "create_attachment",
                 "delete_attachment",
                 "get_attachment_download",
+                "update_attachment",
             ],
             tools
                 .Select(tool => tool.Name)

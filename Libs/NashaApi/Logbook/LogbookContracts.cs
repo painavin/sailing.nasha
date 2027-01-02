@@ -407,16 +407,6 @@ public sealed record ProjectTaskRequest(
     string? Notes
 );
 
-// Slice 2 uploads the file; IsMoney from someone who can't edit the Money area
-// is refused (400).
-public sealed record NoteAttachmentRequest(
-    NoteAttachmentKind Kind,
-    string FileName,
-    string ContentType,
-    long SizeBytes,
-    bool IsMoney
-);
-
 // One attachment to add. A file (Photo or Document): the browser has already
 // shrunk and re-encoded a photo; Capture is refused (400) from a caller who
 // can't see it. A link (Kind Link; the server decides Link or YouTube): Url
@@ -476,14 +466,10 @@ public sealed record AttachmentReadResponse(
     DateTimeOffset? ExpiresAt
 );
 
-// The server sets RecordedAt and the author. File attachments are refused (400)
-// here: files and links go through the attachment route. Cost
-// is optional, not negative, in the project's currency; a caller who can't edit
-// the Money area is refused (400).
-public sealed record ProjectNoteRequest(
-    string Text,
-    IReadOnlyList<NoteAttachmentRequest>? Attachments
-)
+// The server sets RecordedAt and the author. Cost is optional, not negative,
+// in the project's currency; a caller who can't edit the Money area is refused
+// (400).
+public sealed record ProjectNoteRequest(string Text)
 {
     public decimal? Cost { get; init; }
 

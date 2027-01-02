@@ -70,8 +70,6 @@ public sealed partial class LogbookApi
         ]);
     }
 
-    // Attachments are refused (400): they go through the attachment route,
-    // after the note exists.
     public async Task<Result<ProjectNoteResponse>> CreateNoteAsync(
         NashaPrincipal principal,
         CreateNoteCommand command,
@@ -96,29 +94,15 @@ public sealed partial class LogbookApi
             return MissingBody();
         }
 
-        IReadOnlyList<NoteAttachmentRequest> attachments = command
-            .Request
-            .Attachments
-            ?? [];
-
         // Defence in depth: today every Logbook writer may edit Money; a future
         // role that may not is refused here.
         Result money = LogbookRules.CheckMoneyEdit(
-            attachments.Any(attachment => attachment?.IsMoney == true)
-                || command.Request.Cost is not null,
+            command.Request.Cost is not null,
             roles
         );
         if (money.IsFailure)
         {
             return money.Error;
-        }
-
-        if (attachments.Count > 0)
-        {
-            return Error.Validation(
-                "attachments",
-                "Add a file, a photo or a link with the note's attachment route, after the note exists."
-            );
         }
 
         DateTimeOffset now = timeProvider.GetUtcNow();

@@ -22,9 +22,16 @@
 import { useState } from 'react';
 import { Icon } from '../project/Icons';
 import type { Attachment } from '../data/logbook-api';
+import { EditButton } from './AttachmentTextDialog';
 import { checkLinkUrl, embedUrl, linkLabel } from './links';
 
-export function NoteLink({ item }: { item: Attachment }) {
+export function NoteLink({
+  item,
+  onEdit,
+}: {
+  item: Attachment;
+  onEdit?: (() => void) | undefined;
+}) {
   const [playing, setPlaying] = useState(false);
   const label = linkLabel(item);
   const address = item.url ?? '';
@@ -67,6 +74,7 @@ export function NoteLink({ item }: { item: Attachment }) {
             <span className="sr-only">: {label}</span>
           </button>
         )}
+        {onEdit !== undefined && <EditButton item={item} onClick={onEdit} />}
       </div>
       {player !== null && playing && (
         <div className="lb-player" id={playerId}>

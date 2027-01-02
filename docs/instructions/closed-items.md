@@ -4,6 +4,8 @@
 
 | # | Item | Closed |
 |---|---|---|
+| 277 | The note request's always-refused `Attachments` field is removed, with its type, its check, its tests, the generated files and every doc that named it. | 2027-01-02 |
+| 276 | A caption or a link's title can be changed from the site (an Edit control on the PDF row, the link card and the photo view, Editor and Owner) and from the assistant (`update_attachment`, Editor), through the existing `PUT .../attachments/{id}` route. | 2027-01-02 |
 | 272 | Every attachment, a link included, works the same: one add route and tool (`create_attachment`; a link is Ready at once with no upload address), an id made once for life, one read route (a link answers with its own address and no expiry), one delete, one audit trail, and a new `PUT .../attachments/{id}` for a caption or a link's title. The `links` field is gone from the note and item requests, the four assistant tools and the site forms, with every doc, test and generated file. | 2027-01-02 |
 | 275 | A third inventory kind, Equipment (things aboard that are not tools and not consumed): Tool's rules, a price and purchase date under the Money rules, no new fields (serial number, install date, warranty and insured value go in the item's notes), search unchanged; the switch is All / Spares / Tools / Equipment; the list answer carries `equipmentSpent` and the Money card an Equipment line; `kind=Equipment` on the list route and the three inventory tools; `logbook verify` accepts a price on Equipment. | 2027-01-02 |
 | 274 | The inventory's Tools spent Money card moved into the right-hand column above To buy, Money readers only; on a phone it sits between the list and To buy. | 2027-01-02 |

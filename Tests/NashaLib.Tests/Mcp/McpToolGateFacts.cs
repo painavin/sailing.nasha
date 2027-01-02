@@ -85,6 +85,7 @@ public class McpToolGateFacts
         ["set_leg_end"] = Role.Owner,
         ["create_attachment"] = Role.Editor,
         ["complete_attachment_upload"] = Role.Editor,
+        ["update_attachment"] = Role.Editor,
         ["delete_attachment"] = Role.Editor,
         // Test-only, in TestMcpHosts.cs: the tools above Public are the Owner-only visit tools and this one.
         ["test_crew"] = Role.Crew,
@@ -176,6 +177,13 @@ public class McpToolGateFacts
             ["noteId"] = "none",
             ["attachmentId"] = "none",
         },
+        ["update_attachment"] = new()
+        {
+            ["projectId"] = "none",
+            ["noteId"] = "none",
+            ["attachmentId"] = "none",
+            ["caption"] = "x",
+        },
         ["delete_attachment"] = new()
         {
             ["projectId"] = "none",
@@ -246,6 +254,7 @@ public class McpToolGateFacts
         "set_leg_end",
         "create_attachment",
         "complete_attachment_upload",
+        "update_attachment",
         "delete_attachment",
     ];
 

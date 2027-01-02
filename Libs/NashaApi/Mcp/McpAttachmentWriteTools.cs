@@ -11,8 +11,9 @@
  * Abstract
  *
  *      Adding a file, photo or link to a logbook note or item, completing a
- *      file, and deleting any: each tool forwards to the LogbookApi method its route calls, as the caller. A file itself
- *      goes straight to the write-only address the first tool returns.
+ *      file, changing a caption or title, and deleting any: each tool
+ *      forwards to the API method its route calls, as the caller. A file
+ *      itself goes straight to the write-only address the first tool returns.
  *
  * Author
  *
@@ -216,6 +217,98 @@ public sealed class McpAttachmentWriteTools(
                         projectId!,
                         noteId!,
                         attachmentId
+                    ),
+                    cancellationToken
+                )
+            );
+        });
+
+    [
+        McpServerTool(
+            Name = "update_attachment",
+            ReadOnly = false,
+            Destructive = false,
+            Idempotent = true
+        ),
+        McpToolAccess(McpToolAreas.Connector, Role.Editor),
+        Description(
+            "WRITES: changes the caption of ONE file or photo, or the "
+                + "title of ONE link (attachmentId, from list_project_notes "
+                + "or list_spares), on a logbook note (projectId and "
+                + "noteId) or an inventory item (spareId), exactly one of "
+                + "the two. Give exactly one of caption (for a file or "
+                + "photo) or title (for a link); the other kind is refused. "
+                + "An empty text clears it. Nothing else about the "
+                + "attachment changes. Returns the note or the item as "
+                + "JSON. vesselId defaults to 'nasha'."
+        )
+    ]
+    public Task<CallToolResult> UpdateAttachment(
+        RequestContext<CallToolRequestParams> context,
+        CancellationToken cancellationToken,
+        string attachmentId,
+        string? projectId = null,
+        string? noteId = null,
+        string? spareId = null,
+        string? caption = null,
+        string? title = null,
+        string? vesselId = null
+    ) => McpToolCalls.AsCallerAsync(context, async principal =>
+        {
+            Error? refused = McpAttachmentOwner.Check(
+                projectId,
+                noteId,
+                spareId
+            );
+            if (refused is not null)
+            {
+                return McpToolResults.Failed(refused);
+            }
+
+            if ((caption is null) == (title is null))
+            {
+                return McpToolResults.Failed(
+                    Error.Validation(
+                        "Give exactly one of caption (a file or photo) or title (a link)."
+                    )
+                );
+            }
+
+            UpdateAttachmentRequest request = new()
+            {
+                Caption = caption,
+                Title = title,
+            };
+            string vessel = vesselId ?? Vessels.Nasha;
+            if (spareId is not null)
+            {
+                return McpToolResults.From(
+                    await inventoryMediaApi.UpdateAttachmentAsync(
+                        principal,
+                        new UpdateSpareAttachmentCommand(
+                            new SpareAttachmentRef(
+                                vessel,
+                                spareId,
+                                attachmentId
+                            ),
+                            request
+                        ),
+                        cancellationToken
+                    )
+                );
+            }
+
+            return McpToolResults.From(
+                await logbookApi.UpdateAttachmentAsync(
+                    principal,
+                    new UpdateAttachmentCommand(
+                        new AttachmentRef(
+                            vessel,
+                            projectId!,
+                            noteId!,
+                            attachmentId
+                        ),
+                        request
                     ),
                     cancellationToken
                 )

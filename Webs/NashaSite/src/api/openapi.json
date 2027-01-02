@@ -7740,38 +7740,6 @@
           "YouTube"
         ]
       },
-      "NoteAttachmentRequest": {
-        "required": [
-          "kind",
-          "fileName",
-          "contentType",
-          "sizeBytes",
-          "isMoney"
-        ],
-        "type": "object",
-        "properties": {
-          "kind": {
-            "$ref": "#/components/schemas/NoteAttachmentKind"
-          },
-          "fileName": {
-            "type": "string"
-          },
-          "contentType": {
-            "type": "string"
-          },
-          "sizeBytes": {
-            "pattern": "^-?(?:0|[1-9]\\d*)$",
-            "type": [
-              "integer",
-              "string"
-            ],
-            "format": "int64"
-          },
-          "isMoney": {
-            "type": "boolean"
-          }
-        }
-      },
       "NoteAttachmentResponse": {
         "required": [
           "id",
@@ -8639,22 +8607,12 @@
       },
       "ProjectNoteRequest": {
         "required": [
-          "text",
-          "attachments"
+          "text"
         ],
         "type": "object",
         "properties": {
           "text": {
             "type": "string"
-          },
-          "attachments": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/NoteAttachmentRequest"
-            }
           },
           "cost": {
             "pattern": "^-?(?:0|[1-9]\\d*)(?:\\.\\d\u002B)?$",

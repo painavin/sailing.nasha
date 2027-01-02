@@ -63,6 +63,7 @@ public class McpWriteToolFacts
         ["set_leg_end"] = Role.Owner,
         ["create_attachment"] = Role.Editor,
         ["complete_attachment_upload"] = Role.Editor,
+        ["update_attachment"] = Role.Editor,
     };
 
     private static readonly HashSet<string> _notIdempotent =
@@ -199,6 +200,13 @@ public class McpWriteToolFacts
             ["projectId"] = "none",
             ["noteId"] = "none",
             ["attachmentId"] = "none",
+        },
+        ["update_attachment"] = new()
+        {
+            ["projectId"] = "none",
+            ["noteId"] = "none",
+            ["attachmentId"] = "none",
+            ["caption"] = "t",
         },
     };
 

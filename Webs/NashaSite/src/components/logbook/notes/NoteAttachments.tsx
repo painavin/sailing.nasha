@@ -28,6 +28,11 @@ import { useState } from 'react';
 import { Modal } from '../project/Dialogs';
 import { Icon } from '../project/Icons';
 import { NoteLink } from './NoteLinks';
+import {
+  AttachmentTextDialog,
+  EditButton,
+  type SaveText,
+} from './AttachmentTextDialog';
 import { formatSize } from '../project/Parts';
 import { isLinkAttachment } from './links';
 import type { Attachment, LogbookApi, Note } from '../data/logbook-api';
@@ -72,6 +77,9 @@ interface Props {
   projectTitle: string;
   note: Pick<Note, 'id' | 'attachments' | 'authorName'>;
   timeZone: string;
+  // Given to Editor and Owner: each attachment then has an Edit control for
+  // its caption or title.
+  onSaveText?: SaveText | undefined;
 }
 
 export function NoteAttachments({
@@ -80,9 +88,11 @@ export function NoteAttachments({
   projectTitle,
   note,
   timeZone,
+  onSaveText,
 }: Props) {
   const [expanded, setExpanded] = useState(false);
   const [viewing, setViewing] = useState<number | null>(null);
+  const [editing, setEditing] = useState<string | null>(null);
   const ordered = orderAttachments(note.attachments);
   const total = note.attachments.length;
   if (total === 0) {
@@ -109,6 +119,13 @@ export function NoteAttachments({
   const links = pick(ordered.links);
   const processing = pick(ordered.processingPhotos);
   const listId = `lb-att-${note.id}`;
+  const edit = (item: Attachment) =>
+    onSaveText === undefined
+      ? undefined
+      : () => {
+          setEditing(item.id);
+        };
+  const editingItem = note.attachments.find((item) => item.id === editing);
 
   return (
     <div className="lb-atts" id={listId}>
@@ -154,6 +171,7 @@ export function NoteAttachments({
               api={api}
               target={targetOf(item)}
               item={item}
+              onEdit={edit(item)}
             />
           ))}
         </ul>
@@ -161,7 +179,7 @@ export function NoteAttachments({
       {links.length > 0 && (
         <ul className="lb-links" aria-label="Links">
           {links.map((item) => (
-            <NoteLink key={item.id} item={item} />
+            <NoteLink key={item.id} item={item} onEdit={edit(item)} />
           ))}
         </ul>
       )}
@@ -188,8 +206,18 @@ export function NoteAttachments({
           projectTitle={projectTitle}
           author={note.authorName}
           timeZone={timeZone}
+          onEdit={edit}
           onClose={() => {
             setViewing(null);
+          }}
+        />
+      )}
+      {editingItem !== undefined && onSaveText !== undefined && (
+        <AttachmentTextDialog
+          item={editingItem}
+          onSave={onSaveText}
+          onClose={() => {
+            setEditing(null);
           }}
         />
       )}
@@ -263,10 +291,12 @@ function PdfRow({
   api,
   target,
   item,
+  onEdit,
 }: {
   api: ReadApi;
   target: ReadTarget;
   item: Attachment;
+  onEdit: (() => void) | undefined;
 }) {
   const processing = item.status !== 'Ready';
   const { seen, ref } = useSeen();
@@ -279,51 +309,66 @@ function PdfRow({
       </span>
       <span className="lb-doc-t">
         <span className="lb-doc-n">{item.fileName}</span>
+        {item.caption !== undefined &&
+          item.caption !== null &&
+          item.caption !== '' && (
+            <span className="lb-doc-m">{item.caption}</span>
+          )}
         <span className="lb-doc-m">
           PDF · {formatSize(toNumber(item.sizeBytes))}
           {processing && <span className="lb-chip-soft">Still processing</span>}
         </span>
         {item.isMoney && <MoneyBadge />}
       </span>
-      {processing ? (
-        <button type="button" className="lb-btn lb-small" aria-disabled="true">
-          Open PDF
-          <span className="sr-only"> {item.fileName}, still processing</span>
-        </button>
-      ) : url !== null ? (
-        <a
-          className="lb-btn lb-small"
-          href={url}
-          target="_blank"
-          rel="noopener"
-        >
-          Open PDF
-          <Icon name="external" className="lb-ext" />
-          <span className="sr-only"> {item.fileName} (opens in a new tab)</span>
-        </a>
-      ) : (
-        <button
-          type="button"
-          className="lb-btn lb-small"
-          onClick={() => {
-            // Not asked for yet (or it ran out): ask now, then open it.
-            const opened = window.open('about:blank', '_blank');
-            void loadLink(api, target).then((fresh) => {
-              if (opened === null) {
-                return;
-              }
-              if (fresh === null) {
-                opened.close();
-              } else {
-                opened.opener = null;
-                opened.location.href = fresh;
-              }
-            });
-          }}
-        >
-          Open PDF<span className="sr-only"> {item.fileName}</span>
-        </button>
-      )}
+      <span className="lb-doc-acts">
+        {processing ? (
+          <button
+            type="button"
+            className="lb-btn lb-small"
+            aria-disabled="true"
+          >
+            Open PDF
+            <span className="sr-only"> {item.fileName}, still processing</span>
+          </button>
+        ) : url !== null ? (
+          <a
+            className="lb-btn lb-small"
+            href={url}
+            target="_blank"
+            rel="noopener"
+          >
+            Open PDF
+            <Icon name="external" className="lb-ext" />
+            <span className="sr-only">
+              {' '}
+              {item.fileName} (opens in a new tab)
+            </span>
+          </a>
+        ) : (
+          <button
+            type="button"
+            className="lb-btn lb-small"
+            onClick={() => {
+              // Not asked for yet (or it ran out): ask now, then open it.
+              const opened = window.open('about:blank', '_blank');
+              void loadLink(api, target).then((fresh) => {
+                if (opened === null) {
+                  return;
+                }
+                if (fresh === null) {
+                  opened.close();
+                } else {
+                  opened.opener = null;
+                  opened.location.href = fresh;
+                }
+              });
+            }}
+          >
+            Open PDF<span className="sr-only"> {item.fileName}</span>
+          </button>
+        )}
+        {onEdit !== undefined && <EditButton item={item} onClick={onEdit} />}
+      </span>
     </li>
   );
 }
@@ -337,6 +382,7 @@ interface ViewerProps {
   projectTitle: string;
   author: string;
   timeZone: string;
+  onEdit: (item: Attachment) => (() => void) | undefined;
   onClose: () => void;
 }
 
@@ -352,6 +398,7 @@ function PhotoViewer(props: ViewerProps) {
     projectTitle,
     author,
     timeZone,
+    onEdit,
     onClose,
   } = props;
   const [index, setIndex] = useState(startIndex);
@@ -363,6 +410,7 @@ function PhotoViewer(props: ViewerProps) {
   if (photo === undefined) {
     return null;
   }
+  const editPhoto = onEdit(photo);
   return (
     <Modal
       title={`Photos: ${projectTitle}`}
@@ -416,6 +464,12 @@ function PhotoViewer(props: ViewerProps) {
             <span className="lb-lb-cap">{photoName(photo)}</span>
             <br />
             <span className="lb-lb-meta">{author}</span>
+            {editPhoto !== undefined && (
+              <>
+                {' '}
+                <EditButton item={photo} onClick={editPhoto} />
+              </>
+            )}
             {photo.isMoney && (
               <>
                 {' '}

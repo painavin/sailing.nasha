@@ -523,6 +523,14 @@ export default function InventoryPage({
                 }
               : undefined
           }
+          onChanged={
+            canEdit
+              ? (spare) => {
+                  setDialog({ kind: 'view', spare });
+                  reload();
+                }
+              : undefined
+          }
           onClose={() => {
             setDialog(null);
           }}

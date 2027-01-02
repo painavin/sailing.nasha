@@ -45,6 +45,8 @@ import {
 import { Icon } from '../project/Icons';
 import { LinkedText } from './LinkedText';
 import { NoteAttachments } from './NoteAttachments';
+import { isLinkAttachment } from './links';
+import { editButtonIdOf } from './AttachmentTextDialog';
 import { AttachList, AttachMenu, useAttachItems } from '../attach/AttachPanel';
 import { mediaLimitsOf } from '../attach/limits';
 import {
@@ -87,6 +89,8 @@ interface NotesProps {
   onShowOlder: () => void;
   onHideOlder: () => void;
   onChanged: (focusNoteId: string | null) => void;
+  // A caption or title was saved: reload, then focus the element with this id.
+  onAttachmentChanged: (focusId: string) => void;
   onReload: () => void;
 }
 
@@ -242,6 +246,7 @@ export function NotesLog(props: NotesProps) {
                 onDelete={() => {
                   setDeleting(note);
                 }}
+                onAttachmentChanged={props.onAttachmentChanged}
               />
             )}
           </li>
@@ -292,6 +297,7 @@ interface EntryProps {
   projectTitle: string;
   onEdit: () => void;
   onDelete: () => void;
+  onAttachmentChanged: (focusId: string) => void;
 }
 
 export function NoteEntry({
@@ -342,6 +348,23 @@ export function NoteEntry({
         projectTitle={handlers.projectTitle}
         note={note}
         timeZone={timeZone}
+        onSaveText={
+          settings.canEdit
+            ? async (item, text) => {
+                const saved = await handlers.api.updateAttachment(
+                  handlers.projectId,
+                  note.id,
+                  item.id,
+                  isLinkAttachment(item) ? { title: text } : { caption: text },
+                );
+                if (!saved.ok) {
+                  return writeFailure(saved).message;
+                }
+                handlers.onAttachmentChanged(editButtonIdOf(item));
+                return null;
+              }
+            : undefined
+        }
       />
       {settings.canEdit && (
         <div className="lb-entry-actions">

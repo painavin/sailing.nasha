@@ -1,7 +1,7 @@
 # SV Nasha — Site design
 
 > Feature: [Brand and themes](../../features.md#brand-and-themes), [Tabs and header](../../features.md#tabs-and-header), [Landing page and Our Story](../../features.md#landing-page-and-our-story).
-> Last updated: 2027-01-02 (a link is added and removed like a file: one add call after the note or item is saved, removed by id; no links field or link editor on the forms). Earlier: 2027-01-02 (Inventory gains an Equipment kind, §8; earlier: 2027-01-01, an Inventory item's name opens its view, with Edit inside for Editor and Owner; earlier that day: the Inventory page's Tools: the Spare / Tool choice, the All / Spares / Tools switch, Tools spent and the Files area, §8; the Money card's Open and Completed sections and grand total; the project's Money box shows Remaining and its bar only for a project with a budget). Earlier: 2026-12-31 (the logbook's 403 note, section on failures). Earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; the logbook Maintenance view; the logbook Projects and Maintenance buttons; the Boat page card and the Locker pages) (§8 the tab bar arrows and reduced motion; earlier: the logbook search box, Where we are one view, header account from /.auth/me)
+> Last updated: 2027-01-02 (an Edit control on a PDF row, a link and a photo's larger view changes its caption or title in a small dialog; earlier: a link is added and removed like a file: one add call after the note or item is saved, removed by id; no links field or link editor on the forms). Earlier: 2027-01-02 (Inventory gains an Equipment kind, §8; earlier: 2027-01-01, an Inventory item's name opens its view, with Edit inside for Editor and Owner; earlier that day: the Inventory page's Tools: the Spare / Tool choice, the All / Spares / Tools switch, Tools spent and the Files area, §8; the Money card's Open and Completed sections and grand total; the project's Money box shows Remaining and its bar only for a project with a budget). Earlier: 2026-12-31 (the logbook's 403 note, section on failures). Earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; the logbook Maintenance view; the logbook Projects and Maintenance buttons; the Boat page card and the Locker pages) (§8 the tab bar arrows and reduced motion; earlier: the logbook search box, Where we are one view, header account from /.auth/me)
 
 The look of the public site: brand tokens, type, the light and dark themes, the interim brand assets, the header with its tabs and account menu, and the tab pages.
 It follows page 4 of Shannon's PDF (never pages 6 and 7) and light and dark on every page ([brand and themes](../../features.md#brand-and-themes)).
@@ -597,7 +597,7 @@ The note form (new and edit) has one **Attach** button on the Cost row (`.lb-att
 - Each saved link shows as an anchor (`target="_blank"`, `rel="noopener noreferrer nofollow"`, an external-link mark, "(opens in a new tab)" for screen readers) labelled with its title or host; an address that fails the check is shown as plain text, not an anchor.
 - A YouTube link also has a **Play video** button (`aria-expanded`): **nothing is loaded from YouTube until it is pressed**, then an iframe loads `https://www.youtube-nocookie.com/embed/<id>` (the id from the server, checked again), sandboxed, and **Close video** removes it.
 - The CSP's `frame-src` allows only that host (both halves, [site-plumbing §3](site-plumbing.md)).
-- The edit form sends the whole link list on every save, so a removed link is removed.
+- A link removed in the edit form is deleted by its id after the note's own save, as a file is.
 
 **A note as shown.**
 The text comes first; **plain https addresses in it are links** (`autolink.ts`, drawn as React nodes by `LinkedText.tsx`, so text is never HTML).
@@ -606,6 +606,7 @@ The text comes first; **plain https addresses in it are links** (`autolink.ts`, 
 - Below the text, in this order: the **photo grid** (lazy thumbnails; each asks the API for a short-lived read link when it comes near the screen, `read-link.ts`), then **PDF rows** (icon, name, size, **Open PDF** in a new tab with `rel="noopener"`), then **links**.
 - A tile opens a larger view in a dialog (caption, "Photo i of n", Previous and Next, Close, left and right arrow keys, Esc, focus kept inside and returned to the tile).
 - A file still `Pending` shows "Still processing" with Open disabled.
+- **One Edit control for a caption or a title** (Editor and Owner only, `settings.canEdit`; Navin, 2027-01-02): a PDF row and a link have an **Edit caption** / **Edit title** button, and a photo has it in the larger view beside the author (`AttachmentTextDialog.tsx`, `EditButton`). It opens a small dialog with one text field (300 characters for a caption, the link limit for a title), **Save** and **Cancel**; Esc closes it, the field is labelled and its refusal is read out (`role="alert"`), and the focus returns to the Edit control. Saving sends `PUT .../attachments/{id}` with `caption` or `title`; a PDF row shows its caption under the file name. The same component serves an inventory item's view dialog (`SpareFilesView`), which reloads the list after a save.
 - Photos come first, then PDFs, then links; the first 12 attachments show (`SHOWN_FIRST` in `NoteAttachments.tsx`, the one place) and the rest sit behind **Show all N attachments** / **Show fewer**.
 - **By role:** the API sends capture data and Money-tagged files only to Owner and Editors.
   - So only they see the capture date and "Photo location is saved." in the larger view and a **Money** badge on a receipt's thumbnail.
@@ -670,7 +671,7 @@ End to end:
   - removing an attachment
   - nothing from YouTube before Play
   - axe and no sideways scroll at 375 px in both themes
-- `e2e/logbook-links.spec.ts`: add through the Attach menu (one add call per link), show, remove by id, the bad-address errors, no YouTube request and no iframe until Play is pressed, then the nocookie player, axe and no sideways scroll at 375 px in both themes.
+- `e2e/logbook-links.spec.ts`: add through the Attach menu (one add call per link), show, remove by id, change a link's title and a PDF's or photo's caption with the Edit control (focus returns, a refusal stays in the dialog, Crew see no control, axe in both themes with the form open), the bad-address errors, no YouTube request and no iframe until Play is pressed, then the nocookie player, axe and no sideways scroll at 375 px in both themes.
 - `e2e/logbook.spec.ts` drives both pages against a mocked `/api`, including:
   - the three 401 cases
   - tile filtering (a second click clears; the Cancelled tile, old `?show=` links, no Show select, and the seven-tile row fitting at phone, tablet and desktop widths)

@@ -24,6 +24,8 @@ import {
   NoteAttachments,
   type ReadApi,
 } from '../logbook/notes/NoteAttachments';
+import { isLinkAttachment } from '../logbook/notes/links';
+import { writeFailure } from '../logbook/data/session';
 import { AttachList, AttachMenu } from '../logbook/attach/AttachPanel';
 import {
   countOf,
@@ -60,8 +62,10 @@ export function SpareFilesView(props: {
   api: InventoryApi;
   spare: Spare;
   timeZone: string;
+  // Given to Editor and Owner: the item with its changed caption or title.
+  onChanged?: ((spare: Spare) => void) | undefined;
 }) {
-  const { api, spare, timeZone } = props;
+  const { api, spare, timeZone, onChanged } = props;
   const readApi = useMemo(() => readApiOf(api), [api]);
   const attachments = spare.attachments ?? [];
   if (attachments.length === 0) {
@@ -78,6 +82,22 @@ export function SpareFilesView(props: {
         projectTitle={spare.name}
         note={{ id: spare.id, attachments, authorName: '' }}
         timeZone={timeZone}
+        onSaveText={
+          onChanged === undefined
+            ? undefined
+            : async (item, text) => {
+                const saved = await api.updateAttachment(
+                  spare.id,
+                  item.id,
+                  isLinkAttachment(item) ? { title: text } : { caption: text },
+                );
+                if (!saved.ok) {
+                  return writeFailure(saved).message;
+                }
+                onChanged(saved.data);
+                return null;
+              }
+        }
       />
     </section>
   );

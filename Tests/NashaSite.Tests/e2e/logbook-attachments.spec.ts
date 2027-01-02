@@ -289,7 +289,7 @@ test.describe('note attachments', () => {
       title: `Page ${String(linkIdx)}`,
     }));
     const made = await page.request.post(`${API}/projects/${projectId}/notes`, {
-      data: { text: 'Lots of links.', attachments: null },
+      data: { text: 'Lots of links.' },
     });
     expect(made.ok()).toBe(true);
     const noteId = ((await made.json()) as { id: string }).id;
@@ -329,7 +329,7 @@ test.describe('note attachments', () => {
     await signIn(page, 'owner');
     const projectId = await newProject(page);
     const made = await page.request.post(`${API}/projects/${projectId}/notes`, {
-      data: { text: 'Video.', attachments: null },
+      data: { text: 'Video.' },
     });
     const noteId = ((await made.json()) as { id: string }).id;
     await page.request.post(

@@ -304,7 +304,7 @@ describe('inventoryApi', () => {
     );
   });
 
-  it('calls the five file routes of an item', async () => {
+  it('calls the six file routes of an item', async () => {
     const fetchMock = vi.fn(() =>
       Promise.resolve(new Response('{}', { status: 200 })),
     );
@@ -322,15 +322,18 @@ describe('inventoryApi', () => {
     await client.renewUpload('s-drill', 'a1');
     await client.completeUpload('s-drill', 'a1');
     await client.readLink('s-drill', 'a1');
+    await client.updateAttachment('s-drill', 'a1', { caption: 'Blade' });
     await client.deleteAttachment('s-drill', 'a1');
     const calls = fetchMock.mock.calls as unknown as [string, RequestInit][];
     const base = '/api/vessels/nasha/inventory/s-drill/attachments';
+    expect(calls[4]?.[1].body).toBe(JSON.stringify({ caption: 'Blade' }));
     expect(calls.map(([url, init]) => `${String(init.method)} ${url}`)).toEqual(
       [
         `POST ${base}`,
         `POST ${base}/a1/upload`,
         `POST ${base}/a1/complete`,
         `GET ${base}/a1`,
+        `PUT ${base}/a1`,
         `DELETE ${base}/a1`,
       ],
     );

@@ -1477,7 +1477,6 @@ test.describe('project page', () => {
     const posts = calls.filter((call) => call.method === 'POST');
     expect(posts[0]?.body).toEqual({
       text: '',
-      attachments: null,
       filesFollow: true,
     });
     expect(posts[1]?.body).toEqual({

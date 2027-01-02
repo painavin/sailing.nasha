@@ -159,7 +159,6 @@ test.describe('an Owner and a note’s cost', () => {
     await expect(page.locator('#note-n-new')).toContainText('Cost: $80.50');
     expect(calls.find((call) => call.method === 'POST')?.body).toEqual({
       text: 'Bought the tee fittings.',
-      attachments: null,
       cost: 80.5,
     });
     await page.reload();

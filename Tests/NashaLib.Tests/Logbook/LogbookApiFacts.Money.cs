@@ -414,33 +414,6 @@ public partial class LogbookApiFacts
     }
 
     [Fact]
-    public async Task CrewAttachingAReceiptIsRefused()
-    {
-        F fixture = new();
-        LogbookSeed seed = await fixture.SeedAsync();
-        ProjectNoteRequest request = new(
-            "Receipt",
-            [
-                new(
-                    NoteAttachmentKind.Document,
-                    "r.pdf",
-                    "application/pdf",
-                    10,
-                    IsMoney: true
-                ),
-            ]
-        );
-
-        Result<ProjectNoteResponse> result = await fixture.Api.CreateNoteAsync(
-            F.Crew,
-            new CreateNoteCommand(seed.ProjectRef, request),
-            None
-        );
-
-        Assert.Equal(ErrorKind.NotFound, result.Error?.Kind);
-    }
-
-    [Fact]
     public async Task EditorsSetAndClearMoney()
     {
         F fixture = new();

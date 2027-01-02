@@ -637,7 +637,7 @@ public class DiagnosticsLogFacts
             F.Editor,
             new CreateNoteCommand(
                 seed.ProjectRef,
-                new ProjectNoteRequest(text, null) { FilesFollow = true }
+                new ProjectNoteRequest(text) { FilesFollow = true }
             ),
             None
         );

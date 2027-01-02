@@ -121,6 +121,7 @@ function detail(
       onShowOlder={() => undefined}
       onHideOlder={() => undefined}
       onChanged={() => undefined}
+      onAttachmentChanged={() => undefined}
       onReload={() => undefined}
     />
   );

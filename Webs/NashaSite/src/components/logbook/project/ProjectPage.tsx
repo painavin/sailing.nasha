@@ -113,7 +113,8 @@ type Editing =
   | { kind: 'deleteTask'; task: Task };
 
 // Where focus goes once the page has reloaded after a change.
-type FocusTarget = 'heading' | 'tasks' | 'notes' | { note: string } | null;
+type FocusTarget =
+  'heading' | 'tasks' | 'notes' | { note: string } | { id: string } | null;
 
 const TASKS_HEADING_ID = 'lb-d-tasks';
 
@@ -173,7 +174,9 @@ function focusTarget(target: FocusTarget, heading: HTMLElement | null): void {
       .getElementById(target === 'tasks' ? TASKS_HEADING_ID : NOTES_HEADING_ID)
       ?.focus();
   } else if (target !== null) {
-    document.getElementById(noteDomId(target.note))?.focus();
+    document
+      .getElementById('id' in target ? target.id : noteDomId(target.note))
+      ?.focus();
   }
 }
 
@@ -536,6 +539,9 @@ export default function ProjectPage({ api: injected }: { api?: LogbookApi }) {
               onHideOlder={hideOlder}
               onChanged={(noteId) => {
                 reload(noteId === null ? 'notes' : { note: noteId });
+              }}
+              onAttachmentChanged={(focusId) => {
+                reload({ id: focusId });
               }}
               onReload={() => {
                 reload();

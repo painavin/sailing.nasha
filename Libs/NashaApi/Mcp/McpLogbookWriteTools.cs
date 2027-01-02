@@ -68,7 +68,7 @@ public sealed class McpLogbookWriteTools(LogbookApi logbookApi)
                     principal,
                     new CreateNoteCommand(
                         new ProjectRef(vesselId ?? Vessels.Nasha, projectId),
-                        new ProjectNoteRequest(text, null)
+                        new ProjectNoteRequest(text)
                         {
                             Cost = cost,
                             FilesFollow = filesFollow,
@@ -258,7 +258,7 @@ public sealed class McpLogbookWriteTools(LogbookApi logbookApi)
                 + "read with the note (list_project_notes); a stale one "
                 + "is refused. A null cost clears it. The note's files, "
                 + "photos and links are never touched: use "
-                + "create_attachment and delete_attachment. vesselId "
+                + "create_attachment, update_attachment and delete_attachment. vesselId "
                 + "defaults to 'nasha'."
         )
     ]

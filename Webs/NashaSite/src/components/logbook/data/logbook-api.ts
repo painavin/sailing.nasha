@@ -524,7 +524,6 @@ export function createLogbookApi(
             params: { path: project(projectId) },
             body: {
               text,
-              attachments: null,
               ...(cost === null ? {} : { cost }),
               ...(filesFollow ? { filesFollow } : {}),
             },
@@ -598,6 +597,25 @@ export function createLogbookApi(
             '/api/vessels/{vesselId}/projects/{projectId}/notes/{noteId}/attachments/{attachmentId}/complete',
             {
               params: { path: { ...project(projectId), noteId, attachmentId } },
+            },
+          ),
+        ),
+      ),
+
+    // A file's caption or a link's title; the answer is the note.
+    updateAttachment: (
+      projectId: string,
+      noteId: string,
+      attachmentId: string,
+      body: Schemas['UpdateAttachmentRequest'],
+    ) =>
+      written(() =>
+        settle(() =>
+          client.PUT(
+            '/api/vessels/{vesselId}/projects/{projectId}/notes/{noteId}/attachments/{attachmentId}',
+            {
+              params: { path: { ...project(projectId), noteId, attachmentId } },
+              body,
             },
           ),
         ),

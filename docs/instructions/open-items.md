@@ -33,15 +33,10 @@
 - Found by the #260 agent: the project edit and delete routes need `If-Match`, and a bump changes the project's ETag. Someone (or an assistant) writing a note while you have the project form open now makes your save fail with 412. The site reloads after its own writes, so ordinary use is unaffected. A fix would be on the site (reload on 412, or refresh the project's ETag after a note or task write), not on the server.
 - **Waits on:** Navin: watch whether it bites; if it does, an agent changes the site.
 
-### 276. Nobody can change an attachment's caption or title from the site or the assistant (Claude, 2027-01-02)
+### 278. The inventory item's view dialog needs structure (Navin, 2027-01-02)
 
-- Found by the #272 agent: no route existed to change a file's caption or a link's title, so it added `PUT .../attachments/{id}` (`{caption | title}`, audited `note.attachment.update` and `inventory.attachment.update`) for notes and items. It has no site control and no assistant tool yet, so a caption or title can only be changed by the API. Decide whether a control in the attachments area and an `update_attachment` tool are wanted, or whether delete and add is enough.
-- **Waits on:** Navin: decision.
-
-### 277. `Attachments` on the note request is always refused (Claude, 2027-01-02)
-
-- Found by the #272 agent: `ProjectNoteRequest.Attachments` (`NoteAttachmentRequest`) is still in the request and is always refused (400), a leftover of the old create-with-files path. Remove the field, its type, its check, the generated files and every doc and test that names it, or say why it stays.
-- **Waits on:** Navin: go-ahead, then an agent (with the next attachment change).
+- The view dialog (`SpareDetailsDialog`) shows the fields as plain label and value lines, with no grouping: labels and values look alike, the Money fields (Paid, Purchased) sit among the others, the Files area and a long PDF file name wrap badly, and Recent changes is a bare line. Give it structure: bold titles, cards or panels that group the details, the Money values (Money readers only) and the files and links, a tidy file card, and a clear Recent changes block; light and dark, phone and desktop.
+- **Waits on:** agent `agent/inventory-view-dialog`.
 
 ## Future todo
 

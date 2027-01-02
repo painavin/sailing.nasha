@@ -1449,6 +1449,7 @@
 .lb-doc-t {
   display: grid;
   gap: 0.05rem;
+  flex: 1 1 9rem;
   min-width: 0;
 }
 .lb-doc-n {
@@ -1885,6 +1886,7 @@
 }
 .lb-doc-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 0.65rem;
   min-height: 3.25rem;
@@ -1930,4 +1932,15 @@
   margin-top: 0.3rem;
   font-size: 0.875rem;
   color: var(--color-nasha-fog);
+}
+.lb-doc-acts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.4rem;
+  margin-left: auto;
+  flex: none;
+}
+.lb-doc-acts .lb-btn {
+  margin-left: 0;
 }

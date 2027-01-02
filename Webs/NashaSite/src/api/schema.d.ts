@@ -1331,14 +1331,6 @@ export interface components {
         };
         /** @enum {unknown} */
         NoteAttachmentKind: "Photo" | "Document" | "Link" | "YouTube";
-        NoteAttachmentRequest: {
-            kind: components["schemas"]["NoteAttachmentKind"];
-            fileName: string;
-            contentType: string;
-            /** Format: int64 */
-            sizeBytes: number | string;
-            isMoney: boolean;
-        };
         NoteAttachmentResponse: {
             id: string;
             kind: components["schemas"]["NoteAttachmentKind"];
@@ -1547,7 +1539,6 @@ export interface components {
         };
         ProjectNoteRequest: {
             text: string;
-            attachments: null | components["schemas"]["NoteAttachmentRequest"][];
             /** Format: double */
             cost?: null | number | string;
             filesFollow?: boolean;

@@ -282,6 +282,16 @@ async function mockInventory(
               expiresAt: '2099-01-01T00:00:00Z',
             });
       }
+      if (fileId !== undefined && step === undefined && method === 'PUT') {
+        const sent = request.postDataJSON() as {
+          caption?: string;
+          title?: string;
+        };
+        owner.attachments = list.map((item) =>
+          item.id === fileId ? { ...item, ...sent } : item,
+        );
+        return json(route, 200, seen(owner));
+      }
       if (fileId !== undefined && step === undefined && method === 'DELETE') {
         owner.attachments = list.filter((item) => item.id !== fileId);
         return json(route, 200, seen(owner));
@@ -470,7 +480,9 @@ test.describe('inventory', () => {
     await expect(
       dialog.getByRole('link', { name: /Drill support page/ }),
     ).toHaveAttribute('href', 'https://example.com/drill');
-    await expect(dialog.getByRole('button', { name: 'Edit' })).toBeVisible();
+    await expect(
+      dialog.getByRole('button', { name: 'Edit', exact: true }),
+    ).toBeVisible();
     await expect(dialog.getByLabel('Name')).toHaveCount(0);
   });
 
@@ -881,6 +893,74 @@ test.describe('inventory', () => {
     ).toEqual([`${API}/inventory/s-drill/attachments/a-manual`]);
   });
 
+  test('an Editor changes a PDF’s caption and a link’s title from the item view', async ({
+    page,
+  }) => {
+    const { calls } = await mockInventory(page);
+    await page.goto('/logbook/inventory/');
+    await openView(page, 'Cordless drill');
+    const view = page.getByRole('dialog', { name: 'Cordless drill' });
+
+    const editLink = view.getByRole('button', {
+      name: /^Edit title of Drill support page/,
+    });
+    await editLink.click();
+    const titleDialog = page.getByRole('dialog', { name: 'Change link title' });
+    await titleDialog
+      .getByRole('textbox', { name: 'Title' })
+      .fill('Drill manual online');
+    await titleDialog.getByRole('button', { name: 'Save' }).click();
+    await expect(titleDialog).toHaveCount(0);
+    await expect(
+      view.getByRole('link', { name: /Drill manual online/ }),
+    ).toBeVisible();
+
+    const editPdf = view.getByRole('button', {
+      name: /^Edit caption of drill-manual\.pdf/,
+    });
+    await editPdf.focus();
+    await page.keyboard.press('Enter');
+    const captionDialog = page.getByRole('dialog', { name: 'Change caption' });
+    await captionDialog
+      .getByRole('textbox', { name: 'Caption' })
+      .fill('Quick start');
+    await page.keyboard.press('Enter');
+    await expect(captionDialog).toHaveCount(0);
+    await expect(view.getByText('Quick start')).toBeVisible();
+    await expect(editPdf).toBeFocused();
+
+    expect(
+      calls
+        .filter((call) => call.method === 'PUT')
+        .map((call) => [call.path, call.body]),
+    ).toEqual([
+      [
+        `${API}/inventory/s-drill/attachments/a-link`,
+        { title: 'Drill manual online' },
+      ],
+      [
+        `${API}/inventory/s-drill/attachments/a-manual`,
+        { caption: 'Quick start' },
+      ],
+    ]);
+  });
+
+  test('Crew get no Edit control on an item’s files and links', async ({
+    page,
+  }) => {
+    await mockInventory(page, 'crew');
+    await page.goto('/logbook/inventory/');
+    await openView(page, 'Cordless drill');
+    await expect(
+      page
+        .getByRole('dialog')
+        .getByRole('link', { name: /Drill support page/ }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole('button', { name: /^Edit (title|caption)/ }),
+    ).toHaveCount(0);
+  });
+
   test('the phone view has no sideways scroll, with the dialog open too', async ({
     page,
   }) => {
@@ -954,6 +1034,25 @@ test.describe('inventory', () => {
         page.getByText('drill-manual.pdf', { exact: true }).first(),
       ).toBeVisible();
       await expectNoBlockingAxeViolations(page);
+    });
+
+    test(`has no blocking axe violations with the Edit caption form open, ${colorScheme} theme`, async ({
+      page,
+    }, testInfo) => {
+      await mockInventory(page);
+      await page.emulateMedia({ colorScheme, reducedMotion: 'reduce' });
+      await page.goto('/logbook/inventory/');
+      await openView(page, 'Cordless drill');
+      await page
+        .getByRole('button', { name: /^Edit caption of drill-manual\.pdf/ })
+        .click();
+      await expect(
+        page.getByRole('dialog', { name: 'Change caption' }),
+      ).toBeVisible();
+      await expectNoBlockingAxeViolations(page);
+      await page.screenshot({
+        path: testInfo.outputPath(`edit-caption-${colorScheme}.png`),
+      });
     });
 
     test(`has no blocking axe violations on a phone, ${colorScheme} theme`, async ({

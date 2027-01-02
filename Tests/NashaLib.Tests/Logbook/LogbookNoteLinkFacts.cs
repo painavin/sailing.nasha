@@ -694,27 +694,6 @@ public class LogbookNoteLinkFacts
     }
 
     [Fact]
-    public async Task FilesSentWithTheNoteAreRefusedWithAMessagePointingToTheAttachmentRoute()
-    {
-        F fixture = new();
-        LogbookSeed seed = await fixture.SeedAsync();
-        ProjectNoteRequest request = new(
-            "Text",
-            [new(NoteAttachmentKind.Photo, "a.jpg", "image/jpeg", 10, false)]
-        );
-
-        Result<ProjectNoteResponse> result = await fixture.Api.CreateNoteAsync(
-            F.Owner,
-            new CreateNoteCommand(seed.ProjectRef, request),
-            None
-        );
-
-        Assert.Equal(ErrorKind.Validation, result.Error?.Kind);
-        Assert.Contains("attachment route", result.Error!.Message);
-        Assert.Contains("attachments", result.Error.FieldErrors!.Keys);
-    }
-
-    [Fact]
     public void AStoredLinkThatBreaksTheRulesFailsNoteValidation()
     {
         ProjectNote note = new(

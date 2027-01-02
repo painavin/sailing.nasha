@@ -575,6 +575,8 @@ export function SpareDetailsDialog(props: {
   timeZone: string;
   // Only given to Editor and Owner: switches the dialog to the edit form.
   onEdit?: (() => void) | undefined;
+  // Given to Editor and Owner: a caption or title was changed.
+  onChanged?: ((spare: Spare) => void) | undefined;
   onClose: () => void;
 }) {
   const { api, spare, timeZone } = props;
@@ -618,7 +620,12 @@ export function SpareDetailsDialog(props: {
             </div>
           ))}
       </dl>
-      <SpareFilesView api={api} spare={spare} timeZone={timeZone} />
+      <SpareFilesView
+        api={api}
+        spare={spare}
+        timeZone={timeZone}
+        onChanged={props.onChanged}
+      />
       <History spare={spare} timeZone={timeZone} />
       <div className="lb-actions">
         {props.onEdit !== undefined && (

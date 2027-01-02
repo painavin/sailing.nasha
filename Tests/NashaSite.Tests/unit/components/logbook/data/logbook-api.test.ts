@@ -109,17 +109,15 @@ describe('logbook API calls', () => {
     expect(calls[1]?.body).toEqual({ text: 'New text' });
   });
 
-  it('creates notes with no attachments and no links field', async () => {
+  it('creates notes with the text and the cost only', async () => {
     const { api, calls } = fakeApi(() => ({ status: 200, body: {} }));
     await api.createNote('watermaker', 'Tee fitted.');
     await api.createNote('watermaker', 'See this.', 12.5);
     expect(calls[0]?.body).toEqual({
       text: 'Tee fitted.',
-      attachments: null,
     });
     expect(calls[1]?.body).toEqual({
       text: 'See this.',
-      attachments: null,
       cost: 12.5,
     });
   });
@@ -129,9 +127,20 @@ describe('logbook API calls', () => {
     await api.createNote('watermaker', '', null, true);
     expect(calls[0]?.body).toEqual({
       text: '',
-      attachments: null,
       filesFollow: true,
     });
+  });
+
+  it('changes a caption or a title with a PUT to the attachment', async () => {
+    const { api, calls } = fakeApi(() => ({ status: 200, body: {} }));
+    await api.updateAttachment('watermaker', 'n1', 'a1', { caption: 'Bow' });
+    await api.updateAttachment('watermaker', 'n1', 'a2', { title: 'Guide' });
+    expect(calls.map((call) => [call.method, call.path])).toEqual([
+      ['PUT', '/api/vessels/nasha/projects/watermaker/notes/n1/attachments/a1'],
+      ['PUT', '/api/vessels/nasha/projects/watermaker/notes/n1/attachments/a2'],
+    ]);
+    expect(calls[0]?.body).toEqual({ caption: 'Bow' });
+    expect(calls[1]?.body).toEqual({ title: 'Guide' });
   });
 
   it('sends only the text and the cost on an edit', async () => {

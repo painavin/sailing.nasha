@@ -58,6 +58,11 @@ export interface InventoryApi {
   ) => Promise<ApiResult<UploadSlot>>;
   renewUpload: (id: string, attId: string) => Promise<ApiResult<UploadSlot>>;
   completeUpload: (id: string, attId: string) => Promise<ApiResult<Spare>>;
+  updateAttachment: (
+    id: string,
+    attId: string,
+    body: Schemas['UpdateAttachmentRequest'],
+  ) => Promise<ApiResult<Spare>>;
   deleteAttachment: (id: string, attId: string) => Promise<ApiResult<Spare>>;
   readLink: (
     id: string,
@@ -124,6 +129,7 @@ export function inventoryApi(): InventoryApi {
     requestUpload: (id, body) => call('POST', file(id), body),
     renewUpload: (id, attId) => call('POST', `${file(id, attId)}/upload`),
     completeUpload: (id, attId) => call('POST', `${file(id, attId)}/complete`),
+    updateAttachment: (id, attId, body) => call('PUT', file(id, attId), body),
     deleteAttachment: (id, attId) => call('DELETE', file(id, attId)),
     readLink: (id, attId) => call('GET', file(id, attId)),
   };

@@ -116,7 +116,7 @@ public sealed class McpInventoryWriteTools(InventoryApi inventoryApi)
                 + "stored price and date, or send clearPrice true to remove "
                 + "both. It never changes the count, the To buy flag "
                 + "(update_spare_stock does) or the item's files, photos "
-                + "and links (create_attachment and delete_attachment "
+                + "and links (create_attachment, update_attachment and delete_attachment "
                 + "do). "
                 + "Send every field. vesselId defaults to 'nasha'."
         )
