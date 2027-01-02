@@ -47,6 +47,7 @@ export function readApiOf(api: InventoryApi): ReadApi {
 export function targetOf(api: InventoryApi, itemId: string): AttachTarget {
   return {
     requestUpload: (body) => api.requestUpload(itemId, body),
+    addLink: (body) => api.requestUpload(itemId, body),
     renewUpload: (attachmentId) => api.renewUpload(itemId, attachmentId),
     completeUpload: (attachmentId) => api.completeUpload(itemId, attachmentId),
     discardUpload: (attachmentId) => api.deleteAttachment(itemId, attachmentId),

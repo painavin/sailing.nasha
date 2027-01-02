@@ -205,17 +205,7 @@ async function mockInventory(
         minimum: body.minimum,
         toBuy: body.toBuy === true,
         changes: [],
-        attachments: (body.links ?? []).map((link, linkIdx) => ({
-          id: `l-${String(linkIdx)}`,
-          kind: 'Link' as const,
-          fileName: '',
-          contentType: '',
-          sizeBytes: 0,
-          isMoney: false,
-          status: 'Ready' as const,
-          url: link.url,
-          title: link.title,
-        })),
+        attachments: [],
         ...(body.paid == null ? {} : { paid: body.paid }),
       };
       spares.push(created);
@@ -225,27 +215,7 @@ async function mockInventory(
     const target = spares.find((item) => item.id === one?.[1]);
     if (target !== undefined && method === 'PUT') {
       const body = request.postDataJSON() as UpdateSpareBody;
-      const files = (target.attachments ?? []).filter(
-        (file) => file.kind !== 'Link',
-      );
-      Object.assign(target, {
-        name: body.name,
-        minimum: body.minimum,
-        attachments: [
-          ...files,
-          ...(body.links ?? []).map((link, linkIdx) => ({
-            id: `l-${String(linkIdx)}`,
-            kind: 'Link' as const,
-            fileName: '',
-            contentType: '',
-            sizeBytes: 0,
-            isMoney: false,
-            status: 'Ready' as const,
-            url: link.url,
-            title: link.title,
-          })),
-        ],
-      });
+      Object.assign(target, { name: body.name, minimum: body.minimum });
       return json(route, 200, seen(target));
     }
     const file =
@@ -258,12 +228,29 @@ async function mockInventory(
       const list = owner.attachments ?? [];
       if (fileId === undefined && method === 'POST') {
         const sent = request.postDataJSON() as {
-          kind: 'Photo' | 'Document';
+          kind: 'Photo' | 'Document' | 'Link';
           fileName: string;
           contentType: string;
           sizeBytes: number;
           isMoney: boolean;
+          url?: string;
+          title?: string | null;
         };
+        if (sent.kind === 'Link') {
+          const link = {
+            id: `l-${String(list.length)}`,
+            kind: 'Link' as const,
+            fileName: '',
+            contentType: '',
+            sizeBytes: 0,
+            isMoney: false,
+            status: 'Ready' as const,
+            url: sent.url ?? '',
+            title: sent.title ?? null,
+          };
+          owner.attachments = [...list, link];
+          return json(route, 200, { attachment: link, upload: null });
+        }
         nextFile += 1;
         const id = `a-up-${String(nextFile)}`;
         const attachment = { ...sent, id, status: 'Pending' as const };
@@ -812,7 +799,7 @@ test.describe('inventory', () => {
     await expect(dialog.getByLabel(/Critical spare/)).toBeVisible();
   });
 
-  test('files: a new PDF and a link are sent after the item is saved, one at a time', async ({
+  test('attachments: a new PDF and a link are added after the item is saved, one at a time', async ({
     page,
   }) => {
     const { calls } = await mockInventory(page);
@@ -851,14 +838,20 @@ test.describe('inventory', () => {
       'POST /inventory/s-drill/attachments',
       'PUT /api/local-media/a-up-1',
       'POST /inventory/s-drill/attachments/a-up-1/complete',
+      'POST /inventory/s-drill/attachments',
     ]);
     const saved = calls.find((call) => call.method === 'PUT');
-    expect(saved?.body).toMatchObject({
-      kind: 'Tool',
-      minimum: 0,
-      links: expect.arrayContaining([
-        { url: 'https://example.com/warranty', title: null },
-      ]),
+    expect(saved?.body).toMatchObject({ kind: 'Tool', minimum: 0 });
+    expect(saved?.body).not.toHaveProperty('links');
+    const posts = calls.filter(
+      (call) =>
+        call.method === 'POST' &&
+        call.path === `${API}/inventory/s-drill/attachments`,
+    );
+    expect(posts[1]?.body).toMatchObject({
+      kind: 'Link',
+      url: 'https://example.com/warranty',
+      title: null,
     });
   });
 

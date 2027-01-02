@@ -33,12 +33,6 @@
 - Found by the #260 agent: the project edit and delete routes need `If-Match`, and a bump changes the project's ETag. Someone (or an assistant) writing a note while you have the project form open now makes your save fail with 412. The site reloads after its own writes, so ordinary use is unaffected. A fix would be on the site (reload on 412, or refresh the project's ETag after a note or task write), not on the server.
 - **Waits on:** Navin: watch whether it bites; if it does, an agent changes the site.
 
-### 272. Links are added and edited differently from files (Navin, 2027-01-02)
-
-- Files, photos and links are all attachments, but a file is added one at a time and never replaced, while a link is added through a `links` list on `create_note`, `update_note`, `create_spare` and `update_spare`, and an update replaces every stored link and gives the kept ones new ids.
-- **Decision (Navin, 2027-01-02):** every attachment works identically; a link is no exception. The same add route and tool (a link is `Ready` at once, no upload address), the same id for life, the same delete, the same read route (a link answers with its own address), the same audit entries. The `links` field is dropped everywhere (API, tools, site forms, docs, tests, generated files: every trace).
-- **Waits on:** agent `agent/links-as-attachments`.
-
 ### 276. Nobody can change an attachment's caption or title from the site or the assistant (Claude, 2027-01-02)
 
 - Found by the #272 agent: no route existed to change a file's caption or a link's title, so it added `PUT .../attachments/{id}` (`{caption | title}`, audited `note.attachment.update` and `inventory.attachment.update`) for notes and items. It has no site control and no assistant tool yet, so a caption or title can only be changed by the API. Decide whether a control in the attachments area and an `update_attachment` tool are wanted, or whether delete and add is enough.

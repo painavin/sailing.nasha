@@ -54,6 +54,7 @@ public enum LogbookOperation
     RenewUpload,
     CompleteUpload,
     GetAttachmentRead,
+    UpdateAttachment,
     DeleteAttachment,
 }
 
@@ -308,6 +309,20 @@ public class LogbookApiRoleFacts
                         project.ProjectId,
                         note.NoteId,
                         LogbookApiFixture.PhotoId
+                    ),
+                    none
+                ),
+            LogbookOperation.UpdateAttachment =>
+                await api.UpdateAttachmentAsync(
+                    principal,
+                    new UpdateAttachmentCommand(
+                        new AttachmentRef(
+                            vessel,
+                            project.ProjectId,
+                            note.NoteId,
+                            LogbookApiFixture.PhotoId
+                        ),
+                        new UpdateAttachmentRequest { Caption = "Bow" }
                     ),
                     none
                 ),

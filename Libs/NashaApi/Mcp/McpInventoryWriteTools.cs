@@ -52,9 +52,9 @@ public sealed class McpInventoryWriteTools(InventoryApi inventoryApi)
                 + "life jacket; a drill is a Tool): both have "
                 + "no minimum (send 0) and is never critical; paid (the "
                 + "whole price) and purchasedAt are for a Tool or Equipment only and "
-                + "Money area (refused without Money edit rights). links "
-                + "is a list of {url, title}; files go through "
-                + "create_attachment_upload. Repeating the call adds "
+                + "Money area (refused without Money edit rights). Files, "
+                + "photos and links go through create_attachment, after "
+                + "the item exists. Repeating the call adds "
                 + "another item. "
                 + "vesselId defaults to 'nasha'."
         )
@@ -75,7 +75,6 @@ public sealed class McpInventoryWriteTools(InventoryApi inventoryApi)
         SpareKind? kind = null,
         decimal? paid = null,
         DateTimeOffset? purchasedAt = null,
-        IReadOnlyList<NoteLinkRequest>? links = null,
         string? vesselId = null
     ) =>
         McpToolCalls.AsCallerAsync(context, async principal =>
@@ -94,7 +93,6 @@ public sealed class McpInventoryWriteTools(InventoryApi inventoryApi)
                         Kind = kind,
                         Paid = paid,
                         PurchasedAt = purchasedAt,
-                        Links = links,
                     },
                     cancellationToken
                 )
@@ -112,14 +110,14 @@ public sealed class McpInventoryWriteTools(InventoryApi inventoryApi)
         Description(
             "WRITES: replaces a spare's descriptive fields (name, "
                 + "category, minimum, location, part number, fits, notes, "
-                + "critical, kind, paid, purchasedAt, links) and returns it "
+                + "critical, kind, paid, purchasedAt) and returns it "
                 + "as JSON. A Tool or Equipment has no minimum (0), and paid and "
                 + "purchasedAt are Money area; omit them to keep the "
                 + "stored price and date, or send clearPrice true to remove "
-                + "both. Sending links replaces "
-                + "them (files stay); omit to keep them. It never "
-                + "changes the "
-                + "count or the To buy flag (update_spare_stock does). "
+                + "both. It never changes the count, the To buy flag "
+                + "(update_spare_stock does) or the item's files, photos "
+                + "and links (create_attachment and delete_attachment "
+                + "do). "
                 + "Send every field. vesselId defaults to 'nasha'."
         )
     ]
@@ -139,7 +137,6 @@ public sealed class McpInventoryWriteTools(InventoryApi inventoryApi)
         decimal? paid = null,
         DateTimeOffset? purchasedAt = null,
         bool clearPrice = false,
-        IReadOnlyList<NoteLinkRequest>? links = null,
         string? vesselId = null
     ) =>
         McpToolCalls.AsCallerAsync(context, async principal =>
@@ -160,7 +157,6 @@ public sealed class McpInventoryWriteTools(InventoryApi inventoryApi)
                         PurchasedAt = purchasedAt,
                         KeepPaid = paid is null && !clearPrice,
                         KeepPurchasedAt = purchasedAt is null && !clearPrice,
-                        Links = links,
                     },
                     cancellationToken
                 )

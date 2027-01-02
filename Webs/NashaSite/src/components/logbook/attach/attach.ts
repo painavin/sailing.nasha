@@ -11,8 +11,8 @@
  * Abstract
  *
  *      What a note's Attach list holds while the form is open: photos, PDFs and
- *      links as one list, the rules for saving it, and the one-at-a-time upload
- *      run. Plain functions, so the form's behaviour is tested without a
+ *      links as one list, the rules for saving it, and the one-at-a-time run
+ *      that adds each one. Plain functions, so the form's behaviour is tested without a
  *      browser.
  *
  * Author
@@ -26,10 +26,11 @@ import {
   LINK_LIMITS,
   type LinkRowErrors,
 } from '../notes/links';
-import type { Attachment, NoteLinkBody } from '../data/logbook-api';
+import type { Attachment } from '../data/logbook-api';
 import { toNumber } from '../data/logbook-api';
 import {
   newResume,
+  type LinkRequest,
   type UploadOutcome,
   type UploadRequest,
   type UploadResume,
@@ -179,11 +180,11 @@ export function existingItems(
 export type AttachAction =
   | { type: 'add'; items: AttachItem[] }
   | { type: 'patch'; key: string; patch: Partial<AttachItem> }
-  // A new item goes; a file already on the note is only marked, and `restore`
+  // A new item goes; one already on the note is only marked, and `restore`
   // brings it back.
   | { type: 'remove'; key: string }
   | { type: 'restore'; key: string }
-  // Gone for good: a file that was removed from the note on the server.
+  // Gone for good: an attachment that was removed on the server.
   | { type: 'drop'; key: string };
 
 export function attachReducer(
@@ -202,9 +203,7 @@ export function attachReducer(
         if (item.key !== action.key) {
           return [item];
         }
-        return item.existing !== null && item.kind !== 'link'
-          ? [{ ...item, removed: true }]
-          : [];
+        return item.existing !== null ? [{ ...item, removed: true }] : [];
       });
     case 'restore':
       return items.map((item) =>
@@ -278,30 +277,29 @@ export function saveProblem(
       };
 }
 
-// The note's links as the API takes them: the whole list, so a link taken off
-// the list is removed.
-export function linksBody(items: readonly AttachItem[]): NoteLinkBody[] {
-  return kept(items)
-    .filter((item) => item.kind === 'link')
-    .map((item) => ({
-      url: item.url.trim(),
-      title: item.title.trim() === '' ? null : item.title.trim(),
-    }));
-}
-
-// Files to send, in the order they were added; a file that failed is sent
+// Files and links to add, in the order they were added; one that failed is sent
 // again.
-export const filesToUpload = (items: readonly AttachItem[]) =>
+export const attachmentsToSend = (items: readonly AttachItem[]) =>
   items.filter(
     (item) =>
-      item.kind !== 'link' &&
       item.existing === null &&
       !item.removed &&
       (item.phase === 'ready' || item.phase === 'failed'),
   );
 
-export const filesToRemove = (items: readonly AttachItem[]) =>
+export const attachmentsToRemove = (items: readonly AttachItem[]) =>
   items.filter((item) => item.removed && item.existing !== null);
+
+export const linkRequestOf = (item: AttachItem): LinkRequest => {
+  const title = item.title.trim();
+  return {
+    kind: 'Link',
+    sizeBytes: 0,
+    isMoney: false,
+    url: item.url.trim(),
+    title: title === '' ? null : title,
+  };
+};
 
 export function uploadRequestOf(item: AttachItem): UploadRequest {
   const caption = item.caption.trim();
@@ -319,7 +317,7 @@ export function uploadRequestOf(item: AttachItem): UploadRequest {
 export const photoSizeText = (sizeBytes: number) =>
   `${String(Math.max(1, Math.round(sizeBytes / 1000)))} KB`;
 
-// Sends the files one after another: each request rewrites the note's document,
+// Sends the files and links one after another: each request rewrites the note's document,
 // so they never run side by side. Returns how many failed; each item says why
 // in its message.
 export async function runUploads(
@@ -331,7 +329,7 @@ export async function runUploads(
   patch: (key: string, change: Partial<AttachItem>) => void,
 ): Promise<number> {
   let failed = 0;
-  for (const item of filesToUpload(items)) {
+  for (const item of attachmentsToSend(items)) {
     patch(item.key, { phase: 'uploading', message: null, sentBytes: 0 });
     let outcome: UploadOutcome;
     try {

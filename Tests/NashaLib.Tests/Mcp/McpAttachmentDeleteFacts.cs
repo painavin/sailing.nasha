@@ -189,7 +189,7 @@ public class McpAttachmentDeleteFacts
                     default
                 );
             Assert.True(upload.IsSuccess, upload.ToString());
-            string url = upload.Value.Upload.Url;
+            string url = upload.Value.Upload!.Url;
             System.Collections.Specialized.NameValueCollection query =
                 System.Web.HttpUtility.ParseQueryString(
                     new Uri("http://localhost" + url).Query
@@ -402,6 +402,35 @@ public class McpAttachmentDeleteFacts
         );
     }
 
+    // A link goes through the same create_attachment tool as a file.
+    private static async Task<string> AddLinkAsync(
+        McpClient editor,
+        string projectId,
+        string noteId,
+        string name
+    )
+    {
+        CallToolResult added = await editor.CallToolAsync(
+            "create_attachment",
+            new Dictionary<string, object?>
+            {
+                ["projectId"] = projectId,
+                ["noteId"] = noteId,
+                ["kind"] = "Link",
+                ["url"] = $"https://example.com/{name}",
+                ["title"] = name.ToUpperInvariant(),
+            }
+        );
+        Assert.True(added.IsError != true, TextOf(added));
+        JsonNode answer = JsonNode.Parse(TextOf(added))!;
+        Assert.Equal(
+            "Ready",
+            answer["attachment"]!["status"]!.GetValue<string>()
+        );
+        Assert.Null(answer["upload"]);
+        return answer["attachment"]!["id"]!.GetValue<string>();
+    }
+
     [Fact]
     public async Task ANoteLinkIsDeletedByIdAndTheOtherLinkStays()
     {
@@ -416,18 +445,13 @@ public class McpAttachmentDeleteFacts
                     {
                         ["projectId"] = projectId,
                         ["text"] = "Links",
-                        ["links"] = new[]
-                        {
-                            new { url = "https://example.com/a", title = "A" },
-                            new { url = "https://example.com/b", title = "B" },
-                        },
                     }
                 )
             )
         )!;
         string noteId = made["id"]!.GetValue<string>();
-        string linkId = made["attachments"]![0]!["id"]!.GetValue<string>();
-        string otherId = made["attachments"]![1]!["id"]!.GetValue<string>();
+        string linkId = await AddLinkAsync(editor, projectId, noteId, "a");
+        string otherId = await AddLinkAsync(editor, projectId, noteId, "b");
 
         CallToolResult answer = await editor.CallToolAsync(
             "delete_attachment",

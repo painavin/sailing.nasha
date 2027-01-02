@@ -408,7 +408,7 @@ public class DiagnosticsLogFacts
         );
         AssertNothingSensitive(
             messages,
-            requested.Upload.Url,
+            requested.Upload!.Url,
             "secret-winch",
             "Private caption",
             "sig="
@@ -427,7 +427,7 @@ public class DiagnosticsLogFacts
         );
         await PutAsync(
             fixture,
-            requested.Upload,
+            requested.Upload!,
             F.FileBytes(MediaFiles.JpegType, 900)
         );
 
@@ -490,7 +490,7 @@ public class DiagnosticsLogFacts
         );
         await PutAsync(
             fixture,
-            requested.Upload,
+            requested.Upload!,
             F.FileBytes(MediaFiles.JpegType, 800)
         );
 
@@ -537,7 +537,7 @@ public class DiagnosticsLogFacts
             seed,
             900
         );
-        await PutAsync(fixture, requested.Upload, new byte[900]);
+        await PutAsync(fixture, requested.Upload!, new byte[900]);
 
         await fixture.Api.CompleteUploadAsync(
             F.Editor,

@@ -41,8 +41,7 @@ import type { Settings } from '../logbook/data/logbook-api';
 import {
   ATTACHMENTS_PER_NOTE,
   existingItems,
-  filesToUpload,
-  linksBody,
+  attachmentsToSend,
   saveProblem,
   validateLinkItems,
   type AttachAction,
@@ -185,7 +184,7 @@ export function SpareFormDialog(props: Props) {
   const listDispatch: Dispatch<AttachAction> = (action) => {
     if (action.type === 'remove') {
       const item = items.find((row) => row.key === action.key);
-      if (item?.existing != null && item.kind !== 'link') {
+      if (item?.existing != null) {
         setDropping(item.key);
         return;
       }
@@ -247,7 +246,7 @@ export function SpareFormDialog(props: Props) {
       return;
     }
     setBusy(true);
-    const options = { timeZone, canSeeMoney, links: linksBody(items) };
+    const options = { timeZone, canSeeMoney };
     const result =
       spare === null
         ? await api.create(createBodyFrom(form, toBuy, options))
@@ -260,7 +259,7 @@ export function SpareFormDialog(props: Props) {
       return;
     }
     setSaved(result.data);
-    if (filesToUpload(latest.current).length === 0) {
+    if (attachmentsToSend(latest.current).length === 0) {
       setBusy(false);
       props.onSaved(result.data);
       return;
@@ -535,9 +534,15 @@ export function SpareFormDialog(props: Props) {
       </Modal>
       {droppingItem !== undefined && (
         <ConfirmDialog
-          title="Delete this file?"
-          body={`${droppingItem.fileName} is removed from ${spare?.name ?? 'the item'}.`}
-          confirmLabel="Delete file"
+          title={
+            droppingItem.kind === 'link'
+              ? 'Delete this link?'
+              : 'Delete this file?'
+          }
+          body={`${droppingItem.kind === 'link' ? droppingItem.url : droppingItem.fileName} is removed from ${spare?.name ?? 'the item'}.`}
+          confirmLabel={
+            droppingItem.kind === 'link' ? 'Delete link' : 'Delete file'
+          }
           busy={busy}
           failure={failure}
           onConfirm={() => void dropFile()}

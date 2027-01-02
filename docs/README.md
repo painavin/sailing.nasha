@@ -1,6 +1,6 @@
 # SV Nasha documentation
 
-> Last updated: 2027-01-01 (Tools in Inventory built on `demo/tools`: a kind, a price, links and files; earlier: 2026-12-31, fifteen connector write tools of exposure levels 1 to 3 built, not yet deployed; earlier: the email move is finished and its stages are removed from the deploy script and runbook; earlier: 2026-12-30 (Spares and inventory is built and merged on the `demo/inventory` branch: the store, the API, the page, tests, `/logbook/inventory/` in the visit allow-list; Bicep sets the alarm email settings; the email domain is svnasha.com, staged deploy documented; the code and tests use `www.svnasha.com` as the canonical address; the docs review: statuses of built features, the site's address `www.svnasha.com`, the architecture map; earlier: 2026-12-30, the AI assistant connector's read tools; earlier: 2026-12-29)
+> Last updated: 2027-01-02 (every attachment, a link included, works the same; earlier: 2027-01-01, Tools in Inventory built on `demo/tools`: a kind, a price, links and files; earlier: 2026-12-31, fifteen connector write tools of exposure levels 1 to 3 built, not yet deployed; earlier: the email move is finished and its stages are removed from the deploy script and runbook; earlier: 2026-12-30 (Spares and inventory is built and merged on the `demo/inventory` branch: the store, the API, the page, tests, `/logbook/inventory/` in the visit allow-list; Bicep sets the alarm email settings; the email domain is svnasha.com, staged deploy documented; the code and tests use `www.svnasha.com` as the canonical address; the docs review: statuses of built features, the site's address `www.svnasha.com`, the architecture map; earlier: 2026-12-30, the AI assistant connector's read tools; earlier: 2026-12-29)
 
 This is the table of contents for every project document. **Add new documents here** when you create them.
 
@@ -12,7 +12,9 @@ SV Nasha (Sailing Vessel Nasha, www.svnasha.com) is the website, logbook and boa
 
 ## Current status and next steps
 
-Tools in Inventory (2027-01-01, built on `demo/tools`, not yet merged or deployed): an item is a Spare or a Tool, a Tool has a price and purchase date (Money area) and Inventory shows Tools spent; every item can carry links, photos and PDFs, with the assistant tools taking the new fields and item files ([inventory](architecture/inventory/inventory.md)).
+Every attachment works the same (2027-01-02): a file, a photo or a link is added through the note's or the item's one attachment route, read, retitled and removed by its own id; the `links` field of notes and items is gone and saving a note or an item never touches its attachments; the assistant adds any of them with `create_attachment` ([photos and attachments](architecture/logbook/photos-and-attachments.md#3-the-rules-for-attachments)).
+
+Tools in Inventory (2027-01-01, built on `demo/tools`, not yet merged or deployed): an item is a Spare or a Tool, a Tool has a price and purchase date (Money area) and Inventory shows Tools spent; every item can carry files, photos and links, with the assistant tools taking the new fields and item attachments ([inventory](architecture/inventory/inventory.md)).
 
 AI assistant write tools (2026-12-31, built on `agent/mcp-write-tools`, not yet deployed or tried): fifteen tools of exposure levels 1 to 3 (creates of notes, tasks, spares and projects; readings; edits of tasks, notes, spares, projects, reading series and the latest reading; the spare count; a Stay's kind; the end of a Leg; the Reprocess failure notice) each forward to one existing write route as the caller, with no idempotency key (the API has none); nothing above level 3 and no delete ([the tools §9](architecture/common/mcp-tools.md#9-the-write-tools-built)).
 

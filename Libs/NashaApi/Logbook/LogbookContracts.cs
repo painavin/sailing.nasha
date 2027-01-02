@@ -75,8 +75,9 @@ public static class LogbookRoutes
     public const string Note =
         "vessels/{vesselId}/projects/{projectId}/notes/{noteId}";
 
-    // Photos and PDFs: POST asks for an upload slot, GET gives a read link,
-    // DELETE removes the file.
+    // Files, photos and links: POST adds one (a file asks for an upload slot),
+    // GET gives the address to read it, PUT changes a caption or a title,
+    // DELETE removes it.
     public const string Attachments =
         "vessels/{vesselId}/projects/{projectId}/notes/{noteId}/attachments";
 
@@ -416,19 +417,34 @@ public sealed record NoteAttachmentRequest(
     bool IsMoney
 );
 
-// A photo or PDF to upload: the browser has already shrunk and re-encoded a
-// photo. Capture is refused (400) from a caller who can't see it.
+// One attachment to add. A file (Photo or Document): the browser has already
+// shrunk and re-encoded a photo; Capture is refused (400) from a caller who
+// can't see it. A link (Kind Link; the server decides Link or YouTube): Url
+// and optional Title only, and any file field is refused (400).
 public sealed record UploadAttachmentRequest(
     NoteAttachmentKind Kind,
-    string FileName,
-    string ContentType,
-    long SizeBytes,
-    bool IsMoney
+    string? FileName = null,
+    string? ContentType = null,
+    long SizeBytes = 0,
+    bool IsMoney = false
 )
 {
     public string? Caption { get; init; }
 
     public AttachmentCapture? Capture { get; init; }
+
+    public string? Url { get; init; }
+
+    public string? Title { get; init; }
+}
+
+// The caption of a file or the title of a link; null leaves it as it is, an
+// empty text clears it. A file takes Caption only, a link Title only.
+public sealed record UpdateAttachmentRequest
+{
+    public string? Caption { get; init; }
+
+    public string? Title { get; init; }
 }
 
 // Send the bytes to Url with Method and Headers until ExpiresAt, then call
@@ -444,26 +460,24 @@ public sealed record UploadGrantResponse(
     int BlockSizeBytes
 );
 
-// The new attachment (Pending), where to upload it, and the note's new etag.
+// The new attachment and the note's new etag. A file is Pending and Upload says
+// where to send it; a link is Ready at once and Upload is null.
 public sealed record UploadAttachmentResponse(
     NoteAttachmentResponse Attachment,
-    UploadGrantResponse Upload,
+    UploadGrantResponse? Upload,
     string NoteEtag
 );
 
-// A read-only link to one Ready file, good until ExpiresAt; the answer is
-// served `Cache-Control: private, no-store`. Never a public address.
+// A read-only address for one Ready attachment, good until ExpiresAt; the
+// answer is served `Cache-Control: private, no-store`. A link answers with its
+// own address and a null ExpiresAt.
 public sealed record AttachmentReadResponse(
     string Url,
-    DateTimeOffset ExpiresAt
+    DateTimeOffset? ExpiresAt
 );
 
-// A link on a note: the server sets the id, the kind (Link or YouTube) and the
-// video id.
-public sealed record NoteLinkRequest(string Url, string? Title);
-
 // The server sets RecordedAt and the author. File attachments are refused (400)
-// here: photos and PDFs go through the upload routes. Links are accepted. Cost
+// here: files and links go through the attachment route. Cost
 // is optional, not negative, in the project's currency; a caller who can't edit
 // the Money area is refused (400).
 public sealed record ProjectNoteRequest(
@@ -473,21 +487,16 @@ public sealed record ProjectNoteRequest(
 {
     public decimal? Cost { get; init; }
 
-    public IReadOnlyList<NoteLinkRequest>? Links { get; init; }
-
-    // True when photos or PDFs are uploaded right after this call; lets the
-    // text be blank when there are no links.
+    // True when attachments are added right after this call; lets the text
+    // be blank.
     public bool FilesFollow { get; init; }
 }
 
-// The text, the cost and the links can change (null cost clears it, logbook
-// section 5; null Links leaves the links alone, an empty list removes them);
-// RecordedAt, the author and the file attachments stay as they were.
+// The text and the cost can change (null cost clears it, logbook section 5);
+// RecordedAt, the author and the attachments stay as they were.
 public sealed record ProjectNoteUpdateRequest(string Text)
 {
     public decimal? Cost { get; init; }
-
-    public IReadOnlyList<NoteLinkRequest>? Links { get; init; }
 }
 
 // Total counts every project in the panel; Projects holds at most
@@ -625,4 +634,9 @@ public sealed record AttachmentRef(
 public sealed record UploadAttachmentCommand(
     NoteRef Note,
     UploadAttachmentRequest Request
+);
+
+public sealed record UpdateAttachmentCommand(
+    AttachmentRef Target,
+    UpdateAttachmentRequest Request
 );

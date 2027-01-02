@@ -83,7 +83,7 @@ public class McpToolGateFacts
         ["update_latest_reading"] = Role.Editor,
         ["set_stay_kind"] = Role.Owner,
         ["set_leg_end"] = Role.Owner,
-        ["create_attachment_upload"] = Role.Editor,
+        ["create_attachment"] = Role.Editor,
         ["complete_attachment_upload"] = Role.Editor,
         ["delete_attachment"] = Role.Editor,
         // Test-only, in TestMcpHosts.cs: the tools above Public are the Owner-only visit tools and this one.
@@ -160,7 +160,7 @@ public class McpToolGateFacts
             ["minimum"] = 1,
         },
         ["update_spare_stock"] = new() { ["spareId"] = "none", ["delta"] = 1 },
-        ["create_attachment_upload"] = new()
+        ["create_attachment"] = new()
         {
             ["projectId"] = "none",
             ["noteId"] = "none",
@@ -244,7 +244,7 @@ public class McpToolGateFacts
         "update_latest_reading",
         "set_stay_kind",
         "set_leg_end",
-        "create_attachment_upload",
+        "create_attachment",
         "complete_attachment_upload",
         "delete_attachment",
     ];

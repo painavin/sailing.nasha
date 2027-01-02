@@ -109,40 +109,35 @@ describe('logbook API calls', () => {
     expect(calls[1]?.body).toEqual({ text: 'New text' });
   });
 
-  it('creates notes with their links and no file attachments', async () => {
+  it('creates notes with no attachments and no links field', async () => {
     const { api, calls } = fakeApi(() => ({ status: 200, body: {} }));
     await api.createNote('watermaker', 'Tee fitted.');
-    await api.createNote('watermaker', 'See this.', 12.5, [
-      { url: 'https://example.com', title: null },
-    ]);
+    await api.createNote('watermaker', 'See this.', 12.5);
     expect(calls[0]?.body).toEqual({
       text: 'Tee fitted.',
       attachments: null,
-      links: [],
     });
     expect(calls[1]?.body).toEqual({
       text: 'See this.',
       attachments: null,
       cost: 12.5,
-      links: [{ url: 'https://example.com', title: null }],
     });
   });
 
-  it('tells the server when a text-less note’s files follow', async () => {
+  it('tells the server when a text-less note’s attachments follow', async () => {
     const { api, calls } = fakeApi(() => ({ status: 200, body: {} }));
-    await api.createNote('watermaker', '', null, [], true);
+    await api.createNote('watermaker', '', null, true);
     expect(calls[0]?.body).toEqual({
       text: '',
       attachments: null,
-      links: [],
       filesFollow: true,
     });
   });
 
-  it('sends links on an edit only when given, and an empty list clears them', async () => {
+  it('sends only the text and the cost on an edit', async () => {
     const { api, calls } = fakeApi(() => ({ status: 200, body: {} }));
-    await api.updateNote('p', 'n', '"e"', 'text', undefined, []);
-    expect(calls[0]?.body).toEqual({ text: 'text', links: [] });
+    await api.updateNote('p', 'n', '"e"', 'text', 3);
+    expect(calls[0]?.body).toEqual({ text: 'text', cost: 3 });
   });
 
   it.each([

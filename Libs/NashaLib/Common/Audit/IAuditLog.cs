@@ -157,9 +157,11 @@ public static class AuditActions
 
     public const string NoteDelete = "note.delete";
 
-    // Photos and PDFs: the slot is issued or renewed, the file is checked and
-    // marked Ready, the file is removed.
+    // Attachments: a file's slot is issued or renewed, the file is checked and
+    // marked Ready, a link is added, a caption or title changes, one is removed.
     public const string NoteAttachmentAdd = "note.attachment.add";
+
+    public const string NoteAttachmentUpdate = "note.attachment.update";
 
     public const string NoteAttachmentRenew = "note.attachment.renew";
 
@@ -184,8 +186,11 @@ public static class AuditActions
 
     public const string InventoryUse = "inventory.use";
 
-    // An item's photos and PDFs, as a note's.
+    // An item's attachments, as a note's.
     public const string InventoryAttachmentAdd = "inventory.attachment.add";
+
+    public const string InventoryAttachmentUpdate =
+        "inventory.attachment.update";
 
     public const string InventoryAttachmentRenew = "inventory.attachment.renew";
 

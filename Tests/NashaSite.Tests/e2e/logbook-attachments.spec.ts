@@ -289,9 +289,17 @@ test.describe('note attachments', () => {
       title: `Page ${String(linkIdx)}`,
     }));
     const made = await page.request.post(`${API}/projects/${projectId}/notes`, {
-      data: { text: 'Lots of links.', attachments: null, links },
+      data: { text: 'Lots of links.', attachments: null },
     });
     expect(made.ok()).toBe(true);
+    const noteId = ((await made.json()) as { id: string }).id;
+    for (const link of links) {
+      const added = await page.request.post(
+        `${API}/projects/${projectId}/notes/${noteId}/attachments`,
+        { data: { kind: 'Link', ...link } },
+      );
+      expect(added.ok()).toBe(true);
+    }
     await page.goto(`/logbook/project/?id=${projectId}`);
     const entry = page.locator('.lb-entry').first();
     await expect(entry.locator('.lb-links a')).toHaveCount(12);
@@ -320,13 +328,20 @@ test.describe('note attachments', () => {
   test('nothing loads from YouTube until Play is pressed', async ({ page }) => {
     await signIn(page, 'owner');
     const projectId = await newProject(page);
-    await page.request.post(`${API}/projects/${projectId}/notes`, {
-      data: {
-        text: 'Video.',
-        attachments: null,
-        links: [{ url: `https://youtu.be/${VIDEO}`, title: 'Seal video' }],
-      },
+    const made = await page.request.post(`${API}/projects/${projectId}/notes`, {
+      data: { text: 'Video.', attachments: null },
     });
+    const noteId = ((await made.json()) as { id: string }).id;
+    await page.request.post(
+      `${API}/projects/${projectId}/notes/${noteId}/attachments`,
+      {
+        data: {
+          kind: 'Link',
+          url: `https://youtu.be/${VIDEO}`,
+          title: 'Seal video',
+        },
+      },
+    );
     const requests: string[] = [];
     await page.route('https://www.youtube-nocookie.com/**', async (route) => {
       requests.push(route.request().url());

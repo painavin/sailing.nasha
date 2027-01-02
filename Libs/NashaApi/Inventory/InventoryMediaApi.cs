@@ -11,8 +11,8 @@
  *
  * Abstract
  *
- *      The routes for an item's photos and PDFs: the note's upload, complete,
- *      read and delete, with an inventory item as the owner. The item is
+ *      The routes for an item's files, photos and links: the note's add,
+ *      complete, read, caption or title change and delete, with an inventory item as the owner. The item is
  *      rewritten through IInventoryStore.UpdateAsync (last write wins); the
  *      blob is named by the server and every blob or audit step happens once,
  *      after the update succeeded. Every refusal is a 404.
@@ -79,6 +79,23 @@ public sealed partial class InventoryMediaApi(
         }
 
         IReadOnlySet<Role> roles = access.Value;
+        if (LinkAttachments.IsLinkRequest(request))
+        {
+            return await AddLinkAsync(
+                principal,
+                command,
+                request,
+                roles,
+                cancellationToken
+            );
+        }
+
+        Result notFile = LinkAttachments.CheckFile(request);
+        if (notFile.IsFailure)
+        {
+            return notFile.Error;
+        }
+
         Result money = LogbookRules.CheckMoneyEdit(request.IsMoney, roles);
         if (money.IsFailure)
         {
@@ -120,7 +137,7 @@ public sealed partial class InventoryMediaApi(
             LogbookIds.NewId(),
             request.Kind,
             request.FileName!.Trim(),
-            request.ContentType.ToLowerInvariant(),
+            request.ContentType!.ToLowerInvariant(),
             request.SizeBytes,
             request.IsMoney,
             NoteAttachmentStatus.Pending
@@ -172,6 +189,106 @@ public sealed partial class InventoryMediaApi(
         return new UploadSpareAttachmentResponse(
             LogbookApi.ToResponse(attachment, roles),
             ToGrantResponse(grant, attachment)
+        );
+    }
+
+    // A link is stored Ready at once, with an id made once for its life.
+    private async Task<Result<UploadSpareAttachmentResponse>> AddLinkAsync(
+        NashaPrincipal principal,
+        UploadSpareAttachmentCommand command,
+        UploadAttachmentRequest request,
+        IReadOnlySet<Role> roles,
+        CancellationToken cancellationToken
+    )
+    {
+        Result<NoteAttachment> built = LinkAttachments.Build(request);
+        if (built.IsFailure)
+        {
+            return built.Error;
+        }
+
+        NoteAttachment link = built.Value;
+        Result<Spare> added = await store.UpdateAsync(
+            command.VesselId,
+            command.SpareId,
+            current => WithAttachments(current, [.. current.Attachments, link]),
+            cancellationToken
+        );
+        if (added.IsFailure)
+        {
+            return added.Error;
+        }
+
+        await AppendAuditAsync(
+            command.VesselId,
+            principal,
+            AuditActions.InventoryAttachmentAdd,
+            command.SpareId,
+            Present([AttachmentsField, link.Title is null ? null : "title"])
+        );
+        LogLinkAdded(logger, link.Id, command.SpareId, link.Kind);
+        return new UploadSpareAttachmentResponse(
+            LogbookApi.ToResponse(link, roles),
+            null
+        );
+    }
+
+    // A file's caption or a link's title; nothing else about it changes.
+    public async Task<Result<SpareResponse>> UpdateAttachmentAsync(
+        NashaPrincipal principal,
+        UpdateSpareAttachmentCommand command,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(command);
+
+        SpareAttachmentRef target = command.Target;
+        Result<IReadOnlySet<Role>> access = Authorize(
+            principal,
+            target.VesselId,
+            [target.SpareId, target.AttachmentId],
+            edit: true
+        );
+        if (access.IsFailure)
+        {
+            return access.Error;
+        }
+
+        if (command.Request is not { } request)
+        {
+            return Error.Validation("The request needs a body.");
+        }
+
+        IReadOnlySet<Role> roles = access.Value;
+        Result<Spare> changed = await store.UpdateAsync(
+            target.VesselId,
+            target.SpareId,
+            current =>
+                ReplaceFile(
+                    current,
+                    target.AttachmentId,
+                    roles,
+                    file => LinkAttachments.ApplyText(file, request),
+                    allowLink: true
+                ),
+            cancellationToken
+        );
+        if (changed.IsFailure)
+        {
+            return changed.Error;
+        }
+
+        await AppendAuditAsync(
+            target.VesselId,
+            principal,
+            AuditActions.InventoryAttachmentUpdate,
+            target.SpareId,
+            [AttachmentsField]
+        );
+        return await inventoryApi.ToResponseAsync(
+            changed.Value,
+            roles,
+            cancellationToken
         );
     }
 
@@ -359,8 +476,8 @@ public sealed partial class InventoryMediaApi(
         );
     }
 
-    // After the area and Money checks; a Pending file, a link or a receipt the
-    // caller can't read is a plain 404.
+    // After the area and Money checks; a Pending file or a receipt the caller
+    // can't read is a plain 404; a link answers with its own address.
     public async Task<Result<AttachmentReadResponse>> GetAttachmentReadAsync(
         NashaPrincipal principal,
         SpareAttachmentRef target,
@@ -383,7 +500,8 @@ public sealed partial class InventoryMediaApi(
         Result<(Spare Spare, NoteAttachment File)> found = await FindFileAsync(
             target,
             access.Value,
-            cancellationToken
+            cancellationToken,
+            allowLink: true
         );
         if (found.IsFailure)
         {
@@ -391,6 +509,11 @@ public sealed partial class InventoryMediaApi(
         }
 
         NoteAttachment file = found.Value.File;
+        if (NoteLinks.IsLink(file.Kind))
+        {
+            return new AttachmentReadResponse(file.Url!, null);
+        }
+
         if (file.Status != NoteAttachmentStatus.Ready)
         {
             return AttachmentNotFound();
@@ -504,7 +627,7 @@ public sealed partial class InventoryMediaApi(
     }
 
     // One of the item's files among those this caller may see (a receipt is
-    // Money-area); links have no file to find.
+    // Money-area); a link only when allowLink is set.
     private async Task<
         Result<(Spare Spare, NoteAttachment File)>
     > FindFileAsync(
@@ -600,10 +723,16 @@ public sealed partial class InventoryMediaApi(
         Spare spare,
         string attachmentId,
         IReadOnlySet<Role> roles,
-        Func<NoteAttachment, Result<NoteAttachment>> change
+        Func<NoteAttachment, Result<NoteAttachment>> change,
+        bool allowLink = false
     )
     {
-        NoteAttachment? current = VisibleFile(spare, attachmentId, roles);
+        NoteAttachment? current = VisibleFile(
+            spare,
+            attachmentId,
+            roles,
+            allowLink
+        );
         if (current is null)
         {
             return AttachmentNotFound();
@@ -684,6 +813,17 @@ public sealed partial class InventoryMediaApi(
         string spareId,
         NoteAttachmentKind kind,
         long sizeBytes
+    );
+
+    [LoggerMessage(
+        Level = LogLevel.Information,
+        Message = "LinkAdded attachment {AttachmentId} on item {SpareId}: kind {Kind}"
+    )]
+    private static partial void LogLinkAdded(
+        ILogger logger,
+        string attachmentId,
+        string spareId,
+        NoteAttachmentKind kind
     );
 
     [LoggerMessage(

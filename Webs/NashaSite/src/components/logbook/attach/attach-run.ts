@@ -11,7 +11,7 @@
  * Abstract
  *
  *      What happens to the Attach list once the note itself is saved: files
- *      taken off the note go, then new files are sent one at a time. Failures
+ *      taken off the note go, then new files and links are added one at a time. Failures
  *      stay on their rows so the person can try again or remove them.
  *
  * Author
@@ -21,7 +21,8 @@
  */
 import type { Dispatch } from 'react';
 import {
-  filesToRemove,
+  attachmentsToRemove,
+  linkRequestOf,
   runUploads,
   uploadRequestOf,
   type AttachAction,
@@ -32,13 +33,15 @@ import { browserTransfer } from './media-transfer';
 import {
   failureText,
   uploadFile,
+  type LinkRequest,
   type Transfer,
   type UploadApi,
+  type UploadOutcome,
 } from './media-upload';
 
-// The upload and delete routes of whatever owns the files: a note, or an
-// inventory item.
+// The attachment routes of whatever owns them: a note, or an inventory item.
 export interface AttachTarget extends UploadApi {
+  addLink: (body: LinkRequest) => Promise<ApiResult<unknown>>;
   removeFile: (attachmentId: string) => Promise<ApiResult<unknown>>;
 }
 
@@ -58,13 +61,14 @@ interface FinishOptions extends Omit<RunOptions, 'target'> {
   noteId: string;
 }
 
-// How many files could not be removed or sent, for a note.
+// How many attachments could not be removed or added, for a note.
 export function finishAttachments(options: FinishOptions): Promise<number> {
   const { api, projectId, noteId, ...rest } = options;
   return runAttachments({
     ...rest,
     target: {
       requestUpload: (body) => api.requestUpload(projectId, noteId, body),
+      addLink: (body) => api.requestUpload(projectId, noteId, body),
       renewUpload: (attachmentId) =>
         api.renewUpload(projectId, noteId, attachmentId),
       completeUpload: (attachmentId) =>
@@ -83,7 +87,7 @@ export async function runAttachments(options: RunOptions): Promise<number> {
 
   const removeFiles = async (): Promise<number> => {
     let failed = 0;
-    for (const item of filesToRemove(items)) {
+    for (const item of attachmentsToRemove(items)) {
       const removed = await target.removeFile(item.existing?.id ?? '');
       if (removed.ok || removed.kind === 'notFound') {
         dispatch({ type: 'drop', key: item.key });
@@ -100,26 +104,34 @@ export async function runAttachments(options: RunOptions): Promise<number> {
   };
 
   const uploadApi: UploadApi = target;
+  const sendLink = async (item: AttachItem): Promise<UploadOutcome> => {
+    const added = await target.addLink(linkRequestOf(item));
+    return added.ok
+      ? { ok: true, note: added.data }
+      : { ok: false, message: failureText(added) };
+  };
   const sendFiles = () =>
     runUploads(
       items,
       (item, onProgress) =>
-        item.data === null
-          ? Promise.resolve({
-              ok: false,
-              message:
-                'The file is no longer there. Remove it and add it again.',
-            })
-          : uploadFile(
-              {
-                data: item.data,
-                request: uploadRequestOf(item),
-                resume: item.resume,
-              },
-              uploadApi,
-              transfer,
-              onProgress,
-            ),
+        item.kind === 'link'
+          ? sendLink(item)
+          : item.data === null
+            ? Promise.resolve({
+                ok: false,
+                message:
+                  'The file is no longer there. Remove it and add it again.',
+              })
+            : uploadFile(
+                {
+                  data: item.data,
+                  request: uploadRequestOf(item),
+                  resume: item.resume,
+                },
+                uploadApi,
+                transfer,
+                onProgress,
+              ),
       (key, patch) => {
         dispatch({ type: 'patch', key, patch });
       },

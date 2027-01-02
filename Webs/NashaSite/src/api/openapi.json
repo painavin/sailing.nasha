@@ -2167,6 +2167,98 @@
           }
         }
       },
+      "put": {
+        "tags": [
+          "Logbook"
+        ],
+        "operationId": "UpdateAttachment",
+        "parameters": [
+          {
+            "name": "vesselId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "projectId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "noteId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "attachmentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAttachmentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProjectNoteResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
       "delete": {
         "tags": [
           "Logbook"
@@ -2963,6 +3055,100 @@
               "application/json": {
                 "schema": {
                   "$ref": "#/components/schemas/AttachmentReadResponse"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Bad Request",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/HttpValidationProblemDetails"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Unauthorized",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Not Found",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Conflict",
+            "content": {
+              "application/problem\u002Bjson": {
+                "schema": {
+                  "$ref": "#/components/schemas/ProblemDetails"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": [
+          "Inventory"
+        ],
+        "operationId": "UpdateSpareAttachment",
+        "parameters": [
+          {
+            "name": "vesselId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "spareId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "attachmentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAttachmentRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "OK",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SpareResponse"
                 }
               }
             }
@@ -6347,7 +6533,10 @@
             "type": "string"
           },
           "expiresAt": {
-            "type": "string",
+            "type": [
+              "null",
+              "string"
+            ],
             "format": "date-time"
           }
         }
@@ -6664,15 +6853,6 @@
               "string"
             ],
             "format": "date-time"
-          },
-          "links": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/NoteLinkRequest"
-            }
           }
         }
       },
@@ -7672,24 +7852,6 @@
           "Ready"
         ]
       },
-      "NoteLinkRequest": {
-        "required": [
-          "url",
-          "title"
-        ],
-        "type": "object",
-        "properties": {
-          "url": {
-            "type": "string"
-          },
-          "title": {
-            "type": [
-              "null",
-              "string"
-            ]
-          }
-        }
-      },
       "OwnerEndRequest": {
         "required": [
           "ended"
@@ -8503,15 +8665,6 @@
             ],
             "format": "double"
           },
-          "links": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/NoteLinkRequest"
-            }
-          },
           "filesFollow": {
             "type": "boolean"
           }
@@ -8593,15 +8746,6 @@
               "string"
             ],
             "format": "double"
-          },
-          "links": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/NoteLinkRequest"
-            }
           }
         }
       },
@@ -10914,6 +11058,23 @@
           }
         }
       },
+      "UpdateAttachmentRequest": {
+        "type": "object",
+        "properties": {
+          "caption": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
+          }
+        }
+      },
       "UpdateSpareRequest": {
         "required": [
           "name",
@@ -10988,25 +11149,12 @@
               "string"
             ],
             "format": "date-time"
-          },
-          "links": {
-            "type": [
-              "null",
-              "array"
-            ],
-            "items": {
-              "$ref": "#/components/schemas/NoteLinkRequest"
-            }
           }
         }
       },
       "UploadAttachmentRequest": {
         "required": [
-          "kind",
-          "fileName",
-          "contentType",
-          "sizeBytes",
-          "isMoney"
+          "kind"
         ],
         "type": "object",
         "properties": {
@@ -11014,10 +11162,16 @@
             "$ref": "#/components/schemas/NoteAttachmentKind"
           },
           "fileName": {
-            "type": "string"
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "contentType": {
-            "type": "string"
+            "type": [
+              "null",
+              "string"
+            ]
           },
           "sizeBytes": {
             "pattern": "^-?(?:0|[1-9]\\d*)$",
@@ -11025,10 +11179,12 @@
               "integer",
               "string"
             ],
-            "format": "int64"
+            "format": "int64",
+            "default": 0
           },
           "isMoney": {
-            "type": "boolean"
+            "type": "boolean",
+            "default": false
           },
           "caption": {
             "type": [
@@ -11045,6 +11201,18 @@
                 "$ref": "#/components/schemas/AttachmentCapture"
               }
             ]
+          },
+          "url": {
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "title": {
+            "type": [
+              "null",
+              "string"
+            ]
           }
         }
       },
@@ -11060,7 +11228,14 @@
             "$ref": "#/components/schemas/NoteAttachmentResponse"
           },
           "upload": {
-            "$ref": "#/components/schemas/UploadGrantResponse"
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UploadGrantResponse"
+              }
+            ]
           },
           "noteEtag": {
             "type": "string"
@@ -11118,7 +11293,14 @@
             "$ref": "#/components/schemas/NoteAttachmentResponse"
           },
           "upload": {
-            "$ref": "#/components/schemas/UploadGrantResponse"
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/UploadGrantResponse"
+              }
+            ]
           }
         }
       },

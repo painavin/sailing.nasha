@@ -49,9 +49,8 @@ import { AttachList, AttachMenu, useAttachItems } from '../attach/AttachPanel';
 import { mediaLimitsOf } from '../attach/limits';
 import {
   existingItems,
-  filesToRemove,
-  filesToUpload,
-  linksBody,
+  attachmentsToRemove,
+  attachmentsToSend,
   saveProblem,
   validateLinkItems,
   countOf,
@@ -525,8 +524,7 @@ function Compose(
       props.projectId,
       text.trim(),
       money ? noteCostFrom(cost) : null,
-      linksBody(items),
-      text.trim() === '' && filesToUpload(latest.current).length > 0,
+      text.trim() === '' && attachmentsToSend(latest.current).length > 0,
     );
     if (!result.ok) {
       setBusy(false);
@@ -540,7 +538,7 @@ function Compose(
     }
     clearDraft(draftKey);
     setSavedId(result.data.id);
-    if (filesToUpload(latest.current).length === 0) {
+    if (attachmentsToSend(latest.current).length === 0) {
       setBusy(false);
       props.onDone(result.data.id);
       return;
@@ -724,7 +722,6 @@ function EditNote(
       note.etag,
       text.trim(),
       money ? noteCostFrom(cost) : undefined,
-      linksBody(items),
     );
     if (!result.ok) {
       setBusy(false);
@@ -739,8 +736,8 @@ function EditNote(
     clearDraft(draftKey);
     setSaved(true);
     if (
-      filesToUpload(latest.current).length === 0 &&
-      filesToRemove(latest.current).length === 0
+      attachmentsToSend(latest.current).length === 0 &&
+      attachmentsToRemove(latest.current).length === 0
     ) {
       setBusy(false);
       props.onDone(true);

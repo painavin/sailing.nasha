@@ -296,8 +296,8 @@ public class CleanPendingFacts
             TimeSpan.FromHours(48)
         );
         NoteAttachment link = NoteLinks
-            .Build([new NoteLinkInput("https://example.com", null)], 0)
-            .Value.Single();
+            .Create(new NoteLinkInput("https://example.com", null))
+            .Value;
         Versioned<ProjectNote> stored = (
             await fixture.Store.GetNoteAsync(
                 Vessels.Nasha,

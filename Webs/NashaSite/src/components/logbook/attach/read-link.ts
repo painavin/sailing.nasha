@@ -79,7 +79,11 @@ export function loadLink(
       }
       cache.set(key, {
         url: result.data.url,
-        expiresAt: Date.parse(result.data.expiresAt),
+        // A link's own address has no expiry.
+        expiresAt:
+          result.data.expiresAt === null
+            ? Number.POSITIVE_INFINITY
+            : Date.parse(result.data.expiresAt),
       });
       return result.data.url;
     })

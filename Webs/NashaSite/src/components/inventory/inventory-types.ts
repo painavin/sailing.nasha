@@ -48,4 +48,3 @@ export type InventoryAnswer = Narrow<Schemas['InventoryResponse']>;
 export type CreateSpareBody = Narrow<Schemas['CreateSpareRequest']>;
 export type UpdateSpareBody = Narrow<Schemas['UpdateSpareRequest']>;
 export type UseSpareBody = Narrow<Schemas['UseSpareRequest']>;
-export type LinkBody = Schemas['NoteLinkRequest'];

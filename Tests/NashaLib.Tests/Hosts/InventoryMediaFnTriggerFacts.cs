@@ -50,6 +50,7 @@ public class InventoryMediaFnTriggerFacts
             { "RenewSpareAttachmentUpload", true, false, 200 },
             { "CompleteSpareAttachmentUpload", true, false, 200 },
             { "GetSpareAttachmentReadLink", false, false, 200 },
+            { "UpdateSpareAttachment", true, true, 200 },
             { "DeleteSpareAttachment", true, false, 200 },
         };
 
@@ -60,6 +61,7 @@ public class InventoryMediaFnTriggerFacts
             { "RenewSpareAttachmentUpload", false },
             { "CompleteSpareAttachmentUpload", false },
             { "GetSpareAttachmentReadLink", false },
+            { "UpdateSpareAttachment", true },
             { "DeleteSpareAttachment", false },
         };
 

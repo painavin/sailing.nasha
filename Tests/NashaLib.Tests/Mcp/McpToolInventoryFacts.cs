@@ -226,21 +226,24 @@ public class McpToolInventoryFacts
                     ["kind"] = "Tool",
                     ["paid"] = 24.5,
                     ["purchasedAt"] = "2026-05-01T00:00:00Z",
-                    ["links"] = new[]
-                    {
-                        new Dictionary<string, object?>
-                        {
-                            ["url"] = "https://example.com/saw",
-                            ["title"] = "Saw",
-                        },
-                    },
                 }
             )
         );
         Assert.Equal("Tool", created["kind"]!.GetValue<string>());
         Assert.Equal(24.5m, created["paid"]!.GetValue<decimal>());
-        Assert.Single(created["attachments"]!.AsArray());
+        Assert.Empty(created["attachments"]!.AsArray());
         string spareId = created["id"]!.GetValue<string>();
+        CallToolResult link = await editor.CallToolAsync(
+            "create_attachment",
+            new Dictionary<string, object?>
+            {
+                ["spareId"] = spareId,
+                ["kind"] = "Link",
+                ["url"] = "https://example.com/saw",
+                ["title"] = "Saw",
+            }
+        );
+        Assert.True(link.IsError != true, TextOf(link));
 
         JsonNode updated = JsonOf(
             await editor.CallToolAsync(
@@ -257,7 +260,7 @@ public class McpToolInventoryFacts
             )
         );
         Assert.Equal(30m, updated["paid"]!.GetValue<decimal>());
-        // Links omitted on update leave the links as they were.
+        // An update never touches the item's attachments.
         Assert.Single(updated["attachments"]!.AsArray());
     }
 
@@ -353,7 +356,7 @@ public class McpToolInventoryFacts
         foreach (
             string name in new[]
             {
-                "create_attachment_upload",
+                "create_attachment",
                 "complete_attachment_upload",
                 "get_attachment_download",
             }
@@ -395,7 +398,7 @@ public class McpToolInventoryFacts
         )
         {
             CallToolResult refused = await editor.CallToolAsync(
-                "create_attachment_upload",
+                "create_attachment",
                 arguments
             );
             Assert.True(refused.IsError);
@@ -441,10 +444,7 @@ public class McpToolInventoryFacts
         await using McpClient editor = await ConnectAsync(server, "editor");
 
         JsonNode answer = JsonOf(
-            await editor.CallToolAsync(
-                "create_attachment_upload",
-                UploadOf(spareId)
-            )
+            await editor.CallToolAsync("create_attachment", UploadOf(spareId))
         );
         string attachmentId = answer["attachment"]!["id"]!.GetValue<string>();
         Assert.Equal(
@@ -492,7 +492,7 @@ public class McpToolInventoryFacts
     }
 
     [Fact]
-    public async Task AReadyItemFileGivesAReadLinkAndALinkGivesNone()
+    public async Task AReadyItemFileGivesAReadLinkAndALinkItsOwnAddress()
     {
         await using McpTestHost server = await McpTestHost.StartAsync("web");
         string spareId = await SeedToolAsync(server);
@@ -556,7 +556,10 @@ public class McpToolInventoryFacts
                 ["attachmentId"] = "0190f3a2b4c57d8e9f0a1b2c3d4e5f62",
             }
         );
-        Assert.True(link.IsError);
+        Assert.True(link.IsError != true, TextOf(link));
+        JsonNode linkAnswer = JsonOf(link);
+        Assert.StartsWith("https://", linkAnswer["url"]!.GetValue<string>());
+        Assert.Null(linkAnswer["expiresAt"]);
     }
 
     [Fact]
@@ -611,7 +614,7 @@ public class McpToolInventoryFacts
             await using McpClient client = await ConnectAsync(server, role);
             await Assert.ThrowsAsync<McpProtocolException>(async () =>
                 await client.CallToolAsync(
-                    "create_attachment_upload",
+                    "create_attachment",
                     UploadOf(spareId)
                 )
             );

@@ -632,6 +632,42 @@ public static class LogbookEndpoints
             .WithName("GetAttachmentReadLink");
 
         logbook
+            .MapPut(
+                LogbookRoutes.Attachment,
+                async (
+                    string vesselId,
+                    string projectId,
+                    string noteId,
+                    string attachmentId,
+                    UpdateAttachmentRequest request,
+                    HttpContext http,
+                    PrincipalReader reader,
+                    LogbookApi logbookApi,
+                    CancellationToken cancellationToken
+                ) =>
+                {
+                    NashaPrincipal principal = reader.Read(http.Request);
+                    return ToHttp(
+                        await logbookApi.UpdateAttachmentAsync(
+                            principal,
+                            new UpdateAttachmentCommand(
+                                new AttachmentRef(
+                                    vesselId,
+                                    projectId,
+                                    noteId,
+                                    attachmentId
+                                ),
+                                request
+                            ),
+                            cancellationToken
+                        ),
+                        principal
+                    );
+                }
+            )
+            .WithName("UpdateAttachment");
+
+        logbook
             .MapDelete(
                 LogbookRoutes.Attachment,
                 async (

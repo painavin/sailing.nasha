@@ -61,7 +61,7 @@ public class McpWriteToolFacts
         ["update_latest_reading"] = Role.Editor,
         ["set_stay_kind"] = Role.Owner,
         ["set_leg_end"] = Role.Owner,
-        ["create_attachment_upload"] = Role.Editor,
+        ["create_attachment"] = Role.Editor,
         ["complete_attachment_upload"] = Role.Editor,
     };
 
@@ -73,7 +73,7 @@ public class McpWriteToolFacts
         "create_project",
         "create_reading",
         "update_spare_stock",
-        "create_attachment_upload",
+        "create_attachment",
     ];
 
     private static readonly string[] _roles =
@@ -185,7 +185,7 @@ public class McpWriteToolFacts
             ["kind"] = "Marina",
         },
         ["set_leg_end"] = new() { ["segmentId"] = "none", ["ended"] = true },
-        ["create_attachment_upload"] = new()
+        ["create_attachment"] = new()
         {
             ["projectId"] = "none",
             ["noteId"] = "none",

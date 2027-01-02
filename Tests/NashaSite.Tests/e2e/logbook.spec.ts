@@ -1405,6 +1405,23 @@ test.describe('project page', () => {
           });
           return true;
         }
+        if (method === 'POST' && path.endsWith('/notes/n-new/attachments')) {
+          await json(route, 200, {
+            attachment: {
+              id: 'l-1',
+              kind: 'Link',
+              fileName: '',
+              contentType: '',
+              sizeBytes: 0,
+              isMoney: false,
+              status: 'Ready',
+              url: 'https://example.com/manual',
+            },
+            upload: null,
+            noteEtag: '"e"',
+          });
+          return true;
+        }
         if (
           added &&
           method === 'GET' &&
@@ -1457,10 +1474,18 @@ test.describe('project page', () => {
     await expect(page.getByRole('button', { name: 'Save note' })).toBeEnabled();
     await page.getByRole('button', { name: 'Save note' }).click();
     await expect(page.locator('#note-n-new')).toBeFocused();
-    expect(calls.find((call) => call.method === 'POST')?.body).toEqual({
+    const posts = calls.filter((call) => call.method === 'POST');
+    expect(posts[0]?.body).toEqual({
       text: '',
       attachments: null,
-      links: [{ url: 'https://example.com/manual', title: null }],
+      filesFollow: true,
+    });
+    expect(posts[1]?.body).toEqual({
+      kind: 'Link',
+      sizeBytes: 0,
+      isMoney: false,
+      url: 'https://example.com/manual',
+      title: null,
     });
   });
 

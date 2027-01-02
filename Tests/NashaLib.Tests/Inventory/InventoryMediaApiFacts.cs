@@ -52,19 +52,22 @@ public class InventoryMediaApiFacts
         UploadSpareAttachmentResponse requested = await fixture.RequestAsync();
         string id = requested.Attachment.Id;
         Assert.Equal(NoteAttachmentStatus.Pending, requested.Attachment.Status);
-        Assert.Equal("PUT", requested.Upload.Method);
+        Assert.Equal("PUT", requested.Upload!.Method);
         Assert.Equal(
             F.Now.AddMinutes(fixture.MediaSettings.UploadUrlMinutes),
-            requested.Upload.ExpiresAt
+            requested.Upload!.ExpiresAt
         );
-        Assert.Equal(M.BlobOf(M.SpareId, id), M.BlobName(requested.Upload.Url));
+        Assert.Equal(
+            M.BlobOf(M.SpareId, id),
+            M.BlobName(requested.Upload!.Url)
+        );
         NoteAttachment pending = (
             await fixture.StoredAsync()
         ).Attachments.Single(file => file.Id == id);
         Assert.Equal(F.Now, pending.RequestedAt);
 
         await fixture.UploadAsync(
-            requested.Upload,
+            requested.Upload!,
             F.FileBytes(MediaFiles.JpegType, 1000)
         );
         Result<SpareResponse> completed = await fixture.Api.CompleteUploadAsync(
@@ -136,7 +139,7 @@ public class InventoryMediaApiFacts
             M.PdfRequest()
         );
         await fixture.UploadAsync(
-            requested.Upload,
+            requested.Upload!,
             F.FileBytes(MediaFiles.PdfType, 2048)
         );
         Result<SpareResponse> completed = await fixture.Api.CompleteUploadAsync(
@@ -195,7 +198,7 @@ public class InventoryMediaApiFacts
             M.PhotoRequest(1000)
         );
         await fixture.UploadAsync(
-            requested.Upload,
+            requested.Upload!,
             F.FileBytes(MediaFiles.JpegType, 900)
         );
 
@@ -228,7 +231,7 @@ public class InventoryMediaApiFacts
         );
         // A PDF's first bytes under a photo's name.
         await fixture.UploadAsync(
-            requested.Upload,
+            requested.Upload!,
             F.FileBytes(MediaFiles.PdfType, 1000)
         );
 
@@ -280,8 +283,8 @@ public class InventoryMediaApiFacts
         fixture.Clock.Advance(TimeSpan.FromMinutes(31));
 
         Result expired = await fixture.Media.PutAsync(
-            M.BlobName(requested.Upload.Url),
-            M.QueryOf(requested.Upload.Url),
+            M.BlobName(requested.Upload!.Url),
+            M.QueryOf(requested.Upload!.Url),
             new System.IO.MemoryStream(F.FileBytes(MediaFiles.JpegType, 1000)),
             M.None
         );
@@ -298,7 +301,7 @@ public class InventoryMediaApiFacts
             fixture.Clock.Now.AddMinutes(
                 fixture.MediaSettings.UploadUrlMinutes
             ),
-            renewed.Value.Upload.ExpiresAt
+            renewed.Value.Upload!.ExpiresAt
         );
         Assert.Equal(
             fixture.Clock.Now,
@@ -307,7 +310,7 @@ public class InventoryMediaApiFacts
                 .RequestedAt
         );
         await fixture.UploadAsync(
-            renewed.Value.Upload,
+            renewed.Value.Upload!,
             F.FileBytes(MediaFiles.JpegType, 1000)
         );
         Result<SpareResponse> completed = await fixture.Api.CompleteUploadAsync(
@@ -365,7 +368,7 @@ public class InventoryMediaApiFacts
     }
 
     [Fact]
-    public async Task ALinkHasNoFileToReadButCanBeDeleted()
+    public async Task ALinkReadsAsItsOwnAddressAndCanBeDeleted()
     {
         M fixture = new();
         Spare spare = await fixture.SeedAsync();
@@ -406,7 +409,8 @@ public class InventoryMediaApiFacts
             M.None
         );
 
-        Assert.Equal(ErrorKind.NotFound, read.Error?.Kind);
+        Assert.Equal(link.Url, read.Value.Url);
+        Assert.Null(read.Value.ExpiresAt);
         Assert.True(deleted.IsSuccess, deleted.ToString());
         Assert.DoesNotContain((await fixture.StoredAsync()).Attachments, file =>
             file.Id == linkId

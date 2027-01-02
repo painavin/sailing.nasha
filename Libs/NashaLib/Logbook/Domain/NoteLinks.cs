@@ -9,7 +9,7 @@
  *
  * Abstract
  *
- *      Pure rules for the links on a project note: https only, never fetched,
+ *      Pure rules for a link attachment on a note or an item: https only, never fetched,
  *      and a YouTube link gets its video id so the site can play it after a
  *      click.
  *
@@ -49,67 +49,38 @@ public static class NoteLinks
         "/live/",
     ];
 
-    // Wire names: links[n].url, links[n].title, and links for the count.
-    // otherAttachments are the note's files, counted toward the limit.
-    public static Result<IReadOnlyList<NoteAttachment>> Build(
-        IReadOnlyList<NoteLinkInput?>? inputs,
-        int otherAttachments
-    )
+    // Wire names: url and title. The shared attachment limit is checked where
+    // the link is added to the owner's list.
+    public static Result<NoteAttachment> Create(NoteLinkInput input)
     {
-        IReadOnlyList<NoteLinkInput?> links = inputs ?? [];
+        ArgumentNullException.ThrowIfNull(input);
+
         Dictionary<string, string[]> errors = new(StringComparer.Ordinal);
-        if (
-            links.Count + otherAttachments
-            > LogbookLimits.MaxAttachmentsPerNote
-        )
+        string? urlProblem = UrlProblem(input.Url, out Uri? uri);
+        if (urlProblem is not null)
         {
-            errors["links"] =
+            errors["url"] = [urlProblem];
+        }
+
+        string? title = input.Title?.Trim();
+        if (title is { Length: > LogbookLimits.MaxLinkTitleLength })
+        {
+            errors["title"] =
             [
-                $"A note can have at most {LogbookLimits.MaxAttachmentsPerNote} attachments, links included.",
+                $"A link title can be at most {LogbookLimits.MaxLinkTitleLength} characters.",
             ];
         }
 
-        List<NoteAttachment> built = new(links.Count);
-        for (int linkIdx = 0; linkIdx < links.Count; linkIdx++)
-        {
-            NoteLinkInput? link = links[linkIdx];
-            string? urlProblem = UrlProblem(link?.Url, out Uri? uri);
-            if (urlProblem is not null)
-            {
-                errors[$"links[{linkIdx}].url"] = [urlProblem];
-            }
-
-            string? title = link?.Title?.Trim();
-            if (title is { Length: > LogbookLimits.MaxLinkTitleLength })
-            {
-                errors[$"links[{linkIdx}].title"] =
-                [
-                    $"A link title can be at most {LogbookLimits.MaxLinkTitleLength} characters.",
-                ];
-            }
-
-            if (
-                urlProblem is null
-                && uri is not null
-                && !errors.ContainsKey($"links[{linkIdx}].title")
-            )
-            {
-                built.Add(
-                    Make(
-                        LogbookIds.NewId(),
-                        uri,
-                        string.IsNullOrEmpty(title) ? null : title
-                    )
-                );
-            }
-        }
-
-        if (errors.Count > 0)
+        if (errors.Count > 0 || uri is null)
         {
             return Error.Validation(errors);
         }
 
-        return built;
+        return Make(
+            LogbookIds.NewId(),
+            uri,
+            string.IsNullOrEmpty(title) ? null : title
+        );
     }
 
     // A stored link must still pass the rules; the problem names what's wrong,

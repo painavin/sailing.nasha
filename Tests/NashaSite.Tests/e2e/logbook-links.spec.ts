@@ -10,8 +10,9 @@
  *
  * Abstract
  *
- *      Links on a note: added through the Attach menu, shown, removed, and the
- *      click-to-play YouTube player, against a stateful stub of the notes API.
+ *      Links on a note: added through the Attach menu and the attachment route
+ *      like a file, shown, removed by id, and the click-to-play YouTube player,
+ *      against a stateful stub of the notes API.
  *
  * Author
  *
@@ -38,7 +39,12 @@ const VIDEO = 'dQw4w9WgXcQ';
 
 interface Sent {
   text: string;
-  links?: { url: string; title: string | null }[];
+}
+
+interface SentLink {
+  kind: string;
+  url: string;
+  title: string | null;
 }
 
 type Note = ReturnType<typeof sampleAllNotes>[number];
@@ -54,7 +60,7 @@ function json(route: Route, status: number, body: unknown) {
 
 // What the server does with a link: https only here, the kind from the host,
 // the id from the address.
-function attachmentsOf(links: NonNullable<Sent['links']>) {
+function attachmentsOf(links: Pick<SentLink, 'url' | 'title'>[]) {
   return links.map((link, linkIdx) => {
     const url = new URL(link.url);
     const videoId =
@@ -115,6 +121,8 @@ async function mockNotes(page: Page, withLinks = false) {
     );
   }
   const bodies: unknown[] = [];
+  const added: SentLink[] = [];
+  const removed: string[] = [];
   const youtubeRequests: string[] = [];
   await page.route('https://www.youtube-nocookie.com/**', async (route) => {
     youtubeRequests.push(route.request().url());
@@ -142,7 +150,7 @@ async function mockNotes(page: Page, withLinks = false) {
         id: 'n-new',
         text: sent.text,
         cost: null,
-        attachments: attachmentsOf(sent.links ?? []),
+        attachments: [],
         recordedAt: SAMPLE_NOW.toISOString(),
         updatedAt: SAMPLE_NOW.toISOString(),
         etag: '"note-new"',
@@ -150,20 +158,51 @@ async function mockNotes(page: Page, withLinks = false) {
       notes = [created, ...notes];
       return json(route, 200, created);
     }
+    const attachmentPath =
+      /\/projects\/watermaker\/notes\/([^/]+)\/attachments(?:\/([^/]+))?$/.exec(
+        path,
+      );
+    if (attachmentPath !== null && method === 'POST') {
+      const sent = request.postDataJSON() as SentLink;
+      added.push(sent);
+      const link = attachmentsOf([sent])[0];
+      notes = notes.map((note) =>
+        note.id === attachmentPath[1]
+          ? ({
+              ...note,
+              attachments: [...note.attachments, link],
+            } as Note)
+          : note,
+      );
+      return json(route, 200, {
+        attachment: link,
+        upload: null,
+        noteEtag: '"note-new"',
+      });
+    }
+    if (attachmentPath !== null && method === 'DELETE') {
+      removed.push(attachmentPath[2] ?? '');
+      notes = notes.map((note) =>
+        note.id === attachmentPath[1]
+          ? {
+              ...note,
+              attachments: note.attachments.filter(
+                (attachment) => attachment.id !== attachmentPath[2],
+              ),
+            }
+          : note,
+      );
+      return json(
+        route,
+        200,
+        notes.find((note) => note.id === attachmentPath[1]),
+      );
+    }
     if (noteId !== undefined && method === 'PUT') {
       const sent = request.postDataJSON() as Sent;
       bodies.push(sent);
       notes = notes.map((note) =>
-        note.id === noteId
-          ? ({
-              ...note,
-              text: sent.text,
-              attachments:
-                sent.links === undefined
-                  ? note.attachments
-                  : attachmentsOf(sent.links),
-            } as Note)
-          : note,
+        note.id === noteId ? { ...note, text: sent.text } : note,
       );
       return json(
         route,
@@ -185,14 +224,14 @@ async function mockNotes(page: Page, withLinks = false) {
     });
   });
   await stubSignIn(page, 'owner');
-  return { bodies, youtubeRequests };
+  return { bodies, added, removed, youtubeRequests };
 }
 
 test.describe('links on a note', () => {
-  test('adds two links to a new note, and shows them as safe anchors', async ({
+  test('adds two links to a new note one at a time, and shows them as safe anchors', async ({
     page,
   }) => {
-    const { bodies } = await mockNotes(page);
+    const { added } = await mockNotes(page);
     await page.goto('/logbook/project/?id=watermaker');
     await page.getByRole('button', { name: 'Add note' }).click();
     await page.getByLabel('New note').fill('Watched the install video.');
@@ -212,18 +251,20 @@ test.describe('links on a note', () => {
     await expect(
       entry.getByRole('link', { name: /example\.com/ }),
     ).toHaveAttribute('rel', 'noopener noreferrer nofollow');
-    expect(bodies[0]).toMatchObject({
-      links: [
-        { url: `https://youtu.be/${VIDEO}?t=5`, title: 'Install video' },
-        { url: 'https://example.com/manual', title: null },
-      ],
-    });
+    expect(added).toMatchObject([
+      {
+        kind: 'Link',
+        url: `https://youtu.be/${VIDEO}?t=5`,
+        title: 'Install video',
+      },
+      { kind: 'Link', url: 'https://example.com/manual', title: null },
+    ]);
   });
 
   test('refuses a bad address next to its field and sends nothing', async ({
     page,
   }) => {
-    const { bodies } = await mockNotes(page);
+    const { bodies, added } = await mockNotes(page);
     await page.goto('/logbook/project/?id=watermaker');
     await page.getByRole('button', { name: 'Add note' }).click();
     await page.getByLabel('New note').fill('Bad link.');
@@ -242,12 +283,13 @@ test.describe('links on a note', () => {
       ).toHaveAttribute('aria-invalid', 'true');
     }
     expect(bodies).toHaveLength(0);
+    expect(added).toHaveLength(0);
   });
 
-  test('removes a link from an existing note, and keeps the others', async ({
+  test('removes a link from an existing note by its id, and keeps the others', async ({
     page,
   }) => {
-    const { bodies } = await mockNotes(page, true);
+    const { bodies, removed } = await mockNotes(page, true);
     await page.goto('/logbook/project/?id=watermaker');
     const entry = page.locator('.lb-entry').first();
     await expect(entry.getByRole('link')).toHaveCount(2);
@@ -259,9 +301,10 @@ test.describe('links on a note', () => {
     await page.getByRole('button', { name: 'Save note' }).click();
 
     await expect(page.locator('.lb-links a')).toHaveCount(1);
-    expect(bodies[0]).toMatchObject({
-      links: [{ url: `https://youtu.be/${VIDEO}`, title: 'Install video' }],
-    });
+    // The other link is never touched: one delete by id, and the note's own
+    // save carries no links.
+    expect(removed).toHaveLength(1);
+    expect(bodies[0]).not.toHaveProperty('links');
   });
 
   test('loads nothing from YouTube until Play is pressed, then shows the no-cookie player', async ({

@@ -42,7 +42,8 @@ export interface UploadGrant {
 
 export interface UploadSlot {
   attachment: Attachment;
-  upload: UploadGrant;
+  // Null for a link: it is Ready at once and has nothing to upload.
+  upload: UploadGrant | null;
   // Sent for a note only; an inventory item has no etag.
   noteEtag?: string;
 }
@@ -59,6 +60,16 @@ export interface UploadRequest {
     latitude: number | null;
     longitude: number | null;
   } | null;
+}
+
+// A link is added through the same route as a file, with an address and a
+// title and none of the file fields.
+export interface LinkRequest {
+  kind: 'Link';
+  sizeBytes: 0;
+  isMoney: false;
+  url: string;
+  title: string | null;
 }
 
 // What the browser must do for a file; nothing here knows about the API.
@@ -353,6 +364,12 @@ export async function uploadFile(
     let renewals = 0;
     for (;;) {
       const grant = resume.slot.upload;
+      if (grant === null) {
+        return {
+          ok: false,
+          message: 'The logbook gave no address to send the file to.',
+        };
+      }
       if (
         Date.parse(grant.expiresAt) - transfer.now() < RENEW_BEFORE_MS &&
         renewals === 0

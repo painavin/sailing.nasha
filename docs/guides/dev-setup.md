@@ -1,6 +1,6 @@
 # Developer setup: a Mac from scratch to a local run
 
-> Last updated: 2027-01-01 (the GitHub repository is renamed `svnasha`; earlier: 2026-12-31 (the local seed step uses the archive import; the local audit table has a `parent_id` column; earlier: 2026-12-30 (docs review: the site's address `www.svnasha.com`, closed item numbers removed, links and statuses corrected). Earlier: 2026-12-25 (the dev sign-in `email` parameter; the export, import and verify verbs); earlier: 2026-12-21 (the Stats page description; earlier: 2026-12-20, scripts moved to Tests/Scripts; earlier: 2026-12-17; CSharpier owns C# layout; §5b boat registrations and settings; earlier: 2026-12-11; §4 the serverless end-to-end harness, default API stubs and `spec-impact.sh`; earlier: 2026-12-09; §3 trying uploads from the site; §3 photos and PDFs locally, Local data in SQLite and the PowerShell equivalents; §3 Test storage settings and §4 the live Cosmos store facts).))
+> Last updated: 2027-01-02 (the attachment walkthrough adds a link); earlier: 2027-01-01 (the GitHub repository is renamed `svnasha`; earlier: 2026-12-31 (the local seed step uses the archive import; the local audit table has a `parent_id` column; earlier: 2026-12-30 (docs review: the site's address `www.svnasha.com`, closed item numbers removed, links and statuses corrected). Earlier: 2026-12-25 (the dev sign-in `email` parameter; the export, import and verify verbs); earlier: 2026-12-21 (the Stats page description; earlier: 2026-12-20, scripts moved to Tests/Scripts; earlier: 2026-12-17; CSharpier owns C# layout; §5b boat registrations and settings; earlier: 2026-12-11; §4 the serverless end-to-end harness, default API stubs and `spec-impact.sh`; earlier: 2026-12-09; §3 trying uploads from the site; §3 photos and PDFs locally, Local data in SQLite and the PowerShell equivalents; §3 Test storage settings and §4 the live Cosmos store facts).))
 > Goes with [tech-stack.md](../architecture/tech-stack.md), which owns the tool choices and versions (§8), the repo layout and ports (§2), and CI (§7). Project rules are in [CLAUDE.md](../../.claude/CLAUDE.md).
 
 This guide gets a Mac from nothing to a running NashaWeb, site dev server and NashaFn, and explains the CI checks.
@@ -199,6 +199,8 @@ RL=$(curl -s -H 'Cookie: nasha_dev_user=crew' $B/vessels/nasha/projects/$P/notes
 curl -s -o out.jpg "http://localhost:7182$RL"
 # 5. delete (Editor, Owner)
 curl -s -H "$E" -X DELETE $B/vessels/nasha/projects/$P/notes/$N/attachments/$A | jq '.attachments'
+# 6. a link goes through the same add route: Ready at once, no upload (upload is null)
+curl -s -H "$E" -H "$J" -d '{"kind":"Link","url":"https://example.com/manual","title":"Manual"}' $B/vessels/nasha/projects/$P/notes/$N/attachments | jq '.attachment, .upload'
 ```
 
 What to try: complete before uploading (400, the slot stays), upload a PNG as `image/jpeg` and complete it (400, the blob and the attachment are removed), upload with a read link (403), ask for an upload as Crew (403), a `capture` with latitude 91 (400).

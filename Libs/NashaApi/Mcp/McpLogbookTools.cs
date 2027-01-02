@@ -129,14 +129,16 @@ public sealed class McpLogbookTools(
         McpServerTool(Name = "get_attachment_download", ReadOnly = true),
         McpToolAccess(McpToolAreas.Connector, Role.Crew),
         Description(
-            "A short-lived read-only link (url, expiresAt) to ONE "
-                + "attachment file of a note (projectId and noteId) or of an "
-                + "inventory item (spareId), exactly one of the two, as JSON. Fetch it yourself "
-                + "(for example curl -o); it expires in minutes. Get the "
+            "The address (url, expiresAt) of ONE file, photo or link of a "
+                + "note (projectId and noteId) or of an inventory item "
+                + "(spareId), exactly one of the two, as JSON. For a file it "
+                + "is short-lived and read-only: fetch it yourself "
+                + "(for example curl -o); it expires in minutes. For a link "
+                + "it is the link's own web address and expiresAt is null. Get the "
                 + "attachment id from list_project_notes or list_spares. A photo "
-                + "can carry GPS data (EXIF): never pass the link or the "
+                + "can carry GPS data (EXIF): never pass the address or the "
                 + "file on, post it or share it publicly. A file that is "
-                + "not Ready, a link, and a Money receipt you may not "
+                + "not Ready and a Money receipt you may not "
                 + "read are 'not found'. vesselId defaults to 'nasha'. "
                 + "Read only."
         )

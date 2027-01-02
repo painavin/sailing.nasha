@@ -154,7 +154,7 @@ public class LocalMediaHostFacts
         // The browser's PUT carries no sign-in: the signature in the link is
         // the credential.
         using HttpResponseMessage put = await anonymous.PutAsync(
-            requested.Upload.Url,
+            requested.Upload!.Url,
             new ByteArrayContent(Jpeg(800))
         );
         Assert.Equal(HttpStatusCode.Created, put.StatusCode);

@@ -19,7 +19,11 @@
  */
 import { NASHA_VESSEL, type Schemas } from '../../api/client';
 import { settle, type ApiResult } from '../logbook/data/logbook-api';
-import type { UploadRequest, UploadSlot } from '../logbook/attach/media-upload';
+import type {
+  LinkRequest,
+  UploadRequest,
+  UploadSlot,
+} from '../logbook/attach/media-upload';
 import type {
   CreateSpareBody,
   InventoryAnswer,
@@ -47,10 +51,10 @@ export interface InventoryApi {
   update: (id: string, body: UpdateSpareBody) => Promise<ApiResult<Spare>>;
   remove: (id: string) => Promise<ApiResult<null>>;
   use: (id: string, body: UseSpareBody) => Promise<ApiResult<Spare>>;
-  // An item's files: the note's upload steps with the item as the owner.
+  // An item's attachments: the note's steps with the item as the owner.
   requestUpload: (
     id: string,
-    body: UploadRequest,
+    body: UploadRequest | LinkRequest,
   ) => Promise<ApiResult<UploadSlot>>;
   renewUpload: (id: string, attId: string) => Promise<ApiResult<UploadSlot>>;
   completeUpload: (id: string, attId: string) => Promise<ApiResult<Spare>>;

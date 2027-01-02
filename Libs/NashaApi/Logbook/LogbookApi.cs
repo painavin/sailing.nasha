@@ -723,22 +723,6 @@ public sealed partial class LogbookApi(
         };
     }
 
-    internal static IReadOnlyList<NoteLinkInput?>? ToInputs(
-        IReadOnlyList<NoteLinkRequest>? links
-    ) =>
-        links
-            ?.Select(link =>
-                link is null ? null : new NoteLinkInput(link.Url, link.Title)
-            )
-            .ToList();
-
-    private static IEnumerable<string> LinkUrls(
-        IReadOnlyList<NoteAttachment> attachments
-    ) =>
-        attachments
-            .Where(attachment => NoteLinks.IsLink(attachment.Kind))
-            .Select(attachment => $"{attachment.Url}\n{attachment.Title}");
-
     private static ProjectNoteResponse ToResponse(
         Versioned<ProjectNote> stored,
         IReadOnlySet<Role> roles,
@@ -837,14 +821,13 @@ public sealed partial class LogbookApi(
     // Counts and flags only, never the text or a link.
     [LoggerMessage(
         Level = LogLevel.Information,
-        Message = "NoteWritten {Action} note {NoteId}: text {TextLength} chars, {LinkCount} link(s), {AttachmentCount} attachment(s), cost {HasCost}, filesFollow {FilesFollow}"
+        Message = "NoteWritten {Action} note {NoteId}: text {TextLength} chars, {AttachmentCount} attachment(s), cost {HasCost}, filesFollow {FilesFollow}"
     )]
     private static partial void LogNoteWritten(
         ILogger logger,
         string action,
         string noteId,
         int textLength,
-        int linkCount,
         int attachmentCount,
         bool hasCost,
         bool filesFollow

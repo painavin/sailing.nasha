@@ -70,8 +70,8 @@ public sealed partial class LogbookApi
         ]);
     }
 
-    // File attachments are refused (400): they go through the upload routes;
-    // links are stored.
+    // Attachments are refused (400): they go through the attachment route,
+    // after the note exists.
     public async Task<Result<ProjectNoteResponse>> CreateNoteAsync(
         NashaPrincipal principal,
         CreateNoteCommand command,
@@ -117,17 +117,8 @@ public sealed partial class LogbookApi
         {
             return Error.Validation(
                 "attachments",
-                "Add a photo or a PDF with the note's upload route, after the note exists; links can be sent here."
+                "Add a file, a photo or a link with the note's attachment route, after the note exists."
             );
-        }
-
-        Result<IReadOnlyList<NoteAttachment>> links = NoteLinks.Build(
-            ToInputs(command.Request.Links),
-            otherAttachments: 0
-        );
-        if (links.IsFailure)
-        {
-            return links.Error;
         }
 
         DateTimeOffset now = timeProvider.GetUtcNow();
@@ -138,7 +129,7 @@ public sealed partial class LogbookApi
             command.Project.ProjectId,
             command.Request.Text ?? string.Empty,
             now,
-            links.Value,
+            [],
             RoleRules.Satisfies(roles, Role.Owner) ? Role.Owner : Role.Editor,
             new AuditStamp(actor, now, actor, now)
         )
@@ -168,7 +159,6 @@ public sealed partial class LogbookApi
             "create",
             note.Id,
             note.Text.Length,
-            links.Value.Count,
             note.Attachments.Count,
             note.Cost is not null,
             command.Request.FilesFollow
@@ -187,11 +177,7 @@ public sealed partial class LogbookApi
                 AuditActions.NoteCreate,
                 NoteTarget,
                 note.Id,
-                Present([
-                    "text",
-                    note.Cost is null ? null : "cost",
-                    links.Value.Count == 0 ? null : "links",
-                ])
+                Present(["text", note.Cost is null ? null : "cost"])
             )
             {
                 ParentId = note.ProjectId,
@@ -204,9 +190,8 @@ public sealed partial class LogbookApi
         );
     }
 
-    // Replaces the text, the cost and, when sent, the links; RecordedAt,
-    // AuthorRole, file attachments and Stamp.CreatedBy/CreatedAt come from the
-    // stored note.
+    // Replaces the text and the cost; RecordedAt, AuthorRole, attachments and
+    // Stamp.CreatedBy/CreatedAt come from the stored note.
     public async Task<Result<ProjectNoteResponse>> UpdateNoteAsync(
         NashaPrincipal principal,
         UpdateNoteCommand command,
@@ -268,31 +253,10 @@ public sealed partial class LogbookApi
             return money.Error;
         }
 
-        IReadOnlyList<NoteAttachment> kept = before.Attachments ?? [];
-        IReadOnlyList<NoteAttachment> attachments = kept;
-        if (command.Request.Links is not null)
-        {
-            List<NoteAttachment> files = kept.Where(attachment =>
-                    !NoteLinks.IsLink(attachment.Kind)
-                )
-                .ToList();
-            Result<IReadOnlyList<NoteAttachment>> links = NoteLinks.Build(
-                ToInputs(command.Request.Links),
-                files.Count
-            );
-            if (links.IsFailure)
-            {
-                return links.Error;
-            }
-
-            attachments = [.. files, .. links.Value];
-        }
-
         ProjectNote note = before with
         {
             Text = command.Request.Text ?? string.Empty,
             Cost = command.Request.Cost,
-            Attachments = attachments,
             Stamp = before.Stamp with { UpdatedBy = actor, UpdatedAt = now },
         };
         Result valid = LogbookRules.ValidateNote(note);
@@ -314,18 +278,13 @@ public sealed partial class LogbookApi
         IReadOnlyList<string> changed = Present([
             IfChanged("text", before.Text, note.Text),
             IfChanged("cost", before.Cost, note.Cost),
-            LinkUrls(kept)
-                .SequenceEqual(LinkUrls(attachments), StringComparer.Ordinal)
-                ? null
-                : "links",
         ]);
         LogNoteWritten(
             logger,
             "update",
             note.Id,
             note.Text.Length,
-            attachments.Count(attachment => NoteLinks.IsLink(attachment.Kind)),
-            attachments.Count,
+            note.Attachments.Count,
             note.Cost is not null,
             filesFollow: false
         );

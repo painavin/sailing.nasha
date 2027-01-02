@@ -309,6 +309,40 @@ public static class InventoryEndpoints
             .WithName("GetSpareAttachment");
 
         inventory
+            .MapPut(
+                InventoryRoutes.Attachment,
+                async (
+                    string vesselId,
+                    string spareId,
+                    string attachmentId,
+                    UpdateAttachmentRequest request,
+                    HttpContext http,
+                    PrincipalReader reader,
+                    InventoryMediaApi mediaApi,
+                    CancellationToken cancellationToken
+                ) =>
+                {
+                    NashaPrincipal principal = reader.Read(http.Request);
+                    return ToHttp(
+                        await mediaApi.UpdateAttachmentAsync(
+                            principal,
+                            new UpdateSpareAttachmentCommand(
+                                new SpareAttachmentRef(
+                                    vesselId,
+                                    spareId,
+                                    attachmentId
+                                ),
+                                request
+                            ),
+                            cancellationToken
+                        ),
+                        principal
+                    );
+                }
+            )
+            .WithName("UpdateSpareAttachment");
+
+        inventory
             .MapDelete(
                 InventoryRoutes.Attachment,
                 async (

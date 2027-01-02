@@ -412,7 +412,7 @@ export interface paths {
             cookie?: never;
         };
         get: operations["GetAttachmentReadLink"];
-        put?: never;
+        put: operations["UpdateAttachment"];
         post?: never;
         delete: operations["DeleteAttachment"];
         options?: never;
@@ -524,7 +524,7 @@ export interface paths {
             cookie?: never;
         };
         get: operations["GetSpareAttachment"];
-        put?: never;
+        put: operations["UpdateSpareAttachment"];
         post?: never;
         delete: operations["DeleteSpareAttachment"];
         options?: never;
@@ -1061,7 +1061,7 @@ export interface components {
         AttachmentReadResponse: {
             url: string;
             /** Format: date-time */
-            expiresAt: string;
+            expiresAt: null | string;
         };
         AuditEntryResponse: {
             entryId: string;
@@ -1128,7 +1128,6 @@ export interface components {
             paid?: null | number | string;
             /** Format: date-time */
             purchasedAt?: null | string;
-            links?: null | components["schemas"]["NoteLinkRequest"][];
         };
         DashboardMoneyResponse: {
             currency: string;
@@ -1357,10 +1356,6 @@ export interface components {
         };
         /** @enum {unknown} */
         NoteAttachmentStatus: "Pending" | "Ready";
-        NoteLinkRequest: {
-            url: string;
-            title: null | string;
-        };
         OwnerEndRequest: {
             ended: null | boolean;
         };
@@ -1555,7 +1550,6 @@ export interface components {
             attachments: null | components["schemas"]["NoteAttachmentRequest"][];
             /** Format: double */
             cost?: null | number | string;
-            links?: null | components["schemas"]["NoteLinkRequest"][];
             filesFollow?: boolean;
         };
         ProjectNoteResponse: {
@@ -1577,7 +1571,6 @@ export interface components {
             text: string;
             /** Format: double */
             cost?: null | number | string;
-            links?: null | components["schemas"]["NoteLinkRequest"][];
         };
         ProjectPaneResponse: {
             view: components["schemas"]["ProjectView"];
@@ -2079,6 +2072,10 @@ export interface components {
             type: string;
             coordinates: (number | string)[][];
         };
+        UpdateAttachmentRequest: {
+            caption?: null | string;
+            title?: null | string;
+        };
         UpdateSpareRequest: {
             name: string;
             category: string;
@@ -2094,21 +2091,26 @@ export interface components {
             paid?: null | number | string;
             /** Format: date-time */
             purchasedAt?: null | string;
-            links?: null | components["schemas"]["NoteLinkRequest"][];
         };
         UploadAttachmentRequest: {
             kind: components["schemas"]["NoteAttachmentKind"];
-            fileName: string;
-            contentType: string;
-            /** Format: int64 */
+            fileName?: null | string;
+            contentType?: null | string;
+            /**
+             * Format: int64
+             * @default 0
+             */
             sizeBytes: number | string;
+            /** @default false */
             isMoney: boolean;
             caption?: null | string;
             capture?: null | components["schemas"]["AttachmentCapture"];
+            url?: null | string;
+            title?: null | string;
         };
         UploadAttachmentResponse: {
             attachment: components["schemas"]["NoteAttachmentResponse"];
-            upload: components["schemas"]["UploadGrantResponse"];
+            upload: null | components["schemas"]["UploadGrantResponse"];
             noteEtag: string;
         };
         UploadGrantResponse: {
@@ -2125,7 +2127,7 @@ export interface components {
         };
         UploadSpareAttachmentResponse: {
             attachment: components["schemas"]["NoteAttachmentResponse"];
-            upload: components["schemas"]["UploadGrantResponse"];
+            upload: null | components["schemas"]["UploadGrantResponse"];
         };
         UseSpareRequest: {
             /** Format: int32 */
@@ -3777,6 +3779,62 @@ export interface operations {
             };
         };
     };
+    UpdateAttachment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vesselId: string;
+                projectId: string;
+                noteId: string;
+                attachmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAttachmentRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ProjectNoteResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
     DeleteAttachment: {
         parameters: {
             query?: never;
@@ -4339,6 +4397,70 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AttachmentReadResponse"];
+                };
+            };
+            /** @description Bad Request */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["HttpValidationProblemDetails"];
+                };
+            };
+            /** @description Unauthorized */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Not Found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+            /** @description Conflict */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/problem+json": components["schemas"]["ProblemDetails"];
+                };
+            };
+        };
+    };
+    UpdateSpareAttachment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                vesselId: string;
+                spareId: string;
+                attachmentId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateAttachmentRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SpareResponse"];
                 };
             };
             /** @description Bad Request */

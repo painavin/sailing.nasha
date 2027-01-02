@@ -265,15 +265,6 @@ public sealed class InventoryApi(
             return money.Error;
         }
 
-        Result<IReadOnlyList<NoteAttachment>> links = NoteLinks.Build(
-            LogbookApi.ToInputs(request.Links),
-            otherAttachments: 0
-        );
-        if (links.IsFailure)
-        {
-            return links.Error;
-        }
-
         DateTimeOffset now = timeProvider.GetUtcNow();
         string actor = Actor(principal);
         Spare spare = new(
@@ -295,7 +286,6 @@ public sealed class InventoryApi(
             Kind = request.Kind ?? SpareKind.Spare,
             Paid = request.Paid,
             PurchasedAt = request.PurchasedAt,
-            Attachments = links.Value,
         };
         Result valid = SpareRules.Validate(spare, Settings.EffectiveCategories);
         if (valid.IsFailure)
@@ -370,27 +360,6 @@ public sealed class InventoryApi(
             current =>
             {
                 before = current;
-                IReadOnlyList<NoteAttachment> attachments = current.Attachments;
-                if (request.Links is not null)
-                {
-                    List<NoteAttachment> files = current
-                        .Attachments.Where(attachment =>
-                            !NoteLinks.IsLink(attachment.Kind)
-                        )
-                        .ToList();
-                    Result<IReadOnlyList<NoteAttachment>> links =
-                        NoteLinks.Build(
-                            LogbookApi.ToInputs(request.Links),
-                            files.Count
-                        );
-                    if (links.IsFailure)
-                    {
-                        return links.Error;
-                    }
-
-                    attachments = [.. files, .. links.Value];
-                }
-
                 Spare next = current with
                 {
                     Kind = request.Kind ?? current.Kind,
@@ -402,7 +371,6 @@ public sealed class InventoryApi(
                         canEditMoney && !request.KeepPurchasedAt
                             ? request.PurchasedAt
                             : current.PurchasedAt,
-                    Attachments = attachments,
                     Name = request.Name?.Trim() ?? string.Empty,
                     Category = request.Category,
                     Minimum = request.Minimum,
@@ -635,7 +603,6 @@ public sealed class InventoryApi(
         Add(fields, "kind", request.Kind is not null);
         Add(fields, "paid", request.Paid is not null);
         Add(fields, "purchasedAt", request.PurchasedAt is not null);
-        Add(fields, "links", request.Links is { Count: > 0 });
         return fields;
     }
 
@@ -669,14 +636,8 @@ public sealed class InventoryApi(
         Add(fields, "kind", before.Kind != after.Kind);
         Add(fields, "paid", before.Paid != after.Paid);
         Add(fields, "purchasedAt", before.PurchasedAt != after.PurchasedAt);
-        Add(fields, "links", !LinksOf(before).SequenceEqual(LinksOf(after)));
         return fields;
     }
-
-    private static IEnumerable<NoteAttachment> LinksOf(Spare spare) =>
-        spare.Attachments.Where(attachment =>
-            NoteLinks.IsLink(attachment.Kind)
-        );
 
     private static void Add(List<string> fields, string name, bool changed)
     {

@@ -51,9 +51,10 @@ public static class InventoryRoutes
 
     public const string LimitParameter = "limit";
 
-    // An item's photos, PDFs and links, as a note's: POST asks for an upload
-    // slot (Editor, Owner), GET gives a read link (Crew and above; a receipt:
-    // Money readers), DELETE removes the file (Editor, Owner).
+    // An item's files, photos and links, as a note's: POST adds one (Editor,
+    // Owner), GET gives the address to read it (Crew and above; a receipt:
+    // Money readers), PUT changes a caption or a title and DELETE removes
+    // it (Editor, Owner).
     public const string Attachments =
         "vessels/{vesselId}/inventory/{spareId}/attachments";
 
@@ -185,9 +186,6 @@ public sealed record CreateSpareRequest(
     public decimal? Paid { get; init; }
 
     public DateTimeOffset? PurchasedAt { get; init; }
-
-    // Links only; files go through the upload routes.
-    public IReadOnlyList<NoteLinkRequest>? Links { get; init; }
 }
 
 // Edit: the descriptive fields only; never the count, the history or the
@@ -208,8 +206,7 @@ public sealed record UpdateSpareRequest(
 
     public bool Critical { get; init; }
 
-    // As on create. A list of links replaces the item's links (files stay);
-    // null leaves them as they were.
+    // As on create.
     public SpareKind? Kind { get; init; }
 
     public decimal? Paid { get; init; }
@@ -223,8 +220,6 @@ public sealed record UpdateSpareRequest(
 
     [JsonIgnore]
     public bool KeepPurchasedAt { get; init; }
-
-    public IReadOnlyList<NoteLinkRequest>? Links { get; init; }
 }
 
 // Delta is a non-zero whole number: the count changes by it, never below 0
@@ -236,17 +231,22 @@ public sealed record UseSpareRequest
     public bool? ToBuy { get; init; }
 }
 
-// The new Pending attachment and where to upload it (the note's upload answer
-// without an etag: an item has none).
+// The new attachment and, for a file, where to upload it (the note's answer
+// without an etag: an item has none); a link is Ready and Upload is null.
 public sealed record UploadSpareAttachmentResponse(
     NoteAttachmentResponse Attachment,
-    UploadGrantResponse Upload
+    UploadGrantResponse? Upload
 );
 
 public sealed record UploadSpareAttachmentCommand(
     string VesselId,
     string SpareId,
     UploadAttachmentRequest Request
+);
+
+public sealed record UpdateSpareAttachmentCommand(
+    SpareAttachmentRef Target,
+    UpdateAttachmentRequest Request
 );
 
 public sealed record SpareAttachmentRef(

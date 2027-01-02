@@ -733,7 +733,7 @@ public class LogbookHostFacts
             )
             .ToList();
 
-        Assert.Equal(30, logbook.Count);
+        Assert.Equal(32, logbook.Count);
         Assert.All(logbook, endpoint =>
             Assert.Equal(
                 LogbookApi.MaxRequestBytes,

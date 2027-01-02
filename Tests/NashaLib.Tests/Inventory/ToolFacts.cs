@@ -355,17 +355,13 @@ public class ToolFacts
                 Kind = SpareKind.Tool,
                 Paid = 40m,
                 PurchasedAt = F.Now,
-                Links =
-                [
-                    new NoteLinkRequest("https://example.com/m", "Manual"),
-                ],
             },
             default
         );
 
         Assert.Equal(SpareKind.Tool, result.Value.Kind);
         Assert.Equal(40m, result.Value.Paid);
-        Assert.Single(result.Value.Attachments);
+        Assert.Empty(result.Value.Attachments);
         AuditEntry entry = Assert.Single(fixture.Audit.Entries);
         Assert.Equal(
             [
@@ -376,7 +372,6 @@ public class ToolFacts
                 "kind",
                 "paid",
                 "purchasedAt",
-                "links",
             ],
             entry.ChangedFields
         );
@@ -422,7 +417,7 @@ public class ToolFacts
     }
 
     [Fact]
-    public async Task AnUpdateReplacesLinksKeepsFilesAndLeavesThemWhenNull()
+    public async Task AnUpdateNeverTouchesTheItemsAttachments()
     {
         NoteAttachment oldLink = new(
             "a-link",
@@ -458,25 +453,14 @@ public class ToolFacts
         );
         Assert.Equal(2, fixture.Store.Get("t-saw").Attachments.Count);
 
-        Result<SpareResponse> replaced = await fixture.Api.UpdateAsync(
-            LogbookApiFixture.Editor,
-            Vessel,
-            "t-saw",
-            keep with
-            {
-                Links = [new NoteLinkRequest("https://example.com/new", null)],
-            },
-            default
-        );
-
-        Assert.True(replaced.IsSuccess);
         IReadOnlyList<NoteAttachment> stored = fixture
             .Store.Get("t-saw")
             .Attachments;
-        Assert.Equal(["a-photo"], stored.Take(1).Select(a => a.Id));
-        Assert.Equal("https://example.com/new", stored.Last().Url);
-        Assert.Equal(2, stored.Count);
-        Assert.Contains("links", fixture.Audit.Entries.Last().ChangedFields);
+        Assert.Equal(["a-photo", "a-link"], stored.Select(a => a.Id));
+        Assert.DoesNotContain(
+            "links",
+            fixture.Audit.Entries.Last().ChangedFields
+        );
     }
 
     [Fact]

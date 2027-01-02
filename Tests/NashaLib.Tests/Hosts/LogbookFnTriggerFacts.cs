@@ -83,6 +83,7 @@ public class LogbookFnTriggerFacts
         ["RenewAttachmentUpload"] = new(true, null, null),
         ["CompleteAttachmentUpload"] = new(true, null, null),
         ["GetAttachmentReadLink"] = new(false, null, null),
+        ["UpdateAttachment"] = new(true, "attachmentUpdate", null),
         ["DeleteAttachment"] = new(true, null, null),
     };
 
@@ -132,6 +133,10 @@ public class LogbookFnTriggerFacts
                 _web
             ),
             "upload" => JsonSerializer.Serialize(F.UploadRequest(), _web),
+            "attachmentUpdate" => JsonSerializer.Serialize(
+                new UpdateAttachmentRequest { Caption = "Bow" },
+                _web
+            ),
             _ => throw new ArgumentOutOfRangeException(nameof(kind)),
         };
 

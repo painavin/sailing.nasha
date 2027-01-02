@@ -394,6 +394,11 @@ function AttachRow({ item, ...panel }: PanelProps & { item: AttachItem }) {
                 {errors.url}
               </p>
             )}
+            {item.removed && (
+              <span className="lb-att-meta">
+                Will be removed when you save the note.
+              </span>
+            )}
             {item.titleShown ? (
               <div className="lb-field">
                 <label htmlFor={titleId}>Title, optional</label>

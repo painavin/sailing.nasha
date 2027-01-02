@@ -46,10 +46,10 @@ public sealed class McpLogbookWriteTools(LogbookApi logbookApi)
         Description(
             "WRITES: adds a note to a logbook project or job and returns "
                 + "it as JSON. text is the note; cost (Editor and Owner "
-                + "only, as the site) and links are optional. Files and "
-                + "photos go through create_attachment_upload; "
-                + "filesFollow true says they come next, so text may "
-                + "be blank. Repeating the call adds another note. vesselId "
+                + "only, as the site) is optional. Files, photos and "
+                + "links go through create_attachment, after the note "
+                + "exists; filesFollow true says they come next, so text "
+                + "may be blank. Repeating the call adds another note. vesselId "
                 + "defaults to 'nasha'."
         )
     ]
@@ -59,7 +59,6 @@ public sealed class McpLogbookWriteTools(LogbookApi logbookApi)
         string projectId,
         string text,
         decimal? cost = null,
-        IReadOnlyList<NoteLinkRequest>? links = null,
         bool filesFollow = false,
         string? vesselId = null
     ) =>
@@ -72,7 +71,6 @@ public sealed class McpLogbookWriteTools(LogbookApi logbookApi)
                         new ProjectNoteRequest(text, null)
                         {
                             Cost = cost,
-                            Links = links,
                             FilesFollow = filesFollow,
                         }
                     ),
@@ -255,13 +253,13 @@ public sealed class McpLogbookWriteTools(LogbookApi logbookApi)
         ),
         McpToolAccess(McpToolAreas.Connector, Role.Editor),
         Description(
-            "WRITES: replaces a note's text, cost and links and returns "
+            "WRITES: replaces a note's text and cost and returns "
                 + "it as JSON; the last write wins. ifMatch is the etag "
                 + "read with the note (list_project_notes); a stale one "
-                + "is refused. A null cost clears it; null links leave "
-                + "the links alone, but a links list REPLACES all the stored "
-                + "links (each kept link gets a new id): to remove one "
-                + "link use delete_attachment. vesselId defaults to 'nasha'."
+                + "is refused. A null cost clears it. The note's files, "
+                + "photos and links are never touched: use "
+                + "create_attachment and delete_attachment. vesselId "
+                + "defaults to 'nasha'."
         )
     ]
     public Task<CallToolResult> UpdateNote(
@@ -272,7 +270,6 @@ public sealed class McpLogbookWriteTools(LogbookApi logbookApi)
         string text,
         string ifMatch,
         decimal? cost = null,
-        IReadOnlyList<NoteLinkRequest>? links = null,
         string? vesselId = null
     ) =>
         McpToolCalls.AsCallerAsync(context, async principal =>
@@ -285,11 +282,7 @@ public sealed class McpLogbookWriteTools(LogbookApi logbookApi)
                             projectId,
                             noteId
                         ),
-                        new ProjectNoteUpdateRequest(text)
-                        {
-                            Cost = cost,
-                            Links = links,
-                        },
+                        new ProjectNoteUpdateRequest(text) { Cost = cost },
                         ifMatch
                     ),
                     cancellationToken

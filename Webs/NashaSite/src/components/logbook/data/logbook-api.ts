@@ -37,7 +37,6 @@ export type Task = Schemas['ProjectTaskResponse'];
 export type TaskRequest = Schemas['ProjectTaskRequest'];
 export type Note = Schemas['ProjectNoteResponse'];
 export type Attachment = Schemas['NoteAttachmentResponse'];
-export type NoteLinkBody = Schemas['NoteLinkRequest'];
 export type ProjectStatus = Schemas['ProjectStatus'];
 export type ProjectPriority = Schemas['ProjectPriority'];
 export type TaskStatus = Schemas['ProjectTaskStatus'];
@@ -511,13 +510,12 @@ export function createLogbookApi(
         }),
       ),
 
-    // A new note is text, an optional cost and links; its photos and PDFs go up
-    // afterwards (requestUpload, logbook section 2).
+    // A new note is text and an optional cost; its files, photos and links are
+    // added afterwards (requestUpload, logbook section 2).
     createNote: (
       projectId: string,
       text: string,
       cost: number | null = null,
-      links: NoteLinkBody[] = [],
       filesFollow = false,
     ) =>
       written(() =>
@@ -527,7 +525,6 @@ export function createLogbookApi(
             body: {
               text,
               attachments: null,
-              links,
               ...(cost === null ? {} : { cost }),
               ...(filesFollow ? { filesFollow } : {}),
             },
@@ -535,15 +532,14 @@ export function createLogbookApi(
         ),
       ),
 
-    // An edit changes the text, the cost (no cost clears it, logbook section 5)
-    // and the links (the whole list; omitted leaves them).
+    // An edit changes the text and the cost (no cost clears it, logbook
+    // section 5); the attachments are never touched.
     updateNote: (
       projectId: string,
       noteId: string,
       etag: string,
       text: string,
       cost?: number | null,
-      links?: NoteLinkBody[],
     ) =>
       written(() =>
         settle(() =>
@@ -557,15 +553,14 @@ export function createLogbookApi(
               body: {
                 text,
                 ...(cost === undefined ? {} : { cost }),
-                ...(links === undefined ? {} : { links }),
               },
             },
           ),
         ),
       ),
 
-    // Photos and PDFs: ask for a slot, renew its link, say the file is
-    // uploaded, read it, remove it. A note's files are added after the note
+    // Files, photos and links: add one (a file asks for a slot), renew a
+    // slot's address, say the file is uploaded, read it, remove it. A note's files are added after the note
     // exists; these change the note, so each drops what the page remembered.
     requestUpload: (
       projectId: string,

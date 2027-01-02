@@ -18,11 +18,11 @@ import {
   attachReducer,
   countOf,
   existingItems,
-  filesToRemove,
-  filesToUpload,
+  attachmentsToRemove,
+  attachmentsToSend,
   isPreparing,
   linkItem,
-  linksBody,
+  linkRequestOf,
   pdfItem,
   photoItem,
   runUploads,
@@ -72,7 +72,7 @@ describe('the list', () => {
     expect(countOf(items)).toBe(3);
   });
 
-  it('removes a new item at once, and only marks a file the note already has', () => {
+  it('removes a new item at once, and only marks a file or link the note already has', () => {
     const [stored, link] = existingItems([
       attachment({ id: 'a1' }),
       attachment({
@@ -88,16 +88,18 @@ describe('the list', () => {
     expect(items).toHaveLength(2);
     items = attachReducer(items, { type: 'remove', key: stored.key });
     expect(items).toHaveLength(2);
-    expect(filesToRemove(items).map((item) => item.existing?.id)).toEqual([
-      'a1',
-    ]);
+    expect(attachmentsToRemove(items).map((item) => item.existing?.id)).toEqual(
+      ['a1'],
+    );
     expect(countOf(items)).toBe(1);
     items = attachReducer(items, { type: 'restore', key: stored.key });
-    expect(filesToRemove(items)).toEqual([]);
-    // A link on the list is just taken off it: the list is what the note's
-    // links become.
+    expect(attachmentsToRemove(items)).toEqual([]);
+    // A link the note already has is marked like a file, and removed by id.
     items = attachReducer(items, { type: 'remove', key: link.key });
-    expect(linksBody(items)).toEqual([]);
+    expect(attachmentsToRemove(items).map((item) => item.existing?.id)).toEqual(
+      ['l1'],
+    );
+    expect(countOf(items)).toBe(1);
   });
 });
 
@@ -152,16 +154,18 @@ describe('saving', () => {
     ).toBeNull();
   });
 
-  it('sends links as the note’s whole list, with an empty title as null', () => {
-    const items = [
-      linkItem(' https://example.com ', '  '),
-      linkItem('https://a.b', ' T '),
-      pdf(),
-    ];
-    expect(linksBody(items)).toEqual([
-      { url: 'https://example.com', title: null },
-      { url: 'https://a.b', title: 'T' },
-    ]);
+  it('asks for a link as one add with an address and a title, and no file fields', () => {
+    expect(linkRequestOf(linkItem(' https://example.com ', '  '))).toEqual({
+      kind: 'Link',
+      sizeBytes: 0,
+      isMoney: false,
+      url: 'https://example.com',
+      title: null,
+    });
+    expect(linkRequestOf(linkItem('https://a.b', ' T '))).toMatchObject({
+      url: 'https://a.b',
+      title: 'T',
+    });
   });
 
   it('checks each link by its key', () => {
@@ -224,7 +228,7 @@ describe('saving', () => {
     expect(uploadRequestOf({ ...photo, caption: '   ' }).caption).toBeNull();
   });
 
-  it('uploads what is new or failed, and nothing that is already on the note', () => {
+  it('sends what is new or failed, links too, and nothing that is already on the note', () => {
     const [stored] = existingItems([attachment({})]) as [AttachItem];
     const failed: AttachItem = { ...pdf('b.pdf'), phase: 'failed' };
     const done: AttachItem = { ...pdf('c.pdf'), phase: 'uploaded' };
@@ -235,9 +239,15 @@ describe('saving', () => {
       done,
       linkItem('https://example.com'),
     ];
-    expect(filesToUpload(items).map((item) => item.fileName)).toEqual([
+    expect(attachmentsToSend(items).map((item) => item.fileName)).toEqual([
       'a.pdf',
       'b.pdf',
+      '',
+    ]);
+    expect(attachmentsToSend(items).map((item) => item.kind)).toEqual([
+      'pdf',
+      'pdf',
+      'link',
     ]);
   });
 });

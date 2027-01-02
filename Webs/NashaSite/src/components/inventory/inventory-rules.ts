@@ -23,7 +23,6 @@ import type {
   CreateSpareBody,
   InventoryView,
   KindFilter,
-  LinkBody,
   Spare,
   SpareChange,
   SpareKind,
@@ -248,8 +247,6 @@ export interface BodyOptions {
   timeZone: string;
   // Only Money readers send a price; everyone else leaves it as stored.
   canSeeMoney: boolean;
-  // The item's links, the whole list (see attach.ts linksBody).
-  links?: LinkBody[];
 }
 
 export function updateBodyFrom(
@@ -272,7 +269,6 @@ export function updateBodyFrom(
     minimum: owned ? 0 : (wholeCount(form.minimum) ?? 0),
     critical: owned ? false : form.critical,
     ...(money ? { paid, purchasedAt } : {}),
-    ...(options.links === undefined ? {} : { links: options.links }),
     ...(location === undefined ? {} : { location }),
     ...(partNumber === undefined ? {} : { partNumber }),
     ...(fits === undefined ? {} : { fits }),

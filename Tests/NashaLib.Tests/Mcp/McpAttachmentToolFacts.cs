@@ -162,7 +162,7 @@ public class McpAttachmentToolFacts
 
         JsonNode answer = JsonOf(
             await client.CallToolAsync(
-                "create_attachment_upload",
+                "create_attachment",
                 RequestOf(projectId, noteId)
             )
         );
@@ -188,7 +188,7 @@ public class McpAttachmentToolFacts
     }
 
     [Fact]
-    public async Task IsMoneyIsARequiredArgument()
+    public async Task AFileWithoutIsMoneyIsRefused()
     {
         await using McpTestHost server = await McpTestHost.StartAsync("web");
         await using McpClient client = await ConnectAsync(server, "editor");
@@ -196,20 +196,8 @@ public class McpAttachmentToolFacts
         Dictionary<string, object?> request = RequestOf(projectId, noteId);
         request.Remove("isMoney");
 
-        Assert.Contains(
-            "isMoney",
-            Assert
-                .Single(await client.ListToolsAsync(), tool =>
-                    tool.Name == "create_attachment_upload"
-                )
-                .ProtocolTool.InputSchema.GetProperty("required")
-                .ToString(),
-            StringComparison.Ordinal
-        );
         await Assert.ThrowsAnyAsync<Exception>(async () =>
-            JsonOf(
-                await client.CallToolAsync("create_attachment_upload", request)
-            )
+            JsonOf(await client.CallToolAsync("create_attachment", request))
         );
         Assert.Empty(
             Assert.Single(await NotesAsync(server, projectId)).Attachments
@@ -226,7 +214,7 @@ public class McpAttachmentToolFacts
         request["isMoney"] = true;
 
         JsonNode answer = JsonOf(
-            await client.CallToolAsync("create_attachment_upload", request)
+            await client.CallToolAsync("create_attachment", request)
         );
 
         Assert.True(answer["attachment"]!["isMoney"]!.GetValue<bool>());
@@ -257,7 +245,7 @@ public class McpAttachmentToolFacts
         // The tool's role gate hides the tool below Editor; the API's own
         // Money check (400) is the same Editor and Owner rule.
         await Assert.ThrowsAsync<McpProtocolException>(async () =>
-            await crew.CallToolAsync("create_attachment_upload", request)
+            await crew.CallToolAsync("create_attachment", request)
         );
         Assert.Empty(
             Assert.Single(await NotesAsync(server, projectId)).Attachments
@@ -280,7 +268,7 @@ public class McpAttachmentToolFacts
             ["longitude"] = -80.25,
         };
 
-        JsonOf(await client.CallToolAsync("create_attachment_upload", request));
+        JsonOf(await client.CallToolAsync("create_attachment", request));
 
         NoteAttachmentResponse stored = Assert.Single(
             Assert.Single(await NotesAsync(server, projectId)).Attachments
@@ -320,7 +308,7 @@ public class McpAttachmentToolFacts
         };
 
         CallToolResult refused = await client.CallToolAsync(
-            "create_attachment_upload",
+            "create_attachment",
             request
         );
 
@@ -340,7 +328,7 @@ public class McpAttachmentToolFacts
         (string projectId, string noteId) = await SeedNoteAsync(client);
         JsonNode answer = JsonOf(
             await client.CallToolAsync(
-                "create_attachment_upload",
+                "create_attachment",
                 RequestOf(projectId, noteId)
             )
         );
@@ -394,7 +382,7 @@ public class McpAttachmentToolFacts
         (string projectId, string noteId) = await SeedNoteAsync(client);
         JsonNode answer = JsonOf(
             await client.CallToolAsync(
-                "create_attachment_upload",
+                "create_attachment",
                 RequestOf(projectId, noteId)
             )
         );
@@ -434,19 +422,19 @@ public class McpAttachmentToolFacts
         (string projectId, string noteId) = await SeedNoteAsync(client);
 
         CallToolResult wrongType = await client.CallToolAsync(
-            "create_attachment_upload",
+            "create_attachment",
             RequestOf(projectId, noteId, contentType: "image/png")
         );
         CallToolResult tooBig = await client.CallToolAsync(
-            "create_attachment_upload",
+            "create_attachment",
             RequestOf(projectId, noteId, size: 100_000_000_000)
         );
         CallToolResult wrongDocument = await client.CallToolAsync(
-            "create_attachment_upload",
+            "create_attachment",
             RequestOf(projectId, noteId, "Document", "image/jpeg")
         );
         CallToolResult noNote = await client.CallToolAsync(
-            "create_attachment_upload",
+            "create_attachment",
             RequestOf(projectId, "no-such-note")
         );
         CallToolResult noAttachment = await client.CallToolAsync(
@@ -479,7 +467,7 @@ public class McpAttachmentToolFacts
 
         JsonNode answer = JsonOf(
             await client.CallToolAsync(
-                "create_attachment_upload",
+                "create_attachment",
                 RequestOf(
                     projectId,
                     noteId,
@@ -517,7 +505,7 @@ public class McpAttachmentToolFacts
         Assert.Equal(
             [
                 "complete_attachment_upload",
-                "create_attachment_upload",
+                "create_attachment",
                 "delete_attachment",
                 "get_attachment_download",
             ],
@@ -542,7 +530,7 @@ public class McpAttachmentToolFacts
             server.Services.GetRequiredService<ILocalMediaEndpoint>();
         JsonNode answer = JsonOf(
             await client.CallToolAsync(
-                "create_attachment_upload",
+                "create_attachment",
                 RequestOf(projectId, noteId, size: bytes.Length)
             )
         );
@@ -648,7 +636,7 @@ public class McpAttachmentToolFacts
         // Pending: uploaded request only.
         JsonNode pending = JsonOf(
             await editor.CallToolAsync(
-                "create_attachment_upload",
+                "create_attachment",
                 RequestOf(projectId, noteId)
             )
         );
@@ -675,7 +663,7 @@ public class McpAttachmentToolFacts
                 default
             );
         Assert.True(receipt.IsSuccess, receipt.ToString());
-        string receiptUrl = receipt.Value.Upload.Url;
+        string receiptUrl = receipt.Value.Upload!.Url;
         Result put = await media.PutAsync(
             BlobOf(receiptUrl),
             QueryOf(receiptUrl),

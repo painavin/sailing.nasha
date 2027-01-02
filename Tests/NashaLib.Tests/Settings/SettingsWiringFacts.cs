@@ -671,7 +671,7 @@ public sealed class SettingsWiringFacts
                 )
             )
                 .Value
-                .Upload
+                .Upload!
                 .BlockSizeBytes
         );
 
@@ -693,7 +693,7 @@ public sealed class SettingsWiringFacts
                 )
             )
                 .Value
-                .Upload
+                .Upload!
                 .BlockSizeBytes
         );
     }

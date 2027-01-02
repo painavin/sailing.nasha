@@ -252,7 +252,7 @@ public class InventoryHostFacts
             )
             .ToList();
 
-        Assert.Equal(10, inventory.Count);
+        Assert.Equal(11, inventory.Count);
         Assert.All(inventory, endpoint =>
             Assert.Equal(
                 LogbookApi.MaxRequestBytes,

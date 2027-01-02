@@ -141,21 +141,21 @@ public class LogbookMediaFacts
         Assert.Equal(NoteAttachmentStatus.Pending, requested.Attachment.Status);
         Assert.Equal("New winch", requested.Attachment.Caption);
         Assert.Equal(_capture, requested.Attachment.Capture);
-        Assert.Equal("PUT", requested.Upload.Method);
-        Assert.Equal("BlockBlob", requested.Upload.Headers["x-ms-blob-type"]);
+        Assert.Equal("PUT", requested.Upload!.Method);
+        Assert.Equal("BlockBlob", requested.Upload!.Headers["x-ms-blob-type"]);
         Assert.Equal(
             F.Now.AddMinutes(fixture.MediaSettings.UploadUrlMinutes),
-            requested.Upload.ExpiresAt
+            requested.Upload!.ExpiresAt
         );
-        Assert.False(requested.Upload.BlockUpload);
+        Assert.False(requested.Upload!.BlockUpload);
         Assert.Equal(
             fixture.MediaSettings.BlockSizeBytes,
-            requested.Upload.BlockSizeBytes
+            requested.Upload!.BlockSizeBytes
         );
 
         await UploadAsync(
             fixture,
-            requested.Upload,
+            requested.Upload!,
             F.FileBytes(MediaFiles.JpegType, 900)
         );
         Result<ProjectNoteResponse> completed =
@@ -238,7 +238,7 @@ public class LogbookMediaFacts
         );
         await UploadAsync(
             fixture,
-            webp.Upload,
+            webp.Upload!,
             F.FileBytes(MediaFiles.WebpType, 500)
         );
         UploadAttachmentResponse pdf = await RequestAsync(
@@ -254,7 +254,7 @@ public class LogbookMediaFacts
         );
         await UploadAsync(
             fixture,
-            pdf.Upload,
+            pdf.Upload!,
             F.FileBytes(MediaFiles.PdfType, 20_000_000)
         );
 
@@ -296,7 +296,7 @@ public class LogbookMediaFacts
             )
         );
 
-        string blob = BlobOf(requested.Upload.Url);
+        string blob = BlobOf(requested.Upload!.Url);
         Assert.Equal(
             NoteMedia.BlobName(
                 Vessels.Nasha,
@@ -305,7 +305,7 @@ public class LogbookMediaFacts
             ),
             blob
         );
-        Assert.Equal("w", QueryOf(requested.Upload.Url)("sp"));
+        Assert.Equal("w", QueryOf(requested.Upload!.Url)("sp"));
 
         string elsewhere = NoteMedia.BlobName(
             Vessels.Nasha,
@@ -314,7 +314,7 @@ public class LogbookMediaFacts
         );
         Result refused = await fixture.Media.PutAsync(
             elsewhere,
-            QueryOf(requested.Upload.Url),
+            QueryOf(requested.Upload!.Url),
             new MemoryStream([1]),
             None
         );
@@ -336,8 +336,8 @@ public class LogbookMediaFacts
 
         Result<LocalMediaFile> readWithUploadLink =
             await fixture.Media.GetAsync(
-                BlobOf(requested.Upload.Url),
-                QueryOf(requested.Upload.Url),
+                BlobOf(requested.Upload!.Url),
+                QueryOf(requested.Upload!.Url),
                 None
             );
         Result writeWithReadLink = await fixture.Media.PutAsync(
@@ -652,7 +652,7 @@ public class LogbookMediaFacts
             );
         await UploadAsync(
             fixture,
-            requested.Upload,
+            requested.Upload!,
             F.FileBytes(MediaFiles.JpegType, 1000)
         );
         Result<ProjectNoteResponse> later =
@@ -674,7 +674,7 @@ public class LogbookMediaFacts
         UploadAttachmentResponse requested = await RequestAsync(fixture, seed);
         await UploadAsync(
             fixture,
-            requested.Upload,
+            requested.Upload!,
             F.FileBytes(MediaFiles.JpegType, 1000)
         );
 
@@ -709,7 +709,7 @@ public class LogbookMediaFacts
         );
         await UploadAsync(
             fixture,
-            requested.Upload,
+            requested.Upload!,
             F.FileBytes(MediaFiles.JpegType, 1001)
         );
 
@@ -735,7 +735,7 @@ public class LogbookMediaFacts
         );
         await UploadAsync(
             fixture,
-            requested.Upload,
+            requested.Upload!,
             [0x89, 0x50, 0x4E, 0x47, .. new byte[60]]
         );
 
@@ -767,7 +767,7 @@ public class LogbookMediaFacts
         );
         await UploadAsync(
             fixture,
-            requested.Upload,
+            requested.Upload!,
             F.FileBytes(MediaFiles.JpegType, 64)
         );
 
@@ -824,10 +824,10 @@ public class LogbookMediaFacts
         F fixture = new();
         LogbookSeed seed = await fixture.SeedAsync();
         UploadAttachmentResponse requested = await RequestAsync(fixture, seed);
-        fixture.Clock.Now = requested.Upload.ExpiresAt.AddMinutes(1);
+        fixture.Clock.Now = requested.Upload!.ExpiresAt.AddMinutes(1);
         Result expired = await fixture.Media.PutAsync(
-            BlobOf(requested.Upload.Url),
-            QueryOf(requested.Upload.Url),
+            BlobOf(requested.Upload!.Url),
+            QueryOf(requested.Upload!.Url),
             new MemoryStream([1]),
             None
         );
@@ -840,7 +840,7 @@ public class LogbookMediaFacts
             );
         await UploadAsync(
             fixture,
-            renewed.Value.Upload,
+            renewed.Value.Upload!,
             F.FileBytes(MediaFiles.JpegType, 1000)
         );
         await fixture.Api.CompleteUploadAsync(
@@ -860,7 +860,7 @@ public class LogbookMediaFacts
             fixture.Clock.Now.AddMinutes(
                 fixture.MediaSettings.UploadUrlMinutes
             ),
-            renewed.Value.Upload.ExpiresAt
+            renewed.Value.Upload!.ExpiresAt
         );
         Assert.Equal(ErrorKind.Conflict, afterwards.Error?.Kind);
     }
@@ -1129,7 +1129,7 @@ public class LogbookMediaFacts
         );
         await UploadAsync(
             fixture,
-            requested.Upload,
+            requested.Upload!,
             F.FileBytes(MediaFiles.JpegType, 1000)
         );
         await fixture.Api.CompleteUploadAsync(

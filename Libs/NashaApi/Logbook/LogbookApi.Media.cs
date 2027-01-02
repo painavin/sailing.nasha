@@ -12,8 +12,9 @@
  *
  * Abstract
  *
- *      Photos and PDFs on project notes: ask for an upload slot, complete it
- *      after the browser's upload, read and delete. The browser talks to blob
+ *      Files, photos and links on project notes: add one (a file asks for an
+ *      upload slot and is completed after the browser's upload), read, change
+ *      its caption or title, and delete. The browser talks to blob
  *      storage directly through links this API hands out after its role checks;
  *      the server names the blob, never the caller. Capture data (where and
  *      when a photo was taken) is Owner and Editor only.
@@ -72,6 +73,23 @@ public sealed partial class LogbookApi
         }
 
         IReadOnlySet<Role> roles = access.Value;
+        if (LinkAttachments.IsLinkRequest(request))
+        {
+            return await AddLinkAsync(
+                principal,
+                target,
+                request,
+                roles,
+                cancellationToken
+            );
+        }
+
+        Result notFile = LinkAttachments.CheckFile(request);
+        if (notFile.IsFailure)
+        {
+            return notFile.Error;
+        }
+
         Result money = LogbookRules.CheckMoneyEdit(request.IsMoney, roles);
         if (money.IsFailure)
         {
@@ -112,7 +130,7 @@ public sealed partial class LogbookApi
             LogbookIds.NewId(),
             request.Kind,
             request.FileName!.Trim(),
-            request.ContentType.ToLowerInvariant(),
+            request.ContentType!.ToLowerInvariant(),
             request.SizeBytes,
             request.IsMoney,
             NoteAttachmentStatus.Pending
@@ -176,6 +194,125 @@ public sealed partial class LogbookApi
             ToResponse(attachment, roles),
             ToResponse(grant, attachment),
             stored.ETag
+        );
+    }
+
+    // A link is stored Ready at once, with an id made once for its life.
+    private async Task<Result<UploadAttachmentResponse>> AddLinkAsync(
+        NashaPrincipal principal,
+        NoteRef target,
+        UploadAttachmentRequest request,
+        IReadOnlySet<Role> roles,
+        CancellationToken cancellationToken
+    )
+    {
+        Result<NoteAttachment> built = LinkAttachments.Build(request);
+        if (built.IsFailure)
+        {
+            return built.Error;
+        }
+
+        NoteAttachment link = built.Value;
+        Result<Versioned<ProjectNote>> added = await MutateNoteAsync(
+            target,
+            note => WithAttachments(note, [.. note.Attachments ?? [], link]),
+            cancellationToken
+        );
+        if (added.IsFailure)
+        {
+            return added.Error;
+        }
+
+        Versioned<ProjectNote> stored = added.Value;
+        LogLinkAdded(
+            logger,
+            link.Id,
+            stored.Value.Id,
+            link.Kind,
+            stored.Value.Attachments.Count
+        );
+        await AppendAuditAsync(
+            new AuditEntry(
+                timeProvider.GetUtcNow(),
+                Actor(principal),
+                target.VesselId,
+                AuditActions.NoteAttachmentAdd,
+                NoteTarget,
+                stored.Value.Id,
+                Present(["attachments", link.Title is null ? null : "title"])
+            )
+            {
+                ParentId = target.ProjectId,
+            }
+        );
+        return new UploadAttachmentResponse(
+            ToResponse(link, roles),
+            null,
+            stored.ETag
+        );
+    }
+
+    // A file's caption or a link's title; nothing else about it changes.
+    public async Task<Result<ProjectNoteResponse>> UpdateAttachmentAsync(
+        NashaPrincipal principal,
+        UpdateAttachmentCommand command,
+        CancellationToken cancellationToken
+    )
+    {
+        ArgumentNullException.ThrowIfNull(command);
+
+        AttachmentRef target = command.Target;
+        Result<IReadOnlySet<Role>> access = AuthorizeIds(
+            principal,
+            target.VesselId,
+            [target.ProjectId, target.NoteId, target.AttachmentId]
+        );
+        if (access.IsFailure)
+        {
+            return access.Error;
+        }
+
+        if (command.Request is not { } request)
+        {
+            return MissingBody();
+        }
+
+        IReadOnlySet<Role> roles = access.Value;
+        Result<Versioned<ProjectNote>> changed = await MutateNoteAsync(
+            target.Note,
+            note =>
+                ReplaceFile(
+                    note,
+                    target.AttachmentId,
+                    roles,
+                    current => LinkAttachments.ApplyText(current, request),
+                    allowLink: true
+                ),
+            cancellationToken
+        );
+        if (changed.IsFailure)
+        {
+            return changed.Error;
+        }
+
+        await AppendAuditAsync(
+            new AuditEntry(
+                timeProvider.GetUtcNow(),
+                Actor(principal),
+                target.VesselId,
+                AuditActions.NoteAttachmentUpdate,
+                NoteTarget,
+                target.NoteId,
+                ["attachments"]
+            )
+            {
+                ParentId = target.ProjectId,
+            }
+        );
+        return ToResponse(
+            changed.Value,
+            roles,
+            await PeopleAsync(cancellationToken)
         );
     }
 
@@ -407,8 +544,8 @@ public sealed partial class LogbookApi
         );
     }
 
-    // After the area and Money checks; a Pending file, a link or a receipt the
-    // caller can't read is a plain 404.
+    // After the area and Money checks; a Pending file or a receipt the caller
+    // can't read is a plain 404; a link answers with its own address.
     public async Task<Result<AttachmentReadResponse>> GetAttachmentReadAsync(
         NashaPrincipal principal,
         AttachmentRef target,
@@ -429,13 +566,23 @@ public sealed partial class LogbookApi
         }
 
         Result<(Versioned<ProjectNote> Note, NoteAttachment File)> found =
-            await FindFileAsync(target, access.Value, cancellationToken);
+            await FindFileAsync(
+                target,
+                access.Value,
+                cancellationToken,
+                allowLink: true
+            );
         if (found.IsFailure)
         {
             return found.Error;
         }
 
         (Versioned<ProjectNote>? stored, NoteAttachment? file) = found.Value;
+        if (NoteLinks.IsLink(file.Kind))
+        {
+            return new AttachmentReadResponse(file.Url!, null);
+        }
+
         if (file.Status != NoteAttachmentStatus.Ready)
         {
             return AttachmentNotFound();
@@ -587,7 +734,7 @@ public sealed partial class LogbookApi
             );
 
     // One of the note's files, among those this caller may see (a receipt is
-    // Money-area); links have no file to find.
+    // Money-area); a link only when allowLink is set.
     private async Task<
         Result<(Versioned<ProjectNote> Note, NoteAttachment File)>
     > FindFileAsync(
@@ -770,14 +917,15 @@ public sealed partial class LogbookApi
         ProjectNote note,
         string attachmentId,
         IReadOnlySet<Role> roles,
-        Func<NoteAttachment, Result<NoteAttachment>> change
+        Func<NoteAttachment, Result<NoteAttachment>> change,
+        bool allowLink = false
     )
     {
         NoteAttachment? current = LogbookRules
             .VisibleAttachments(note, roles)
             .FirstOrDefault(attachment =>
                 attachment.Id == attachmentId
-                && !NoteLinks.IsLink(attachment.Kind)
+                && (allowLink || !NoteLinks.IsLink(attachment.Kind))
             );
         if (current is null)
         {
@@ -868,6 +1016,18 @@ public sealed partial class LogbookApi
         long sizeBytes,
         int blockCount,
         bool isMoney,
+        int noteAttachmentCount
+    );
+
+    [LoggerMessage(
+        Level = LogLevel.Information,
+        Message = "LinkAdded attachment {AttachmentId} on note {NoteId}: kind {Kind}, {NoteAttachmentCount} attachment(s) on the note"
+    )]
+    private static partial void LogLinkAdded(
+        ILogger logger,
+        string attachmentId,
+        string noteId,
+        NoteAttachmentKind kind,
         int noteAttachmentCount
     );
 

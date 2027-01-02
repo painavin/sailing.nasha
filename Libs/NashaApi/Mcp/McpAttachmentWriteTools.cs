@@ -10,8 +10,8 @@
  *
  * Abstract
  *
- *      Photo and PDF uploads to a logbook note or item, and their deletion: each tool forwards to the
- *      LogbookApi method its route calls, as the caller. The file itself
+ *      Adding a file, photo or link to a logbook note or item, completing a
+ *      file, and deleting any: each tool forwards to the LogbookApi method its route calls, as the caller. A file itself
  *      goes straight to the write-only address the first tool returns.
  *
  * Author
@@ -39,53 +39,59 @@ public sealed class McpAttachmentWriteTools(
 {
     [
         McpServerTool(
-            Name = "create_attachment_upload",
+            Name = "create_attachment",
             ReadOnly = false,
             Destructive = false,
             Idempotent = false
         ),
         McpToolAccess(McpToolAreas.Connector, Role.Editor),
         Description(
-            "WRITES: adds a pending photo or PDF to a logbook note "
-                + "(projectId and noteId) or to an inventory item "
-                + "(spareId), exactly one of the two, and returns it with a short-lived, write-only address for "
-                + "ONE file (url, method, headers, expiresAt). PUT the "
-                + "file to that address yourself, with that method and "
-                + "those headers (for example curl -T), then call "
-                + "complete_attachment_upload. kind is Photo (JPEG or "
-                + "WebP, at most the site's Largest photo setting, 1 MB "
-                + "unless the Owner changed it; a larger photo is "
-                + "refused and the refusal names the current limit; "
-                + "nothing shrinks or re-encodes it, so shrink it first, "
-                + "for example sips -Z 2048 on a Mac) or Document (PDF "
-                + "only). "
-                + "sizeBytes must be the exact size. You must state isMoney on "
-                + "every call: true for receipts, invoices and quotes "
-                + "(Money area; only Money editors may, otherwise the "
-                + "site refuses), false for everything else (Logbook "
-                + "area, visible to everyone who can read the logbook). "
-                + "Optional capture (capturedAt UTC, latitude -90 to 90, "
-                + "longitude -180 to 180; both coordinates or neither) is "
-                + "when and where the photo was taken, kept for Editor "
-                + "and Owner only. Upload one file at a "
-                + "time per note. No video: put YouTube links in a "
-                + "note's links. Repeating the call adds another pending "
-                + "file. vesselId defaults to 'nasha'."
+            "WRITES: adds ONE attachment, a file, a photo or a link, to a "
+                + "logbook note (projectId and noteId) or to an inventory "
+                + "item (spareId), exactly one of the two. kind is Photo, "
+                + "Document or Link. A LINK (kind Link; a YouTube address "
+                + "is recognised): give url (https only) and an optional "
+                + "title, and nothing else; it is stored Ready at once and "
+                + "the note or item is returned as JSON. A FILE (Photo or "
+                + "Document): returns it Pending with a short-lived, "
+                + "write-only address for ONE file (url, method, headers, "
+                + "expiresAt); PUT the file to that address yourself, with "
+                + "that method and those headers (for example curl -T), "
+                + "then call complete_attachment_upload. A Photo is JPEG "
+                + "or WebP, at most the site's Largest photo setting, 1 MB "
+                + "unless the Owner changed it; a larger photo is refused "
+                + "and the refusal names the current limit; nothing "
+                + "shrinks or re-encodes it, so shrink it first, for "
+                + "example sips -Z 2048 on a Mac. A Document is a PDF. For "
+                + "a file give fileName, contentType, sizeBytes (the exact "
+                + "size) and isMoney: true for receipts, invoices and "
+                + "quotes (Money area; only Money editors may, otherwise "
+                + "the site refuses), false for everything else (visible "
+                + "to everyone who can read the logbook). Optional caption, "
+                + "and capture (capturedAt UTC, latitude -90 to 90, "
+                + "longitude -180 to 180; both coordinates or neither), "
+                + "when and where the photo was taken, kept for Editor and "
+                + "Owner only. Add one attachment at a time per note. No "
+                + "video files: add a YouTube address as a link. Repeating "
+                + "the call adds another attachment. vesselId defaults to "
+                + "'nasha'."
         )
     ]
-    public Task<CallToolResult> CreateAttachmentUpload(
+    public Task<CallToolResult> CreateAttachment(
         RequestContext<CallToolRequestParams> context,
         CancellationToken cancellationToken,
         NoteAttachmentKind kind,
-        string fileName,
-        string contentType,
-        long sizeBytes,
-        bool isMoney,
         string? projectId = null,
         string? noteId = null,
         string? spareId = null,
+        string? fileName = null,
+        string? contentType = null,
+        long? sizeBytes = null,
+        bool? isMoney = null,
         string? caption = null,
         AttachmentCapture? capture = null,
+        string? url = null,
+        string? title = null,
         string? vesselId = null
     ) => McpToolCalls.AsCallerAsync(context, async principal =>
         {
@@ -99,16 +105,28 @@ public sealed class McpAttachmentWriteTools(
                 return McpToolResults.Failed(refused);
             }
 
+            if (!NoteLinks.IsLink(kind) && isMoney is null)
+            {
+                return McpToolResults.Failed(
+                    Error.Validation(
+                        "isMoney",
+                        "State isMoney: true for a receipt, invoice or quote, false otherwise."
+                    )
+                );
+            }
+
             UploadAttachmentRequest request = new(
                 kind,
                 fileName,
                 contentType,
-                sizeBytes,
-                isMoney
+                sizeBytes ?? 0,
+                isMoney ?? false
             )
             {
                 Caption = caption,
                 Capture = capture,
+                Url = url,
+                Title = title,
             };
             string vessel = vesselId ?? Vessels.Nasha;
             if (spareId is not null)
@@ -147,8 +165,9 @@ public sealed class McpAttachmentWriteTools(
         ),
         McpToolAccess(McpToolAreas.Connector, Role.Editor),
         Description(
-            "WRITES: tells the site the file has been PUT to the address "
-                + "create_attachment_upload returned. The site checks the "
+            "WRITES: for a FILE or photo only (a link is Ready at once): "
+                + "tells the site the file has been PUT to the address "
+                + "create_attachment returned. The site checks the "
                 + "size and the file's first bytes; a file that does not "
                 + "match is deleted and refused, otherwise the "
                 + "attachment becomes Ready. Give the same note (projectId "
