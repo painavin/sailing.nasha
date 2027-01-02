@@ -11,7 +11,7 @@
  *
  *      A slow logbook read shows a calm note, a failed one offers Try again,
  *      and a read that gets no answer is cut off and asked once more. Against a
- *      stub of the API; the 20 s wait is real (AbortSignal.timeout).
+ *      stub of the API; the page clock is faked, so no test waits for real.
  *
  * Author
  *
@@ -49,6 +49,20 @@ async function stubSettings(page: Page) {
   );
 }
 
+// AbortSignal.timeout runs on the browser's own timer, which page.clock does
+// not move; this stand-in has the same behaviour on a page timer that it does.
+async function timeoutOnPageClock(page: Page) {
+  await page.addInitScript(() => {
+    AbortSignal.timeout = (ms: number) => {
+      const controller = new AbortController();
+      setTimeout(() => {
+        controller.abort(new DOMException('signal timed out', 'TimeoutError'));
+      }, ms);
+      return controller.signal;
+    };
+  });
+}
+
 const heading = (page: Page) =>
   page.getByRole('heading', { level: 1, name: 'Watermaker install' });
 
@@ -56,9 +70,14 @@ test.describe('slow and failing logbook reads', () => {
   test('a slow answer shows "Still waiting for the server…" once, then the page', async ({
     page,
   }) => {
+    await page.clock.install();
     await stubSettings(page);
+    let answer: () => void = () => undefined;
+    const answered = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
     await page.route(PROJECT, async (route) => {
-      await new Promise((resolve) => setTimeout(resolve, 6000));
+      await answered;
       await json(route, 200, sampleDetails('owner')[0]);
     });
     await page.goto('/logbook/project/?id=watermaker');
@@ -66,9 +85,12 @@ test.describe('slow and failing logbook reads', () => {
     const notice = page
       .getByRole('status')
       .filter({ hasText: 'Still waiting for the server…' });
-    await expect(notice).toBeVisible({ timeout: 8000 });
+    await expect(notice).toHaveCount(0);
+    await page.clock.runFor(4_500);
+    await expect(notice).toBeVisible();
     await expectNoBlockingAxeViolations(page);
-    await expect(heading(page)).toBeVisible({ timeout: 10000 });
+    answer();
+    await expect(heading(page)).toBeVisible();
     await expect(notice).toHaveCount(0);
   });
 
@@ -99,7 +121,8 @@ test.describe('slow and failing logbook reads', () => {
   test('a read that never answers is cut off at 20 s and retried once', async ({
     page,
   }) => {
-    test.setTimeout(60_000);
+    await page.clock.install();
+    await timeoutOnPageClock(page);
     await stubSettings(page);
     let calls = 0;
     await page.route(PROJECT, (route) => {
@@ -110,7 +133,14 @@ test.describe('slow and failing logbook reads', () => {
     });
     await page.goto('/logbook/project/?id=watermaker');
 
-    await expect(heading(page)).toBeVisible({ timeout: 30_000 });
+    await expect.poll(() => calls).toBe(1);
+    // Still waiting half-way; cut off by the full 20 s (the page clock also
+    // ticks on its own while the page loads, so the exact edge is not tested).
+    await page.clock.runFor(10_000);
+    await expect(heading(page)).toHaveCount(0);
+    expect(calls).toBe(1);
+    await page.clock.runFor(10_000);
+    await expect(heading(page)).toBeVisible();
     expect(calls).toBe(2);
   });
 });

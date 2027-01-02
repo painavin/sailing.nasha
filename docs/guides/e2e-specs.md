@@ -1,6 +1,6 @@
 # Writing end-to-end specs
 
-> Last updated: 2026-12-10.
+> Last updated: 2027-01-02 (time is moved with `page.clock`, never waited for); earlier: 2026-12-10.
 > For anyone adding or changing a Playwright spec in [`Tests/NashaSite.Tests/e2e/`](../../Tests/NashaSite.Tests/e2e/). How to run the suite, including inside the Claude sandbox, is in [dev-setup §4](dev-setup.md#4-tests-and-checks).
 
 A spec that has never been run is the usual reason CI fails. Run what you write: `NASHA_E2E_SERVERLESS=1 pnpm exec playwright test e2e/<file>.spec.ts` works with no server and no port, so it works in the sandbox too.
@@ -17,6 +17,9 @@ A spec that has never been run is the usual reason CI fails. Run what you write:
 3. **Never depend on data CI lacks:** no real GPS fixes, no NashaWeb, no `/.auth/login/dev` (only NashaWeb has it). A spec that needs NashaWeb says so at the top and skips unless `E2E_BASE_URL` is set (`logbook-attachments.spec.ts`; the serverless harness skips it).
 4. **Wait for a state, not for time.** Use web-first assertions (`await expect(locator).toBeVisible()`) and `expect.poll` for numbers that settle (scroll positions, map views, sizes).
    - Never `waitForTimeout`, and never read a layout number straight after an input event: poll until two reads agree.
+   - Waiting for the page's own time (a carousel turning, an autosave delay, a "still waiting" notice): `await page.clock.install()` before `goto`, then `await page.clock.runFor(ms)` once the page has drawn what owns the timer. The clock also ticks by itself while the page loads, so assert "not yet" at a half-way step, not at the exact edge (`logbook-timeouts.spec.ts`).
+   - `page.clock` moves page timers and `Date` only. `AbortSignal.timeout` runs on the browser's own timer and a stub's `setTimeout` runs in Node, so neither moves: swap the first for a `setTimeout`-based stand-in with an init script (`timeoutOnPageClock` in `logbook-timeouts.spec.ts`), and make the second a promise the test resolves.
+   - "Nothing happened" after an answer or an event: wait for the answer (`page.waitForResponse`), then two drawn frames (`settle` in `logbook.spec.ts`), not a pause.
 5. **No exact layout numbers** (pixels, row counts that depend on the viewport).
    - Compare relations: A is above B, the pane scrolled, the toggle did not move between frames.
    - If a count must be exact, make the content that fixes it (a spacer, a list of known length) and remove what varies.

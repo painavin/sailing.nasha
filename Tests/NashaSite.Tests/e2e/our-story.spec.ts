@@ -128,10 +128,12 @@ test.describe('Our story: the photo carousel', () => {
   });
 
   test('turns by itself to the next photo', async ({ page }) => {
+    await page.clock.install();
     await stubFiles(page, ['01-one.png', '02-two.png', '03-three.png']);
     await page.goto('/our-story/');
 
     const first = await activeAlt(page).getAttribute('alt');
+    await page.clock.runFor(7_000);
     await expect(activeAlt(page)).not.toHaveAttribute(
       'alt',
       first ?? '',
@@ -142,6 +144,7 @@ test.describe('Our story: the photo carousel', () => {
   test('Pause stops the turning, is reached by keyboard, and Play starts it again', async ({
     page,
   }) => {
+    await page.clock.install();
     await stubFiles(page, ['01-one.png', '02-two.png', '03-three.png']);
     await page.goto('/our-story/');
     await expect(carousel(page)).toBeVisible();
@@ -159,7 +162,7 @@ test.describe('Our story: the photo carousel', () => {
         button.blur();
       });
     const before = await activeAlt(page).getAttribute('alt');
-    await page.waitForTimeout(7_000);
+    await page.clock.runFor(7_000);
     await expect(activeAlt(page)).toHaveAttribute('alt', before ?? '');
 
     await page.getByRole('button', { name: 'Play photos' }).click();
@@ -168,6 +171,7 @@ test.describe('Our story: the photo carousel', () => {
       .evaluate((button) => {
         button.blur();
       });
+    await page.clock.runFor(7_000);
     await expect(activeAlt(page)).not.toHaveAttribute(
       'alt',
       before ?? '',
@@ -178,6 +182,7 @@ test.describe('Our story: the photo carousel', () => {
   test('keyboard focus inside the carousel also stops the turning', async ({
     page,
   }) => {
+    await page.clock.install();
     await stubFiles(page, ['01-one.png', '02-two.png', '03-three.png']);
     await page.goto('/our-story/');
     await expect(carousel(page)).toBeVisible();
@@ -186,7 +191,7 @@ test.describe('Our story: the photo carousel', () => {
     // Whichever photo is showing when the focus lands (a slow load may have
     // turned one already) is the one that must stay.
     const before = await activeAlt(page).getAttribute('alt');
-    await page.waitForTimeout(7_000);
+    await page.clock.runFor(7_000);
 
     await expect(activeAlt(page)).toHaveAttribute('alt', before ?? '');
   });
@@ -202,6 +207,7 @@ test.describe('Our story: the photo carousel', () => {
   });
 
   test('two photos work without a loop, with Pause', async ({ page }) => {
+    await page.clock.install();
     await stubFiles(page, ['01-one.png', '02-two.png']);
     await page.goto('/our-story/');
     await expect(slides(page)).toHaveCount(2);
@@ -211,6 +217,7 @@ test.describe('Our story: the photo carousel', () => {
     await expect(
       page.getByRole('button', { name: 'Pause photos' }),
     ).toBeVisible();
+    await page.clock.runFor(7_000);
     await expect(activeAlt(page)).toHaveAttribute('alt', 'two', TURNS);
   });
 
@@ -231,6 +238,7 @@ test.describe('Our story: the photo carousel', () => {
   test('reduced motion has no tilt, no turning and no Pause, and the dots still work', async ({
     page,
   }) => {
+    await page.clock.install();
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await stubFiles(page, ['01-one.png', '02-two.png', '03-three.png']);
     await page.goto('/our-story/');
@@ -238,7 +246,7 @@ test.describe('Our story: the photo carousel', () => {
     await expect(activeAlt(page)).toHaveAttribute('alt', 'one');
     await expect(carousel(page).locator('.swiper-3d')).toHaveCount(0);
     await expect(page.getByRole('button', { name: /photos$/ })).toHaveCount(0);
-    await page.waitForTimeout(7_000);
+    await page.clock.runFor(7_000);
     await expect(activeAlt(page)).toHaveAttribute('alt', 'one');
     await carousel(page).locator('.swiper-pagination-bullet').nth(1).click();
     await expect(activeAlt(page)).toHaveAttribute('alt', 'two');

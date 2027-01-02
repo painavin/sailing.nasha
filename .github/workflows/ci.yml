@@ -129,41 +129,113 @@ jobs:
 
   # Playwright and axe need the longest run, so they get their own job, in parallel with the other checks
   # (the site job's build is not shared: each job builds its own dist/). Publishing needs it too.
+  # When nothing the tests depend on changed, every step after "Decide" is skipped, so the job still ends
+  # green and the publish jobs' `needs` is met; a failing run still fails the job. The cache is of dist/ only.
   e2e:
     name: End-to-end tests (Playwright)
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
     defaults:
       run:
         working-directory: Webs/NashaSite
     steps:
+      # Full history: the filter below diffs against the last green commit on main, which may be several pushes back.
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      # A push to main is compared with the last commit whose CI run was green, not with the previous push:
+      # if an earlier push failed the tests and a docs-only push follows, the second one must still run them.
+      # No green run found (or its commit is gone): empty, and "Decide" runs the tests.
+      - name: Last green commit on main
+        id: base
+        if: ${{ github.event_name == 'push' }}
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          sha="$(gh run list --workflow ci.yml --branch main --event push --status success --limit 1 \
+            --json headSha --jq '.[0].headSha' || true)"
+          if [ -n "$sha" ] && git cat-file -e "$sha^{commit}" 2>/dev/null; then
+            echo "sha=$sha" >> "$GITHUB_OUTPUT"
+          fi
+
+      # What the tests read: the site (they run against its built dist/), the specs and their fixtures,
+      # the Node version, and this workflow. Nothing else (.NET, docs, scripts) reaches them.
+      - uses: dorny/paths-filter@v4
+        id: changes
+        if: ${{ github.event_name == 'pull_request' || steps.base.outputs.sha != '' }}
+        with:
+          base: ${{ github.event_name == 'push' && steps.base.outputs.sha || '' }}
+          filters: |
+            e2e:
+              - 'Webs/NashaSite/**'
+              - 'Tests/NashaSite.Tests/**'
+              - '.nvmrc'
+              - '.github/workflows/ci.yml'
+
+      # Run unless the filter ran and found nothing: manual runs and anything unclear always run the tests.
+      - name: Decide
+        id: decide
+        working-directory: .
+        env:
+          FILTERED: ${{ steps.changes.outcome == 'success' }}
+          CHANGED: ${{ steps.changes.outputs.e2e }}
+        run: |
+          if [ "$FILTERED" = true ] && [ "$CHANGED" != true ]; then
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No end-to-end test input changed since the last green commit: tests skipped."
+          else
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          fi
 
       # pnpm first, so setup-node can find its store for the cache. Version comes from packageManager.
       - uses: pnpm/action-setup@v6
+        if: ${{ steps.decide.outputs.run == 'true' }}
         with:
           package_json_file: Webs/NashaSite/package.json
 
       - uses: actions/setup-node@v7
+        if: ${{ steps.decide.outputs.run == 'true' }}
         with:
           node-version-file: .nvmrc
           cache: pnpm
           cache-dependency-path: Webs/NashaSite/pnpm-lock.yaml
 
       - name: Install
+        if: ${{ steps.decide.outputs.run == 'true' }}
         run: pnpm install --frozen-lockfile
+
+      # dist/ is a pure function of the site's own files, the Node version and the pnpm lockfile: src and public
+      # (pages, islands, assets), scripts (the postinstall and image scripts), the Astro, TypeScript and pnpm
+      # config, package.json and the lockfile (dependency versions), and .nvmrc. No build step reads the Tests
+      # folder, the network or an environment variable (PUBLIC_MAP_PROVIDER is unset in CI). Any other file
+      # that starts to feed the build must be added to this key.
+      - name: Restore the built site
+        id: dist
+        if: ${{ steps.decide.outputs.run == 'true' }}
+        uses: actions/cache@v6
+        with:
+          path: Webs/NashaSite/dist
+          key: e2e-dist-${{ runner.os }}-${{ hashFiles('.nvmrc', 'Webs/NashaSite/src/**', 'Webs/NashaSite/public/**', 'Webs/NashaSite/scripts/**', 'Webs/NashaSite/astro.config.mjs', 'Webs/NashaSite/tsconfig.json', 'Webs/NashaSite/package.json', 'Webs/NashaSite/pnpm-lock.yaml', 'Webs/NashaSite/pnpm-workspace.yaml', 'Webs/NashaSite/.npmrc') }}
 
       # The tests run against the built dist/, served by their own pnpm preview on port 4400.
       - name: Build
+        if: ${{ steps.decide.outputs.run == 'true' && steps.dist.outputs.cache-hit != 'true' }}
         run: pnpm build
 
       # No browser install: ubuntu-latest preinstalls Microsoft Edge, which playwright.config.ts uses (channel
       # 'msedge'), the same browser as local runs. This prints its version to make a failure easy to diagnose.
       - name: Show browser version
+        if: ${{ steps.decide.outputs.run == 'true' }}
         run: microsoft-edge --version || true
 
       # docs/architecture/site/accessibility-and-performance.md section 1 and docs/architecture/site/site-design.md section 4: axe in both themes, plus the placeholder labels, against the built dist/.
       - name: End-to-end tests
+        if: ${{ steps.decide.outputs.run == 'true' }}
         run: pnpm test:e2e
 
       - name: Upload Playwright report
@@ -204,7 +276,7 @@ jobs:
 
       # Findings are redacted, so the report is safe to keep as an artifact.
       - name: Upload report
-        if: ${{ failure() }}
+        if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: gitleaks-report

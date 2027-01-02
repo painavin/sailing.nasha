@@ -584,6 +584,7 @@ test.describe('Editor', () => {
   test('adds a table from the Add menu and saves it in the text', async ({
     page,
   }) => {
+    await page.clock.install();
     await stubSignIn(page, 'editor');
     const server = await stubServer(page, []);
     await page.goto('/journal/edit/?new=blog');
@@ -601,7 +602,8 @@ test.describe('Editor', () => {
     await page
       .getByRole('button', { name: 'Add a photo, a video or a table' })
       .click();
-    await page.waitForTimeout(2600);
+    await page.clock.runFor(2600);
+    await expect.poll(() => server.puts.length).toBeGreaterThan(0);
     await page.getByRole('menuitem', { name: 'Table actions' }).click();
     await page
       .getByRole('menuitem', { name: 'Table: add a row below' })

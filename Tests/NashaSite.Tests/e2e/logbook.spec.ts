@@ -190,6 +190,21 @@ const moneyOverride =
     return true;
   };
 
+// Two drawn frames: what the page was going to start because of an event has
+// started by then, so "nothing happened" can be asserted.
+async function settle(page: Page): Promise<void> {
+  await page.evaluate(
+    () =>
+      new Promise<void>((done) => {
+        requestAnimationFrame(() => {
+          requestAnimationFrame(() => {
+            done();
+          });
+        });
+      }),
+  );
+}
+
 test.describe('logbook money card sections', () => {
   const card = (page: Page) =>
     page.getByRole('group', { name: 'Money', exact: true });
@@ -743,7 +758,7 @@ test.describe('logbook landing page', () => {
     for (let step = 0; step < 10; step += 1) {
       await page.mouse.wheel(0, 400);
     }
-    await page.waitForTimeout(500);
+    await settle(page);
     expect(projectCalls(calls)).toHaveLength(1);
 
     await page.getByRole('button', { name: /^Load more/ }).click();
@@ -808,10 +823,15 @@ test.describe('logbook landing page', () => {
     await page.goto('/logbook/');
     await expect(rows(page)).toHaveCount(5);
 
+    // The slow Blocked answer arrives after Active is already drawn.
+    const blockedAnswer = page.waitForResponse((response) =>
+      response.url().includes('view=Blocked'),
+    );
     await tile(page, 'Blocked').click();
     await tile(page, 'Active').click();
     await expect(rows(page)).toHaveCount(2);
-    await page.waitForTimeout(900);
+    await blockedAnswer;
+    await settle(page);
     await expect(rows(page)).toHaveCount(2);
     await expect(page.getByText('Showing 2 · Active')).toBeVisible();
     await expect(page).toHaveURL(/tile=active/);
@@ -1035,9 +1055,15 @@ test.describe('logbook remembers its list', () => {
       page.getByRole('heading', { level: 1, name: OLD }),
     ).toBeVisible();
     state.delayMs = 300;
+    const listAnswer = page.waitForResponse(
+      (response) =>
+        new URL(response.url()).pathname === `${API}/projects` &&
+        response.request().method() === 'GET',
+    );
     await page.getByRole('link', { name: 'All projects' }).click();
     await expect(rowLink(page, OLD)).toBeVisible();
-    await page.waitForTimeout(800);
+    await listAnswer;
+    await settle(page);
 
     await expect(
       page.locator('p.sr-only[role="status"]', { hasText: 'List updated' }),
@@ -1278,7 +1304,7 @@ test.describe('logbook remembers its list', () => {
         new PageTransitionEvent('pageshow', { persisted: false }),
       );
     });
-    await page.waitForTimeout(300);
+    await settle(page);
     expect(calls).toHaveLength(after);
   });
 
