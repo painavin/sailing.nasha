@@ -186,6 +186,11 @@ public sealed class ImportAuditPartFacts
     [InlineData("..")]
     [InlineData("a/b")]
     [InlineData("bad\nname")]
+    [InlineData("evil\u202Ename")]
+    [InlineData("zero\u200Bwidth")]
+    [InlineData(
+        "TOOLONG_TOOLONG_TOOLONG_TOOLONG_TOOLONG_TOOLONG_TOOLONG_TOOLONG_X"
+    )]
     public async Task A_bad_source_name_is_refused_before_anything_is_written(
         string name
     )

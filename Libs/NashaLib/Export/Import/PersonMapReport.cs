@@ -10,7 +10,7 @@
  * Abstract
  *
  *      The people map as the import's dry run shows it: who was matched, who
- *      stays a former person and why, as text lines for the console.
+ *      is not matched and why, as text lines for the console.
  *
  * Author
  *
@@ -24,7 +24,7 @@ using NashaLib.People;
 
 namespace NashaLib.Export;
 
-public enum FormerPersonReason
+public enum UnmatchedReason
 {
     NoEmail,
     Ambiguous,
@@ -39,23 +39,23 @@ public sealed record MappedPerson(
     string MatchedBy
 );
 
-public sealed record FormerPerson(
+public sealed record UnmatchedPerson(
     string Name,
     string ShortId,
-    FormerPersonReason Reason
+    UnmatchedReason Reason
 );
 
 public sealed record PersonMapReport(
     PersonMapFile Map,
     IReadOnlyList<MappedPerson> Matched,
-    IReadOnlyList<FormerPerson> Former,
+    IReadOnlyList<UnmatchedPerson> Unmatched,
     int AlreadyHere
 )
 {
     private const int ShortIdLength = 8;
 
     public const string SignInFirst =
-        "People must sign in to the target first: whoever has not is listed as not signed in yet and stays a former person.";
+        "People must sign in to the target first: whoever has not is listed as not signed in yet and their work stays on the old id.";
 
     public static PersonMapReport Create(
         PersonMapFile map,
@@ -69,7 +69,7 @@ public sealed record PersonMapReport(
 
         HashSet<string> oldIds = PersonMapBuilder.OldIds(archivePeople);
         List<MappedPerson> matched = [];
-        List<FormerPerson> former = [];
+        List<UnmatchedPerson> unmatched = [];
         foreach (PersonMapEntry entry in map.Entries)
         {
             if (entry.NewId is not null)
@@ -93,8 +93,8 @@ public sealed record PersonMapReport(
                 continue;
             }
 
-            former.Add(
-                new FormerPerson(
+            unmatched.Add(
+                new UnmatchedPerson(
                     entry.Name,
                     Short(entry.OldId),
                     ReasonFor(entry, oldIds, targetPeople)
@@ -105,7 +105,7 @@ public sealed record PersonMapReport(
         return new PersonMapReport(
             map,
             matched,
-            former,
+            unmatched,
             archivePeople.Count(person =>
                 PersonMapBuilder.IsHere(person, targetPeople)
             )
@@ -117,7 +117,7 @@ public sealed record PersonMapReport(
     {
         List<string> lines =
         [
-            $"People map: {Matched.Count} matched, {Former.Count} stay former people, {AlreadyHere} already here with the same id.",
+            $"People map: {Matched.Count} matched, {Unmatched.Count} not matched, {AlreadyHere} already here with the same id.",
             SignInFirst,
         ];
         lines.AddRange(
@@ -126,23 +126,23 @@ public sealed record PersonMapReport(
             )
         );
         lines.AddRange(
-            Former.Select(person =>
-                $"  former   {person.Name} ({person.ShortId}): {Describe(person.Reason)}"
+            Unmatched.Select(person =>
+                $"  no match {person.Name} ({person.ShortId}): {Describe(person.Reason)}"
             )
         );
         return lines;
     }
 
-    public static string Describe(FormerPersonReason reason) =>
+    public static string Describe(UnmatchedReason reason) =>
         reason switch
         {
-            FormerPersonReason.NoEmail => "no email in the archive",
-            FormerPersonReason.Ambiguous =>
+            UnmatchedReason.NoEmail => "no email in the archive",
+            UnmatchedReason.Ambiguous =>
                 "more than one person here has that email",
             _ => "not signed in yet",
         };
 
-    private static FormerPersonReason ReasonFor(
+    private static UnmatchedReason ReasonFor(
         PersonMapEntry entry,
         HashSet<string> oldIds,
         IReadOnlyList<PortalPerson> targetPeople
@@ -150,12 +150,12 @@ public sealed record PersonMapReport(
     {
         if (string.IsNullOrWhiteSpace(entry.Email))
         {
-            return FormerPersonReason.NoEmail;
+            return UnmatchedReason.NoEmail;
         }
 
         return PersonMapBuilder.Matches(entry, oldIds, targetPeople).Count > 1
-            ? FormerPersonReason.Ambiguous
-            : FormerPersonReason.NotSignedInYet;
+            ? UnmatchedReason.Ambiguous
+            : UnmatchedReason.NotSignedInYet;
     }
 
     private static string Short(string id) =>

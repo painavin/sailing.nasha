@@ -9,7 +9,7 @@
  *
  * Abstract
  *
- *      LogbookApi people facts: person keys, the directory and former members
+ *      LogbookApi people facts: person keys, the directory and members missing from the directory
  *      (part of LogbookApiFacts).
  *
  * Author
@@ -36,7 +36,7 @@ namespace NashaLib.Tests;
 
 public partial class LogbookApiFacts
 {
-    // ---- People: person keys, the directory, former members ----
+    // ---- People: person keys, the directory, members missing from the directory ----
 
     // An unknown key, a name, an email, the object id itself, or someone who
     // can't be assigned (Lookout): all 400.
@@ -171,10 +171,10 @@ public partial class LogbookApiFacts
         Assert.Equal("45LuSPl_uYhgfDoA", owner);
     }
 
-    // Someone who leaves the portal stays on their tasks as "Former member",
+    // Someone who leaves the portal stays on their tasks as "Unknown member",
     // and editing the task doesn't need reassigning.
     [Fact]
-    public async Task AFormerMemberIsNamedSoAndTheirTasksStayEditable()
+    public async Task AnAssigneeNotInTheDirectoryIsNamedUnknownAndTheirTasksStayEditable()
     {
         F fixture = new();
         LogbookSeed seed = await fixture.SeedAsync();
@@ -210,11 +210,11 @@ public partial class LogbookApiFacts
         ).Value;
 
         Assert.Equal(
-            (shannonsKey, LogbookPeople.FormerMember),
+            (shannonsKey, LogbookPeople.UnknownMember),
             (detail.Tasks[0].AssignedTo, detail.Tasks[0].AssignedToName)
         );
         Assert.Equal(
-            LogbookPeople.FormerMember,
+            LogbookPeople.UnknownMember,
             list.AllItems()[0].Tasks[0].AssignedToName
         );
         Assert.True(renamed.IsSuccess);
@@ -237,7 +237,7 @@ public partial class LogbookApiFacts
             settings.Assignees.Select(assignee => assignee.Key)
         );
 
-        // Assigning a former member to another task is refused.
+        // Assigning a missing member to another task is refused.
         Result<ProjectTaskResponse> elsewhere =
             await fixture.Api.CreateTaskAsync(
                 F.Owner,

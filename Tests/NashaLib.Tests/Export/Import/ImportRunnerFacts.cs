@@ -511,12 +511,19 @@ public sealed class ImportRunnerFacts
     }
 
     [Fact]
-    public async Task Prod_onto_another_vessel_and_a_dry_run_ask_nothing()
+    public async Task Prod_onto_another_vessel_still_needs_the_typed_yes_and_a_dry_run_asks_nothing()
     {
         using ImportTestArchive archive = ImportTestArchive.Create(Documents());
-        ImportRig sim = new(false);
+        ImportRig refused = new(false);
+        ImportRig sim = new(true, "yes");
         ImportRig dry = new(false);
 
+        Result noInput = await refused.RunAsync(
+            archive,
+            apply: true,
+            asVessel: "sim",
+            environment: NashaEnvironment.Prod
+        );
         Result onSim = await sim.RunAsync(
             archive,
             apply: true,
@@ -528,9 +535,12 @@ public sealed class ImportRunnerFacts
             environment: NashaEnvironment.Prod
         );
 
-        Assert.True(onSim.IsSuccess);
+        Assert.Equal(ErrorKind.Forbidden, noInput.Error?.Kind);
+        Assert.Equal(0, refused.Targets["logbook"].Count);
+        Assert.True(onSim.IsSuccess, sim.Output);
+        Assert.Equal(1, sim.Console.LinesRead);
         Assert.True(dryRun.IsSuccess);
-        Assert.Equal(0, sim.Console.LinesRead);
+        Assert.Equal(0, dry.Console.LinesRead);
     }
 
     [Fact]
@@ -575,6 +585,38 @@ public sealed class ImportRunnerFacts
             ["logbook/note:p1:n1 is different in the target"],
             result.Problems
         );
+    }
+
+    [Fact]
+    public async Task The_verify_pass_ignores_the_run_record_a_live_site_rewrites()
+    {
+        const string Run =
+            """{"id":"tracking-run:nasha","type":"tracking-run","vesselId":"nasha","state":"Idle"}""";
+        using ImportTestArchive archive = ImportTestArchive.Create(
+            new Dictionary<string, string[]> { ["logbook"] = [Project, Run] },
+            []
+        );
+        ImportRig rig = new();
+        await rig.Targets["logbook"]
+            .WriteAsync(
+                "nasha",
+                [
+                    new ExportDocument("project:p1", "project", Project),
+                    new ExportDocument(
+                        "tracking-run:nasha",
+                        "tracking-run",
+                        Run.Replace("Idle", "Running")
+                    ),
+                ],
+                CancellationToken.None
+            );
+        ImportContext context = await ImportRig.ContextAsync(archive);
+
+        PartVerifyResult result = await rig.Importers[0]
+            .VerifyAppliedAsync(context, CancellationToken.None);
+
+        Assert.True(result.Ok);
+        Assert.Empty(result.Problems);
     }
 
     [Fact]

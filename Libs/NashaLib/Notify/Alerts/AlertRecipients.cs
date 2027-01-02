@@ -112,7 +112,7 @@ public sealed class AlertRecipients(
                     new SkippedRecipient(id, UnknownName, NoLongerOnTheTeam)
                 );
             }
-            else if (person.LeftAt is not null)
+            else if (person.DisabledAt is not null)
             {
                 skipped.Add(
                     new SkippedRecipient(

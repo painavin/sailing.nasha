@@ -134,9 +134,9 @@ internal sealed class LogbookPeopleCommand(
                 person.Roles.Count == 0
                     ? "none"
                     : string.Join(",", person.Roles);
-            string state = person.LeftAt is { } left
-                ? $"former since {Day(left)}"
-                : "current";
+            string state = person.DisabledAt is { } disabled
+                ? $"disabled since {Day(disabled)}"
+                : "enabled";
             await console.Out.WriteLineAsync(
                 $"  {ShortId(person.Id)}  {person.DisplayName}  {email}  roles {roles}  last seen {Day(person.LastSeen)}  {state}  "
                     + $"projects {counts.Projects}, tasks {counts.Tasks}, notes {counts.Notes}"

@@ -1,7 +1,7 @@
 # SV Nasha — Site design
 
 > Feature: [Brand and themes](../../features.md#brand-and-themes), [Tabs and header](../../features.md#tabs-and-header), [Landing page and Our Story](../../features.md#landing-page-and-our-story).
-> Last updated: 2027-01-02 (the Inventory item's view is cards, §8; earlier: an Edit control on a PDF row, a link and a photo's larger view changes its caption or title in a small dialog; earlier: a link is added and removed like a file: one add call after the note or item is saved, removed by id; no links field or link editor on the forms). Earlier: 2027-01-02 (Inventory gains an Equipment kind, §8; earlier: 2027-01-01, an Inventory item's name opens its view, with Edit inside for Editor and Owner; earlier that day: the Inventory page's Tools: the Spare / Tool choice, the All / Spares / Tools switch, Tools spent and the Files area, §8; the Money card's Open and Completed sections and grand total; the project's Money box shows Remaining and its bar only for a project with a budget). Earlier: 2026-12-31 (the logbook's 403 note, section on failures). Earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; the logbook Maintenance view; the logbook Projects and Maintenance buttons; the Boat page card and the Locker pages) (§8 the tab bar arrows and reduced motion; earlier: the logbook search box, Where we are one view, header account from /.auth/me)
+> Last updated: 2027-01-02 (no "(former)" label: a disabled person is shown by name; earlier: the Inventory item's view is cards, §8; earlier: an Edit control on a PDF row, a link and a photo's larger view changes its caption or title in a small dialog; earlier: a link is added and removed like a file: one add call after the note or item is saved, removed by id; no links field or link editor on the forms). Earlier: 2027-01-02 (Inventory gains an Equipment kind, §8; earlier: 2027-01-01, an Inventory item's name opens its view, with Edit inside for Editor and Owner; earlier that day: the Inventory page's Tools: the Spare / Tool choice, the All / Spares / Tools switch, Tools spent and the Files area, §8; the Money card's Open and Completed sections and grand total; the project's Money box shows Remaining and its bar only for a project with a budget). Earlier: 2026-12-31 (the logbook's 403 note, section on failures). Earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; the logbook Maintenance view; the logbook Projects and Maintenance buttons; the Boat page card and the Locker pages) (§8 the tab bar arrows and reduced motion; earlier: the logbook search box, Where we are one view, header account from /.auth/me)
 
 The look of the public site: brand tokens, type, the light and dark themes, the interim brand assets, the header with its tabs and account menu, and the tab pages.
 It follows page 4 of Shannon's PDF (never pages 6 and 7) and light and dark on every page ([brand and themes](../../features.md#brand-and-themes)).
@@ -426,16 +426,16 @@ Names are never in the code.
 - The Tasks for switch, the task form's Assigned to list and the names on tasks all come from the settings' `assignees` (`{ key, name }`, from Entra app role assignments through the API), read in one place, `assigneesOf()` in `model.ts`.
 - Keys are opaque.
 - The switch takes any number of people; with more than three it wraps onto further rows on a phone.
-- A task assigned to a key that is no longer in the list shows the name the API sent with it (`assignedToName`), else "Former member".
+- A task assigned to a key that is no longer in the list shows the name the API sent with it (`assignedToName`), else "Unknown member".
 
-**Former people:**
+**Disabled people:**
 
-- When the API sends `assignedToFormer` or `authorFormer` as true, `Who` adds a small muted " (former)" after the name (`.lb-former`, `--nasha-ink-muted` in both themes, 0.75rem; it is text, so screen readers read it, and a note's `aria-label` says "(former)" too).
-- The project and task forms keep a former assignee as a choosable option labelled "Name (former)" so saving other changes keeps them; they are not in the picker's own list, and the server refuses a change to one.
+- A person whose account is disabled is shown like anyone else: `Who` shows the name alone, with no label and no flag in the API response.
+- The project and task forms keep a current assignee who is not in the picker (a disabled person) as a choosable option under their own name so saving other changes keeps them; they are not in the picker's own list, and the server refuses a change to one.
 
 **Projects have an assignee too:**
 
-- The project form's **Assigned to** list (same people, "Nobody yet", and a former member kept only while unchanged).
+- The project form's **Assigned to** list (same people, "Nobody yet", and a member missing from the picker kept only while unchanged).
 - The name under the project's category in the list (not a new column), and on the project page under the title, all through `Who`.
 - A **new** project or task starts on `settings.currentAssignee` (nobody when null); editing shows the stored value and never assigns.
 - The **Tasks for** filter keeps a project assigned to the person or with a task for them, still over the loaded rows (the server has no person filter), and the note says "Projects assigned to, or with tasks for, Sam".

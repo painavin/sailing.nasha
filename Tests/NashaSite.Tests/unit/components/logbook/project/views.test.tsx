@@ -605,7 +605,7 @@ describe('project page', () => {
     expect(html).toContain('No budget set');
   });
 
-  it('names an assignee who has left as “Former member”', () => {
+  it('names an assignee the directory lacks as “Unknown member”', () => {
     const settings = sampleSettings('crew');
     const found = sampleDetails('crew')[0];
     if (found !== undefined) {
@@ -621,7 +621,7 @@ describe('project page', () => {
           now={SAMPLE_NOW}
         />,
       );
-      expect(html).toContain('Former member');
+      expect(html).toContain('Unknown member');
     }
   });
 

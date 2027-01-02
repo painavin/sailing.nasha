@@ -17,7 +17,10 @@
  *      Navin Pai
  *
  */
+using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
 using System.Threading.Tasks;
@@ -55,10 +58,13 @@ internal static class ArchivePeople
                 continue;
             }
 
-            JsonObject body = (JsonObject)JsonNode.Parse(document.Body)!;
+            JsonObject body = ParseBody(document.Body)
+                ?? throw new InvalidDataException(
+                    $"The person document {document.Id} is not a JSON object."
+                );
             people.Add(
                 new PersonMapEntry(
-                    (string?)body["objectId"] ?? document.Id,
+                    (string?)body["objectId"] ?? Unprefixed(document.Id),
                     null,
                     (string?)body["displayName"] ?? string.Empty,
                     (string?)body["email"],
@@ -69,4 +75,23 @@ internal static class ArchivePeople
 
         return people;
     }
+
+    private static string Unprefixed(string id) =>
+        id.StartsWith(PersonPrefix, StringComparison.Ordinal)
+            ? id[PersonPrefix.Length..]
+            : id;
+
+    private static JsonObject? ParseBody(string body)
+    {
+        try
+        {
+            return JsonNode.Parse(body) as JsonObject;
+        }
+        catch (JsonException)
+        {
+            return null;
+        }
+    }
+
+    private const string PersonPrefix = "person:";
 }

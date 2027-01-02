@@ -899,7 +899,7 @@ public class LogbookRulesFacts
     }
 
     [Fact]
-    public void ATasksAssigneeIsTheirKeyAndNameElseFormerMember()
+    public void ATasksAssigneeIsTheirKeyAndNameElseUnknownMember()
     {
         ProjectTask Assigned(string? to) =>
             ValidTask() with
@@ -919,12 +919,12 @@ public class LogbookRulesFacts
         Assert.Equal(
             (
                 PersonKeys.For(IdentityKey.ForObjectId(gone)),
-                LogbookPeople.FormerMember
+                LogbookPeople.UnknownMember
             ),
             LogbookRules.AssigneeOf(Assigned(gone.ToString("D")), _people)
         );
         Assert.Equal(
-            (null, LogbookPeople.FormerMember),
+            (null, LogbookPeople.UnknownMember),
             LogbookRules.AssigneeOf(Assigned("legacy-key"), _people)
         );
     }

@@ -152,6 +152,14 @@ internal sealed partial class AuditImporter(
             };
         }
 
+        if (manifest.VesselId == Vessels.Sim)
+        {
+            return Error.Validation(
+                "vessel",
+                "The audit of the simulator vessel is not imported."
+            );
+        }
+
         if (!Vessels.IsKnown(manifest.VesselId))
         {
             return Error.Validation(

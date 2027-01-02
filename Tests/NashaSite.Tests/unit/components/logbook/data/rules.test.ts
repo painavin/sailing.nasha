@@ -26,7 +26,7 @@ import {
   type Pane,
 } from '@site/components/logbook/data/logbook-api';
 import {
-  FORMER_MEMBER,
+  UNKNOWN_MEMBER,
   assigneeName,
   assigneesOf,
   boatTimeZoneOf,
@@ -64,22 +64,22 @@ describe('people come from the settings, never the code', () => {
     expect(serializeListState(parseListState('?who=nobody', many))).toBe('');
   });
 
-  it('names a key no longer in the list from the API, else “Former member”', () => {
+  it('names a key no longer in the list from the API, else “Unknown member”', () => {
     expect(assigneeName(owner, 'u-81c2')).toBe('Sam Example');
     expect(assigneeName(owner, null)).toBeNull();
-    expect(assigneeName(owner, 'u-gone')).toBe(FORMER_MEMBER);
-    expect(assigneeName(owner, 'u-gone', 'Pat Former')).toBe('Pat Former');
+    expect(assigneeName(owner, 'u-gone')).toBe(UNKNOWN_MEMBER);
+    expect(assigneeName(owner, 'u-gone', 'Pat Example')).toBe('Pat Example');
     const task = sampleDetails('owner')[0]?.tasks[0];
     if (task !== undefined) {
       expect(taskAssigneeName(owner, { ...task, assignedTo: 'u-gone' })).toBe(
-        FORMER_MEMBER,
+        UNKNOWN_MEMBER,
       );
       const withName = {
         ...task,
         assignedTo: 'u-gone',
-        assignedToName: 'Pat Former',
+        assignedToName: 'Pat Example',
       };
-      expect(taskAssigneeName(owner, withName)).toBe('Pat Former');
+      expect(taskAssigneeName(owner, withName)).toBe('Pat Example');
     }
   });
 });

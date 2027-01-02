@@ -45,6 +45,7 @@ import { kindOf, statusLabel, wordsFor } from '../data/kind';
 import { todayOnBoat } from '../data/time';
 import {
   PRIORITY_LABELS,
+  UNKNOWN_MEMBER,
   assigneesOf,
   formatMoney,
   projectAssigneeName,
@@ -146,7 +147,7 @@ export function ProjectFormDialog({
     !assigneesOf(settings).some((person) => person.key === storedKey)
       ? {
           key: storedKey,
-          name: `${projectAssigneeName(settings, project) ?? 'Former member'}${project.assignedToFormer === true ? ' (former)' : ''}`,
+          name: projectAssigneeName(settings, project) ?? UNKNOWN_MEMBER,
         }
       : null;
 

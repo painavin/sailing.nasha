@@ -31,7 +31,7 @@ public static class PersonMapFormat
     public const string NotMatched = "none";
 }
 
-// NewId is null when the person is not matched: they stay a former person.
+// NewId is null when the person is not matched: their work stays on the old id.
 public sealed record PersonMapEntry(
     string OldId,
     string? NewId,

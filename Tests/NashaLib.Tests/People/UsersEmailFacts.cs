@@ -198,7 +198,7 @@ public class UsersEmailFacts
 
         string[] lines = harness.Output.Split('\n');
         Assert.EndsWith(
-            "admin (tenant)",
+            "enabled  admin (tenant)",
             lines
                 .First(line =>
                     line.StartsWith("Admin ", StringComparison.Ordinal)
@@ -207,7 +207,7 @@ public class UsersEmailFacts
             StringComparison.Ordinal
         );
         Assert.EndsWith(
-            "microsoft  guest",
+            "microsoft  enabled  guest",
             lines
                 .First(line =>
                     line.Contains(
@@ -239,7 +239,7 @@ public class UsersEmailFacts
     }
 
     [Fact]
-    public async Task AssignAndRemoveFindAGoogleAccountByItsMail()
+    public async Task AssignAndDisableFindAGoogleAccountByItsMail()
     {
         UsersHarness harness = Harness();
 
@@ -255,15 +255,15 @@ public class UsersEmailFacts
             ),
             _none
         );
-        Result remove = await new UsersRemoveCommand(
+        Result remove = await new UsersDisableCommand(
             harness.Session,
-            harness.Console,
-            harness.Pause
+            harness.Console
         ).RunAsync(
-            new RemoveOptions(
+            new DisableOptions(
                 harness.Connection,
                 "gabi.sample@gmail.com",
-                harness.Retirer
+                true,
+                harness.Mirror
             ),
             _none
         );

@@ -22,6 +22,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -84,8 +85,17 @@ public sealed class SettingsExporter(SettingsTransfer transfer)
             $"Wrote {target}: {exported.Value.Exported} settings ({kind})."
         );
         await context.Out.WriteLineAsync(
-            $"Skipped {exported.Value.Skipped} rows that cannot be set here (facts, actions, links, coming soon, read-only)."
+            $"Skipped {exported.Value.Skipped} rows that cannot be set here (facts, actions, links, coming soon, read-only, set by hand)."
         );
+        if (exported.Value.SetByHand.Count > 0)
+        {
+            await context.Out.WriteLineAsync(
+                SettingsImporter.SetByHandLines(
+                    "Left out on purpose (set these by hand in the new site):",
+                    exported.Value.SetByHand
+                )
+            );
+        }
         await context.Out.WriteLineAsync(
             "The file holds personal data (locations, emails): keep it in .nasha-data/ (git-ignored) or outside the repository."
         );

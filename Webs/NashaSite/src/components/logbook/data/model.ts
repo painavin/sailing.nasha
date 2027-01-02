@@ -786,7 +786,7 @@ export function assigneesOf(settings: Settings): Assignee[] {
   }));
 }
 
-export const FORMER_MEMBER = 'Former member';
+export const UNKNOWN_MEMBER = 'Unknown member';
 
 export function assigneeTone(settings: Settings, key: string | null): number {
   return Math.max(
@@ -808,7 +808,7 @@ export function assigneeName(
   return (
     assigneesOf(settings).find((person) => person.key === key)?.name ??
     sentName ??
-    FORMER_MEMBER
+    UNKNOWN_MEMBER
   );
 }
 

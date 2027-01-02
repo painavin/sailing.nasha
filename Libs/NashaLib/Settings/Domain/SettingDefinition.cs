@@ -201,6 +201,12 @@ public sealed record SettingDefinition(
     // zone, time-and-dates section 3); the page shows it as information.
     public bool SystemWritten { get; init; }
 
+    // Why this setting is left out of export and import (its value depends on
+    // the new site's own state), shown as "set these by hand"; null carries it.
+    public string? SetByHand { get; init; }
+
+    public bool IsSetByHand => SetByHand is not null;
+
     public bool IsEditable => Wired && Kind == SettingKind.Value && !ReadOnly;
 }
 

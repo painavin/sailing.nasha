@@ -184,7 +184,7 @@ public sealed class GraphEntraDirectory(
     )
     {
         List<JsonNode> users = await GetAllAsync(
-            $"{V1}/users?$select=id,displayName,createdDateTime,userType,mail,identities&$top=999",
+            $"{V1}/users?$select=id,displayName,createdDateTime,userType,mail,identities,accountEnabled&$top=999",
             cancellationToken
         );
         return users.Select(MapUser).ToList();
@@ -198,7 +198,7 @@ public sealed class GraphEntraDirectory(
         // The shape of a person who signed up by code: no passwordProfile.
         JsonObject body = new()
         {
-            ["accountEnabled"] = true,
+            ["accountEnabled"] = member.AccountEnabled,
             ["displayName"] = member.DisplayName,
             ["userType"] = "Member",
             ["identities"] = new JsonArray(
@@ -230,25 +230,15 @@ public sealed class GraphEntraDirectory(
         );
     }
 
-    public Task DeleteUserAsync(
+    public Task SetAccountEnabledAsync(
         string userId,
+        bool enabled,
         CancellationToken cancellationToken
     ) =>
         SendAsync(
-            HttpMethod.Delete,
+            HttpMethod.Patch,
             $"{V1}/users/{Uri.EscapeDataString(userId)}",
-            null,
-            cancellationToken
-        );
-
-    public Task PurgeDeletedUserAsync(
-        string userId,
-        CancellationToken cancellationToken
-    ) =>
-        SendAsync(
-            HttpMethod.Delete,
-            $"{V1}/directory/deletedItems/{Uri.EscapeDataString(userId)}",
-            null,
+            new JsonObject { ["accountEnabled"] = enabled },
             cancellationToken
         );
 
@@ -381,7 +371,9 @@ public sealed class GraphEntraDirectory(
             created,
             user["userType"]?.GetValue<string>(),
             user["mail"]?.GetValue<string>(),
-            identities
+            identities,
+            // A missing value reads as enabled, as Graph's default does.
+            user["accountEnabled"]?.GetValue<bool>() ?? true
         );
     }
 

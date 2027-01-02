@@ -56,12 +56,15 @@ public sealed class ArchiveImportRunner(
     IAuditLog auditLog,
     INashaConsole console,
     TimeProvider clock,
-    IPeopleDirectory? people = null
+    IPeopleDirectory? people = null,
+    IImportAccounts? accounts = null
 )
 {
     public const string ConfirmationWord = "yes";
 
     private const int ArchiveIdPrefixLength = 16;
+
+    private const int ShortIdLength = 8;
 
     public async Task<Result> RunAsync(
         ImportRequest request,
@@ -149,6 +152,17 @@ public sealed class ArchiveImportRunner(
         }
 
         List<string> changed = [];
+        Result made = await CreateAccountsAsync(
+            context,
+            path,
+            changed,
+            cancellationToken
+        );
+        if (made.IsFailure)
+        {
+            return made;
+        }
+
         string? stoppedIn = null;
         try
         {
@@ -296,6 +310,7 @@ public sealed class ArchiveImportRunner(
     )
     {
         PersonMapFile? map = null;
+        AccountStep? accountStep = null;
         if (request.PersonMapPath is not null)
         {
             Result<PersonMapFile> read = await PersonMapRules.ReadAsync(
@@ -319,6 +334,26 @@ public sealed class ArchiveImportRunner(
             {
                 return checkedMap.Error;
             }
+        }
+        else if (
+            reader is not null
+            && accounts is not null
+            && request.Environment == NashaEnvironment.Prod
+            && request.Part is null or ArchivePartNames.Documents
+        )
+        {
+            Result<AccountStep?> planned = await PlanAccountsAsync(
+                reader,
+                manifest,
+                cancellationToken
+            );
+            if (planned.IsFailure)
+            {
+                return planned.Error;
+            }
+
+            accountStep = planned.Value;
+            map = accountStep?.Map;
         }
         else if (reader is not null && people is not null)
         {
@@ -365,6 +400,11 @@ public sealed class ArchiveImportRunner(
                 Apply = request.Apply,
                 Overwrite = request.Overwrite,
                 PersonMap = map,
+                ImportedAt = clock.GetUtcNow(),
+                AccountPlan = accountStep?.Plan,
+                TenantName = accountStep?.TenantName,
+                DisabledPersonIds = accountStep?.DisabledIds
+                    ?? new HashSet<string>(),
                 OnlyPart = request.Part,
             }
         );
@@ -442,6 +482,238 @@ public sealed class ArchiveImportRunner(
         }
     }
 
+    private sealed record AccountStep(
+        ImportAccountPlan Plan,
+        string TenantName,
+        PersonMapFile Map,
+        IReadOnlySet<string> DisabledIds
+    );
+
+    // Lists what the import would do about accounts: every person in the
+    // archive needs one, and a person with no email stops the import. The
+    // dry run's map carries ids that are never written.
+    private static async Task<
+        Result<IReadOnlyList<PersonMapEntry>>
+    > ReadPeopleAsync(
+        IArchiveReader reader,
+        ArchiveFileManifest manifest,
+        CancellationToken cancellationToken
+    )
+    {
+        try
+        {
+            return Result.Success(
+                await ArchivePeople.ReadAsync(
+                    reader,
+                    manifest,
+                    cancellationToken
+                )
+            );
+        }
+        catch (InvalidDataException failure)
+        {
+            return Error.Validation($"{failure.Message} Nothing was written.");
+        }
+    }
+
+    private async Task<Result<AccountStep?>> PlanAccountsAsync(
+        IArchiveReader reader,
+        ArchiveFileManifest manifest,
+        CancellationToken cancellationToken
+    )
+    {
+        Result<IReadOnlyList<PersonMapEntry>> read = await ReadPeopleAsync(
+            reader,
+            manifest,
+            cancellationToken
+        );
+        if (read.IsFailure)
+        {
+            return read.Error;
+        }
+
+        IReadOnlyList<PersonMapEntry> archivePeople = read.Value;
+        if (archivePeople.Count == 0)
+        {
+            return Result.Success<AccountStep?>(null);
+        }
+
+        ImportAccountList listed;
+        try
+        {
+            listed = await accounts!.ListAsync(cancellationToken);
+        }
+        catch (ImportAccountsException exception)
+        {
+            return Error.Conflict(exception.Message);
+        }
+
+        ImportAccountPlan plan = ImportAccountPlan.Create(
+            archivePeople,
+            listed.Accounts
+        );
+        await console.Out.WriteLineAsync(
+            $"Accounts in tenant {listed.TenantName}: {plan.Matched.Count} matched by email, {plan.ToCreate.Count} to create (disabled, no invitation), {plan.AlreadyHere} already here with the same id."
+        );
+        foreach (PersonMapEntry person in plan.Matched)
+        {
+            await console.Out.WriteLineAsync(
+                $"  matched  {person.Name} ({Short(person.OldId)}) -> {Short(person.NewId!)}"
+            );
+        }
+
+        foreach (PersonMapEntry person in plan.ToCreate)
+        {
+            await console.Out.WriteLineAsync(
+                $"  create   {person.Name} ({Short(person.OldId)}), {person.Email}"
+            );
+        }
+
+        foreach (PersonMapEntry person in plan.NoEmail)
+        {
+            await console.Out.WriteLineAsync(
+                $"  problem  {person.Name} ({Short(person.OldId)}) has no email in the archive, so no account can be made for them."
+            );
+        }
+
+        foreach (PersonMapEntry person in plan.Ambiguous)
+        {
+            await console.Out.WriteLineAsync(
+                $"  problem  {person.Name} ({Short(person.OldId)}): more than one account here has their email."
+            );
+        }
+
+        if (plan.Blocked)
+        {
+            return Error.Validation(
+                $"{plan.NoEmail.Count + plan.Ambiguous.Count} person(s) cannot get an account; nothing was written."
+            );
+        }
+
+        Dictionary<string, string> pending = plan.ToCreate.ToDictionary(
+            person => person.OldId,
+            _ => Guid.NewGuid().ToString(),
+            StringComparer.Ordinal
+        );
+        PersonMapFile map = plan.ToMap(manifest.VesselId, pending);
+        Result mapChecked = await CheckMapAsync(
+            map,
+            null,
+            manifest,
+            cancellationToken,
+            map.Entries.Select(entry => entry.NewId!)
+        );
+        if (mapChecked.IsFailure)
+        {
+            return mapChecked.Error;
+        }
+
+        HashSet<string> disabled = new(
+            plan.DisabledMatched,
+            StringComparer.OrdinalIgnoreCase
+        );
+        disabled.UnionWith(pending.Values);
+        return Result.Success<AccountStep?>(
+            new AccountStep(plan, listed.TenantName, map, disabled)
+        );
+    }
+
+    // After every check and before any write: creates the accounts the plan
+    // named, disabled and uninvited, then swaps the dry run's ids for the real
+    // ones. A tenant write, so it has its own typed confirmation.
+    private async Task<Result> CreateAccountsAsync(
+        ImportContext context,
+        string path,
+        List<string> changed,
+        CancellationToken cancellationToken
+    )
+    {
+        if (context.AccountPlan is not { ToCreate.Count: > 0 } plan)
+        {
+            return Result.Success();
+        }
+
+        if (!console.IsInputInteractive)
+        {
+            return Error.Forbidden(
+                "Creating accounts in the tenant needs a typed confirmation, but input is redirected."
+            );
+        }
+
+        await console.Out.WriteLineAsync(
+            $"This creates {plan.ToCreate.Count} DISABLED account(s) in the tenant {context.TenantName}, with no invitation. Accounts are never deleted by the import."
+        );
+        await console.Out.WriteAsync(
+            $"Type '{ConfirmationWord}' to continue: "
+        );
+        string? answer = await console.ReadLineAsync(cancellationToken);
+        if (
+            !string.Equals(
+                answer?.Trim(),
+                ConfirmationWord,
+                StringComparison.Ordinal
+            )
+        )
+        {
+            return Error.Forbidden(
+                "The accounts were not confirmed; nothing was done."
+            );
+        }
+
+        Dictionary<string, string> created = new(StringComparer.Ordinal);
+        try
+        {
+            foreach (PersonMapEntry person in plan.ToCreate)
+            {
+                created[person.OldId] = await accounts!.CreateDisabledAsync(
+                    person.Email!,
+                    person.Name,
+                    cancellationToken
+                );
+            }
+        }
+        catch (Exception exception)
+        {
+            if (created.Count > 0)
+            {
+                changed.Add($"accounts.created={created.Count}");
+                changed.Add("failed=true");
+                changed.Add("stoppedIn=accounts");
+                await AuditAsync(
+                    context,
+                    path,
+                    changed,
+                    CancellationToken.None
+                );
+            }
+
+            if (
+                exception
+                is not (ImportAccountsException or EntraDirectoryException)
+            )
+            {
+                throw;
+            }
+
+            return Error.Conflict(
+                $"{exception.Message} {created.Count} of {plan.ToCreate.Count} account(s) were created; running the import again is safe, existing accounts are matched by email."
+            );
+        }
+
+        context.PersonMap = plan.ToMap(context.Manifest.VesselId, created);
+        HashSet<string> disabled = new(
+            plan.DisabledMatched,
+            StringComparer.OrdinalIgnoreCase
+        );
+        disabled.UnionWith(created.Values);
+        context.DisabledPersonIds = disabled;
+        changed.Add($"accounts.created={created.Count}");
+        await console.Out.WriteLineAsync(
+            $"Created {created.Count} disabled account(s)."
+        );
+        return Result.Success();
+    }
+
     // The map the import builds itself from the people who have signed in
     // to the target; the report shows it, --apply uses it.
     private async Task<Result<PersonMapFile?>> BuildMapAsync(
@@ -450,8 +722,17 @@ public sealed class ArchiveImportRunner(
         CancellationToken cancellationToken
     )
     {
-        IReadOnlyList<PersonMapEntry> archivePeople =
-            await ArchivePeople.ReadAsync(reader, manifest, cancellationToken);
+        Result<IReadOnlyList<PersonMapEntry>> read = await ReadPeopleAsync(
+            reader,
+            manifest,
+            cancellationToken
+        );
+        if (read.IsFailure)
+        {
+            return read.Error;
+        }
+
+        IReadOnlyList<PersonMapEntry> archivePeople = read.Value;
         if (archivePeople.Count == 0)
         {
             return Result.Success<PersonMapFile?>(null);
@@ -485,13 +766,15 @@ public sealed class ArchiveImportRunner(
         PersonMapFile map,
         IArchiveReader? reader,
         ArchiveFileManifest manifest,
-        CancellationToken cancellationToken
+        CancellationToken cancellationToken,
+        IEnumerable<string>? ownNewIds = null
     )
     {
         HashSet<string>? known = null;
         if (people is not null)
         {
             known = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            known.UnionWith(ownNewIds ?? []);
             foreach (
                 PortalPerson person in await people.ListAsync(cancellationToken)
             )
@@ -601,7 +884,6 @@ public sealed class ArchiveImportRunner(
         // check, no extra yes.
         if (
             context.Environment != NashaEnvironment.Prod
-            || context.TargetVesselId != ArchiveFileFormat.DefaultVessel
             || context.OnlyPart == ArchivePartNames.Settings
         )
         {
@@ -721,4 +1003,7 @@ public sealed class ArchiveImportRunner(
             $"Verify found differences ({differences} listed); the target does not match the archive."
         );
     }
+
+    private static string Short(string id) =>
+        id[..Math.Min(ShortIdLength, id.Length)];
 }

@@ -1,7 +1,7 @@
 /*
  * Module Name
  *
- *      FormerPersonFacts.cs
+ *      DisabledPersonFacts.cs
  *
  * Reference
  *
@@ -9,9 +9,9 @@
  *
  * Abstract
  *
- *      A person who leaves keeps their name on everything they did. Retiring
- *      marks LeftAt, the picker and assignment checks honour it, a sign-in
- *      clears it, and --erase blanks name and email but never ids or history.
+ *      A person whose account is disabled keeps their name on everything they
+ *      did. Disabling marks DisabledAt, the picker and assignment checks
+ *      honour it, enabling or a sign-in clears it, and no id or history moves.
  *
  * Author
  *
@@ -34,7 +34,7 @@ using F = NashaLib.Tests.LogbookApiFixture;
 
 namespace NashaLib.Tests;
 
-public class FormerPersonApiFacts
+public class DisabledPersonApiFacts
 {
     private static CancellationToken None => CancellationToken.None;
 
@@ -44,7 +44,7 @@ public class FormerPersonApiFacts
 
     private const string ShannonEmail = "shannon.private@example.com";
 
-    private static void Retire(F fixture, Guid objectId)
+    private static void Disable(F fixture, Guid objectId)
     {
         int index = fixture.Directory.People.FindIndex(person =>
             person.ObjectId.Equals(
@@ -55,35 +55,17 @@ public class FormerPersonApiFacts
         fixture.Directory.People[index] = fixture.Directory.People[index] with
         {
             Email = ShannonEmail,
-            LeftAt = F.Now.AddDays(-1),
+            DisabledAt = F.Now.AddDays(-1),
         };
     }
 
     [Fact]
-    public async Task NamesSurviveWhenNothingTouchesThePeopleList()
-    {
-        // An Entra removal never reaches the people list, so the records stay
-        // and every name still resolves.
-        F fixture = new();
-        LogbookSeed seed = await fixture.SeedAsync();
-
-        ProjectDetailResponse detail = (
-            await fixture.Api.GetProjectAsync(F.Owner, seed.ProjectRef, None)
-        ).Value;
-
-        Assert.Equal("Shannon", Assert.Single(detail.Tasks).AssignedToName);
-        Assert.Equal("Navin", Assert.Single(detail.LatestNotes).AuthorName);
-        Assert.Null(detail.Tasks[0].AssignedToFormer);
-        Assert.Null(detail.LatestNotes[0].AuthorFormer);
-    }
-
-    [Fact]
-    public async Task AFormerPersonKeepsTheirNameIsFlaggedAndNeverSendsAnEmail()
+    public async Task ADisabledPersonKeepsTheirNameAndNeverSendsAnEmail()
     {
         F fixture = new();
         LogbookSeed seed = await fixture.SeedAsync();
-        Retire(fixture, F.EditorId);
-        Retire(fixture, F.OwnerId);
+        Disable(fixture, F.EditorId);
+        Disable(fixture, F.OwnerId);
 
         ProjectDetailResponse detail = (
             await fixture.Api.GetProjectAsync(F.Owner, seed.ProjectRef, None)
@@ -99,24 +81,12 @@ public class FormerPersonApiFacts
             await fixture.Api.GetSettingsAsync(F.Owner, Vessels.Nasha, None)
         ).Value;
 
-        Assert.Equal(
-            ("Shannon", true),
-            (detail.Tasks[0].AssignedToName, detail.Tasks[0].AssignedToFormer)
-        );
-        Assert.Equal(
-            ("Navin", true),
-            (
-                detail.LatestNotes[0].AuthorName,
-                detail.LatestNotes[0].AuthorFormer
-            )
-        );
+        Assert.Equal("Shannon", detail.Tasks[0].AssignedToName);
+        Assert.Equal("Navin", detail.LatestNotes[0].AuthorName);
         ProjectTaskSummaryResponse summary = list.AllItems()
             .SelectMany(item => item.Tasks)
             .Single();
-        Assert.Equal(
-            ("Shannon", true),
-            (summary.AssignedToName, summary.AssignedToFormer)
-        );
+        Assert.Equal("Shannon", summary.AssignedToName);
         string everything = JsonSerializer.Serialize(
             new object[] { detail, list, settings },
             _web
@@ -144,10 +114,10 @@ public class FormerPersonApiFacts
     }
 
     [Fact]
-    public async Task ThePickerLeavesOutFormerPeopleButKeepsEveryoneElse()
+    public async Task ThePickerLeavesOutDisabledPeopleButKeepsEveryoneElse()
     {
         F fixture = new();
-        Retire(fixture, F.EditorId);
+        Disable(fixture, F.EditorId);
 
         LogbookSettingsResponse settings = (
             await fixture.Api.GetSettingsAsync(F.Owner, Vessels.Nasha, None)
@@ -163,7 +133,7 @@ public class FormerPersonApiFacts
     }
 
     [Fact]
-    public async Task AssigningATaskOrProjectToAFormerPersonIsRefused()
+    public async Task AssigningATaskOrProjectToADisabledPersonIsRefused()
     {
         F fixture = new();
         LogbookSeed seed = await fixture.SeedAsync();
@@ -174,20 +144,20 @@ public class FormerPersonApiFacts
                 None
             )
         ).Value;
-        Retire(fixture, F.EditorId);
-        string former = F.KeyOf(F.EditorId);
+        Disable(fixture, F.EditorId);
+        string disabled = F.KeyOf(F.EditorId);
         int before = fixture.Audit.Entries.Count;
 
         Result<ProjectTaskResponse> created = await fixture.Api.CreateTaskAsync(
             F.Owner,
-            new CreateTaskCommand(seed.ProjectRef, F.TaskRequest(former)),
+            new CreateTaskCommand(seed.ProjectRef, F.TaskRequest(disabled)),
             None
         );
         Result<ProjectTaskResponse> changed = await fixture.Api.UpdateTaskAsync(
             F.Owner,
             new UpdateTaskCommand(
                 new TaskRef(Vessels.Nasha, seed.ProjectRef.ProjectId, task.Id),
-                F.TaskRequest(former),
+                F.TaskRequest(disabled),
                 task.Etag
             ),
             None
@@ -198,7 +168,7 @@ public class FormerPersonApiFacts
                 Vessels.Nasha,
                 F.ProjectRequest() with
                 {
-                    AssignedTo = former,
+                    AssignedTo = disabled,
                 }
             ),
             None
@@ -220,7 +190,7 @@ public class FormerPersonApiFacts
                     seed.ProjectRef,
                     F.ProjectRequest() with
                     {
-                        AssignedTo = former,
+                        AssignedTo = disabled,
                     },
                     projectEtag
                 ),
@@ -240,7 +210,7 @@ public class FormerPersonApiFacts
             Assert.Equal(ErrorKind.Validation, refused?.Kind);
             Assert.Equal(["assignedTo"], refused?.FieldErrors?.Keys);
             Assert.Contains(
-                "has left",
+                "Assign the",
                 refused!.FieldErrors!["assignedTo"][0],
                 StringComparison.Ordinal
             );
@@ -250,11 +220,11 @@ public class FormerPersonApiFacts
     }
 
     [Fact]
-    public async Task EditingOtherFieldsOfItemsAlreadyAssignedToAFormerPersonStillWorks()
+    public async Task EditingOtherFieldsOfItemsAlreadyAssignedToADisabledPersonStillWorks()
     {
         F fixture = new();
         LogbookSeed seed = await fixture.SeedAsync();
-        string former = F.KeyOf(F.EditorId);
+        string disabled = F.KeyOf(F.EditorId);
         ProjectResponse project = (
             await fixture.Api.CreateProjectAsync(
                 F.Owner,
@@ -262,20 +232,20 @@ public class FormerPersonApiFacts
                     Vessels.Nasha,
                     F.ProjectRequest() with
                     {
-                        AssignedTo = former,
+                        AssignedTo = disabled,
                     }
                 ),
                 None
             )
         ).Value;
-        Retire(fixture, F.EditorId);
+        Disable(fixture, F.EditorId);
 
         Result<ProjectTaskResponse> renamedTask =
             await fixture.Api.UpdateTaskAsync(
                 F.Owner,
                 new UpdateTaskCommand(
                     seed.TaskRef,
-                    F.TaskRequest(former) with
+                    F.TaskRequest(disabled) with
                     {
                         Name = "Book the rigger again",
                     },
@@ -290,7 +260,7 @@ public class FormerPersonApiFacts
                 F.ProjectRequest(null) with
                 {
                     Title = "New title",
-                    AssignedTo = former,
+                    AssignedTo = disabled,
                 },
                 project.Etag
             ),
@@ -299,30 +269,22 @@ public class FormerPersonApiFacts
 
         Assert.True(renamedTask.IsSuccess, renamedTask.Error?.Message);
         Assert.Equal(
-            (former, "Shannon", true),
-            (
-                renamedTask.Value.AssignedTo,
-                renamedTask.Value.AssignedToName,
-                renamedTask.Value.AssignedToFormer
-            )
+            (disabled, "Shannon"),
+            (renamedTask.Value.AssignedTo, renamedTask.Value.AssignedToName)
         );
         Assert.True(retitled.IsSuccess, retitled.Error?.Message);
         Assert.Equal(
-            (former, "New title", true),
-            (
-                retitled.Value.AssignedTo,
-                retitled.Value.Title,
-                retitled.Value.AssignedToFormer
-            )
+            (disabled, "New title"),
+            (retitled.Value.AssignedTo, retitled.Value.Title)
         );
     }
 
     [Fact]
-    public async Task AFormerAssigneeCanBeReplacedByACurrentPerson()
+    public async Task ADisabledAssigneeCanBeReplacedByAnEnabledPerson()
     {
         F fixture = new();
         LogbookSeed seed = await fixture.SeedAsync();
-        Retire(fixture, F.EditorId);
+        Disable(fixture, F.EditorId);
 
         Result<ProjectTaskResponse> moved = await fixture.Api.UpdateTaskAsync(
             F.Owner,
@@ -335,14 +297,11 @@ public class FormerPersonApiFacts
         );
 
         Assert.True(moved.IsSuccess, moved.Error?.Message);
-        Assert.Equal(
-            ("Alex Crew", null),
-            (moved.Value.AssignedToName, moved.Value.AssignedToFormer)
-        );
+        Assert.Equal("Alex Crew", moved.Value.AssignedToName);
     }
 
     [Fact]
-    public void ARecordWithoutLeftAtReadsAsNotLeftAndASignInClearsIt()
+    public void ARecordWithoutDisabledAtReadsAsEnabledAndASignInNeverForcesAWriteForIt()
     {
         PersonSignIn signIn = new(
             F.CrewId.ToString("D"),
@@ -351,16 +310,16 @@ public class FormerPersonApiFacts
             ["crew"]
         );
         PersonRecord record = PersonRecord.From(signIn, F.Now);
-        PersonRecord left = record with { LeftAt = F.Now.AddDays(-3) };
+        PersonRecord left = record with { DisabledAt = F.Now.AddDays(-3) };
 
-        Assert.Null(record.LeftAt);
-        Assert.True(left.NeedsWrite(PersonRecord.From(signIn, F.Now)));
+        Assert.Null(record.DisabledAt);
+        Assert.False(left.NeedsWrite(PersonRecord.From(signIn, F.Now)));
         Assert.False(record.NeedsWrite(PersonRecord.From(signIn, F.Now)));
-        Assert.NotNull(left.ToPerson().LeftAt);
+        Assert.NotNull(left.ToPerson().DisabledAt);
     }
 
     [Fact]
-    public async Task ASignInOnTheInMemoryStoreClearsLeftAt()
+    public async Task ASignInOnTheInMemoryStoreKeepsDisabledAtAndStillRecordsTheNewName()
     {
         InMemoryPeopleStore store = new(new FixedTimeProvider(F.Now));
         PersonSignIn signIn = new(
@@ -369,25 +328,28 @@ public class FormerPersonApiFacts
             "alex@example.com",
             ["crew"]
         );
+        PersonSignIn renamed = signIn with { DisplayName = "Alex C" };
         await store.RecordAsync(signIn, None);
         store.Put(
             PersonRecord.From(signIn, F.Now) with
             {
-                LeftAt = F.Now.AddDays(-1),
+                DisabledAt = F.Now.AddDays(-1),
             }
         );
-        Assert.NotNull(Assert.Single(await store.ListAsync(None)).LeftAt);
+        Assert.NotNull(Assert.Single(await store.ListAsync(None)).DisabledAt);
 
-        SignInRecording recording = await store.RecordAsync(signIn, None);
+        SignInRecording recording = await store.RecordAsync(renamed, None);
 
         Assert.Equal(SignInRecording.Updated, recording);
-        Assert.Null(Assert.Single(await store.ListAsync(None)).LeftAt);
+        PortalPerson stored = Assert.Single(await store.ListAsync(None));
+        Assert.NotNull(stored.DisabledAt);
+        Assert.Equal("Alex C", stored.DisplayName);
     }
 }
 
 // The verbs and the people store over the raw documents, on the fake and on
 // Sqlite.
-public abstract class FormerPersonCommandContract
+public abstract class DisabledPersonCommandContract
 {
     private static readonly CancellationToken _none = CancellationToken.None;
 
@@ -433,7 +395,7 @@ public abstract class FormerPersonCommandContract
     private static string Short(string id) =>
         id[..LogbookPeopleCommand.ShortIdLength];
 
-    private RetirePersonCommand Retire(FakeConsole console) =>
+    private SetPersonDisabledCommand Disable(FakeConsole console) =>
         new(_audit, console, new FixedTimeProvider(_run), Documents);
 
     private static FakeConsole Quiet() => new(isInputInteractive: false);
@@ -540,8 +502,8 @@ public abstract class FormerPersonCommandContract
         string before = await SnapshotAsync(Vessels.Nasha);
         FakeConsole console = Quiet();
 
-        Result result = await Retire(console)
-            .RunAsync(new RetirePersonOptions(AlexEmail), _none);
+        Result result = await Disable(console)
+            .RunAsync(new SetPersonDisabledOptions(AlexEmail, true), _none);
 
         Assert.True(result.IsSuccess, result.Error?.Message);
         Assert.Equal(before, await SnapshotAsync(Vessels.Nasha));
@@ -550,16 +512,11 @@ public abstract class FormerPersonCommandContract
         Assert.Contains(AlexEmail, output, StringComparison.Ordinal);
         Assert.Contains(Short(AlexId), output, StringComparison.Ordinal);
         Assert.DoesNotContain(AlexId, output, StringComparison.Ordinal);
-        Assert.Contains(
-            "1 projects, 1 tasks and 1 notes",
-            output,
-            StringComparison.Ordinal
-        );
         Assert.Contains("Dry run", output, StringComparison.Ordinal);
     }
 
     [Fact]
-    public async Task RetiringSetsLeftAtAndChangesNoAssignmentOrAuthorship()
+    public async Task RetiringSetsDisabledAtAndChangesNoAssignmentOrAuthorship()
     {
         await SeedAsync();
         List<string> work = (
@@ -578,20 +535,15 @@ public abstract class FormerPersonCommandContract
             .ToList();
         string otherVessel = await SnapshotAsync(Vessels.Sim);
         FakeConsole console = Quiet();
-        DateTimeOffset leftAt = _run.AddDays(-5);
 
-        Result result = await Retire(console)
+        Result result = await Disable(console)
             .RunAsync(
-                new RetirePersonOptions(AlexId)
-                {
-                    Apply = true,
-                    LeftAt = leftAt,
-                },
+                new SetPersonDisabledOptions(AlexId, true) { Apply = true },
                 _none
             );
 
         Assert.True(result.IsSuccess, result.Error?.Message);
-        Assert.Equal(leftAt, (await AlexAsync()).LeftAt);
+        Assert.Equal(_run, (await AlexAsync()).DisabledAt);
         Assert.Null(
             CosmosDocumentMapping
                 .ToPerson(
@@ -603,7 +555,7 @@ public abstract class FormerPersonCommandContract
                         )
                     )!.Body
                 )
-                .LeftAt
+                .DisabledAt
         );
         List<string> after = (
             await Documents.QueryAsync(
@@ -624,10 +576,10 @@ public abstract class FormerPersonCommandContract
         AuditEntry entry = Assert.Single(_audit.Entries);
         Assert.True(IdentityKey.TryParse(AlexId, out IdentityKey? id));
         Assert.Equal(
-            (AuditActions.PersonRetire, PersonKeys.For(id)),
+            (AuditActions.PersonDisable, PersonKeys.For(id)),
             (entry.Action, entry.TargetId)
         );
-        Assert.Equal(["leftAt"], entry.ChangedFields);
+        Assert.Equal(["disabledAt"], entry.ChangedFields);
         string logged =
             JsonSerializer.Serialize(entry)
             + console.OutWriter
@@ -644,21 +596,17 @@ public abstract class FormerPersonCommandContract
     public async Task ARerunIsANoOp()
     {
         await SeedAsync();
-        await Retire(Quiet())
+        await Disable(Quiet())
             .RunAsync(
-                new RetirePersonOptions(AlexEmail) { Apply = true },
+                new SetPersonDisabledOptions(AlexEmail, true) { Apply = true },
                 _none
             );
         string before = await SnapshotAsync(Vessels.Nasha);
         FakeConsole console = Quiet();
 
-        Result again = await Retire(console)
+        Result again = await Disable(console)
             .RunAsync(
-                new RetirePersonOptions(AlexEmail)
-                {
-                    Apply = true,
-                    LeftAt = _run.AddDays(-30),
-                },
+                new SetPersonDisabledOptions(AlexEmail, true) { Apply = true },
                 _none
             );
 
@@ -673,274 +621,61 @@ public abstract class FormerPersonCommandContract
     }
 
     [Fact]
-    public async Task ASignInAfterRetiringClearsLeftAt()
+    public async Task ASignInAfterDisablingKeepsDisabledAtButStillRecordsTheSignIn()
     {
         await SeedAsync();
-        await Retire(Quiet())
+        await Disable(Quiet())
             .RunAsync(
-                new RetirePersonOptions(AlexEmail) { Apply = true },
+                new SetPersonDisabledOptions(AlexEmail, true) { Apply = true },
                 _none
             );
-        Assert.NotNull((await AlexAsync()).LeftAt);
+        Assert.NotNull((await AlexAsync()).DisabledAt);
 
         SignInRecording recording = await People.RecordAsync(
-            new PersonSignIn(AlexId, "Alex Crew", AlexEmail, ["crew"]),
+            new PersonSignIn(AlexId, "Alex Renamed", AlexEmail, ["editor"]),
             _none
         );
 
         Assert.Equal(SignInRecording.Updated, recording);
-        Assert.Null((await AlexAsync()).LeftAt);
+        PersonRecord after = await AlexAsync();
+        Assert.NotNull(after.DisabledAt);
+        Assert.Equal("Alex Renamed", after.DisplayName);
+        Assert.Equal(["editor"], after.Roles);
+        Assert.Equal(_run, after.LastSeen);
+        Assert.False(after.CanBeAlerted);
     }
 
     [Fact]
-    public async Task AnOldDocumentWithoutLeftAtReadsAsNotLeft()
+    public async Task EnablingClearsDisabledAtAuditsItAndARerunIsANoOp()
     {
         await SeedAsync();
-        StoredDocument raw = (
-            await Documents.ReadAsync(
-                Vessels.Nasha,
-                CosmosDocumentMapping.PersonDocumentId(AlexId),
+        await Disable(Quiet())
+            .RunAsync(
+                new SetPersonDisabledOptions(AlexEmail, true) { Apply = true },
                 _none
-            )
-        )!;
-        raw.Body.Remove("leftAt");
-        await Documents.ReplaceAsync(Vessels.Nasha, raw.Body, raw.ETag, _none);
+            );
 
-        Assert.Null((await AlexAsync()).LeftAt);
-        Assert.All(await People.ListAsync(_none), person =>
-            Assert.Null(person.LeftAt)
+        Result enabled = await Disable(Quiet())
+            .RunAsync(
+                new SetPersonDisabledOptions(AlexEmail, false) { Apply = true },
+                _none
+            );
+        Result again = await Disable(Quiet())
+            .RunAsync(
+                new SetPersonDisabledOptions(AlexEmail, false) { Apply = true },
+                _none
+            );
+
+        Assert.True(enabled.IsSuccess && again.IsSuccess);
+        Assert.Null((await AlexAsync()).DisabledAt);
+        Assert.Equal(
+            [AuditActions.PersonDisable, AuditActions.PersonEnable],
+            _audit.Entries.Select(entry => entry.Action)
         );
     }
 
     [Fact]
-    public async Task ErasingNeedsTheTypedWordAndKeepsIdAssignmentsAuthorshipAndLeftAt()
-    {
-        await SeedAsync();
-        List<string> work = (
-            await Documents.QueryAsync(
-                Vessels.Nasha,
-                new LogbookQuery(LogbookQueryKind.All),
-                _none
-            )
-        )
-            .Where(document =>
-                (string?)document.Body["type"]
-                != CosmosDocumentMapping.PersonType
-            )
-            .Select(document => document.Body.ToJsonString())
-            .Order()
-            .ToList();
-        FakeConsole dryConsole = Quiet();
-        await Retire(dryConsole)
-            .RunAsync(
-                new RetirePersonOptions(AlexEmail) { Erase = true },
-                _none
-            );
-        Assert.Contains(
-            "can't be undone",
-            dryConsole.OutWriter.ToString(),
-            StringComparison.Ordinal
-        );
-        Assert.Null((await AlexAsync()).LeftAt);
-
-        Result wrong = await Retire(new FakeConsole(true, "yes"))
-            .RunAsync(
-                new RetirePersonOptions(AlexEmail)
-                {
-                    Erase = true,
-                    Apply = true,
-                },
-                _none
-            );
-        Result piped = await Retire(Quiet())
-            .RunAsync(
-                new RetirePersonOptions(AlexEmail)
-                {
-                    Erase = true,
-                    Apply = true,
-                },
-                _none
-            );
-        Assert.Equal(
-            (ErrorKind.Forbidden, ErrorKind.Forbidden),
-            (wrong.Error?.Kind, piped.Error?.Kind)
-        );
-        Assert.Null((await AlexAsync()).LeftAt);
-        Assert.Empty(_audit.Entries);
-
-        FakeConsole typed = new(true, $"erase {Short(AlexId)}");
-        Result erased = await Retire(typed)
-            .RunAsync(
-                new RetirePersonOptions(AlexEmail)
-                {
-                    Erase = true,
-                    Apply = true,
-                },
-                _none
-            );
-
-        Assert.True(erased.IsSuccess, erased.Error?.Message);
-        PersonRecord alex = await AlexAsync();
-        Assert.Equal(
-            (AlexId, PersonNames.ErasedName, null),
-            (alex.Id, alex.DisplayName, alex.Email)
-        );
-        Assert.NotNull(alex.LeftAt);
-        string raw = (
-            await Documents.ReadAsync(
-                Vessels.Nasha,
-                CosmosDocumentMapping.PersonDocumentId(AlexId),
-                _none
-            )
-        )!.Body.ToJsonString();
-        Assert.DoesNotContain("alex.crew", raw, StringComparison.Ordinal);
-        Assert.Equal(
-            work,
-            (
-                await Documents.QueryAsync(
-                    Vessels.Nasha,
-                    new LogbookQuery(LogbookQueryKind.All),
-                    _none
-                )
-            )
-                .Where(document =>
-                    (string?)document.Body["type"]
-                    != CosmosDocumentMapping.PersonType
-                )
-                .Select(document => document.Body.ToJsonString())
-                .Order()
-                .ToList()
-        );
-        Assert.Equal(
-            ["leftAt", "displayName", "email"],
-            Assert.Single(_audit.Entries).ChangedFields
-        );
-
-        // A rerun by id finds it already erased; by the old email there is no
-        // record left to find.
-        Result again = await Retire(new FakeConsole(true))
-            .RunAsync(
-                new RetirePersonOptions(AlexId) { Erase = true, Apply = true },
-                _none
-            );
-        Result byEmail = await Retire(Quiet())
-            .RunAsync(new RetirePersonOptions(AlexEmail), _none);
-        Assert.True(again.IsSuccess);
-        Assert.Single(_audit.Entries);
-        Assert.Equal(ErrorKind.NotFound, byEmail.Error?.Kind);
-    }
-
-    [Fact]
-    public async Task ErasingAlsoClearsThePushoverKeyTheAlertEmailAndAPendingSubscribeButARetireAloneKeepsThem()
-    {
-        await SeedAsync();
-        StoredDocument stored = (
-            await Documents.ReadAsync(
-                Vessels.Nasha,
-                CosmosDocumentMapping.PersonDocumentId(AlexId),
-                _none
-            )
-        )!;
-        PersonRecord withChannels = CosmosDocumentMapping.ToPerson(
-            stored.Body
-        ) with
-        {
-            PushoverKey = "uAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
-            PushoverSubscribedAt = _joined,
-            AlertEmail = "alex.alerts@example.invalid",
-            PendingPushover = new PendingPushoverAttempt(
-                "hashvalue",
-                _run.AddMinutes(10),
-                PendingPushoverKind.Subscribe
-            ),
-        };
-        DocumentWrite put = await Documents.ReplaceAsync(
-            Vessels.Nasha,
-            CosmosDocumentMapping.ToDocument(withChannels),
-            stored.ETag,
-            _none
-        );
-        Assert.Equal(DocumentStatus.Ok, put.Status);
-
-        await Retire(Quiet())
-            .RunAsync(
-                new RetirePersonOptions(AlexEmail) { Apply = true },
-                _none
-            );
-        PersonRecord retired = await AlexAsync();
-        Assert.Equal(
-            ("uAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "alex.alerts@example.invalid"),
-            (retired.PushoverKey, retired.AlertEmail)
-        );
-
-        Result erased = await Retire(
-                new FakeConsole(true, $"erase {Short(AlexId)}")
-            )
-            .RunAsync(
-                new RetirePersonOptions(AlexEmail)
-                {
-                    Erase = true,
-                    Apply = true,
-                },
-                _none
-            );
-
-        Assert.True(erased.IsSuccess, erased.Error?.Message);
-        PersonRecord alex = await AlexAsync();
-        Assert.Equal(
-            (null, null, null, null),
-            (
-                alex.PushoverKey,
-                alex.PushoverSubscribedAt,
-                alex.AlertEmail,
-                alex.PendingPushover
-            )
-        );
-        string raw = (
-            await Documents.ReadAsync(
-                Vessels.Nasha,
-                CosmosDocumentMapping.PersonDocumentId(AlexId),
-                _none
-            )
-        )!.Body.ToJsonString();
-        Assert.DoesNotContain("uAAAA", raw, StringComparison.Ordinal);
-        Assert.DoesNotContain("alex.alerts", raw, StringComparison.Ordinal);
-        Assert.DoesNotContain("hashvalue", raw, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public async Task ErasingAnAlreadyRetiredPersonOnlyErases()
-    {
-        await SeedAsync();
-        await Retire(Quiet())
-            .RunAsync(
-                new RetirePersonOptions(AlexEmail)
-                {
-                    Apply = true,
-                    LeftAt = _run.AddDays(-9),
-                },
-                _none
-            );
-
-        Result erased = await Retire(
-                new FakeConsole(true, $"erase {Short(AlexId)}")
-            )
-            .RunAsync(
-                new RetirePersonOptions(AlexEmail)
-                {
-                    Erase = true,
-                    Apply = true,
-                },
-                _none
-            );
-
-        Assert.True(erased.IsSuccess);
-        Assert.Equal(_run.AddDays(-9), (await AlexAsync()).LeftAt);
-        Assert.Equal(["displayName", "email"], _audit.Entries[1].ChangedFields);
-    }
-
-    [Fact]
-    public async Task ThePersonMustBeFoundUnambiguouslyAndTheDateNotInTheFuture()
+    public async Task ThePersonMustBeFoundUnambiguously()
     {
         await SeedAsync();
         await SignInAsync(
@@ -949,27 +684,23 @@ public abstract class FormerPersonCommandContract
             AlexEmail
         );
 
-        Result ambiguous = await Retire(Quiet())
-            .RunAsync(new RetirePersonOptions(AlexEmail), _none);
-        Result unknown = await Retire(Quiet())
-            .RunAsync(new RetirePersonOptions("nobody@example.com"), _none);
-        Result nonsense = await Retire(Quiet())
-            .RunAsync(new RetirePersonOptions("not an email"), _none);
-        Result future = await Retire(Quiet())
+        Result ambiguous = await Disable(Quiet())
+            .RunAsync(new SetPersonDisabledOptions(AlexEmail, true), _none);
+        Result unknown = await Disable(Quiet())
             .RunAsync(
-                new RetirePersonOptions(AlexId) { LeftAt = _run.AddDays(1) },
+                new SetPersonDisabledOptions("nobody@example.com", true),
                 _none
             );
-        Result noVessel = await Retire(Quiet())
+        Result nonsense = await Disable(Quiet())
             .RunAsync(
-                new RetirePersonOptions(AlexId) { VesselId = "nope" },
+                new SetPersonDisabledOptions("not an email", true),
                 _none
             );
-        Result noStore = await new RetirePersonCommand(
+        Result noStore = await new SetPersonDisabledCommand(
             _audit,
             Quiet(),
             TimeProvider.System
-        ).RunAsync(new RetirePersonOptions(AlexId), _none);
+        ).RunAsync(new SetPersonDisabledOptions(AlexId, true), _none);
 
         Assert.Equal(
             [
@@ -977,15 +708,11 @@ public abstract class FormerPersonCommandContract
                 ErrorKind.NotFound,
                 ErrorKind.Validation,
                 ErrorKind.Validation,
-                ErrorKind.NotFound,
-                ErrorKind.Validation,
             ],
             [
                 ambiguous.Error!.Kind,
                 unknown.Error!.Kind,
                 nonsense.Error!.Kind,
-                future.Error!.Kind,
-                noVessel.Error!.Kind,
                 noStore.Error!.Kind,
             ]
         );
@@ -1003,9 +730,9 @@ public abstract class FormerPersonCommandContract
     public async Task ThePeopleListShowsEmailsInFullAndNeverAFullId()
     {
         await SeedAsync();
-        await Retire(Quiet())
+        await Disable(Quiet())
             .RunAsync(
-                new RetirePersonOptions(AlexEmail) { Apply = true },
+                new SetPersonDisabledOptions(AlexEmail, true) { Apply = true },
                 _none
             );
         FakeConsole console = Quiet();
@@ -1025,7 +752,7 @@ public abstract class FormerPersonCommandContract
         Assert.Contains(AlexEmail, alex, StringComparison.Ordinal);
         Assert.Contains(Short(AlexId), alex, StringComparison.Ordinal);
         Assert.Contains(
-            "former since 2026-12-09",
+            "disabled since 2026-12-09",
             alex,
             StringComparison.Ordinal
         );
@@ -1038,7 +765,7 @@ public abstract class FormerPersonCommandContract
         string sam = Assert.Single(lines, line =>
             line.Contains("Sam Shore", StringComparison.Ordinal)
         );
-        Assert.Contains("current", sam, StringComparison.Ordinal);
+        Assert.Contains("enabled", sam, StringComparison.Ordinal);
         Assert.Contains(
             "projects 0, tasks 0, notes 0",
             sam,
@@ -1082,14 +809,14 @@ public abstract class FormerPersonCommandContract
     }
 }
 
-public sealed class FormerPersonFakeFacts : FormerPersonCommandContract
+public sealed class DisabledPersonFakeFacts : DisabledPersonCommandContract
 {
     internal override ILogbookDocuments CreateDocuments() =>
         new FakeLogbookDocuments();
 }
 
-public sealed class FormerPersonSqliteFacts
-    : FormerPersonCommandContract,
+public sealed class DisabledPersonSqliteFacts
+    : DisabledPersonCommandContract,
         IDisposable
 {
     private readonly TempSqliteFile _file = new();

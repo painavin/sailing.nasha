@@ -193,28 +193,22 @@ internal sealed class FakeEntraDirectory : IEntraDirectory
             DateTimeOffset.UnixEpoch,
             "Member",
             null,
-            member.Identities
+            member.Identities,
+            member.AccountEnabled
         );
         Users.Add(user);
         return Task.FromResult(user);
     }
 
-    public Task DeleteUserAsync(
+    public Task SetAccountEnabledAsync(
         string userId,
+        bool enabled,
         CancellationToken cancellationToken
     )
     {
-        Calls.Add($"delete-user:{userId}");
-        Users.RemoveAll(user => user.Id == userId);
-        return Task.CompletedTask;
-    }
-
-    public Task PurgeDeletedUserAsync(
-        string userId,
-        CancellationToken cancellationToken
-    )
-    {
-        Calls.Add($"purge:{userId}");
+        Calls.Add($"{(enabled ? "enable" : "disable")}-user:{userId}");
+        int index = Users.FindIndex(user => user.Id == userId);
+        Users[index] = Users[index] with { AccountEnabled = enabled };
         return Task.CompletedTask;
     }
 
@@ -316,19 +310,19 @@ internal sealed class FakePause(FixedTimeProvider clock) : IPause
 }
 
 // Everything a verb needs, wired by hand around the fakes.
-internal sealed class FakePersonRetirer(FakeEntraDirectory directory)
-    : IPersonRetirer
+internal sealed class FakePersonDisabledMirror(FakeEntraDirectory directory)
+    : IPersonDisabledMirror
 {
     public List<(
-        RetirePersonOptions Options,
+        SetPersonDisabledOptions Options,
         string[] EntraWritesSoFar
     )> Calls { get; } = [];
 
     // What the next call returns.
     public Result Outcome { get; set; } = Result.Success();
 
-    public Task<Result> RetireAsync(
-        RetirePersonOptions options,
+    public Task<Result> SetAsync(
+        SetPersonDisabledOptions options,
         CancellationToken cancellationToken
     )
     {
@@ -349,7 +343,7 @@ internal sealed class UsersHarness
         );
         Pause = new FakePause(Clock);
         Connector = new FakeEntraConnector(Directory);
-        Retirer = new FakePersonRetirer(Directory);
+        Mirror = new FakePersonDisabledMirror(Directory);
         Session = new UsersSession(
             Connector,
             Options.Create(new EntraOptions { TenantId = Tenant }),
@@ -367,7 +361,7 @@ internal sealed class UsersHarness
 
     public FakeEntraConnector Connector { get; }
 
-    public FakePersonRetirer Retirer { get; }
+    public FakePersonDisabledMirror Mirror { get; }
 
     public UsersSession Session { get; }
 

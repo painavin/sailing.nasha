@@ -36,9 +36,6 @@ public static class PersonNames
     // For someone with a name of nothing and no role.
     public const string Unnamed = "Unnamed member";
 
-    // What `logbook retire-person --erase` leaves as the name.
-    public const string ErasedName = "Former crew member";
-
     // Entra's placeholder when it has no name.
     private const string UnknownName = "unknown";
 

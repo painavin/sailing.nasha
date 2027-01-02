@@ -1,7 +1,7 @@
 # Admin settings: how the settings system works
 
 > Feature: [Owner settings](../../features.md#owner-settings).
-> Last updated: 2026-12-31 (the boat time zone note no longer mentions a stats-only run; earlier: no item number in the text; earlier: 2026-12-25 (section 11: the file verbs are now `export settings` and `import settings`, owned by the [export design](../export/export-and-backups.md#11-settings-export-and-import-built-refactored-into-the-archive)); earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; earlier: the float plan overdue alarm is dropped; earlier: 2026-12-20 (the .nasha-data paths follow its folder layout; earlier 2026-12-19: a save of a setting a run reads takes the run lock; the run lease setting is gone; the alert list check shared by the page, `settings set` and import; the visitor analytics setting removed; 2026-12-16 the settings search described; 2026-12-11: section 11 export and import; section 9 the Who is alerted card). This is the guide: how the settings store, API and page work. Every setting and its default is in the generated [settings reference](../../guides/settings-reference.md).
+> Last updated: 2027-01-02 (settings that depend on the new site are set by hand: flagged in the catalog, left out of export and import; earlier: disabled people are left out of the people list; earlier: 2026-12-31 (the boat time zone note no longer mentions a stats-only run; earlier: no item number in the text; earlier: 2026-12-25 (section 11: the file verbs are now `export settings` and `import settings`, owned by the [export design](../export/export-and-backups.md#11-settings-export-and-import-built-refactored-into-the-archive)); earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; earlier: the float plan overdue alarm is dropped; earlier: 2026-12-20 (the .nasha-data paths follow its folder layout; earlier 2026-12-19: a save of a setting a run reads takes the run lock; the run lease setting is gone; the alert list check shared by the page, `settings set` and import; the visitor analytics setting removed; 2026-12-16 the settings search described; 2026-12-11: section 11 export and import; section 9 the Who is alerted card). This is the guide: how the settings store, API and page work. Every setting and its default is in the generated [settings reference](../../guides/settings-reference.md).
 
 ## 1. What it is
 
@@ -155,7 +155,7 @@ A list value (zones) comes from `--file`, so it never lands in shell history; a 
 Why: changing roles or the sign-up window needs tenant-wide Microsoft Graph permissions, and Navin chose to keep them out of the app.
 The settings page therefore shows, read-only, for the Owner and Editor:
 
-- **Who has which role**: names and roles from the sign-in records the app already keeps, no emails, former people left out; a summary, groups by role, a name search and paging, so 100 or more people stay usable (the people list, section 9);
+- **Who has which role**: names and roles from the sign-in records the app already keeps, no emails, disabled people left out; a summary, groups by role, a name search and paging, so 100 or more people stay usable (the people list, section 9);
 - **Roles** and **Sign-up window**: "Managed in Entra" with a link to the Entra admin center. There is no live value, because reading the window needs a Graph permission; none is requested.
 
 These rows are marked `ReadOnly` with the help text "Change this in the Entra admin center or with NashaApp users".
@@ -220,7 +220,7 @@ Read-only, as in section 8; roles are changed in Entra and there is no write pat
   - The role check (Editor, Owner) runs first on both hosts, before any query text is read; a bad query is a 400 after that.
 - **Answer** (`PeopleList` in `Libs/NashaLib/People/Admin/PeopleListings.cs`): `total`, `matching`, and one group per role with `total`, `matching`, `included`, `people` (`name` and the person's app roles) and `next` (null on the last page).
   - Names only: no email, object id or sign-in time, and nothing about a person is logged. A person with two roles sits once, in the highest of Owner, Editor, Lookout, Crew, and the row says "also crew".
-  - Former people are left out.
+  - Disabled people are left out.
 - **First load:** the `Who has which role` row of `GET /api/settings` carries the answer to an empty query: every count, the first 10 of each working role, and no Guests rows (`included: false`). With a search, Guests rows are included; with `role=guest` only that group comes back.
 - **Order and paging:** inside a group by folded name, then a one-way hash of the id, so equal names have a fixed order. `next` encodes that sort key, not an offset, so someone who signs in while you page can't repeat or hide a row. A made-up or oversized marker is a 400.
 - **Cost:** the server reads the sign-in records and filters in memory (the store has no name index), so one call costs one read of the list; only the page is sent. With 150 people the first load sends 18 rows (`PeopleListingsFacts`, `SettingsHostFacts`).
@@ -388,6 +388,14 @@ Example (dry run on a made-up file):
 Totals: 3 changed, 30 unchanged, 2 loosening, 0 invalid.
 Dry run: nothing was written. Add --apply to save these changes. Lines marked "loosens" lower an alarm or privacy protection; --apply saves them too.
 ```
+
+### Settings set by hand in a new site
+
+A setting can carry `SetByHand`, a one-line reason in [`SettingDefinition`](../../../Libs/NashaLib/Settings/Domain/SettingDefinition.cs), when its value depends on the new site's own state. A setting is carried unless flagged, so a new setting is never dropped quietly. Flagged today: `Nasha:Alerts:Recipients` (only people who subscribed to Pushover can be listed, and a new site has none) and `Nasha:Basemap:TilesFile`, `Nasha:Basemap:SeamapFile`, `Nasha:Places:GeoNamesFile` (their choices can only be listed by the running site, and a new site has no map files yet). The alert rule itself is unchanged: the settings page, `settings set` and any file still refuse a list with anyone who has not subscribed.
+
+- **Export** leaves flagged settings out (counted with the skipped rows) and names them with their reasons.
+- **Import** never checks or writes a flagged setting, even when an older file or archive holds one, and never fails because of one. The dry run ends with `Set these by hand on the settings page: <key> (<reason>); ...`. The other settings are validated and applied as above, and one bad value among them still refuses the whole file.
+- One code path serves `export settings`, `import settings <file>` and the settings part of a whole archive (`SettingsTransfer`). A test in `SettingsCatalogFacts` requires the flag on any setting with a `ChoiceSource` and on the alert recipients, so the next setting like these cannot pass quietly. The [settings reference](../../guides/settings-reference.md) shows the flag in the Notes column.
 
 ### The file holds personal data
 

@@ -28,14 +28,14 @@ using System.Threading.Tasks;
 namespace NashaLib.People;
 
 // Email is personal data: the API returns it to the Owner only, never in a
-// public response. Logs may carry it. LeftAt marks a former person: kept so
-// their name still reads on their history, but not offered for new assignments.
+// public response. Logs may carry it. DisabledAt marks a disabled account: the
+// name still reads on their history, but they are not offered for new work.
 public sealed record PortalPerson(
     string ObjectId,
     string DisplayName,
     IReadOnlyList<string> Roles,
     string? Email = null,
-    DateTimeOffset? LeftAt = null
+    DateTimeOffset? DisabledAt = null
 );
 
 // What one sign-in tells us about someone. Roles are the app role values the

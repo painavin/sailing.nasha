@@ -57,7 +57,20 @@ public sealed class ImportContext
     public bool Overwrite { get; init; }
 
     // From --person-map; null when none was given.
-    public PersonMapFile? PersonMap { get; init; }
+    // Set once the accounts exist, before any write.
+    public PersonMapFile? PersonMap { get; set; }
+
+    // Ids of accounts that are disabled in the target: their person
+    // documents are written with DisabledAt.
+    public IReadOnlySet<string> DisabledPersonIds { get; set; } =
+        new HashSet<string>();
+
+    public DateTimeOffset ImportedAt { get; init; }
+
+    // Null when the import makes no accounts (Local, or --person-map).
+    public ImportAccountPlan? AccountPlan { get; init; }
+
+    public string? TenantName { get; init; }
 
     // A single part named on the command line (import settings), else null.
     public string? OnlyPart { get; init; }

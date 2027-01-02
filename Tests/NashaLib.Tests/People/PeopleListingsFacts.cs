@@ -98,14 +98,14 @@ public sealed class PeopleListingsFacts
     }
 
     [Fact]
-    public void FormerPeopleAreLeftOutOfEveryCount()
+    public void DisabledPeopleAreLeftOutOfEveryCount()
     {
-        PortalPerson former = Person(9, "Gone Person", "crew") with
+        PortalPerson disabled = Person(9, "Gone Person", "crew") with
         {
-            LeftAt = DateTimeOffset.UnixEpoch,
+            DisabledAt = DateTimeOffset.UnixEpoch,
         };
 
-        PeopleList list = Build([Person(1, "Here Person", "crew"), former]);
+        PeopleList list = Build([Person(1, "Here Person", "crew"), disabled]);
 
         Assert.Equal(1, list.Total);
         Assert.Equal(
@@ -440,7 +440,7 @@ public sealed class PeopleListingsFacts
             StringComparison.OrdinalIgnoreCase
         );
         Assert.DoesNotContain(
-            "leftAt",
+            "disabledAt",
             json,
             StringComparison.OrdinalIgnoreCase
         );

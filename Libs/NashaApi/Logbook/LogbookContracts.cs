@@ -101,7 +101,7 @@ public static class LogbookRoutes
 // Money is null unless the caller may read the Money area, whatever is stored.
 // Money.Spent is the sum of the project's notes' costs, computed on read, null
 // when no note has a cost; it is never an input. AssignedTo is an opaque person
-// key and AssignedToName "Former member" once they leave, as for tasks.
+// key and AssignedToName "Unknown member" when the directory lacks them.
 public sealed record ProjectResponse(
     string Id,
     string VesselId,
@@ -122,9 +122,6 @@ public sealed record ProjectResponse(
     string Etag
 )
 {
-    // Present (true) only when the owner has left; the name is still theirs.
-    public bool? AssignedToFormer { get; init; }
-
     public ProjectKind Kind { get; init; } = ProjectKind.Project;
 
     // Only for a Maintenance project.
@@ -189,7 +186,7 @@ public sealed record MaintenanceRequest
 }
 
 // AssignedTo is an opaque person key, never an object id; AssignedToName is
-// "Former member" once they leave.
+// "Unknown member" when the directory lacks them.
 public sealed record ProjectTaskResponse(
     string Id,
     string ProjectId,
@@ -201,11 +198,7 @@ public sealed record ProjectTaskResponse(
     string? Notes,
     DateTimeOffset UpdatedAt,
     string Etag
-)
-{
-    // Present (true) only when the assignee has left.
-    public bool? AssignedToFormer { get; init; }
-}
+);
 
 // Enough of a task for the projects page's "Tasks for" filter; the full task is
 // in the project detail.
@@ -216,11 +209,7 @@ public sealed record ProjectTaskSummaryResponse(
     string? AssignedTo,
     string? AssignedToName,
     DateTimeOffset? DueDate
-)
-{
-    // Present (true) only when the assignee has left.
-    public bool? AssignedToFormer { get; init; }
-}
+);
 
 // One request draws the projects page. Tasks holds at most
 // LogbookLimits.TasksOnProjectList; TasksTotal counts them all. The counts
@@ -350,9 +339,6 @@ public sealed record ProjectNoteResponse(
     // Null for anyone who can't read the Money area, and when the note has no
     // cost.
     public decimal? Cost { get; init; }
-
-    // Present (true) only when the author has left; AuthorName is still theirs.
-    public bool? AuthorFormer { get; init; }
 }
 
 // Newest first.

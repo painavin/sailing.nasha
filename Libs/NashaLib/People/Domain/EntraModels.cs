@@ -34,7 +34,8 @@ public sealed record DirectoryUser(
     DateTimeOffset? CreatedAt,
     string? UserType,
     string? Mail,
-    IReadOnlyList<DirectoryIdentity> Identities
+    IReadOnlyList<DirectoryIdentity> Identities,
+    bool AccountEnabled = true
 );
 
 public enum IdentityKind
@@ -79,7 +80,8 @@ public sealed record TenantContext(
 
 public sealed record NewMember(
     string DisplayName,
-    IReadOnlyList<DirectoryIdentity> Identities
+    IReadOnlyList<DirectoryIdentity> Identities,
+    bool AccountEnabled = true
 );
 
 // Settings for the users verbs, bound from the NASHA_* environment variables by

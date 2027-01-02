@@ -314,13 +314,12 @@ export function NoteEntry({
       className="lb-entry"
       id={noteDomId(note.id)}
       tabIndex={-1}
-      aria-label={`Note by ${note.authorName}${note.authorFormer === true ? ' (former)' : ''}, ${stamp}`}
+      aria-label={`Note by ${note.authorName}, ${stamp}`}
     >
       <div className="lb-entry-meta">
         <Who
           name={note.authorName}
           tone={authorTone(settings, note.authorName)}
-          former={note.authorFormer === true}
         />
         <time dateTime={note.recordedAt}>{stamp}</time>
         <span>{agoText(note.recordedAt, timeZone, now)}</span>

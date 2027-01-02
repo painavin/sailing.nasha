@@ -142,7 +142,7 @@ public sealed class ImportCommandFacts
             rig.Output
         );
         Assert.Contains(
-            "no match   Ben (no email): stays a former person",
+            "no match   Ben (no email): their work stays on the old id",
             rig.Output
         );
         Assert.Contains("1 matched, 1 not", rig.Output);

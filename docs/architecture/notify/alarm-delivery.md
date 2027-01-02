@@ -1,7 +1,7 @@
 # Alarm delivery and alert people: the one reference
 
 > Feature: [Alarm delivery](../../features.md#alarm-delivery).
-> Last updated: 2026-12-30 (Bicep sets the two alarm email settings; the code's own address is `www.svnasha.com`; docs review: the site's address `www.svnasha.com`, closed item numbers removed, links and statuses corrected). Earlier: 2026-12-21 (the float plan overdue alarm is dropped; earlier: 2026-12-20 (the no-body alert routes refuse a cross-site request, section 12). The single reference for who is alerted, how a person subscribes to our Pushover application, and how an alarm is sent: the fields on a person, the subscribe flow, the Pushover client, the secret stores, the test alarm and escalation state machines, every alert route, the settings and the cards. Built from the code on `main` (the code is the truth). **Nothing here is wired to a real alarm source yet**: only the test alarm is built ([section 18](#18-not-built)).
+> Last updated: 2027-01-02 (a disabled person is skipped as a recipient; earlier: 2026-12-30 (Bicep sets the two alarm email settings; the code's own address is `www.svnasha.com`; docs review: the site's address `www.svnasha.com`, closed item numbers removed, links and statuses corrected). Earlier: 2026-12-21 (the float plan overdue alarm is dropped; earlier: 2026-12-20 (the no-body alert routes refuse a cross-site request, section 12). The single reference for who is alerted, how a person subscribes to our Pushover application, and how an alarm is sent: the fields on a person, the subscribe flow, the Pushover client, the secret stores, the test alarm and escalation state machines, every alert route, the settings and the cards. Built from the code on `main` (the code is the truth). **Nothing here is wired to a real alarm source yet**: only the test alarm is built ([section 18](#18-not-built)).
 
 An alarm that cannot be delivered is itself an alarm: nothing in this path swallows a failure.
 A Pushover key, an email address, a receipt and Pushover's `acknowledged_by` are personal or secret and never appear in an answer, a log line or an audit entry.
@@ -182,11 +182,11 @@ On `person:{objectId}` (`PersonRecord`, `Libs/NashaLib/People/Domain/PersonRecor
 | `alertEmail` | An informational email the Owner added (lower case), or null. Never decides an alarm. |
 | `pendingPushover` | The one open subscribe or unsubscribe attempt: a hash of the random value, its expiry and its kind, or null |
 
-**A sign-in never touches them.** A sign-in builds a fresh record from the claims, so every write path that is not an alert change takes the stored alert fields over (`PersonRecord.WithAlertFieldsOf`, used by `CosmosPeopleStore` and `InMemoryPeopleStore`), and `PersonRecord.NeedsWrite` does not look at them, so an alert change alone never makes a sign-in rewrite the record.
+**A sign-in never touches them.** A sign-in builds a fresh record from the claims, so every write path that is not an alert change takes the stored alert fields over (`PersonRecord.WithStoredFieldsOf`, used by `CosmosPeopleStore` and `InMemoryPeopleStore`), and `PersonRecord.NeedsWrite` does not look at them, so an alert change alone never makes a sign-in rewrite the record.
 
-`PeopleAlertFieldsFacts` covers both stores. An alert change goes through `IPeopleAlertStore.UpdateAsync` (read, change, write with a retry), which never touches the sign-in fields. `NashaApp logbook retire-person --erase` clears the alert fields too.
+`PeopleAlertFieldsFacts` covers both stores. An alert change goes through `IPeopleAlertStore.UpdateAsync` (read, change, write with a retry), which never touches the sign-in fields.
 
-`PersonRecord.CanBeAlerted` is true for someone who holds a working role and has not left (`LeftAt`).
+`PersonRecord.CanBeAlerted` is true for someone who holds a working role and whose account is not disabled (`DisabledAt`; [people, section 1](../people/people.md#1-the-people-list-and-person-keys)). A recipient who is disabled is skipped and listed as "No longer on the team"; nothing moves them off the list.
 
 ### 6.2 Who is alerted
 
@@ -637,7 +637,7 @@ Light and dark themes, keyboard use, and a status region that announces changes.
 | `Tests/NashaLib.Tests/Notify/PushoverSubscriptionsFacts.cs` | The address and its encoding, every refusal (forged, someone else's, replayed, expired, wrong kind, blank or malformed key, a key Pushover rejects, Pushover down, two returns at once), decline, leave, audit |
 | `Tests/NashaLib.Tests/Notify/AlertRecipientsFacts.cs` | The list order and who is eligible, clearing a key, who may be added |
 | `Tests/NashaLib.Tests/Notify/AlertPeopleAdminFacts.cs` | The people list and masking, email set and clear, remove subscriber, check subscribers, the write-only token, no secret in any answer, audit or error |
-| `Tests/NashaLib.Tests/Notify/AlertsIntegrationFacts.cs`, `Tests/NashaLib.Tests/Logbook/FormerPersonFacts.cs` | The real recipients list feeding the test alarm service in the setting's order, with a dead key cleared from the people store; `--erase` clearing the key, the alert email and a pending subscribe |
+| `Tests/NashaLib.Tests/Notify/AlertsIntegrationFacts.cs`, `Tests/NashaLib.Tests/Logbook/DisabledPersonFacts.cs` | The real recipients list feeding the test alarm service in the setting's order, with a dead key cleared from the people store; a disabled person skipped and listed as no longer on the team |
 | `Tests/NashaLib.Tests/Notify/AlertsApiFacts.cs` | The role matrix, self only, no body |
 | `Tests/NashaLib.Tests/Hosts/AlertsHostFacts.cs` | Both hosts: roles, no-store, role before body, the body limits |
 | `Tests/NashaSite.Tests/unit/lib/swa-config.test.ts` | The `/alerts/*` and `/api/alerts*` rules |

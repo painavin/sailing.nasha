@@ -26,28 +26,26 @@ namespace NashaLib.Export;
 
 internal static class ArchiveCensus
 {
-    public static Task WriteAsync(
+    // The total, then one line per document type, counts aligned.
+    public static async Task WriteAsync(
         TextWriter output,
         string container,
         int count,
         IReadOnlyDictionary<string, int> types
-    ) =>
-        output.WriteLineAsync(
-            $"  {container}: {count} documents"
-                + (
-                    types.Count == 0
-                        ? string.Empty
-                        : " ("
-                            + string.Join(
-                                ", ",
-                                types
-                                    .OrderBy(
-                                        pair => pair.Key,
-                                        StringComparer.Ordinal
-                                    )
-                                    .Select(pair => $"{pair.Key} {pair.Value}")
-                            )
-                            + ")"
-                )
-        );
+    )
+    {
+        await output.WriteLineAsync($"  {container}: {count} documents");
+        int width = types.Count == 0 ? 0 : types.Keys.Max(key => key.Length);
+        foreach (
+            KeyValuePair<string, int> pair in types.OrderBy(
+                pair => pair.Key,
+                StringComparer.Ordinal
+            )
+        )
+        {
+            await output.WriteLineAsync(
+                $"    {pair.Key.PadRight(width)}  {pair.Value, 6}"
+            );
+        }
+    }
 }

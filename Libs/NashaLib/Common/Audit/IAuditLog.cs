@@ -206,8 +206,14 @@ public static class AuditActions
     // human's two sign-ins joined.
     public const string PersonMerge = "person.merge";
 
-    // Former people moved to their new ids by logbook reassign-people; one
-    // entry per run, counts only.
+    // A person document marked disabled or enabled to mirror the Entra
+    // account, by users disable and users enable.
+    public const string PersonDisable = "person.disable";
+
+    public const string PersonEnable = "person.enable";
+
+    // People moved to their new ids by logbook reassign-people; one entry per
+    // run, counts only.
     public const string PersonReassign = "person.reassign";
 
     // Media blobs with no note or no attachment, deleted by logbook

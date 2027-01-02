@@ -43,8 +43,9 @@ public class UsersCliFacts
     [InlineData("users assign --email a@b.co --role crew --apply", true)]
     [InlineData("users unassign --email a@b.co --role crew", false)]
     [InlineData("users set-role --email a@b.co --role crew --apply", true)]
-    [InlineData("users remove --email a@b.co --apply", true)]
-    [InlineData("users remove --email a@b.co", false)]
+    [InlineData("users disable --email a@b.co --apply", true)]
+    [InlineData("users disable --email a@b.co", false)]
+    [InlineData("users enable --email a@b.co --apply", true)]
     [InlineData(
         "users create --email a@b.co --display-name X --role crew --experimental --apply",
         true
@@ -79,9 +80,10 @@ public class UsersCliFacts
                 "assign",
                 "close-window",
                 "create",
+                "disable",
+                "enable",
                 "list",
                 "open-window",
-                "remove",
                 "roles",
                 "set-role",
                 "status",

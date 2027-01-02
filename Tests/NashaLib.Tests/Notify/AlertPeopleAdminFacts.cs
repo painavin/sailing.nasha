@@ -116,7 +116,7 @@ public sealed class AlertPeopleAdminFacts
         Assert.True(crew.Pushover.Subscribed);
         Assert.False(answer.People[1].Pushover.Subscribed);
         Assert.DoesNotContain(answer.People, person =>
-            person.Name is "Guest Visitor" or "Former Crew"
+            person.Name is "Guest Visitor" or "Disabled Crew"
         );
     }
 
@@ -134,7 +134,7 @@ public sealed class AlertPeopleAdminFacts
         ).Value;
 
         AlertPersonView left = Assert.Single(answer.People, person =>
-            person.Name == "Former Crew"
+            person.Name == "Disabled Crew"
         );
         Assert.True(left.OnList);
         Assert.False(left.Eligible);

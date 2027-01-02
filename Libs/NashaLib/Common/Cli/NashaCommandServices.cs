@@ -56,7 +56,7 @@ public static class NashaCommandServices
         services.AddTransient<ReassignPersonCommand>();
         services.AddTransient<VerifyCommand>();
         services.AddTransient<LogbookPeopleCommand>();
-        services.AddTransient<RetirePersonCommand>();
+        services.AddTransient<SetPersonDisabledCommand>();
         services.AddTransient<ImportGarminCommand>();
         services.AddTransient<LifetimeStatsProcessor>();
         services.AddTransient<StatsCommand>();
@@ -74,6 +74,7 @@ public static class NashaCommandServices
         services.TryAddSingleton<IGuidSource, GuidSource>();
         services.TryAddSingleton<IEntraConnector, EntraConnector>();
         services.AddTransient<UsersSession>();
+        services.TryAddTransient<IImportAccounts, EntraImportAccounts>();
         services.AddTransient<UsersStatusCommand>();
         services.AddTransient<UsersListCommand>();
         services.AddTransient<UsersRolesCommand>();
@@ -82,7 +83,7 @@ public static class NashaCommandServices
         services.AddTransient<UsersAssignCommand>();
         services.AddTransient<UsersUnassignCommand>();
         services.AddTransient<UsersSetRoleCommand>();
-        services.AddTransient<UsersRemoveCommand>();
+        services.AddTransient<UsersDisableCommand>();
         services.AddTransient<UsersCreateCommand>();
 
         return services;

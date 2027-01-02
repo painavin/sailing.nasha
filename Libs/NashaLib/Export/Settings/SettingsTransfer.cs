@@ -56,6 +56,9 @@ public sealed record SettingsImportPlan(
     IReadOnlyList<SettingsFileProblem> Problems
 )
 {
+    // Flagged settings: never checked or applied, whatever the file holds.
+    public IReadOnlyList<SettingDefinition> SetByHand { get; init; } = [];
+
     public int Changed =>
         Entries.Count(entry => entry.Action == ImportAction.Change);
 
@@ -77,7 +80,12 @@ public sealed record SettingsApplyOutcome(
     Error? Failure
 );
 
-public sealed record SettingsExport(string Text, int Exported, int Skipped);
+public sealed record SettingsExport(
+    string Text,
+    int Exported,
+    int Skipped,
+    IReadOnlyList<SettingDefinition> SetByHand
+);
 
 public sealed class SettingsTransfer(
     SettingsService service,
@@ -89,6 +97,15 @@ public sealed class SettingsTransfer(
 
     public ParsedSettingsFile Parse(byte[] content) =>
         SettingsFile.Parse(content, _catalog);
+
+    public static IReadOnlyList<SettingDefinition> SetByHandOf(
+        IEnumerable<SettingDefinition> catalog
+    ) =>
+        [
+            .. catalog.Where(setting =>
+                setting.IsEditable && setting.IsSetByHand
+            ),
+        ];
 
     // One archive row per exported setting: its entry of the settings file.
     public static IReadOnlyList<ArchiveSettingRow> RowsOf(string fileText)
@@ -209,7 +226,12 @@ public sealed class SettingsTransfer(
             exportedFrom
         );
         int exported = _catalog.Count(SettingsFile.IsExportable);
-        return new SettingsExport(text, exported, _catalog.Count - exported);
+        return new SettingsExport(
+            text,
+            exported,
+            _catalog.Count - exported,
+            SetByHandOf(_catalog)
+        );
     }
 
     // Nothing is written. A problem anywhere refuses the whole file, so Entries
@@ -240,6 +262,11 @@ public sealed class SettingsTransfer(
         {
             SettingState state = states[key];
             SettingDefinition definition = state.Definition;
+            if (definition.IsSetByHand)
+            {
+                continue;
+            }
+
             if (!definition.IsEditable)
             {
                 problems.Add(
@@ -266,7 +293,7 @@ public sealed class SettingsTransfer(
         List<PlannedEntry> entries = new();
         foreach (
             SettingDefinition definition in _catalog.Where(setting =>
-                setting.IsEditable
+                setting.IsEditable && !setting.IsSetByHand
             )
         )
         {
@@ -308,7 +335,10 @@ public sealed class SettingsTransfer(
             }
         }
 
-        return new SettingsImportPlan(entries, problems);
+        return new SettingsImportPlan(entries, problems)
+        {
+            SetByHand = SetByHandOf(_catalog),
+        };
     }
 
     // Safety rules first, then one SaveAsync/ResetAsync per key with the ETag

@@ -9,7 +9,7 @@
  *
  * Abstract
  *
- *      Builds the people map from the target's directory: former people matched by stored email, only an unambiguous single match used.
+ *      Builds the people map from the target's directory: archive people matched by stored email, only an unambiguous single match used.
  *
  * Author
  *
@@ -70,7 +70,7 @@ public static class PersonMapBuilder
 
             // The same id here is the same person, unless someone else here
             // has their email: an earlier import wrote the old record, and
-            // the person has signed in with a new id since.
+            // the person has a new id since.
             if (IsHere(person, targetPeople) && matches.Count == 0)
             {
                 continue;
@@ -119,8 +119,8 @@ public static class PersonMapBuilder
             )
         );
 
-    // Exactly one current person with the email, and not one of the
-    // archive's own former people, is a match.
+    // Exactly one person here with the email, and not one of the
+    // archive's own old records, is a match.
     internal static List<PortalPerson> Matches(
         PersonMapEntry person,
         HashSet<string> oldIds,
@@ -131,8 +131,7 @@ public static class PersonMapBuilder
             :
             [
                 .. targetPeople.Where(target =>
-                    target.LeftAt is null
-                    && !oldIds.Contains(target.ObjectId)
+                    !oldIds.Contains(target.ObjectId)
                     && SameEmail(target.Email, person.Email)
                 ),
             ];

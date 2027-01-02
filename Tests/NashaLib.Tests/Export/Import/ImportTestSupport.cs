@@ -30,6 +30,7 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Time.Testing;
 using NashaLib.Common;
 using NashaLib.Export;
+using NashaLib.People;
 
 namespace NashaLib.Tests;
 
@@ -258,14 +259,72 @@ internal class FakeExportBlobs : IExportBlobs
         );
 }
 
+// The tenant side of an import: accounts by email, created disabled.
+internal sealed class FakeImportAccounts : IImportAccounts
+{
+    public string TenantName { get; set; } = "Test tenant";
+
+    public List<ImportAccount> Accounts { get; } = [];
+
+    public List<(string Email, string Name)> Created { get; } = [];
+
+    // Creating the nth account (1-based) throws.
+    public int FailOnCreate { get; set; }
+
+    public Task<ImportAccountList> ListAsync(
+        CancellationToken cancellationToken
+    ) => Task.FromResult(new ImportAccountList(TenantName, [.. Accounts]));
+
+    public Task<string> CreateDisabledAsync(
+        string email,
+        string displayName,
+        CancellationToken cancellationToken
+    )
+    {
+        if (Created.Count + 1 == FailOnCreate)
+        {
+            throw new ImportAccountsException("The tenant said no.");
+        }
+
+        Created.Add((email, displayName));
+        string id = $"dddddddd-0000-4000-8000-{Created.Count:D12}";
+        Accounts.Add(new ImportAccount(id, email.ToLowerInvariant(), false));
+        return Task.FromResult(id);
+    }
+}
+
 // A runner over memory targets and the fake blob store.
 internal sealed class ImportRig
 {
     public ImportRig(bool interactive = true, params string?[] input)
-        : this(null, interactive, input) { }
+        : this(null, null, null, interactive, input) { }
+
+    public ImportRig(
+        IImportAccounts accounts,
+        bool interactive = true,
+        params string?[] input
+    )
+        : this(null, accounts, null, interactive, input) { }
+
+    public ImportRig(
+        IImportAccounts accounts,
+        IPeopleDirectory people,
+        bool interactive = true,
+        params string?[] input
+    )
+        : this(null, accounts, people, interactive, input) { }
+
+    public ImportRig(
+        IReadOnlyList<IImportDocumentTarget> targets,
+        bool interactive = true,
+        params string?[] input
+    )
+        : this(targets, null, null, interactive, input) { }
 
     public ImportRig(
         IReadOnlyList<IImportDocumentTarget>? targets,
+        IImportAccounts? accounts,
+        IPeopleDirectory? people,
         bool interactive = true,
         params string?[] input
     )
@@ -294,7 +353,9 @@ internal sealed class ImportRig
             new ArchiveVerifier(),
             Audit,
             Console,
-            new FakeTimeProvider(ImportTestArchive.Start.AddDays(1))
+            new FakeTimeProvider(ImportTestArchive.Start.AddDays(1)),
+            people,
+            accounts
         );
     }
 

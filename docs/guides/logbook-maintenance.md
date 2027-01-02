@@ -1,6 +1,6 @@
 # Logbook maintenance verbs
 
-> Last updated: 2027-01-02 (`reassign-people` added). Earlier: 2027-01-01 (clean-pending also removes stale Pending uploads on inventory items). Earlier: 2026-12-31 (the guide is now only the `logbook` verbs `carry-over-costs`, `migrate-statuses`, `verify`, `clean-pending`, `reassign-person`, `retire-person` and `people`, each with its own section).
+> Last updated: 2027-01-02 (a sign-in never clears "disabled", only `users enable` does; `retire-person` is gone: an account is disabled with `users disable`, never deleted; `logbook people` shows enabled or disabled). Earlier: 2027-01-02 (`reassign-people` added).
 > Part of project tracking ([architecture §8](../architecture/logbook/logbook.md)).
 > Code: `Libs/NashaLib/Logbook/Commands/`.
 
@@ -194,20 +194,20 @@ NashaApp logbook reassign-person --from <email|object id> --to <email|object id>
 - **Report:** counts per field (`project.assignedTo`, `task.createdBy`, ...), never titles, note text or full ids.
   `logbook verify` check 3 flags an `assignedTo` whose person document is gone.
 
-The order to follow in production (PowerShell), then remove the old account:
+The order to follow in production (PowerShell), then disable the old account (it is never deleted):
 
 ```powershell
 $env:NASHA_OWNER_OBJECT_ID = az ad signed-in-user show --query id -o tsv
 dotnet run --project Apps/NashaApp -- logbook reassign-person --from <old email> --to <new email> --include-authors --retire-from --env prod
 dotnet run --project Apps/NashaApp -- logbook reassign-person --from <old email> --to <new email> --include-authors --retire-from --apply --env prod
 dotnet run --project Apps/NashaApp -- logbook verify --env prod
-dotnet run --project Apps/NashaApp -- users remove --email <old email> --no-retire
-dotnet run --project Apps/NashaApp -- users remove --email <old email> --apply --no-retire
+dotnet run --project Apps/NashaApp -- users disable --email <old email> --no-mirror
+dotnet run --project Apps/NashaApp -- users disable --email <old email> --apply --no-mirror
 ```
 
 ### Merging two sign-ins of one person (`--merge`)
 
-When the old account is **the same human** (not someone who left), `--merge` joins the two people instead of leaving a "former" twin:
+When the old account is **the same human** (not someone who left), `--merge` joins the two people instead of leaving a twin:
 
 ```bash
 NashaApp logbook reassign-person --from <old email|id> --to <keeper email|id> --merge [--apply] [--env local|test|prod]
@@ -227,9 +227,9 @@ NashaApp logbook reassign-person --from <old email|id> --to <keeper email|id> --
 Locally, try it on a copy of the database (`$env:Nasha__Storage__Provider = 'Sqlite'`, `$env:Nasha__Storage__SqlitePath = '<copy>'`, `--env local`).
 Delete this section and the verb once the old account is gone and nobody else needs merging.
 
-## Moving former people to their new ids (`logbook reassign-people`)
+## Moving work to new person ids (`logbook reassign-people`)
 
-After an import into another site, people sign in weeks later, or a match was wrong.
+After an import into another site, use it when a match was wrong or a person's account changed.
 The bulk form of `--merge`, driven by the people map ([archive design, section 7.4](../architecture/export/sqlite-archive.md#74-nashaapp-logbook-reassign-people-map-file)).
 Code: `Libs/NashaLib/Logbook/Commands/ReassignPeopleCommand.cs`, `Libs/NashaLib/Export/Import/PersonMapRules.cs`.
 
@@ -248,30 +248,21 @@ NashaApp logbook reassign-people <map-file> [--apply] [--env local|test|prod]
 - Safe to run twice: the second run finds nothing to move.
   One `person.reassign` audit entry per run, counts only; audit entries already written are immutable and keep the old ids.
 
-## Retiring a person (`logbook retire-person` and `logbook people`)
+## Who is enabled or disabled (`logbook people`)
 
-When crew leave, their name must stay on what they did, and they must stop being offered for new work.
-Nothing deletes a person's record (`person:{objectId}`), and `users remove` runs this step for you after deleting the Entra account (`--no-retire` skips it), so run it by hand only for people already removed or removed with `--no-retire`.
-Code: `Libs/NashaLib/Logbook/Commands/RetirePersonCommand.cs`, `LogbookPeopleCommand.cs`, `PersonReferences.cs`.
+When crew leave, their Entra account is **disabled, never deleted** (`NashaApp users disable`, [people, section 4](../architecture/people/people.md#disabling-and-enabling-people)), and the same run marks the person document (`DisabledAt`) so they are not offered for new work or alerted. Their name stays on everything they did.
+Code: `Libs/NashaLib/Logbook/Commands/SetPersonDisabledCommand.cs` (called by the users verbs, not a verb of its own), `LogbookPeopleCommand.cs`, `PersonReferences.cs`.
 
 ```bash
-NashaApp logbook retire-person --person <email|object id> [--left-at <date>] [--erase] [--apply] [--vessel nasha] [--env local|test|prod]
 NashaApp logbook people [--vessel nasha] [--env local|test|prod]
 ```
 
-- **`retire-person`** is a **dry run unless `--apply`**. It finds the person by email or object id (an email two records share is refused: name the one you mean by object id, from `logbook people`), prints who it found and how many projects, tasks and notes of `--vessel` point at them, and says what it would change.
-  - `--apply` sets `LeftAt` (default now, `--left-at` a past date) and writes one `person.retire` audit entry (field names only). Nothing that points at the person is touched. A rerun finds them already former and writes nothing.
-  - On `--env prod` it needs the `prod` confirmation and the owner-identity check, because `--apply` writes.
-- **`--erase`** is only for a person who has asked for their data to be removed.
-  - The dry run says it can't be undone. `--apply` then asks you to type `erase` and the first 8 characters of their id (never from redirected input, on any environment); the display name becomes "Former crew member" and the stored email is deleted, while the id, assignments, authorship and left date stay.
-  - Run it on someone already retired and it only erases. After an erase, name them by object id: the email is gone.
-- **`people`** is read-only: one line per person with the first 8 characters of the id, display name, email, roles, last seen, current or "former since <date>", and the counts of projects, tasks and notes that point at them (in `--vessel`).
+- **`people`** is read-only: one line per person with the first 8 characters of the id, display name, email, roles, last seen, `enabled` or "disabled since <date>", and the counts of projects, tasks and notes that point at them (in `--vessel`).
   - Operator output shows emails in full but never a full object id, note text or a token; no API response, audit entry or log line carries an email.
-- **Signing in again** clears "former" (the person is back).
+- **Disabling and enabling** write one audit entry each (`person.disable`, `person.enable`, field name only) and need the `prod` confirmation and the owner-identity check on production, because they write.
+- **Signing in** never clears "disabled": a stale session of a disabled person can still call the API, and only `users enable` clears the mark.
   **A second sign-in method** is a different identity: join the histories with `logbook reassign-person`.
 
 ```bash
 dotnet run --project Apps/NashaApp -- logbook people --env local
-dotnet run --project Apps/NashaApp -- logbook retire-person --person sam@example.com --env local
-dotnet run --project Apps/NashaApp -- logbook retire-person --person sam@example.com --apply --env local
 ```

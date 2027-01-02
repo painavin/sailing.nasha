@@ -236,17 +236,17 @@ public sealed class PeopleAlertFieldsFacts
             _start.AddHours(1)
         );
 
-        PersonRecord carried = signedIn.WithAlertFieldsOf(stored);
+        PersonRecord carried = signedIn.WithStoredFieldsOf(stored);
 
         Assert.Equal("New Name", carried.DisplayName);
         Assert.Equal(_start.AddHours(1), carried.LastSeen);
         AssertAlertFieldsKept(carried);
-        Assert.Same(signedIn, signedIn.WithAlertFieldsOf(null));
+        Assert.Same(signedIn, signedIn.WithStoredFieldsOf(null));
     }
 
     [Theory]
     [MemberData(nameof(Stores))]
-    public async Task SigningInAgainAfterLeavingClearsLeftAtButStillKeepsTheAlertFields(
+    public async Task SigningInAgainAfterADisableKeepsDisabledAtAndTheAlertFields(
         string store
     )
     {
@@ -255,7 +255,7 @@ public sealed class PeopleAlertFieldsFacts
         await GiveAlertFieldsAsync(rig);
         await rig.Alerts.UpdateAsync(
             _id.ToString("D"),
-            person => person with { LeftAt = _start },
+            person => person with { DisabledAt = _start },
             None
         );
 
@@ -264,7 +264,8 @@ public sealed class PeopleAlertFieldsFacts
         PersonRecord stored = (
             await rig.Alerts.GetAsync(_id.ToString("D"), None)
         )!;
-        Assert.Null(stored.LeftAt);
+        Assert.NotNull(stored.DisabledAt);
+        Assert.False(stored.CanBeAlerted);
         AssertAlertFieldsKept(stored);
     }
 
@@ -455,7 +456,7 @@ public sealed class PeopleAlertFieldsFacts
         PersonRecord crew = PersonRecord.From(SignIn(), _start);
 
         Assert.True(crew.CanBeAlerted);
-        Assert.False((crew with { LeftAt = _start }).CanBeAlerted);
+        Assert.False((crew with { DisabledAt = _start }).CanBeAlerted);
         Assert.False((crew with { Roles = [] }).CanBeAlerted);
         Assert.False((crew with { Roles = ["guest"] }).CanBeAlerted);
         Assert.True((crew with { Roles = ["lookout"] }).CanBeAlerted);

@@ -337,7 +337,7 @@ public static class LogbookRules
     }
 
     // A task's assignee as the site sees them. Unknown to the directory is
-    // "Former member", never an error.
+    // "Unknown member", never an error.
     public static (string? Key, string? Name) AssigneeOf(
         ProjectTask task,
         LogbookPeople people
@@ -359,15 +359,6 @@ public static class LogbookRules
         return AssigneeOf(project.AssignedTo, people);
     }
 
-    // Set only when the assignee or author has been retired, so the site can
-    // add "(former)".
-    public static bool? FormerFlag(string? objectId, LogbookPeople people)
-    {
-        ArgumentNullException.ThrowIfNull(people);
-
-        return people.IsFormer(objectId) ? true : null;
-    }
-
     private static (string? Key, string? Name) AssigneeOf(
         string? assignedTo,
         LogbookPeople people
@@ -383,9 +374,9 @@ public static class LogbookRules
         return IdentityKey.TryParse(assignedTo, out IdentityKey? id)
             ? (
                 PersonKeys.For(id),
-                people.NameOf(id.Value) ?? LogbookPeople.FormerMember
+                people.NameOf(id.Value) ?? LogbookPeople.UnknownMember
             )
-            : (null, LogbookPeople.FormerMember);
+            : (null, LogbookPeople.UnknownMember);
     }
 
     // Money attachments only for callers who can read Area.Money; the rest keep

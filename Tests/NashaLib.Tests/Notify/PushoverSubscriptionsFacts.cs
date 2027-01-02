@@ -794,7 +794,7 @@ public sealed class PushoverSubscriptionsFacts
         string rand = await StartedAsync(fixture, _crew);
         await fixture.People.UpdateAsync(
             AlertFixture.Id(_crew),
-            person => person with { LeftAt = fixture.Time.GetUtcNow() },
+            person => person with { DisabledAt = fixture.Time.GetUtcNow() },
             None
         );
 

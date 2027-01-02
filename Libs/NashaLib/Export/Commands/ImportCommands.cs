@@ -21,6 +21,7 @@ using System.Collections.Generic;
 using System.CommandLine;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using System.Threading;
@@ -106,7 +107,7 @@ internal static class ImportCommands
         };
         Command map = new(
             PeopleMapVerb,
-            "Match the archive's former people to the people who signed in here, by email, and write a map file."
+            "Match the archive's people to the people who signed in here, by email, and write a map file."
         )
         {
             file,
@@ -259,14 +260,11 @@ internal sealed class PeopleMapCommand(
             return Error.Validation("The archive has no logbook container.");
         }
 
-        IReadOnlyList<PersonMapEntry> former = await ArchivePeople.ReadAsync(
-            reader,
-            manifest,
-            cancellationToken
-        );
+        IReadOnlyList<PersonMapEntry> archivePeople =
+            await ArchivePeople.ReadAsync(reader, manifest, cancellationToken);
         PersonMapFile map = PersonMapBuilder.Build(
             manifest.VesselId,
-            former,
+            archivePeople,
             await directory.ListAsync(cancellationToken)
         );
         string? target = output is not null
@@ -280,16 +278,32 @@ internal sealed class PeopleMapCommand(
         }
 
         Directory.CreateDirectory(Path.GetDirectoryName(target)!);
-        await File.WriteAllTextAsync(
-            target,
-            JsonSerializer.Serialize(map, ArchiveJson.Options) + "\n",
-            cancellationToken
-        );
-        if (!OperatingSystem.IsWindows())
+        try
         {
-            File.SetUnixFileMode(
-                target,
-                UnixFileMode.UserRead | UnixFileMode.UserWrite
+            // CreateNew refuses an existing file or symlink; 0600 from byte 0.
+            FileStreamOptions create = new()
+            {
+                Mode = FileMode.CreateNew,
+                Access = FileAccess.Write,
+            };
+            if (!OperatingSystem.IsWindows())
+            {
+                create.UnixCreateMode =
+                    UnixFileMode.UserRead | UnixFileMode.UserWrite;
+            }
+
+            await using FileStream stream = new(target, create);
+            await stream.WriteAsync(
+                Encoding.UTF8.GetBytes(
+                    JsonSerializer.Serialize(map, ArchiveJson.Options) + "\n"
+                ),
+                cancellationToken
+            );
+        }
+        catch (IOException)
+        {
+            return Error.Validation(
+                $"{target} exists already, or can't be created; the map is never written over a file or a link. Move it or pass another --out."
             );
         }
 
@@ -297,7 +311,7 @@ internal sealed class PeopleMapCommand(
         {
             await console.Out.WriteLineAsync(
                 entry.NewId is null
-                    ? $"  no match   {entry.Name} ({entry.Email ?? "no email"}): stays a former person"
+                    ? $"  no match   {entry.Name} ({entry.Email ?? "no email"}): their work stays on the old id"
                     : $"  matched    {entry.Name} ({entry.Email}) by {entry.MatchedBy}"
             );
         }

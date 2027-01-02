@@ -168,6 +168,35 @@ public sealed class SettingsCatalogFacts
         );
     }
 
+    // A setting whose choices only the running site can list, or whose check
+    // depends on who subscribed, cannot be taken by a new site: it must say so.
+    [Fact]
+    public void ASettingThatDependsOnTheNewSitesOwnStateIsSetByHand()
+    {
+        foreach (SettingDefinition setting in SettingsCatalog.All)
+        {
+            bool dependsOnSite =
+                setting.ChoiceSource is not null
+                || setting.Key == SettingKeys.AlertRecipients;
+            if (dependsOnSite)
+            {
+                Assert.True(
+                    setting.IsSetByHand,
+                    $"{setting.Key} depends on the site's own state: flag it SetByHand."
+                );
+            }
+
+            if (setting.IsSetByHand)
+            {
+                Assert.False(
+                    string.IsNullOrWhiteSpace(setting.SetByHand),
+                    $"{setting.Key} needs a reason."
+                );
+                Assert.True(setting.IsEditable, setting.Key);
+            }
+        }
+    }
+
     // A wired setting is one something reads. Add a key here, with its
     // consumer, in the same change that wires it: a new wired key with no entry
     // fails, so a row can never look live while nothing reads it (review of

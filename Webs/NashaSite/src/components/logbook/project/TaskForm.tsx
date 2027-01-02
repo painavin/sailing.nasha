@@ -32,7 +32,7 @@ import {
   type TaskForm,
 } from '../data/forms';
 import type { LogbookApi, Settings, Task } from '../data/logbook-api';
-import { TASK_STATUS_LABELS, assigneesOf } from '../data/model';
+import { TASK_STATUS_LABELS, UNKNOWN_MEMBER, assigneesOf } from '../data/model';
 import { clearDraft, loadDraft, writeFailure } from '../data/session';
 
 interface Props {
@@ -79,7 +79,7 @@ export function TaskFormDialog(props: Props) {
     !assigneesOf(settings).some((person) => person.key === keptKey)
       ? {
           key: keptKey,
-          name: `${task?.assignedToName ?? 'Former member'}${task?.assignedToFormer === true ? ' (former)' : ''}`,
+          name: task?.assignedToName ?? UNKNOWN_MEMBER,
         }
       : null;
 

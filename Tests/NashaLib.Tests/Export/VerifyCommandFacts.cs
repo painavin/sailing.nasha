@@ -54,7 +54,9 @@ public sealed class VerifyCommandFacts
 
             ExportHarness.Succeeded(result);
             string text = harness.Console.OutWriter.ToString();
-            Assert.Contains("logbook: 2 documents (project 1, task 1)", text);
+            Assert.Contains("logbook: 2 documents", text);
+            Assert.Contains("project       1", text);
+            Assert.Contains("task          1", text);
             Assert.Contains("files: 1 files, 3 bytes", text);
             Assert.Contains("0 problems.", text);
         }

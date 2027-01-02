@@ -83,7 +83,7 @@ internal sealed class CosmosPeopleStore(
             // The sign-in's record has no alarm fields, so the stored ones go
             // into what is written.
             JsonObject document = CosmosDocumentMapping.ToDocument(
-                signedIn.WithAlertFieldsOf(storedRecord)
+                signedIn.WithStoredFieldsOf(storedRecord)
             );
             bool wrote =
                 storedRecord is null || storedRecord.NeedsWrite(signedIn);

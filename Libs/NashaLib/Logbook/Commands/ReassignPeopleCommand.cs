@@ -10,8 +10,8 @@
  *
  * Abstract
  *
- *      "NashaApp logbook reassign-people <map-file>": moves the former
- *      people of a reviewed map to their new ids on every vessel and keeps
+ *      "NashaApp logbook reassign-people <map-file>": moves the people
+ *      of a reviewed map to their new ids on every vessel and keeps
  *      every old person record. A dry run unless --apply; safe to run twice;
  *      one person.reassign audit entry per run, counts only.
  *
@@ -59,7 +59,7 @@ internal sealed class ReassignPeopleCommand(
         };
         Command verb = new(
             VerbName,
-            "Move former people's work to their new ids from a people map, keeping the old records (dry run unless --apply)."
+            "Move people's work to their new ids from a people map, keeping the old records (dry run unless --apply)."
         )
         {
             mapFile,
@@ -120,7 +120,7 @@ internal sealed class ReassignPeopleCommand(
         )
         {
             await console.Out.WriteLineAsync(
-                $"  skipped  {Short(skipped.OldId)}: the map has no new id, so they stay a former person"
+                $"  skipped  {Short(skipped.OldId)}: the map has no new id, so their work stays where it is"
             );
         }
 

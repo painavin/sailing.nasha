@@ -67,6 +67,7 @@ public sealed class SettingsImporter(SettingsTransfer transfer)
             }
 
             await WriteTotalsAsync(context, plan);
+            await WriteSetByHandAsync(context, plan);
             return Error.Validation(
                 $"The file was refused with {plan.Problems.Count} problem(s); nothing was written."
             );
@@ -82,6 +83,7 @@ public sealed class SettingsImporter(SettingsTransfer transfer)
         }
 
         await WriteTotalsAsync(context, plan);
+        await WriteSetByHandAsync(context, plan);
         List<string> notes = [];
         string? mismatch = EnvironmentMismatch(
             read.Value.File.ExportedFrom,
@@ -237,7 +239,6 @@ public sealed class SettingsImporter(SettingsTransfer transfer)
             parsed = transfer.FromRows(rows, context.Manifest.ExportedFrom);
         }
 
-        parsed = MapRecipients(parsed, context.PersonMap);
         Result<SettingsImportPlan> planned = await transfer.PlanAsync(
             parsed,
             cancellationToken
@@ -248,34 +249,6 @@ public sealed class SettingsImporter(SettingsTransfer transfer)
         }
 
         return (parsed, planned.Value);
-    }
-
-    // --person-map: the alert recipients are person ids, moved like the
-    // ones in the documents.
-    private static ParsedSettingsFile MapRecipients(
-        ParsedSettingsFile parsed,
-        PersonMapFile? map
-    )
-    {
-        if (map is null)
-        {
-            return parsed;
-        }
-
-        PersonMapRules rules = new(map);
-        return parsed with
-        {
-            Values =
-            [
-                .. parsed.Values.Select(pair =>
-                    pair.Key == SettingKeys.AlertRecipients
-                    && pair.Value is JsonArray recipients
-                    && rules.MapRecipients(recipients) is { } moved
-                        ? new KeyValuePair<string, JsonNode?>(pair.Key, moved)
-                        : pair
-                ),
-            ],
-        };
     }
 
     // Null when the file is for this environment or does not say (the short
@@ -321,6 +294,37 @@ public sealed class SettingsImporter(SettingsTransfer transfer)
         return text.Length <= ShownValueLength
             ? text
             : text[..ShownValueLength] + "...";
+    }
+
+    // One block per reason: the keys, then the reason, so a long list reads.
+    internal static string SetByHandLines(
+        string header,
+        IReadOnlyList<SettingDefinition> setByHand
+    ) =>
+        header
+        + string.Concat(
+            setByHand
+                .GroupBy(setting => setting.SetByHand)
+                .Select(group =>
+                    $"{Environment.NewLine}  {string.Join(", ", group.Select(setting => setting.Key).Order())}"
+                    + $"{Environment.NewLine}    {group.Key}"
+                )
+        );
+
+    private static async Task WriteSetByHandAsync(
+        ImportContext context,
+        SettingsImportPlan plan
+    )
+    {
+        if (plan.SetByHand.Count > 0)
+        {
+            await context.Out.WriteLineAsync(
+                SetByHandLines(
+                    "Set these by hand on the settings page:",
+                    plan.SetByHand
+                )
+            );
+        }
     }
 
     private static Task WriteTotalsAsync(

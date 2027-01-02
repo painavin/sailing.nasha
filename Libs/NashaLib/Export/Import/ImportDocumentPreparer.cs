@@ -17,6 +17,7 @@
  *
  */
 using System;
+using System.Collections.Generic;
 using System.Linq;
 using System.Text.Json.Nodes;
 using NashaLib.Logbook;
@@ -25,7 +26,9 @@ namespace NashaLib.Export;
 
 // Person documents sit in the Nasha partition whatever the vessel (people are
 // portal-wide), and settings documents travel in the settings part. A mapped
-// person's own document is written as it is: the name stays readable.
+// person's old document is written as it is, marked disabled (nobody signs in
+// as an old id); the person also gets a document at the new id. The target owns
+// a person document once it exists, so one is never replaced.
 internal sealed class ImportDocumentPreparer(ImportContext context)
 {
     private readonly PersonMapRules? _people = context.PersonMap is null
@@ -70,6 +73,15 @@ internal sealed class ImportDocumentPreparer(ImportContext context)
             body["id"] = id;
         }
 
+        if (
+            document.Type == CosmosDocumentMapping.PersonType
+            && MovedTo(document) is not null
+            && body["disabledAt"] is null
+        )
+        {
+            body["disabledAt"] = context.ImportedAt.ToUnixTimeMilliseconds();
+        }
+
         if (_people is { IsEmpty: false })
         {
             body = _people.Apply(body);
@@ -80,6 +92,64 @@ internal sealed class ImportDocumentPreparer(ImportContext context)
             document.Type,
             ArchiveJson.ForExport(body.ToJsonString())
         );
+    }
+
+    // What one archived document becomes: nothing (settings), itself, and for
+    // a mapped person also their document at the new id, with no roles and
+    // disabled when the account is.
+    public IReadOnlyList<ExportDocument> PrepareAll(ExportDocument archived)
+    {
+        ExportDocument? prepared = Prepare(archived);
+        if (prepared is null)
+        {
+            return [];
+        }
+
+        if (
+            archived.Type != CosmosDocumentMapping.PersonType
+            || MovedTo(archived) is not { } newId
+        )
+        {
+            return [prepared];
+        }
+
+        JsonObject body = (JsonObject)JsonNode.Parse(archived.Json)!;
+        string id = CosmosDocumentMapping.PersonDocumentId(newId);
+        body["id"] = id;
+        body["objectId"] = newId;
+        body["roles"] = new JsonArray();
+        body.Remove("disabledAt");
+        if (context.DisabledPersonIds.Contains(newId))
+        {
+            body["disabledAt"] = context.ImportedAt.ToUnixTimeMilliseconds();
+        }
+
+        return
+        [
+            prepared,
+            new ExportDocument(
+                id,
+                archived.Type,
+                ArchiveJson.ForExport(body.ToJsonString())
+            ),
+        ];
+    }
+
+    // The target owns a person document once it exists there.
+    public static ImportClass Classify(
+        ExportDocument prepared,
+        ExportDocument? stored
+    ) =>
+        stored is not null && prepared.Type == CosmosDocumentMapping.PersonType
+            ? ImportClass.Same
+            : ImportClassifier.Classify(prepared.Json, stored?.Json);
+
+    private string? MovedTo(ExportDocument person)
+    {
+        JsonObject body = (JsonObject)JsonNode.Parse(person.Json)!;
+        string oldId = (string?)body["objectId"]
+            ?? person.Id.Replace("person:", string.Empty);
+        return _people?.NewIdOf(oldId);
     }
 
     // Listed in the dry run: who holds an alert channel must be reviewed.

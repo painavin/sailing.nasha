@@ -170,10 +170,10 @@ public class LogbookProjectOwnerFacts
         );
     }
 
-    // A former member stays named, and saving the project again doesn't need
+    // A missing owner stays named, and saving the project again doesn't need
     // reassigning; assigning them elsewhere is refused.
     [Fact]
-    public async Task AFormerMemberIsNamedSoAndTheProjectStaysEditable()
+    public async Task AnOwnerNotInTheDirectoryIsNamedUnknownAndTheProjectStaysEditable()
     {
         F fixture = new();
         LogbookSeed seed = await fixture.SeedAsync();
@@ -223,11 +223,11 @@ public class LogbookProjectOwnerFacts
             );
 
         Assert.Equal(
-            (key, LogbookPeople.FormerMember),
+            (key, LogbookPeople.UnknownMember),
             (detail.Project.AssignedTo, detail.Project.AssignedToName)
         );
         Assert.Equal(
-            LogbookPeople.FormerMember,
+            LogbookPeople.UnknownMember,
             list.AllItems().Single().Project.AssignedToName
         );
         Assert.True(renamed.IsSuccess);

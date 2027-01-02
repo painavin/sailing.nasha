@@ -1,9 +1,10 @@
 # Runs NashaApp against production with the public endpoints and your own
 # Azure sign-in set for this one run (deploy.md, "Setup for any production run").
 # Usage, from the project root (it adds --env prod itself):
-#   scripts/nasha-prod.ps1 export             # everything, to .nasha-data/exports/
-#   scripts/nasha-prod.ps1 import <folder>    # dry run: changes nothing
-#   scripts/nasha-prod.ps1 import <folder> --apply
+#   scripts/nasha-prod.ps1 export             # one .sqlite file in .nasha-data/exports/
+#   scripts/nasha-prod.ps1 verify <file>      # counts and integrity check
+#   scripts/nasha-prod.ps1 import <file>      # dry run: changes nothing
+#   scripts/nasha-prod.ps1 import <file> --apply
 # NashaApp asks you to type prod; a write also checks you are the Owner.
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest

@@ -41,8 +41,8 @@ public sealed class InMemoryPeopleStore(TimeProvider time)
     // Writes made, so tests can show an unchanged sign-in made none.
     public int Writes { get; private set; }
 
-    // Test seam: stores a record as is (a retired person, say), as
-    // `logbook retire-person` does on stored documents.
+    // Test seam: stores a record as is (a disabled person, say), as
+    // `users disable` does on stored documents.
     public void Put(PersonRecord person)
     {
         ArgumentNullException.ThrowIfNull(person);
@@ -85,7 +85,7 @@ public sealed class InMemoryPeopleStore(TimeProvider time)
                 return Task.FromResult(SignInRecording.Unchanged);
             }
 
-            _people[signedIn.Id] = signedIn.WithAlertFieldsOf(stored);
+            _people[signedIn.Id] = signedIn.WithStoredFieldsOf(stored);
             Writes++;
             return Task.FromResult(
                 found ? SignInRecording.Updated : SignInRecording.Created

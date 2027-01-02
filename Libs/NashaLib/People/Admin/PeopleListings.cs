@@ -190,7 +190,7 @@ public static class PeopleListings
 
         string folded = Fold(search);
         List<Entry> entries = directory
-            .Where(person => person.LeftAt is null)
+            .Where(person => person.DisabledAt is null)
             .Select(person => Entry.From(person))
             .ToList();
         List<PeopleGroupPage> pages = new(_groups.Length);

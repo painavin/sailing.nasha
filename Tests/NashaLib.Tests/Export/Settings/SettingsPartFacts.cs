@@ -35,9 +35,6 @@ namespace NashaLib.Tests;
 
 public sealed class SettingsPartFacts
 {
-    private const string OldPerson = SubscribedPeople.First;
-    private const string NewPerson = SubscribedPeople.Second;
-    private const string OtherPerson = SubscribedPeople.Third;
     private const string Page = "Nasha:Logbook:PlannedPageSize";
 
     private static readonly DateTimeOffset _now = new(
@@ -312,47 +309,153 @@ public sealed class SettingsPartFacts
         Assert.True(plan.IsFailure);
     }
 
+    private static IEnumerable<SettingDefinition> SetByHand =>
+        SettingsCatalog.All.Where(setting => setting.IsSetByHand);
+
     [Fact]
-    public async Task APersonMapMovesTheAlertRecipientsOfTheRows()
+    public async Task TheFourSettingsOfANewSiteAreFlaggedAndNeverExported()
+    {
+        using Rig rig = new();
+
+        FakeArchive archive = await rig.ExportAsync();
+
+        Assert.Equal(
+            [
+                SettingKeys.AlertRecipients,
+                SettingKeys.BasemapSeamapFile,
+                SettingKeys.BasemapTilesFile,
+                SettingKeys.PlacesGeoNamesFile,
+            ],
+            SetByHand.Select(setting => setting.Key).Order()
+        );
+        foreach (SettingDefinition flagged in SetByHand)
+        {
+            Assert.DoesNotContain(archive.Settings, row =>
+                row.Key == flagged.Key
+            );
+            Assert.Contains(flagged.Key, rig.Out.ToString());
+            Assert.Contains(flagged.SetByHand!, rig.Out.ToString());
+        }
+
+        Assert.Contains("Left out on purpose", rig.Out.ToString());
+    }
+
+    [Fact]
+    public async Task FlaggedRowsOfAnOlderArchiveAreNeitherCheckedNorWrittenAndAreListed()
     {
         using Rig rig = new();
         FakeArchive archive = await rig.ExportAsync();
-        SetRow(
-            archive,
-            SettingKeys.AlertRecipients,
-            new JsonArray(OldPerson, OtherPerson)
-        );
-        PersonMapFile map = new(
-            PersonMapFormat.Format,
-            PersonMapFormat.Version,
-            "nasha",
-            [new PersonMapEntry(OldPerson, NewPerson, "Anna", null, "email")]
-        );
+        SetRow(archive, Page, JsonValue.Create(55));
+        foreach (SettingDefinition flagged in SetByHand)
+        {
+            JsonNode value =
+                flagged.Key == SettingKeys.AlertRecipients
+                    ? new JsonArray(SubscribedPeople.NotSubscribed)
+                    : JsonValue.Create("geonames-20260101.pmtiles")!;
+            archive.Settings.Add(
+                new ArchiveSettingRow(
+                    flagged.Key,
+                    new JsonObject { ["value"] = value }.ToJsonString()
+                )
+            );
+        }
+
         SettingsImporter importer = new(rig.Transfer);
-        ImportContext context = await rig.ImportAsync(apply: true, map);
-
+        Result<PartImportPlan> plan = await importer.PlanAsync(
+            await rig.ImportAsync(apply: false),
+            CancellationToken.None
+        );
         Result<PartImportOutcome> applied = await importer.ApplyAsync(
-            context,
-            CancellationToken.None
-        );
-        PartVerifyResult after = await importer.VerifyAppliedAsync(
-            context,
+            await rig.ImportAsync(apply: true),
             CancellationToken.None
         );
 
+        Assert.True(plan.IsSuccess, plan.ToString());
+        Assert.Equal(1, Assert.Single(plan.Value.Counts).New);
         Assert.True(applied.IsSuccess, applied.ToString());
-        Assert.True(after.Ok);
-        JsonArray stored = (
-            await rig.Service.ReadStoredAsync(
-                SettingsCatalog.All.Single(setting =>
-                    setting.Key == SettingKeys.AlertRecipients
-                ),
-                CancellationToken.None
-            )
-        ).Value!.AsArray();
+        Assert.Equal(1, applied.Value.Written);
+        string text = rig.Out.ToString();
+        Assert.Contains("Set these by hand on the settings page:", text);
+        Assert.DoesNotContain("problem", text);
+        foreach (SettingDefinition flagged in SetByHand)
+        {
+            Assert.Contains(flagged.Key, text);
+            Assert.Contains(flagged.SetByHand!, text);
+            Assert.Null(
+                (
+                    await rig.Service.ReadStoredAsync(
+                        flagged,
+                        CancellationToken.None
+                    )
+                ).Value
+            );
+        }
+
         Assert.Equal(
-            [NewPerson, OtherPerson],
-            stored.Select(item => item!.GetValue<string>())
+            55,
+            (
+                await rig.Service.ReadStoredAsync(
+                    SettingsCatalog.All.Single(setting => setting.Key == Page),
+                    CancellationToken.None
+                )
+            ).Value!.GetValue<int>()
+        );
+    }
+
+    [Fact]
+    public async Task ABadValueInAnUnflaggedSettingStillRefusesTheWholeFile()
+    {
+        using Rig rig = new();
+        FakeArchive archive = await rig.ExportAsync();
+        SetRow(archive, Page, JsonValue.Create(100000));
+        archive.Settings.Add(
+            new ArchiveSettingRow(
+                SettingKeys.BasemapTilesFile,
+                "{\"value\":\"maptiles-20260101.pmtiles\"}"
+            )
+        );
+
+        Result<PartImportPlan> plan = await new SettingsImporter(
+            rig.Transfer
+        ).PlanAsync(
+            await rig.ImportAsync(apply: false),
+            CancellationToken.None
+        );
+
+        Assert.True(plan.IsFailure);
+        Assert.Contains("refused with 1 problem", plan.Error!.Message);
+        Assert.Contains("Set these by hand", rig.Out.ToString());
+    }
+
+    [Fact]
+    public async Task ASettingsFileWithFlaggedKeysDoesNotFailTheDryRun()
+    {
+        using Rig rig = new();
+        await File.WriteAllTextAsync(
+            rig.FilePath,
+            """
+            {
+              "format": "nasha-settings",
+              "areas": {
+                "map": {
+                  "Basemap": {
+                    "Nasha:Basemap:SeamapFile": "seamap-20260101.pmtiles"
+                  }
+                }
+              }
+            }
+            """
+        );
+
+        Result<PartImportPlan> plan = await new SettingsImporter(
+            rig.Transfer
+        ).PlanAsync(rig.FileImport(apply: false), CancellationToken.None);
+
+        Assert.True(plan.IsSuccess, plan.ToString());
+        Assert.Equal(0, Assert.Single(plan.Value.Counts).New);
+        Assert.Contains(
+            "Set these by hand on the settings page:",
+            rig.Out.ToString()
         );
     }
 

@@ -41,6 +41,9 @@ namespace NashaLib.Settings;
 
 public static class SettingsCatalog
 {
+    public const string NoMapFilesYet =
+        "A new site has no map files yet; choose one once they are uploaded.";
+
     public const string BasemapTilesChoiceSource = "basemap-tiles";
 
     public const string GeoNamesChoiceSource = "geonames-places";
@@ -436,6 +439,7 @@ public static class SettingsCatalog
             {
                 Choices = [string.Empty],
                 ChoiceSource = BasemapTilesChoiceSource,
+                SetByHand = NoMapFilesYet,
                 Pattern = DatedFiles.PatternFor(DatedFiles.MapTilesPrefix),
                 PatternMessage =
                     "A map file is named maptiles-yyyymmdd.pmtiles.",
@@ -457,6 +461,7 @@ public static class SettingsCatalog
             {
                 Choices = [string.Empty],
                 ChoiceSource = GeoNamesChoiceSource,
+                SetByHand = NoMapFilesYet,
                 Pattern = DatedFiles.PatternFor(DatedFiles.GeoNamesPrefix),
                 PatternMessage =
                     "A GeoNames file is named geonames-yyyymmdd.pmtiles.",
@@ -483,6 +488,7 @@ public static class SettingsCatalog
             {
                 Choices = [string.Empty],
                 ChoiceSource = SeamapChoiceSource,
+                SetByHand = NoMapFilesYet,
                 Pattern = DatedFiles.PatternFor(DatedFiles.SeamapPrefix),
                 PatternMessage =
                     "A Seamap file is named seamap-yyyymmdd.pmtiles.",
@@ -1010,6 +1016,8 @@ public static class SettingsCatalog
                 {
                     MaxItems = 5,
                     MinItems = 1,
+                    SetByHand =
+                        "Only people who subscribed to Pushover can be listed; a new site has none yet.",
                 }
             ),
             Alarm(

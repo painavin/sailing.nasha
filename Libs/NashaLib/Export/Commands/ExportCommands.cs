@@ -386,7 +386,12 @@ internal sealed class ExportCommand(
     {
         if (output is not null)
         {
-            return CliPaths.Expand(output);
+            string expanded = CliPaths.Expand(output);
+            return new FileInfo(expanded).LinkTarget is not null
+                ? Error.Validation(
+                    $"{expanded} is a symbolic link; pass a plain file path."
+                )
+                : expanded;
         }
 
         if (part == ArchivePartNames.Settings)

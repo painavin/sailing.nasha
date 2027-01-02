@@ -20,6 +20,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading;
 using System.Threading.Tasks;
 using NashaLib.Common;
@@ -47,6 +48,17 @@ public sealed class FilesImporter(
             return index.Error;
         }
 
+        foreach (ArchiveFileInfo entry in index.Value)
+        {
+            string? problem = FileProblem(entry);
+            if (problem is not null)
+            {
+                return Error.Validation(
+                    $"{entry.Container}/{entry.Name}: {problem}; nothing was written."
+                );
+            }
+        }
+
         ImportDocumentPreparer preparer = new(context);
         Dictionary<string, int[]> byContainer = new(StringComparer.Ordinal);
         HashSet<string> written = new(StringComparer.Ordinal);
@@ -54,11 +66,17 @@ public sealed class FilesImporter(
         foreach (ArchiveFileInfo entry in index.Value)
         {
             string name = preparer.RewriteBlobName(entry.Container, entry.Name);
-            ImportClass kind = await ClassifyAsync(
+            Result<ImportClass> classified = await ClassifyAsync(
                 entry,
                 name,
                 cancellationToken
             );
+            if (classified.IsFailure)
+            {
+                return classified.Error;
+            }
+
+            ImportClass kind = classified.Value;
             int[] counts = byContainer.TryGetValue(
                 entry.Container,
                 out int[]? known
@@ -140,11 +158,17 @@ public sealed class FilesImporter(
         foreach (ArchiveFileInfo entry in index.Value)
         {
             string name = preparer.RewriteBlobName(entry.Container, entry.Name);
-            ImportClass kind = await ClassifyAsync(
+            Result<ImportClass> classified = await ClassifyAsync(
                 entry,
                 name,
                 cancellationToken
             );
+            if (classified.IsFailure)
+            {
+                return classified.Error;
+            }
+
+            ImportClass kind = classified.Value;
             if (kind == ImportClass.Same)
             {
                 skipped++;
@@ -158,22 +182,38 @@ public sealed class FilesImporter(
                 );
             }
 
-            await using Stream content = await context.Archive!.OpenFileAsync(
+            await using Stream source = await context.Archive!.OpenFileAsync(
                 entry.Container,
                 entry.Name,
                 cancellationToken
             );
-            await blobs.UploadAsync(
-                new ExportBlob(
-                    entry.Container,
-                    name,
-                    entry.Size,
-                    entry.ContentType,
-                    entry.Metadata
-                ),
-                content,
-                cancellationToken
+            // A mismatch throws at the last read, so the upload never commits.
+            await using VerifyingStream content = new(
+                source,
+                entry.Size,
+                entry.Sha256
             );
+            try
+            {
+                await blobs.UploadAsync(
+                    new ExportBlob(
+                        entry.Container,
+                        name,
+                        entry.Size,
+                        entry.ContentType,
+                        entry.Metadata
+                    ),
+                    content,
+                    cancellationToken
+                );
+            }
+            catch (InvalidDataException failure)
+            {
+                return Error.Validation(
+                    $"{entry.Container}/{name}: {failure.Message}"
+                );
+            }
+
             written++;
         }
 
@@ -202,11 +242,21 @@ public sealed class FilesImporter(
         foreach (ArchiveFileInfo entry in index.Value)
         {
             string name = preparer.RewriteBlobName(entry.Container, entry.Name);
-            ImportClass kind = await ClassifyAsync(
+            Result<ImportClass> classified = await ClassifyAsync(
                 entry,
                 name,
                 cancellationToken
             );
+            if (classified.IsFailure)
+            {
+                return new PartVerifyResult(
+                    Name,
+                    false,
+                    [classified.Error.Message]
+                );
+            }
+
+            ImportClass kind = classified.Value;
             if (kind != ImportClass.Same)
             {
                 total++;
@@ -283,23 +333,78 @@ public sealed class FilesImporter(
         return index;
     }
 
-    private async Task<ImportClass> ClassifyAsync(
+    internal static string? FileProblem(ArchiveFileInfo entry)
+    {
+        if (entry.Size < 0 || entry.Size > ExportOptions.MaxImportFileBytes)
+        {
+            return $"the size {entry.Size} is outside the allowed range";
+        }
+
+        if (
+            entry.ContentType is not null
+            && !_contentTypePattern.IsMatch(entry.ContentType)
+        )
+        {
+            return "the content type is not a valid media type";
+        }
+
+        if (entry.Metadata.Count > 64)
+        {
+            return "it has too many metadata entries";
+        }
+
+        foreach (KeyValuePair<string, string> pair in entry.Metadata)
+        {
+            if (
+                !_metadataKeyPattern.IsMatch(pair.Key)
+                || pair.Value.Length > 1024
+                || pair.Value.Any(char.IsControl)
+            )
+            {
+                return $"the metadata entry \"{pair.Key}\" is not valid";
+            }
+        }
+
+        return null;
+    }
+
+    private static readonly Regex _contentTypePattern = new(
+        @"^[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]{0,126}/[A-Za-z0-9][A-Za-z0-9!#$&^_.+-]{0,126}$",
+        RegexOptions.CultureInvariant
+    );
+
+    private static readonly Regex _metadataKeyPattern = new(
+        @"^[A-Za-z_][A-Za-z0-9_]{0,127}$",
+        RegexOptions.CultureInvariant
+    );
+
+    private async Task<Result<ImportClass>> ClassifyAsync(
         ArchiveFileInfo entry,
         string name,
         CancellationToken cancellationToken
     )
     {
-        ExportBlob? stored = await blobs.FindAsync(
-            entry.Container,
-            name,
-            cancellationToken
-        );
-        return stored is null
-            ? ImportClass.New
-            : ImportClassifier.Classify(
-                entry,
-                stored.Size,
-                await blobs.HashAsync(stored, cancellationToken)
+        try
+        {
+            ExportBlob? stored = await blobs.FindAsync(
+                entry.Container,
+                name,
+                cancellationToken
             );
+            return stored is null
+                ? ImportClass.New
+                : ImportClassifier.Classify(
+                    entry,
+                    stored.Size,
+                    await blobs.HashAsync(stored, cancellationToken)
+                );
+        }
+        catch (Exception failure)
+            when (failure is not OperationCanceledException)
+        {
+            return Error.Validation(
+                $"{entry.Container}/{name} could not be read from the target ({failure.Message}); nothing more was written."
+            );
+        }
     }
 }

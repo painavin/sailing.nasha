@@ -167,7 +167,8 @@ public sealed class SettingsFileFacts
             bool alarmsWired = true,
             NashaEnvironment environment = NashaEnvironment.Local,
             string? owner = null,
-            bool checkable = true
+            bool checkable = true,
+            bool byHand = true
         )
         {
             // The alert settings are not wired yet, so the alarm rules are
@@ -186,6 +187,20 @@ public sealed class SettingsFileFacts
                     ),
                 ]
                 : SettingsCatalog.All;
+            // Off: the alert list is imported, proving its rule is unchanged.
+            if (!byHand)
+            {
+                Catalog =
+                [
+                    .. Catalog.Select(setting =>
+                        setting with
+                        {
+                            SetByHand = null,
+                        }
+                    ),
+                ];
+            }
+
             FakeTimeProvider time = new(
                 new DateTimeOffset(2026, 12, 10, 12, 0, 0, TimeSpan.Zero)
             );
@@ -498,7 +513,7 @@ public sealed class SettingsFileFacts
                     key,
                     out SettingDefinition? definition
                 )
-                && definition.IsEditable
+                && SettingsFile.IsExportable(definition)
             )
             {
                 reference.Add(
@@ -516,7 +531,7 @@ public sealed class SettingsFileFacts
         Assert.NotEmpty(exported);
         Assert.Equal(reference, exported);
         Assert.Equal(
-            SettingsCatalog.All.Count(setting => setting.IsEditable),
+            SettingsCatalog.All.Count(SettingsFile.IsExportable),
             exported.Count
         );
     }
@@ -992,7 +1007,7 @@ public sealed class SettingsFileFacts
     [Fact]
     public async Task ChangingRecipientsIsMarkedAnEmptyListIsRefusedAndAnUnsetListRoundTrips()
     {
-        Rig rig = new();
+        Rig rig = new(byHand: false);
         string unset = await rig.ExportTextAsync();
         Assert.Equal(0, (await rig.PlanAsync(unset)).Changed);
 
@@ -1028,7 +1043,7 @@ public sealed class SettingsFileFacts
     [Fact]
     public async Task AnImportWithAnUnsubscribedOrMadeUpIdIsRefusedAndNothingIsSaved()
     {
-        Rig rig = new();
+        Rig rig = new(byHand: false);
         string unset = await rig.ExportTextAsync();
         string before = (await rig.ValueAsync(Recipients))!.ToJsonString();
         string[] ids =
@@ -1062,7 +1077,7 @@ public sealed class SettingsFileFacts
     [Fact]
     public async Task AnImportWithASubscribedIdIsAccepted()
     {
-        Rig rig = new();
+        Rig rig = new(byHand: false);
         SettingsImportPlan plan = await rig.PlanAsync(
             With(
                 await rig.ExportTextAsync(),
@@ -1082,7 +1097,7 @@ public sealed class SettingsFileFacts
     [Fact]
     public async Task ARefusedRecipientsKeyLeavesTheOtherKeysAsTheyWere()
     {
-        Rig rig = new();
+        Rig rig = new(byHand: false);
         string text = With(
             await rig.ExportTextAsync(),
             Recipients,
@@ -1108,7 +1123,7 @@ public sealed class SettingsFileFacts
     [Fact]
     public async Task AnImportOfTheAlertListIsRefusedWhenNothingCanCheckIt()
     {
-        Rig rig = new(checkable: false);
+        Rig rig = new(checkable: false, byHand: false);
         string before = (await rig.ValueAsync(Recipients))!.ToJsonString();
         SettingsImportPlan plan = await rig.PlanAsync(
             With(
@@ -1135,7 +1150,7 @@ public sealed class SettingsFileFacts
 
     private static async Task<Rig> PrivacyRigAsync()
     {
-        Rig rig = new();
+        Rig rig = new(byHand: false);
         await rig.SaveAsync(SettingKeys.PublicPrivacyZones, Json(ZoneA));
         await rig.SaveAsync(
             SettingKeys.PublicDelayMinutes,
@@ -1470,7 +1485,7 @@ public sealed class SettingsFileFacts
     [Fact]
     public async Task SensitiveValuesAreCountedNeverShownInTheDiffTheAuditOrTheFile()
     {
-        Rig rig = new();
+        Rig rig = new(byHand: false);
         string text = With(
             await rig.ExportTextAsync(),
             Recipients,

@@ -428,17 +428,10 @@ public sealed partial class LogbookApi(
             return id.Value;
         }
 
-        // Only a change to a former person is refused; keeping the current one
-        // returned above.
-        return people.IsFormerKey(key)
-            ? Error.Validation(
-                "assignedTo",
-                $"That person has left, so the {noun} can't be assigned to them. Choose someone else, or no one."
-            )
-            : Error.Validation(
-                "assignedTo",
-                $"Assign the {noun} to someone in the logbook settings, or to no one."
-            );
+        return Error.Validation(
+            "assignedTo",
+            $"Assign the {noun} to someone in the logbook settings, or to no one."
+        );
     }
 
     // Field names only, never values. A create lists every field it set.
@@ -679,9 +672,6 @@ public sealed partial class LogbookApi(
             stored.ETag
         )
         {
-            AssignedToFormer = people is null
-                ? null
-                : LogbookRules.FormerFlag(project.AssignedTo, people),
             Kind = project.Kind,
             Maintenance = ToResponse(project, maintenance),
         };
@@ -694,9 +684,7 @@ public sealed partial class LogbookApi(
     {
         (string? key, string? name) = LogbookRules.AssigneeOf(task, people);
         return new(task.Id, task.Name, task.Status, key, name, task.DueDate)
-        {
-            AssignedToFormer = LogbookRules.FormerFlag(task.AssignedTo, people),
-        };
+        { };
     }
 
     private static ProjectTaskResponse ToResponse(
@@ -718,9 +706,7 @@ public sealed partial class LogbookApi(
             task.Stamp.UpdatedAt,
             stored.ETag
         )
-        {
-            AssignedToFormer = LogbookRules.FormerFlag(task.AssignedTo, people),
-        };
+        { };
     }
 
     private static ProjectNoteResponse ToResponse(
@@ -746,10 +732,6 @@ public sealed partial class LogbookApi(
         )
         {
             Cost = AreaRules.CanRead(roles, Area.Money) ? note.Cost : null,
-            AuthorFormer = LogbookRules.FormerFlag(
-                note.Stamp.CreatedBy,
-                people
-            ),
         };
     }
 

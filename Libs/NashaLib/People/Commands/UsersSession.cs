@@ -152,7 +152,7 @@ internal sealed class UsersSession(
         }
     }
 
-    // Typed confirmation of the exact thing named (only `users remove` asks);
+    // Typed confirmation of the exact thing named (only `users disable` asks);
     // redirected input can't confirm.
     public async Task<Result> ConfirmAsync(
         string prompt,

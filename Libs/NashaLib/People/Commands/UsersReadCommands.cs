@@ -47,7 +47,8 @@ internal static class UsersCommands
             UsersAssignCommand.Build(cli),
             UsersUnassignCommand.Build(cli),
             UsersSetRoleCommand.Build(cli),
-            UsersRemoveCommand.Build(cli),
+            UsersDisableCommand.BuildDisable(cli),
+            UsersDisableCommand.BuildEnable(cli),
             UsersCreateCommand.Build(cli),
         };
 
@@ -221,7 +222,7 @@ internal sealed class UsersListCommand(
         };
         Command verb = new(
             "list",
-            "List the people: name, created, type, how they sign in, roles."
+            "List the people: name, created, type, how they sign in, whether the account is enabled, roles."
         )
         {
             showEmail,
@@ -280,6 +281,7 @@ internal sealed class UsersListCommand(
                         ) ?? "?",
                         user.UserType ?? "?",
                         UserRules.Describe(UserRules.Classify(user)),
+                        user.AccountEnabled ? "enabled" : "disabled",
                         roles.Count > 0 ? string.Join(",", roles)
                         : UserRules.IsTenantAdmin(user)
                             ? UserRules.TenantAdminLabel
@@ -294,6 +296,7 @@ internal sealed class UsersListCommand(
                 "Created",
                 "Type",
                 "Sign-in",
+                "Account",
                 "Roles",
             ];
             int[] widths = header
@@ -314,7 +317,7 @@ internal sealed class UsersListCommand(
             }
 
             await console.Out.WriteLineAsync(
-                $"{rows.Count} people, {rows.Count(row => row[5] == UserRules.GuestLabel)} guests (signed in, no role)."
+                $"{rows.Count} people, {rows.Count(row => row[6] == UserRules.GuestLabel)} guests (signed in, no role)."
             );
             return Result.Success();
         });

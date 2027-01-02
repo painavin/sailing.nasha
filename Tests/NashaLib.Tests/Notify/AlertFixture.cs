@@ -272,11 +272,11 @@ internal sealed class AlertFixture
         People.Put(
             new PersonRecord(
                 Id(LeftId),
-                "Former Crew",
-                "former@example.com",
+                "Disabled Crew",
+                "disabled@example.com",
                 ["crew"],
                 seen,
-                LeftAt: seen.AddDays(-30)
+                DisabledAt: seen.AddDays(-30)
             )
         );
         if (withAddress)

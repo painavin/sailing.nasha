@@ -150,6 +150,26 @@ public sealed class PersonMapFacts
                     .FindAsync("nasha", "person:old-2", CancellationToken.None)
             );
             Assert.Contains("Verify: 0 differences.", rig.Output);
+            JsonObject oldAnna = await StoredAsync(
+                rig,
+                "logbook",
+                "person:old-1"
+            );
+            Assert.NotNull(oldAnna["disabledAt"]);
+            JsonObject newAnna = await StoredAsync(
+                rig,
+                "logbook",
+                "person:new-1"
+            );
+            Assert.Equal("new-1", (string?)newAnna["objectId"]);
+            Assert.Equal("Anna", (string?)newAnna["displayName"]);
+            Assert.Empty(newAnna["roles"]!.AsArray());
+            JsonObject oldBen = await StoredAsync(
+                rig,
+                "logbook",
+                "person:old-2"
+            );
+            Assert.Null(oldBen["disabledAt"]);
         }
         finally
         {
@@ -175,7 +195,7 @@ public sealed class PersonMapFacts
 
             Assert.True(second.IsSuccess);
             Assert.Contains(
-                "documents: 0 written, 6 left as they were.",
+                "documents: 0 written, 7 left as they were.",
                 rig.Output
             );
         }
@@ -186,7 +206,7 @@ public sealed class PersonMapFacts
     }
 
     [Fact]
-    public async Task Without_a_map_the_old_people_are_written_as_former_people_and_noted()
+    public async Task Without_a_map_the_old_people_keep_their_old_ids_and_are_noted()
     {
         using ImportTestArchive archive = ImportTestArchive.Create(Documents());
         ImportRig rig = new();
@@ -200,7 +220,7 @@ public sealed class PersonMapFacts
                 .FindAsync("nasha", "person:old-1", CancellationToken.None)
         );
         Assert.Contains(
-            "2 person document(s) come from the old tenant and are written as former people",
+            "2 person document(s) come from the old tenant and keep their old ids",
             rig.Output
         );
         Assert.Contains(
@@ -382,7 +402,7 @@ public sealed class PersonMapFacts
         }
     }
 
-    private static PersonMapEntry Former(string id, string? email) =>
+    private static PersonMapEntry ArchivePerson(string id, string? email) =>
         new(id, null, "Name " + id, email, PersonMapFormat.NotMatched);
 
     private sealed class FixedDirectory(IReadOnlyList<PortalPerson> people)
@@ -396,15 +416,15 @@ public sealed class PersonMapFacts
     private static PortalPerson Here(
         string id,
         string? email,
-        DateTimeOffset? leftAt = null
-    ) => new(id, "Name", [], email, leftAt);
+        DateTimeOffset? disabledAt = null
+    ) => new(id, "Name", [], email, disabledAt);
 
     [Fact]
     public void An_old_record_written_by_an_earlier_import_still_matches_a_new_sign_in()
     {
         PersonMapFile map = PersonMapBuilder.Build(
             "nasha",
-            [Former("old-1", "anna@example.org")],
+            [ArchivePerson("old-1", "anna@example.org")],
             [
                 Here("old-1", "anna@example.org"),
                 Here("new-1", "anna@example.org"),
@@ -415,11 +435,11 @@ public sealed class PersonMapFacts
     }
 
     [Fact]
-    public void A_former_person_matches_the_one_person_here_with_the_same_email()
+    public void An_archive_person_matches_the_one_person_here_with_the_same_email()
     {
         PersonMapFile map = PersonMapBuilder.Build(
             "nasha",
-            [Former("old-1", "Anna@Example.org")],
+            [ArchivePerson("old-1", "Anna@Example.org")],
             [
                 Here("new-1", "anna@example.org"),
                 Here("new-2", "ben@example.org"),
@@ -433,13 +453,13 @@ public sealed class PersonMapFacts
     }
 
     [Fact]
-    public void Two_former_people_with_one_email_both_map_to_that_person()
+    public void Two_archive_people_with_one_email_both_map_to_that_person()
     {
         PersonMapFile map = PersonMapBuilder.Build(
             "nasha",
             [
-                Former("old-1", "anna@example.org"),
-                Former("old-9", "anna@example.org"),
+                ArchivePerson("old-1", "anna@example.org"),
+                ArchivePerson("old-9", "anna@example.org"),
             ],
             [Here("new-1", "anna@example.org")]
         );
@@ -451,14 +471,14 @@ public sealed class PersonMapFacts
     }
 
     [Fact]
-    public void A_person_with_no_email_or_no_match_stays_a_former_person()
+    public void A_person_with_no_email_or_no_match_stays_unmatched()
     {
         PersonMapFile map = PersonMapBuilder.Build(
             "nasha",
             [
-                Former("old-1", null),
-                Former("old-2", "  "),
-                Former("old-3", "x@y.z"),
+                ArchivePerson("old-1", null),
+                ArchivePerson("old-2", "  "),
+                ArchivePerson("old-3", "x@y.z"),
             ],
             [Here("new-1", "anna@example.org")]
         );
@@ -472,7 +492,7 @@ public sealed class PersonMapFacts
     {
         PersonMapFile map = PersonMapBuilder.Build(
             "nasha",
-            [Former("old-1", "anna@example.org")],
+            [ArchivePerson("old-1", "anna@example.org")],
             [
                 Here("new-1", "anna@example.org"),
                 Here("new-2", "anna@example.org"),
@@ -483,13 +503,13 @@ public sealed class PersonMapFacts
     }
 
     [Fact]
-    public void A_new_id_that_is_another_former_person_is_not_used_and_a_left_person_is_skipped()
+    public void A_new_id_that_is_another_archive_person_is_not_used_and_a_disabled_account_matches()
     {
         PersonMapFile map = PersonMapBuilder.Build(
             "nasha",
             [
-                Former("old-1", "anna@example.org"),
-                Former("old-2", "ben@example.org"),
+                ArchivePerson("old-1", "anna@example.org"),
+                ArchivePerson("old-2", "ben@example.org"),
             ],
             [
                 Here("old-2", "anna@example.org"),
@@ -497,24 +517,25 @@ public sealed class PersonMapFacts
             ]
         );
 
-        // old-2 already exists here, so it needs no entry; old-1 may not take
-        // an id that is another archive person's; ben's only match has left.
-        PersonMapEntry entry = Assert.Single(map.Entries);
-        Assert.Equal("old-1", entry.OldId);
-        Assert.Null(entry.NewId);
+        // old-1 may not take an id that is another archive person's; ben's
+        // match counts even though that account is disabled.
+        Assert.Equal(
+            [("old-1", null), ("old-2", "new-3")],
+            map.Entries.Select(entry => (entry.OldId, entry.NewId))
+        );
     }
 
     [Fact]
-    public async Task The_map_is_built_from_the_directory_with_a_reason_for_each_former_person()
+    public async Task The_map_is_built_from_the_directory_with_a_reason_for_each_unmatched_person()
     {
         PersonMapReport report = await PersonMapBuilder.BuildAsync(
             "nasha",
             [
-                Former("old-1", "anna@example.org"),
-                Former("old-2", null),
-                Former("old-3", "ben@example.org"),
-                Former("old-4", "cy@example.org"),
-                Former("old-5", "dee@example.org"),
+                ArchivePerson("old-1", "anna@example.org"),
+                ArchivePerson("old-2", null),
+                ArchivePerson("old-3", "ben@example.org"),
+                ArchivePerson("old-4", "cy@example.org"),
+                ArchivePerson("old-5", "dee@example.org"),
             ],
             new FixedDirectory([
                 Here("new-1", "anna@example.org"),
@@ -529,11 +550,11 @@ public sealed class PersonMapFacts
         Assert.Equal("new-1", matched.NewShortId);
         Assert.Equal(
             [
-                FormerPersonReason.NoEmail,
-                FormerPersonReason.NotSignedInYet,
-                FormerPersonReason.Ambiguous,
+                UnmatchedReason.NoEmail,
+                UnmatchedReason.NotSignedInYet,
+                UnmatchedReason.Ambiguous,
             ],
-            report.Former.Select(person => person.Reason)
+            report.Unmatched.Select(person => person.Reason)
         );
         Assert.Equal(1, report.AlreadyHere);
     }
@@ -543,7 +564,10 @@ public sealed class PersonMapFacts
     {
         PersonMapFile map = PersonMapBuilder.Build(
             "nasha",
-            [Former("old-1", "anna@example.org"), Former("old-2", null)],
+            [
+                ArchivePerson("old-1", "anna@example.org"),
+                ArchivePerson("old-2", null),
+            ],
             [Here("new-1", "anna@example.org")]
         );
 
@@ -553,8 +577,8 @@ public sealed class PersonMapFacts
                 .Create(
                     map,
                     [
-                        Former("old-1", "anna@example.org"),
-                        Former("old-2", null),
+                        ArchivePerson("old-1", "anna@example.org"),
+                        ArchivePerson("old-2", null),
                     ],
                     [Here("new-1", "anna@example.org")]
                 )

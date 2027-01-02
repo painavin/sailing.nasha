@@ -1,7 +1,7 @@
 # The SQLite archive
 
 > Feature: [Export and backups](../../features.md#export-and-backups), [Audit log](../../features.md#audit-log).
-> Last updated: 2027-01-02 (all decisions answered by Navin: no checksums, no person alias, audit search deferred, the people formats dropped; new: the design of the one-file archive that replaces the archive folder of [export and backups](export-and-backups.md)). **Design only: nothing here is built.** The decisions are in [section 14](#14-decisions-for-navin). Until it is built, [export and backups](export-and-backups.md) describes what the code does.
+> Last updated: 2027-01-02 (the read-back leaves out the process run record, which a running site rewrites; earlier: the settings part leaves out the settings flagged "set by hand" and the dry run lists them; earlier: the import refuses a self-contradicting archive at plan time, checks every file's SHA-256 as it uploads and caps file size; the import creates a disabled account for every person before it writes; earlier the same day: all decisions answered by Navin: no checksums, no person alias, audit search deferred, the people formats dropped; new: the design of the one-file archive that replaces the archive folder of [export and backups](export-and-backups.md)). **Design only: nothing here is built.** The decisions are in [section 14](#14-decisions-for-navin). Until it is built, [export and backups](export-and-backups.md) describes what the code does.
 
 The export becomes **one SQLite file** that holds everything the site creates or receives, and that can be imported into the same site, into Local, or into another site (a new tenant, vessel and domain, for example `svnabie.com`). This document owns the file's schema, its checksums, the import into another site, the audit part and the bulk people reassignment. What stays as it is (the parts, the classifier, the `--overwrite` rule, the prod guards, the rate cap) is in [export and backups](export-and-backups.md) and is named here only where it changes.
 
@@ -26,8 +26,7 @@ The export becomes **one SQLite file** that holds everything the site creates or
 | File | A blob of `media`, `raw` or `site`, kept as uploaded, in chunks. |
 | Chunk | One slice of a file, at most `ArchiveFormat.ChunkBytes`, one row of `file_chunks`. |
 | Manifest | The one row of `manifest` that counts every part. Written last. |
-| Former person | A `person:{oldObjectId}` of the source site that nobody at the target has signed in as. Names stay readable; nobody can sign in as them. |
-| People map | Old person id to new person id, with the name and how it matched. The `nasha-person-map` file format of today, unchanged. |
+| People map | Old person id to new person id, with the name and how it matched (by stored email). The `nasha-person-map` file format of today, unchanged. |
 | Imported entry | An audit entry brought from another site, kept apart from the site's own and marked. |
 | Source name | The short label of the site an archive came from (for example `svnasha-com`), used as the prefix of its imported audit blobs. |
 
@@ -211,10 +210,11 @@ The archive holds data. Everything below lives outside the stores, so the import
 | CI variables (`AZURE_CLIENT_ID`, `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID`) and the first publish | GitHub, not the stores | [deploy §5.5](../../guides/deploy.md#55-github-then-the-first-publish) |
 | The basemap: the map files, fonts, sprites and GeoNames | public data, left out by rule; made again | [basemap refresh guide](../../guides/basemap-refresh.md) |
 | The boat's device enrollment | device registrations are against the old tenant's app; the boat must enroll again | [boat check-in](../boat/boat-checkin.md) |
-| **Alert recipients and Pushover subscriptions** | imported as documents but they point at former people until mapped; **review them before the site is armed** | the report lists them; [alarm delivery](../notify/alarm-delivery.md) |
+| **Alert recipients and Pushover subscriptions** | imported as documents but they point at the old person ids until mapped; **review them before the site is armed** | the report lists them; [alarm delivery](../notify/alarm-delivery.md) |
+| Settings whose value depends on the new site (the alert recipients and the three map-file choices: flagged `SetByHand`) | not exported and never imported; set on the settings page | the dry run ends with "Set these by hand on the settings page: ..." ([settings section 11](../settings/settings.md#settings-set-by-hand-in-a-new-site)) |
 | Settings whose value is an address, a domain or an email | imported as they were | the report lists each by key |
 | Content links to the old domain (`https://www.svnasha.com/...` in posts and notes) | not rewritten by the import; relative links need nothing | the report counts documents holding the old domain |
-| The people themselves: they must **sign in to the new site first** to be matched | sign-in creates the `person:` document the map reads | [section 7.2](#72-the-people-map-built-by-the-import) |
+| Roles and the wish to sign in: every person gets a **disabled** account with no role, so the Owner must enable (`users enable`) and give a role (`users assign`) to whoever should sign in | the import makes the accounts, not the roles ([section 7.2](#72-the-people-map-built-by-the-import)) | [people, leaving and the import](../people/people.md#3-leaving-returning-merging-and-the-import) |
 
 ## 6. The commands
 
@@ -299,7 +299,7 @@ flowchart TD
     D -- "a problem" --> Halt2["Refuse the whole archive"]
     D --> E["Check write permissions on media, raw, site and audit"]
     E -- "one is missing" --> Halt3["Stop and name the container"]
-    E --> F["Read the target people and build the people map"]
+    E --> F["List the tenant accounts, plan the accounts to create, build the people map"]
     F --> G["Classify documents, files and audit entries as new, same or different"]
     G --> H{"Any different and no overwrite?"}
     H -- "yes" --> Halt4["Refuse the whole import"]
@@ -317,7 +317,7 @@ flowchart TD
     N --> O["Audit part: append the blob batch, then write the search copy with the same entry id"]
     O -- "a blob append fails" --> Halt6
     O -- "an index write fails" --> P["List it and go on"]
-    O --> Q["Verify pass: read back documents, files and audit"]
+    O --> Q["Verify pass: read back documents (not the run record, which a running site rewrites), files and audit"]
     P --> Q
     Q -- "a difference" --> Halt7["Fail the run and list it"]
     Q --> S["Audit entry import.run"]
@@ -336,7 +336,7 @@ flowchart TD
     C -- "target unreachable" --> Halt2["Stop and say so"]
     C --> D["Match by stored email, only a single match counts"]
     D --> E["Write the nasha-person-map file, mode 0600"]
-    E --> F["Print matched and unmatched, and that people must sign in first"]
+    E --> F["Print matched and unmatched"]
 ```
 
 **`logbook reassign-people`**
@@ -368,29 +368,35 @@ flowchart TD
 
 ## 7. Importing into another site
 
-The case (Navin, 2026-12-25): a second site, for example `svnabie.com`, with its own resource group, domain and Entra tenant. The archive is the same; **identities belong to the tenant**, so the import must not carry them over as if they were still valid. [Export and backups §5.1](export-and-backups.md#51-importing-into-another-site-a-new-tenant-vessel-and-domain) is the starting point. Kept: the former people, the rules that nothing merges by itself and that alert recipients and Pushover subscriptions are imported and listed for review, content links not rewritten, a sale being a different feature. Replaced: the people map is no longer a separate step the Owner must run and feed back.
+The case (Navin, 2026-12-25): a second site, for example `svnabie.com`, with its own resource group, domain and Entra tenant. The archive is the same; **identities belong to the tenant**, so the import must not carry them over as if they were still valid. [Export and backups §5.1](export-and-backups.md#51-importing-into-another-site-a-new-tenant-vessel-and-domain) is the starting point. Kept: the rules that nothing merges by itself and that alert recipients and Pushover subscriptions are imported and listed for review, content links not rewritten, a sale being a different feature. Replaced: the people map is no longer a separate step the Owner must run and feed back.
 
-### 7.1 Former people and the vessel
+### 7.1 People and the vessel
 
-- The import writes every `person:{oldObjectId}` document as it is, with its name, so every "assigned to" and "created by" still reads as a person. They are **former people** until the map moves them. Nobody can sign in as an old id. The import sends no alert and acknowledges none.
+- The import writes every `person:{oldObjectId}` document with its name, so every "assigned to" and "created by" still reads as a person (an imported audit entry names the old id). A mapped person's old document is marked disabled (`disabledAt` at the import time); nobody can sign in as an old id. The import sends no alert and acknowledges none.
 - **`--as-vessel <id>`** rewrites `vesselId`, the partition value, every `:`-separated part of an id equal to the old vessel and the `<vessel>/` prefix of `media` blobs, as today. The id must be one the site knows ([`Vessels`](../../../Libs/NashaLib/Common/Domain/Vessels.cs): `nasha` and `sim`), so a second site keeps its real vessel as `nasha`; a new vessel id is a code change (row 2 of the decisions). With `--as-vessel` other than the archive's vessel the audit part is skipped and the report says so ([section 9.3](#93-the-import)).
 
 ### 7.2 The people map, built by the import
 
-Navin's decision 5 (2027-01-02).
+Navin's decision 5 (2027-01-02); changed the same day: **the import makes sure an account exists for everyone** ([people, section 3](../people/people.md#3-leaving-returning-merging-and-the-import)). **Was:** the people had to sign in to the target first, and whoever had not stayed a former person.
 
-1. The import reads the former people from the archive's `person` documents and **the people who have signed in to the target** (`IPeopleDirectory`; a sign-in creates the person's record), and builds the map itself with the code that is built today (`PersonMapBuilder`): matched **by the stored email** (case-insensitive, trimmed), **only an unambiguous single match** counts, a person with no email, no match or two matches stays a former person, a person who already has the same object id at the target needs no entry, and a current person is never matched to an old id that belongs to the archive's own people.
-2. **The dry-run report shows the map**: a table of old name and short old id, new name and short new id, how it matched, and then the people left as former people, each with the reason (no email, no sign-in yet, ambiguous). It says plainly: **people must sign in to the target first**; whoever has not is listed as "not signed in yet" and stays a former person.
-3. **`--apply` uses that map.** `--person-map <file>` overrides it (an Owner-corrected file from `import people-map`). The map checks of `PersonMapRules.Problems` run on either (a duplicate old id, a chain or swap, a new id that is no person at the target or in the archive) and refuse the import.
-4. **What a mapped person does:** their `assignedTo`, `createdBy` and `updatedBy` (and the `stamp` of readings and posts) move to the new id in the documents as they are imported, by the code of `reassign-person --merge`; updated times never change. **The old `person:` document is always written as it is, a mapped person's too**, so the name of a former person stays readable wherever an old id is left (an imported audit entry, a comment). Nothing is deleted. The one visible cost: a mapped person is listed twice in the people list until the Owner retires the old record by hand (`logbook reassign-person --retire-from`). The alert recipients list moves the same way (`MapRecipients`).
-5. **`import people-map <file>` stays** (row 7 of the decisions): it writes the same map to a file (`nasha-person-map`, mode 0600, default `.nasha-data/exports/people-map.json`) for the Owner to read and correct before `--person-map`. It is the builder on its own, no new code.
+1. **Accounts first, before any write.** `NashaApp import` (on production only; Local has no tenant) reads the archive's `person` documents and the target tenant's accounts through `IImportAccounts` (`EntraImportAccounts` over the `users` verbs' own Graph session: the Owner's Azure CLI sign-in, `NASHA_ENTRA_TENANT_ID`). Each person is matched **by the stored email** (case-insensitive, trimmed) to the account carrying it:
+   - exactly one account: the map entry takes its object id; nothing is created;
+   - none: the import will create a **disabled** account with no invitation and no role (the shape of [`users create`](../people/people.md#users-create-experimental)), named as in the archive;
+   - two or more: the import stops, naming the person;
+   - **no stored email: no account can be made; the dry run lists the person and the import stops**, with nothing written;
+   - the same object id already in the tenant: no entry is needed (same tenant).
+2. **The dry-run report** prints the tenant name, the counts (matched, to create, already here), one line per person to create (name, short old id, email, on the Owner's own terminal) and any problem. `--apply` is a tenant write: after the usual production confirmation it prints the tenant name and the number of disabled accounts to create and needs a typed `yes`; redirected input is refused. It never deletes an account. A failure half-way audits the count created so far and stops; running again matches those accounts by email.
+3. **The map** is built from those accounts (old id to new object id), not from who has signed in. `--person-map <file>` overrides it (an Owner-corrected file from `import people-map`) and then **no account is created**. The checks of `PersonMapRules.Problems` run on either (a duplicate old id, a chain or swap) and refuse the import.
+4. **What a mapped person does:** their `assignedTo`, `createdBy` and `updatedBy` (and the `stamp` of readings and posts) move to the new id in the documents as they are imported, by the code of `reassign-person --merge`; updated times never change. The person gets a **`person:{newId}` document** (name, email and alarm fields from the archive, **no roles**, `disabledAt` while the account is disabled), and the old `person:` document is written as it is with `disabledAt` set, so names stay readable wherever an old id is left. A person document that already exists is never replaced (the target owns it, so a signed-in person is untouched). The alert recipients list moves the same way (`MapRecipients`).
+5. **Audit:** the import's one audit entry carries `accounts.created=<n>`, a count only, never an email.
+6. **`import people-map <file>` stays** (row 7 of the decisions): it writes the same map to a file (`nasha-person-map`, mode 0600, default `.nasha-data/exports/people-map.json`) for the Owner to read and correct before `--person-map`; it matches by the people who have signed in (`IPeopleDirectory`) and creates nothing.
 
 **A second import run** (Navin asked this to be stated and made safe). Today the classifier compares the **prepared** archive document (after the map) with the stored one. So a second run with the **same** map says "same" for every mapped document. It breaks in two cases: the map changed between the runs (a person signed in later, or the Owner corrected a match), or `reassign-people` ran in between. The stored documents then carry new ids the prepared ones do not, the classifier says "different", and without `--overwrite` the whole import refuses. That is safe but useless: the right answer is not to overwrite. **The design:**
 
 - The three person fields (`assignedTo`, `createdBy`, `updatedBy`, also inside a `stamp`) are **owned by the target once a document exists there**. The classifier **ignores them** when it compares an existing document, and `--overwrite` keeps the target's values of those fields when it replaces the rest. A document that differs only in them is **same**.
-- The report counts the already-imported documents that still name a former person the **current** map can now match ("412 documents still name 3 people who have since signed in") and says: run `NashaApp logbook reassign-people <map-file>`; the import itself does not rewrite them. One rule for one job: the import brings data in, `reassign-people` moves people.
+- The report counts the already-imported documents that still name a person the **current** map can now match ("412 documents still name 3 people the map can now match") and says: run `NashaApp logbook reassign-people <map-file>`; the import itself does not rewrite them. One rule for one job: the import brings data in, `reassign-people` moves people.
 - A document edited at the target after the import still counts as different on its other fields and follows the existing rule (refused without `--overwrite`).
-- Tests: import twice with the same map (second run all same); import, sign a person in, import again (no refusal, the report names the people `reassign-people` could now move); import, `reassign-people`, import again (same); `--overwrite` keeps the target's person fields.
+- Tests: import twice with the same map (second run all same); import, change the map, import again (no refusal, the report names the people `reassign-people` could now move); import, `reassign-people`, import again (same); `--overwrite` keeps the target's person fields.
 
 ### 7.3 What the report lists
 
@@ -398,7 +404,7 @@ After the map, the dry run of an import **always** prints the [section 5](#5-wha
 
 ### 7.4 `NashaApp logbook reassign-people <map-file>`
 
-Navin's decision 7 (2027-01-02). The bulk form of `reassign-person --merge` ([people](../people/people.md#3-leaving-merging-and-erasure), [logbook maintenance guide](../../guides/logbook-maintenance.md)), for the time **after** the import: people sign in weeks later, or a wrong email match needs fixing.
+Navin's decision 7 (2027-01-02). The bulk form of `reassign-person --merge` ([people](../people/people.md#3-leaving-returning-merging-and-the-import), [logbook maintenance guide](../../guides/logbook-maintenance.md)), for the time **after** the import: a wrong email match needs fixing, or a person's account changed.
 
 - **Input:** the same reviewed map file (`nasha-person-map`), from `import people-map` or from the import's report. **A dry run unless `--apply`**, first listing what changes: per person, how many documents and of which types.
 - **Checks before anything is written:** `PersonMapRules.Problems` (a duplicate old id, a chain, a new id that is no person at this site); a map of another format or version is refused; an entry with no new id is skipped and listed.
@@ -406,6 +412,24 @@ Navin's decision 7 (2027-01-02). The bulk form of `reassign-person --merge` ([pe
 - **`--apply` and prod:** typed `prod`, the owner sign-in check and the typed confirmation, like `reassign-person`. ONE `person.reassign` audit entry per run, with counts only.
 - **Safe to run twice:** a second run finds nothing to move. It **creates no Entra accounts** and changes no role.
 - **Audit entries already written are never changed** (they are immutable): their actors stay the old ids, which the kept person records still name.
+
+### 7.5 What the import refuses before it writes
+
+All of these stop the run at plan time (or, for the file bytes, before the blob is committed), with a Result error and nothing more written.
+
+- **A document row that contradicts itself or the manifest:** the row's `vessel_id` is not the manifest's vessel, the body is not a JSON object, or the body's `id`, `type` or (outside person documents) `vesselId` differs from the row's (`DocumentsImporter.RowProblem`).
+- **A file's bytes that do not match the archive's record.** `FilesImporter` reads the chunks through `VerifyingStream`, which counts the bytes and hashes them (SHA-256) as they pass and **throws on the last read** if the size or hash differs, so the upload never commits and a wrong blob is never left live. The counts-not-checksums rule of [section 4.2](#42-integrity) is about `verify`; the file hash is the one checksum the import uses, because the bytes are about to become public or private content.
+- **A file outside its limits:** a size above **1 GiB** (`ExportOptions.MaxImportFileBytes`), a content type that is not `type/subtype`, more than 64 metadata entries, a metadata key that is not an identifier, or a metadata value with control characters or over 1024 characters.
+- **A malformed person body** in the archive (the people map is built from them), and **a target blob that cannot be read** while classifying files: both end the run with a message instead of an unhandled error.
+- **The audit of the simulator vessel** (`sim`): never imported. **`--source-name`** refuses bidi and other format characters, control characters, separators, `.`/`..`, and a name longer than 64 characters (`AuditImportNames`).
+- **`--as-vessel sim` into prod** still asks the typed `yes`: the confirmation is asked for every write to prod except the settings part on its own.
+- **`import people-map --out`** creates the file mode 0600 from its first byte and refuses a file or a symbolic link that exists; `export --out` refuses a symbolic link.
+
+**Consequences that are kept, not fixed** (decided 2027-01-02, and listed in the dry-run review in [export and backups](export-and-backups.md#5-the-commands)):
+
+- **A re-import of the same site's audit** writes each entry's search copy with the archive's entry id, so it **overwrites the native search document** of an entry that has the same id; `audit reindex --apply` writes the search copies again from the blobs.
+- **An old person who is not in the map** keeps their roles, Pushover key and alert email as documents: they are imported as they were, and the account the import creates is disabled, so they get no sign-in and no alert (`CanBeAlerted` is false for a disabled account). Review the recipients before arming.
+- The `person.*` audit entries that an import writes carry the fixed actor `import`; the person who ran the import is in the `import.run` entry.
 
 ## 8. The restore test into Local
 
@@ -495,7 +519,8 @@ The vessel's entries **as written**: every line of `<vessel>/…jsonl` in the `a
 - `ExportArchiveFacts.cs`, `ExportImportRoundTripFacts.cs` (real services on Local SQLite): export, verify, import dry run and `--apply`, verify pass "0 differences", second apply changes nothing, export again, counts and census equal and every document, file and audit entry equal.
 - A multi-megabyte file round trip that asserts the process never holds the file whole (chunks read one at a time).
 - Coverage checks, the catalog test against both Bicep files, counts before and after, the census: moved to the file, same assertions.
-- `Import/PersonMapFacts.cs`: the map built by the import (a match by email, two former people with one email, no email, ambiguous, not signed in); `--person-map` overriding it; the second-run cases of [section 7.2](#72-the-people-map-built-by-the-import).
+- `Import/PersonMapFacts.cs`: the map built by the import (a match by email, two archive people with one email, no email, ambiguous, not signed in); `--person-map` overriding it; the second-run cases of [section 7.2](#72-the-people-map-built-by-the-import).
+- `Import/ImportAccountFacts.cs`: the accounts step on a fake tenant (a dry run creates nothing, apply creates disabled accounts and audits the count, an existing account is matched, a person with no email stops the import, two accounts with one email stop it, a declined or redirected confirmation creates nothing, a failure half-way is audited, a second run creates nothing, Local never touches the tenant).
 - `Logbook/Commands/ReassignPeopleFacts.cs`: dry run lists, map problems refuse, `--apply`, prod confirmation, the old person records kept (an alarm-channel person too), twice is a no-op.
 - `Common/Audit/AuditImportFacts.cs`: the blob written before the search copy with the same entry id; an index failure is listed, logged as an error and ends in a failure status; a re-run skips; the mark in the blob line, the Cosmos document and the SQLite column; nothing written to a day blob; `sim` left out of the export; `--as-vessel` skips the part; `audit reindex` reads the `imported/` prefix; an imported entry comes back from the search with its mark and old actor id; a role below Owner still gets a 404.
 - The prod guards, the typed `yes`, the rate cap and the 429 wait, the write-permission pre-check naming `audit`: unchanged cases on the new code.

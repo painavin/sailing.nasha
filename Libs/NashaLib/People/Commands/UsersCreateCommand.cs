@@ -254,7 +254,7 @@ internal sealed class UsersCreateCommand(
                 "  Failure: it asks for a password, or says the account doesn't exist. Then clean up with:"
             );
             await console.Out.WriteLineAsync(
-                "  NashaApp users remove --email <that address> --apply, and use the sign-up window instead (users open-window)."
+                "  NashaApp users disable --email <that address> --apply, and use the sign-up window instead (users open-window)."
             );
             return Result.Success();
         });
@@ -262,7 +262,7 @@ internal sealed class UsersCreateCommand(
 
     // Tries each code account in turn until one's UPN yields a pattern that
     // reproduces it.
-    private static Result<(string Pattern, string SampleEmail)> DerivePattern(
+    internal static Result<(string Pattern, string SampleEmail)> DerivePattern(
         IEnumerable<DirectoryUser> users,
         string defaultDomain
     )

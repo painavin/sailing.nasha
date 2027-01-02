@@ -122,7 +122,58 @@
 
 - Navin's idea: every person who ever signed in keeps an Entra account for good; leaving means the account is disabled, never deleted. The "former person" concept goes (`LeftAt`, `retire-person`, "(former)" on the site, the former checks on `assignedTo`); `users remove` becomes "disable"; before an import writes anything, it creates a disabled account (no invitation) in the target tenant for every archive person who has none, by stored email, and then builds the old-id to new-id map (the map stays: new accounts have new ids). Nobody has been deleted from Entra so far (2 or 3 people, a new site), so no backfill is needed.
 - Open points: `retire-person --erase` (the privacy erasure) would be dropped, which needs Navin's explicit yes; a person with no stored email cannot get an account, so the dry run lists them and stops; the import step writes to the target tenant (dry run first, `--apply`, Navin's confirmation each time); alert recipients and the assignee picker must skip disabled people (read Entra's `accountEnabled` or copy it into the person document); how to create a disabled account with no invitation must be checked against the tenant's user type; it would make #289 and #292 mostly moot and changes #291's wording. A plan is written first; it follows the #287 build.
-- **Waits on:** Navin: the go-ahead for a plan, and a yes or no on dropping erasure.
+- Decided (Navin, 2027-01-02): erasure is dropped; `users remove` becomes `users disable` and `users enable`. Built on `agent/never-forget` (commit `1d9db5b4`): `DisabledAt` on the person document replaces `LeftAt` (a mirror of Entra's state, set by `users disable`, cleared by `users enable` or a sign-in); `retire-person`, erasure and every "former" label and field are gone (the fallback name is now "Unknown member"); the import creates disabled, uninvited accounts after a typed `yes` (production only, count only in the audit entry); build, format, style, analyzers, NashaLib 8178 passed, vitest 1604 passed; not run: Playwright, `check.sh`, and anything real. Findings are #296 and #297.
+- **Waits on:** Navin: the archive review first; then the commit to main (done when Navin says so).
+
+### 296. Trial: can a code-made disabled account be enabled and signed in to? (Navin, 2027-01-02)
+
+- The real Graph calls of #295 are unproven (create disabled and uninvited; PATCH `accountEnabled`). A code account made by `users create` was not found by the sign-in flow on 2026-12-09, so a re-enabled, import-created account may still fail to sign in, and a person who comes back through the sign-up window may clash with their disabled account (people.md says: always use `users enable`). The trial is in people.md under "Trial: disabled accounts with no invitation": create a disabled account for a spare address, `users enable` it and sign in, disable and sign in again (must be refused), sign up through the window with the same email. It changes a tenant, so it needs Navin's confirmation, on a test tenant, not the real one.
+- **Waits on:** Navin: confirm the trial and which tenant.
+
+### 297. Disabling in the Entra admin center does not reach the logbook (Navin, 2027-01-02)
+
+- Found by the #295 agent: `DisabledAt` is a mirror, written by `users disable`. A person disabled only in the admin center stays offered in the assignee picker and stays an alert recipient until `users disable` runs. `users list` shows Entra's own state in an `Account` column so the drift is visible. An automatic sync (for example on `users list`) is not built.
+- **Waits on:** Navin: accept (always use `users disable`), or ask for a sync.
+
+### 302. Smaller findings from the archive review (Navin, 2027-01-02)
+
+- Same-site audit re-import overwrites the site's own search documents with imported-marked ones (same entry id; `audit reindex` repairs it; the docs say a same-site restore ignores what it has).
+- `import people-map --out` writes names and emails and only then sets mode 0600, and follows an existing file or symlink; `export --out` onto a symlink throws instead of returning a result.
+- `AuditImporter` accepts an archive whose manifest vessel is `sim`.
+- `--as-vessel sim` into prod skips the typed `yes`, but person documents still go to the `nasha` partition.
+- Unmapped old people keep their roles, Pushover keys and alert emails, so an imported recipient list can alert people from the new site (the dry run notes it; the docs do not mark it as a review step).
+- `ArchivePeople.ReadAsync` falls back to the document id with the `person:` prefix; `UsersSession.cs` comment says only `users disable` asks for the typed email; malformed archive bodies throw `JsonException` or `InvalidCast` instead of a refused result (before any write); `person.*` audit entries carry the fixed actor "import"; `--source-name` allows bidi characters and has no length cap; a blob download failure mid-plan throws.
+- Fixed in main (2027-01-02): every point except two, skipped on purpose and written into the docs: the same-site audit re-import (repair with `audit reindex --apply`) and unmapped old people keeping roles and channels (a dry-run review step). Still open: the `person.*` audit entries carry the fixed actor "import", not the Owner (matches the other one-off verbs).
+- **Waits on:** Navin: keep the three as documented, or ask for a change.
+
+### 303. The inventory page keeps growing as it loads more (Navin, 2027-01-02)
+
+- The inventory list loads lazily, but the page itself grows without end as more rows arrive. It should follow the projects list: the list can grow, the page does not (the list scrolls inside its own area). An agent fixes it on `agent/inventory-scroll`; the e2e specs and unit tests move with it.
+- Built on `agent/inventory-scroll` (57279973, not staged): the table sits in a labelled, keyboard-focusable box (`max-height: min(70dvh, 40rem)`), the next part loads when the box is scrolled (the pattern of the Stats visits card), sticky column headings from 760 px, phone cards unchanged; `pnpm check`, `lint`, `format:check` and `test` (1605) pass; the two new e2e tests and the changed scroll test were only read, not run. Its progress file ended up in the commit (drop it when staging).
+- **Waits on:** Navin: look at it on a branch server, then say stage.
+
+### 304. The Projects list also grows the page (Navin, 2027-01-02)
+
+- Found by the #303 agent: the Projects list does not bound the page either (`LogbookHome` renders the table and the load-more control straight into the page); the precedent for a bounded list is the Stats visits card. Navin took the Projects list to be the model. The same box would give Projects the same behaviour as the fixed Inventory page; it also touches the other lists that use "Load more" (logbook, search, journal).
+- **Waits on:** Navin: bound Projects too, or leave it.
+
+### 306. Leftovers from the settings set by hand (Navin, 2027-01-02)
+
+- Candidates the #305 agent did not flag, for Navin to confirm: `Nasha:Alerts:PushoverSubscriptionUrl` (the address of this site's Pushover alarm app; site-specific only if the new site uses a different app; carried today); `Nasha:Basemap:GeoNamesPublic`, `GeoNamesPrivate`, `SeamapPublic`, `SeamapPrivate` (display switches that work only once the file is chosen; harmless, carried); `Nasha:Public:PrivacyZones` (coordinates only; carried). Not wired, so neither exported nor imported today, but to be flagged when wired: `Nasha:Alerts:Devices`, `Nasha:People:Invitations`, `Nasha:General:ContactForwardTo` (the catalog test does not catch these yet).
+- `PersonMapRules.MapRecipients` and its test in `PersonMapFacts` are unused now (recipients are never imported): delete them, or keep.
+- No test runs `ArchiveImportRunner` end to end and checks the "set by hand" line there (it is covered through `SettingsImporter`).
+- **Waits on:** Navin: confirm the candidates, and say whether to delete the unused code.
+
+### 307. The import's final verify fails on the tracking run document (Navin, 2027-01-02)
+
+- Found on the first real apply into Local (`scripts/nasha-local.ps1 import <file> --apply`, prod export): everything was written (6637 documents, 198 files, 15 settings, 3167 audit entries), then verify reported `logbook/tracking-run:nasha is different in the target` and the run exited 1. The target's copy was re-run a few milliseconds after the write (new `startedAt`/`finishedAt`, and a `tracking-run:sim` run at the same instant), so something in the same run touched the runtime-state document between the write and the verify. Found: the local NashaWeb (running on the same database) re-ran the process for both vessels during the apply. A process run document is runtime state, not content: the import should leave it out of the comparison (or not let it be rewritten), or the "different" will appear on every real restore.
+- Fixed in the working tree: the read-back skips the run record; test `The_verify_pass_ignores_the_run_record_a_live_site_rewrites`; design line updated.
+- **Waits on:** Navin: commit (and re-run the apply to see "Verify: 0 differences").
+
+### 308. Inventory Load more flickers and stays at 50 of 110 (Navin, 2027-01-02)
+
+- Seen by Navin on the Local site after the prod import (110 spares): the line says "50 of 110 shown" and the Load more button flickers, without loading more. Cause found: NashaWeb's list route (`InventoryEndpoints.cs`) dropped `cursor` and `limit`, so every "next part" was the first 50 again (NashaFn was right; only Local was affected). Fixed in the working tree with a host test; the OpenAPI snapshot and `schema.d.ts` regenerated.
+- **Waits on:** Navin: restart the local server, look at Inventory, then commit.
 
 ## Future todo
 

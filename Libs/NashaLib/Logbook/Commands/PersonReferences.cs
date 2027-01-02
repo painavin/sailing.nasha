@@ -10,8 +10,7 @@
  * Abstract
  *
  *      How many projects, tasks and notes of a vessel point at each person (by
- *      object id), read from the raw documents for `logbook people` and
- *      `logbook retire-person`.
+ *      object id), read from the raw documents for `logbook people`.
  *
  * Author
  *

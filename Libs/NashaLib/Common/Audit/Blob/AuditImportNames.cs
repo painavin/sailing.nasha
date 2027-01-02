@@ -26,14 +26,22 @@ namespace NashaLib.Common;
 
 internal static class AuditImportNames
 {
+    public const int MaxSourceLength = 64;
+
     // A source name becomes a path segment, so it may not climb or split it.
     public static void EnsureSafeSource(string source)
     {
         if (
             string.IsNullOrWhiteSpace(source)
             || source is "." or ".."
+            || source.Length > MaxSourceLength
             || source.Any(character =>
-                character is '/' or '\\' || char.IsControl(character)
+                character is '/' or '\\'
+                || char.IsControl(character)
+                || char.GetUnicodeCategory(character)
+                    is UnicodeCategory.Format
+                        or UnicodeCategory.LineSeparator
+                        or UnicodeCategory.ParagraphSeparator
             )
         )
         {

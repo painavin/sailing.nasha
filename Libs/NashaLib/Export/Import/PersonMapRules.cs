@@ -37,7 +37,7 @@ public sealed class PersonMapRules
     {
         ArgumentNullException.ThrowIfNull(map);
 
-        // An entry with no new id leaves that person a former person.
+        // An entry with no new id leaves that person's work on the old id.
         _moves =
         [
             .. map.Entries.Where(entry =>

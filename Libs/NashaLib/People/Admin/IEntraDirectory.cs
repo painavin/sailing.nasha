@@ -47,10 +47,10 @@ public interface IEntraDirectory
         CancellationToken cancellationToken
     );
 
-    Task DeleteUserAsync(string userId, CancellationToken cancellationToken);
-
-    Task PurgeDeletedUserAsync(
+    // Disables or enables the account; nothing in this interface deletes one.
+    Task SetAccountEnabledAsync(
         string userId,
+        bool enabled,
         CancellationToken cancellationToken
     );
 

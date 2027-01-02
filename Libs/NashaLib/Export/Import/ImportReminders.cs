@@ -31,9 +31,9 @@ internal static class ImportReminders
         "  - The Owner's data roles and the AI assistant connector's tenant and client ids",
         "  - Key Vault secrets (never exported) and the CI variables",
         "  - The basemap, and the boat's device enrollment (the boat must enroll again)",
-        "  - Alert recipients and Pushover subscriptions are imported but point at former people until mapped: review them before the site is armed",
+        "  - Alert recipients and Pushover subscriptions are imported but point at the old person ids until mapped: review them before the site is armed",
         "  - Settings holding an address, a domain or an email, and content links to the old domain, are imported as they were",
-        "  - The people must sign in to this site first to be matched",
+        "  - The import creates each person's account disabled and with no role: enable (users enable) and give roles (users assign) to whoever should sign in",
         "See docs/architecture/export/sqlite-archive.md section 5.",
     ];
 }

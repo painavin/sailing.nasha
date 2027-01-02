@@ -229,6 +229,11 @@ public static partial class SettingsReference
             );
         }
 
+        if (setting.IsSetByHand)
+        {
+            notes.Add("set by hand in a new site, not exported or imported");
+        }
+
         if (setting.ReadRole != Role.Owner)
         {
             notes.Add($"read: {setting.ReadRole}");

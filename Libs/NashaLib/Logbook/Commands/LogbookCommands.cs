@@ -36,7 +36,6 @@ internal static class LogbookCommands
             MigrateStatusesCommand.BuildVerb(cli),
             ReassignPeopleCommand.BuildVerb(cli),
             ReassignPersonCommand.BuildVerb(cli),
-            RetirePersonCommand.BuildVerb(cli),
             VerifyCommand.BuildVerb(cli),
         };
     }

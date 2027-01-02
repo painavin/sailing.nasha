@@ -23,7 +23,7 @@ An anchor is the key in lower case with every character that is not a letter or 
 | [Advanced](#area-advanced) | 13 | 11 |
 | [About](#area-about) | 9 | 0 |
 
-Fixed constants that are not settings: [181 listed below](#constants-not-settings).
+Fixed constants that are not settings: [179 listed below](#constants-not-settings).
 
 ## Kinds
 
@@ -108,9 +108,9 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 
 | Setting | Key | Kind | Default | Range or choices | Unit | Status | Who may edit | What it does | Used by | Notes | Design |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| <a id="nasha-basemap-tilesfile"></a>Basemap file in use | `Nasha:Basemap:TilesFile` | Value | (empty) | chosen at run time (source "basemap-tiles") | - | Wired | Owner | The dated map file the map loads. Pick one of the maptiles files in the basemap container. | BasemapProfile | - | docs/architecture/mapping/basemap-and-places.md; settings/settings.md section 4 |
-| <a id="nasha-places-geonamesfile"></a>GeoNames file in use | `Nasha:Places:GeoNamesFile` | Value | (empty) | chosen at run time (source "geonames-places") | - | Wired | Owner | The dated GeoNames place file used to give each stay its country. Pick one of the geonames files in the basemap container. | ChosenGeoNamesFile | - | docs/architecture/mapping/basemap-and-places.md; basemap-and-places.md#dated-map-files |
-| <a id="nasha-basemap-seamapfile"></a>Seamap file in use | `Nasha:Basemap:SeamapFile` | Value | (empty) | chosen at run time (source "seamap-tiles") | - | Wired | Owner | The dated Seamap seamark file (buoys, beacons, lights, hazards). Pick one of the seamap files in the basemap container. With none chosen the seamarks are simply not available. | BasemapProfile | - | docs/architecture/mapping/basemap-and-places.md; basemap-and-places.md#kinds |
+| <a id="nasha-basemap-tilesfile"></a>Basemap file in use | `Nasha:Basemap:TilesFile` | Value | (empty) | chosen at run time (source "basemap-tiles") | - | Wired | Owner | The dated map file the map loads. Pick one of the maptiles files in the basemap container. | BasemapProfile | set by hand in a new site, not exported or imported | docs/architecture/mapping/basemap-and-places.md; settings/settings.md section 4 |
+| <a id="nasha-places-geonamesfile"></a>GeoNames file in use | `Nasha:Places:GeoNamesFile` | Value | (empty) | chosen at run time (source "geonames-places") | - | Wired | Owner | The dated GeoNames place file used to give each stay its country. Pick one of the geonames files in the basemap container. | ChosenGeoNamesFile | set by hand in a new site, not exported or imported | docs/architecture/mapping/basemap-and-places.md; basemap-and-places.md#dated-map-files |
+| <a id="nasha-basemap-seamapfile"></a>Seamap file in use | `Nasha:Basemap:SeamapFile` | Value | (empty) | chosen at run time (source "seamap-tiles") | - | Wired | Owner | The dated Seamap seamark file (buoys, beacons, lights, hazards). Pick one of the seamap files in the basemap container. With none chosen the seamarks are simply not available. | BasemapProfile | set by hand in a new site, not exported or imported | docs/architecture/mapping/basemap-and-places.md; basemap-and-places.md#kinds |
 | <a id="nasha-basemap-geonamespublic"></a>Draw GeoNames places on the public map | `Nasha:Basemap:GeoNamesPublic` | Value | off | on or off | - | Wired | Owner | Draws place dots and names on the public map from zoom 11. A display switch only: it hides and protects nothing. It does nothing until a GeoNames file is chosen above. | PublicSiteApi | publishes at once | docs/architecture/site/public-site-values.md; basemap-and-places.md#kinds |
 | <a id="nasha-basemap-geonamesprivate"></a>Draw GeoNames places on the private map | `Nasha:Basemap:GeoNamesPrivate` | Value | off | on or off | - | Wired | Owner | The same for the crew and Owner map. A display switch only. It does nothing until a GeoNames file is chosen above. | PublicSiteApi | publishes at once | docs/architecture/site/public-site-values.md; basemap-and-places.md#kinds |
 | <a id="nasha-basemap-seamappublic"></a>Draw Seamap seamarks on the public map | `Nasha:Basemap:SeamapPublic` | Value | off | on or off | - | Wired | Owner | Draws buoys, beacons, lights and hazards on the public map. A display switch only: it hides and protects nothing. It does nothing until a Seamap file is chosen above. | PublicSiteApi | publishes at once | docs/architecture/site/public-site-values.md; basemap-and-places.md#kinds |
@@ -246,7 +246,7 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 
 | Setting | Key | Kind | Default | Range or choices | Unit | Status | Who may edit | What it does | Used by | Notes | Design |
 |---|---|---|---|---|---|---|---|---|---|---|---|
-| <a id="nasha-alerts-recipients"></a>Alarm recipients, in order | `Nasha:Alerts:Recipients` | Value | none | 1 to 5 items; each item matches `^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$` | - | Wired | Owner | People who have subscribed to Pushover alarms, first to last. Change the list on the Who is alerted card. Every change is confirmed and written to the audit log. | AlertRecipients | sensitive: never logged; confirm every edit | notify/alarms.md section 3; open question 8 |
+| <a id="nasha-alerts-recipients"></a>Alarm recipients, in order | `Nasha:Alerts:Recipients` | Value | none | 1 to 5 items; each item matches `^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$` | - | Wired | Owner | People who have subscribed to Pushover alarms, first to last. Change the list on the Who is alerted card. Every change is confirmed and written to the audit log. | AlertRecipients | sensitive: never logged; set by hand in a new site, not exported or imported; confirm every edit | notify/alarms.md section 3; open question 8 |
 | <a id="nasha-alerts-pushoversubscriptionurl"></a>Pushover subscription address | `Nasha:Alerts:PushoverSubscriptionUrl` | Value | (empty) | up to 120 characters; pattern `^https://pushover\.net/subscribe/[A-Za-z0-9-]{8,80}$` | - | Wired | Owner | The address Pushover gave this site's alarm app, which people use to subscribe. Without it nobody can subscribe. Every change is confirmed and written to the audit log. | PushoverSubscriptions | sensitive: never logged; confirm every edit | notify/alarm-delivery.md section 6 |
 | <a id="nasha-alerts-escalateminutes"></a>Escalate if not acknowledged within | `Nasha:Alerts:EscalateMinutes` | Value | 10 minutes | 1 to 60 | minutes | Wired | Owner | Then the next person on the list is alerted. | TestAlarmService | provisional default; sensitive: never logged; confirm every edit | notify/alarms.md section 3 |
 | <a id="nasha-alerts-delivery"></a>Delivery | `Nasha:Alerts:Delivery` | Fact | Pushover, emergency | 1 to 500 characters | - | Shown only | nobody here | Alarms go out by Pushover at emergency priority, to the phones of the people on the list. An informational email also goes to anyone with an alert email. Browser notifications are never relied on. | none yet | - | CLAUDE.md alarms |
@@ -362,7 +362,7 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 
 These limits are **fixed in the code and are not settings**: the settings page does not show them, an owner cannot change them, and changing one is a code change. They are listed here so they can be tracked. Each value is read from the constant itself, so this list cannot drift. To list a new one, put `[FixedLimit(...)]` on the constant and run `NashaApp settings docs`.
 
-**181 constants.**
+**179 constants.**
 
 ### Privacy and public output
 
@@ -582,5 +582,3 @@ These limits are **fixed in the code and are not settings**: the settings page d
 | `CleanPendingCommand.Attempts` | 3 attempts | Tries to remove a stale pending attachment from a busy note |
 | `SettingsCommands.MaxFileBytes` | 65536 bytes | Largest zones file the settings command reads; a larger one is refused unread |
 | `SettingsFile.MaxImportBytes` | 262144 bytes | Largest settings file import reads; a larger one is refused unread |
-| `UsersRemoveCommand.PurgeTries` | 4 attempts | Tries to purge a removed person while the directory still answers not found |
-| `UsersRemoveCommand.PurgeWait` | 5 seconds | Wait between purge tries |

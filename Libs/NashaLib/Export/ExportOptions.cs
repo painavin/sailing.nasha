@@ -29,4 +29,7 @@ public static class ExportOptions
 
     // Different documents listed in a dry-run report; the count is exact.
     public const int MaxListedDifferences = 50;
+
+    // The import refuses a file larger than this before it uploads any.
+    public const long MaxImportFileBytes = 1L << 30;
 }

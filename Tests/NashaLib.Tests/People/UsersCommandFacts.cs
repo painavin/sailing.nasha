@@ -426,538 +426,275 @@ public class UsersCommandFacts
         Assert.Equal(ErrorKind.Validation, result.Error!.Kind);
     }
 
+    private static Task<Result> Disable(
+        UsersHarness harness,
+        string email,
+        bool disable = true,
+        bool apply = false,
+        bool noMirror = false
+    ) =>
+        new UsersDisableCommand(harness.Session, harness.Console).RunAsync(
+            new DisableOptions(
+                harness.Connection,
+                email,
+                disable,
+                harness.Mirror
+            )
+            {
+                Apply = apply,
+                NoMirror = noMirror,
+            },
+            _none
+        );
+
     [Fact]
-    public async Task RemoveDryRunWritesNothing()
+    public async Task DisableDryRunWritesNothingAndPreviewsTheLogbook()
     {
         UsersHarness harness = WithPeople();
 
-        Result result = await new UsersRemoveCommand(
-            harness.Session,
-            harness.Console,
-            harness.Pause
-        ).RunAsync(
-            new RemoveOptions(
-                harness.Connection,
-                "shannon.sample@outlook.com",
-                harness.Retirer
-            ),
-            _none
-        );
+        Result result = await Disable(harness, "shannon.sample@outlook.com");
 
         Assert.True(result.IsSuccess);
         Assert.Empty(harness.Directory.Writes);
         Assert.Contains("Dry run", harness.Output);
-        (RetirePersonOptions Options, string[] EntraWritesSoFar) preview =
-            Assert.Single(harness.Retirer.Calls);
+        (SetPersonDisabledOptions Options, string[] EntraWritesSoFar) preview =
+            Assert.Single(harness.Mirror.Calls);
         Assert.False(preview.Options.Apply);
+        Assert.True(preview.Options.Disabled);
         Assert.Equal("crew-1", preview.Options.Person);
     }
 
     [Fact]
-    public async Task RemoveNeedsTheExactEmailTyped()
+    public async Task DisableNeedsTheExactEmailTyped()
     {
         UsersHarness harness = WithPeople(true, "yes");
 
-        Result result = await new UsersRemoveCommand(
-            harness.Session,
-            harness.Console,
-            harness.Pause
-        ).RunAsync(
-            new RemoveOptions(
-                harness.Connection,
-                "shannon.sample@outlook.com",
-                harness.Retirer
-            )
-            {
-                Apply = true,
-            },
-            _none
+        Result result = await Disable(
+            harness,
+            "shannon.sample@outlook.com",
+            apply: true
         );
 
         Assert.Equal(ErrorKind.Forbidden, result.Error!.Kind);
         Assert.Empty(harness.Directory.Writes);
+        Assert.Empty(harness.Mirror.Calls);
+        Assert.Contains("shannon.sample@outlook.com", harness.Output);
     }
 
     [Fact]
-    public async Task RemoveSummaryAndPromptShowTheWholeEmail()
+    public async Task DisableSwitchesTheAccountOffKeepsRolesAndNeverDeletes()
     {
         UsersHarness harness = WithPeople(true, "shannon.sample@outlook.com");
 
-        await new UsersRemoveCommand(
-            harness.Session,
-            harness.Console,
-            harness.Pause
-        ).RunAsync(
-            new RemoveOptions(
-                harness.Connection,
-                "shannon.sample@outlook.com",
-                harness.Retirer
-            )
-            {
-                Apply = true,
-            },
-            _none
+        Result result = await Disable(
+            harness,
+            "shannon.sample@outlook.com",
+            apply: true
         );
 
-        Assert.Contains(
-            "Would remove: Shannon, shannon.sample@outlook.com,",
-            harness.Output,
-            StringComparison.Ordinal
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.Equal(["disable-user:crew-1"], harness.Directory.Writes);
+        Assert.Contains(harness.Directory.Assignments, assignment =>
+            assignment.PrincipalId == "crew-1"
         );
-        Assert.DoesNotContain(
-            "*****",
-            harness.Output,
-            StringComparison.Ordinal
+        Assert.DoesNotContain(harness.Directory.Calls, call =>
+            call.StartsWith("delete", StringComparison.Ordinal)
+            || call.StartsWith("purge", StringComparison.Ordinal)
+        );
+        Assert.False(
+            harness
+                .Directory.Users.Single(user => user.Id == "crew-1")
+                .AccountEnabled
         );
     }
 
     [Fact]
-    public async Task RemoveDeletesAndPurges()
+    public async Task TheLogbookIsMarkedOnlyAfterTheEntraAccountIsDisabled()
     {
         UsersHarness harness = WithPeople(true, "shannon.sample@outlook.com");
 
-        Result result = await new UsersRemoveCommand(
-            harness.Session,
-            harness.Console,
-            harness.Pause
-        ).RunAsync(
-            new RemoveOptions(
-                harness.Connection,
-                "shannon.sample@outlook.com",
-                harness.Retirer
-            )
-            {
-                Apply = true,
-            },
-            _none
-        );
+        await Disable(harness, "shannon.sample@outlook.com", apply: true);
 
-        Assert.True(result.IsSuccess);
-        Assert.Equal(
-            [
-                $"remove-assignment:assign-crew-1-{FakeEntraDirectory.CrewRole}",
-                "delete-user:crew-1",
-                "purge:crew-1",
-            ],
-            harness.Directory.Writes
-        );
-        (RetirePersonOptions Options, string[] EntraWritesSoFar) retire =
-            Assert.Single(harness.Retirer.Calls);
-        Assert.True(retire.Options.Apply);
-        Assert.Equal("crew-1", retire.Options.Person);
-        Assert.DoesNotContain(
-            "retire-person",
-            harness.Output,
-            StringComparison.Ordinal
-        );
+        (SetPersonDisabledOptions Options, string[] EntraWritesSoFar) call =
+            Assert.Single(harness.Mirror.Calls);
+        Assert.True(call.Options.Apply);
+        Assert.True(call.Options.Disabled);
+        Assert.Equal(["disable-user:crew-1"], call.EntraWritesSoFar);
     }
 
     [Fact]
-    public async Task RemoveRetiresOnlyAfterTheEntraAccountIsDeletedAndPurged()
+    public async Task EnableSwitchesTheAccountOnAndMarksTheLogbookEnabled()
     {
         UsersHarness harness = WithPeople(true, "shannon.sample@outlook.com");
+        harness.Directory.Users[1] = harness.Directory.Users[1] with
+        {
+            AccountEnabled = false,
+        };
 
-        await new UsersRemoveCommand(
-            harness.Session,
-            harness.Console,
-            harness.Pause
-        ).RunAsync(
-            new RemoveOptions(
-                harness.Connection,
-                "shannon.sample@outlook.com",
-                harness.Retirer
-            )
-            {
-                Apply = true,
-            },
-            _none
+        Result result = await Disable(
+            harness,
+            "shannon.sample@outlook.com",
+            disable: false,
+            apply: true
         );
 
-        Assert.Contains(
-            "delete-user:crew-1",
-            Assert.Single(harness.Retirer.Calls).EntraWritesSoFar
+        Assert.True(result.IsSuccess, result.Error?.Message);
+        Assert.Equal(["enable-user:crew-1"], harness.Directory.Writes);
+        (SetPersonDisabledOptions Options, string[] _) call = Assert.Single(
+            harness.Mirror.Calls
         );
-        Assert.Contains(
-            "purge:crew-1",
-            harness.Retirer.Calls[0].EntraWritesSoFar
-        );
+        Assert.False(call.Options.Disabled);
+        Assert.True(call.Options.Apply);
     }
 
     [Fact]
-    public async Task RemoveNeverRetiresWhenNotConfirmedOrRefused()
+    public async Task DisableNeverMarksTheLogbookWhenNotConfirmedOrRefused()
     {
-        UsersHarness declined = WithPeople(true, "no");
-        await new UsersRemoveCommand(
-            declined.Session,
-            declined.Console,
-            declined.Pause
-        ).RunAsync(
-            new RemoveOptions(
-                declined.Connection,
-                "shannon.sample@outlook.com",
-                declined.Retirer
-            )
-            {
-                Apply = true,
-            },
-            _none
-        );
+        UsersHarness declined = WithPeople(true, "wrong@example.com");
         UsersHarness lastOwner = WithPeople(true, "navin@example.com");
-        await new UsersRemoveCommand(
-            lastOwner.Session,
-            lastOwner.Console,
-            lastOwner.Pause
-        ).RunAsync(
-            new RemoveOptions(
-                lastOwner.Connection,
-                "navin@example.com",
-                lastOwner.Retirer
-            )
-            {
-                Apply = true,
-            },
-            _none
+
+        await Disable(declined, "shannon.sample@outlook.com", apply: true);
+        Result refused = await Disable(
+            lastOwner,
+            "navin@example.com",
+            apply: true
         );
 
-        Assert.Empty(declined.Retirer.Calls);
-        Assert.Empty(lastOwner.Retirer.Calls);
+        Assert.Equal(ErrorKind.Forbidden, refused.Error!.Kind);
+        Assert.Empty(declined.Mirror.Calls);
+        Assert.Empty(lastOwner.Mirror.Calls);
+        Assert.Empty(declined.Directory.Writes);
+        Assert.Empty(lastOwner.Directory.Writes);
     }
 
     [Fact]
-    public async Task RemoveWithNoRetireSkipsTheLogbookAndPrintsTheCommand()
+    public async Task DisableWithNoMirrorChangesEntraOnlyAndPrintsTheCommand()
     {
         UsersHarness harness = WithPeople(true, "shannon.sample@outlook.com");
 
-        Result result = await new UsersRemoveCommand(
-            harness.Session,
-            harness.Console,
-            harness.Pause
-        ).RunAsync(
-            new RemoveOptions(
-                harness.Connection,
-                "shannon.sample@outlook.com",
-                harness.Retirer
-            )
-            {
-                Apply = true,
-                NoRetire = true,
-            },
-            _none
+        Result result = await Disable(
+            harness,
+            "shannon.sample@outlook.com",
+            apply: true,
+            noMirror: true
         );
 
         Assert.True(result.IsSuccess);
-        Assert.Empty(harness.Retirer.Calls);
+        Assert.Empty(harness.Mirror.Calls);
         Assert.Contains(
-            "NashaApp logbook retire-person --person shannon.sample@outlook.com --env prod --apply",
-            harness.Output,
-            StringComparison.Ordinal
+            "NashaApp users disable --email shannon.sample@outlook.com --apply",
+            harness.Output
         );
     }
 
     [Fact]
-    public async Task RemoveDryRunWithNoRetireDoesNotTouchTheLogbook()
+    public async Task DisableSkipsTheLogbookForAGuestAndSucceedsWithNoPersonRecord()
     {
-        UsersHarness harness = WithPeople();
+        UsersHarness guest = WithPeople(true, "pat@example.com");
+        UsersHarness noRecord = WithPeople(true, "shannon.sample@outlook.com");
+        noRecord.Mirror.Outcome = Error.NotFound("No person record.");
 
-        await new UsersRemoveCommand(
-            harness.Session,
-            harness.Console,
-            harness.Pause
-        ).RunAsync(
-            new RemoveOptions(
-                harness.Connection,
-                "shannon.sample@outlook.com",
-                harness.Retirer
-            )
-            {
-                NoRetire = true,
-            },
-            _none
+        Result guestResult = await Disable(
+            guest,
+            "pat@example.com",
+            apply: true
+        );
+        Result noRecordResult = await Disable(
+            noRecord,
+            "shannon.sample@outlook.com",
+            apply: true
         );
 
-        Assert.Empty(harness.Retirer.Calls);
-        Assert.Contains(
-            "--no-retire",
-            harness.Output,
-            StringComparison.Ordinal
-        );
+        Assert.True(guestResult.IsSuccess);
+        Assert.Empty(guest.Mirror.Calls);
+        Assert.Equal(["disable-user:none-1"], guest.Directory.Writes);
+        Assert.True(noRecordResult.IsSuccess);
+        Assert.Contains("nothing to mark", noRecord.Output);
     }
 
     [Fact]
-    public async Task RemoveSkipsAGuestWithNoLogbookAccessAtAll()
-    {
-        UsersHarness harness = WithPeople(true, "pat@example.com");
-
-        Result result = await new UsersRemoveCommand(
-            harness.Session,
-            harness.Console,
-            harness.Pause
-        ).RunAsync(
-            new RemoveOptions(
-                harness.Connection,
-                "pat@example.com",
-                harness.Retirer
-            )
-            {
-                Apply = true,
-            },
-            _none
-        );
-
-        Assert.True(result.IsSuccess);
-        Assert.Empty(harness.Retirer.Calls);
-        Assert.Contains(
-            "Guest: nothing to retire.",
-            harness.Output,
-            StringComparison.Ordinal
-        );
-        Assert.Contains("delete-user:none-1", harness.Directory.Writes);
-    }
-
-    [Fact]
-    public async Task RemoveDryRunForAGuestDoesNotTouchTheLogbook()
-    {
-        UsersHarness harness = WithPeople();
-
-        await new UsersRemoveCommand(
-            harness.Session,
-            harness.Console,
-            harness.Pause
-        ).RunAsync(
-            new RemoveOptions(
-                harness.Connection,
-                "pat@example.com",
-                harness.Retirer
-            ),
-            _none
-        );
-
-        Assert.Empty(harness.Retirer.Calls);
-        Assert.Contains(
-            "Guest: nothing to retire.",
-            harness.Output,
-            StringComparison.Ordinal
-        );
-    }
-
-    [Theory]
-    [InlineData(FakeEntraDirectory.OwnerRole)]
-    [InlineData(FakeEntraDirectory.EditorRole)]
-    [InlineData(FakeEntraDirectory.CrewRole)]
-    [InlineData("role-shore")]
-    public async Task RemoveRetiresAnyoneHoldingASiteRole(string roleId)
-    {
-        UsersHarness harness = WithPeople(true, "sam@example.com");
-        harness.Directory.WithUser(
-            FakeEntraDirectory.CodeUser(
-                "sam-1",
-                "sam@example.com",
-                "sam_example.com#EXT#@svnasha.onmicrosoft.com",
-                "Sam"
-            ),
-            roleId
-        );
-
-        Result result = await new UsersRemoveCommand(
-            harness.Session,
-            harness.Console,
-            harness.Pause
-        ).RunAsync(
-            new RemoveOptions(
-                harness.Connection,
-                "sam@example.com",
-                harness.Retirer
-            )
-            {
-                Apply = true,
-            },
-            _none
-        );
-
-        Assert.True(result.IsSuccess);
-        (RetirePersonOptions Options, string[] EntraWritesSoFar) retire =
-            Assert.Single(harness.Retirer.Calls);
-        Assert.Equal("sam-1", retire.Options.Person);
-        Assert.True(retire.Options.Apply);
-        Assert.DoesNotContain(
-            "Guest:",
-            harness.Output,
-            StringComparison.Ordinal
-        );
-    }
-
-    [Fact]
-    public async Task RemoveSucceedsPlainlyWhenThePersonHasNoRecord()
+    public async Task DisableReportsLoudlyWhenTheLogbookMarkFailsAfterTheAccountChanged()
     {
         UsersHarness harness = WithPeople(true, "shannon.sample@outlook.com");
-        harness.Retirer.Outcome = Error.NotFound(
-            "No one with that email or object id has signed in."
-        );
+        harness.Mirror.Outcome = Error.Forbidden("Not the Owner.");
 
-        Result result = await new UsersRemoveCommand(
-            harness.Session,
-            harness.Console,
-            harness.Pause
-        ).RunAsync(
-            new RemoveOptions(
-                harness.Connection,
-                "shannon.sample@outlook.com",
-                harness.Retirer
-            )
-            {
-                Apply = true,
-            },
-            _none
-        );
-
-        Assert.True(result.IsSuccess);
-        Assert.Contains(
-            "No logbook person record for shannon.sample@outlook.com, so there is nothing to retire.",
-            harness.Output,
-            StringComparison.Ordinal
-        );
-        Assert.Empty(harness.Errors);
-    }
-
-    [Fact]
-    public async Task RemoveReportsLoudlyWhenRetireFailsAfterTheAccountIsDeleted()
-    {
-        UsersHarness harness = WithPeople(true, "shannon.sample@outlook.com");
-        harness.Retirer.Outcome = Error.Forbidden(
-            "Production was not confirmed; nothing was done."
-        );
-
-        Result result = await new UsersRemoveCommand(
-            harness.Session,
-            harness.Console,
-            harness.Pause
-        ).RunAsync(
-            new RemoveOptions(
-                harness.Connection,
-                "shannon.sample@outlook.com",
-                harness.Retirer
-            )
-            {
-                Apply = true,
-            },
-            _none
+        Result result = await Disable(
+            harness,
+            "shannon.sample@outlook.com",
+            apply: true
         );
 
         Assert.Equal(ErrorKind.Conflict, result.Error!.Kind);
-        Assert.Contains(
-            "Entra account IS deleted",
-            result.Error.Message,
-            StringComparison.Ordinal
-        );
-        Assert.Contains(
-            "NOT retired",
-            result.Error.Message,
-            StringComparison.Ordinal
-        );
-        Assert.Contains(
-            "NashaApp logbook retire-person --person shannon.sample@outlook.com --env prod --apply",
-            result.Error.Message,
-            StringComparison.Ordinal
-        );
-        Assert.Contains("WARNING", harness.Errors, StringComparison.Ordinal);
-        Assert.Contains("delete-user:crew-1", harness.Directory.Writes);
+        Assert.Contains("NOT marked", harness.Errors);
+        Assert.Contains("users disable --email", harness.Errors);
+        Assert.Equal(["disable-user:crew-1"], harness.Directory.Writes);
     }
 
     [Fact]
-    public async Task RemoveDryRunPreviewsWhatWouldBeRetiredAndWritesNothing()
-    {
-        UsersHarness harness = WithPeople();
-
-        Result result = await new UsersRemoveCommand(
-            harness.Session,
-            harness.Console,
-            harness.Pause
-        ).RunAsync(
-            new RemoveOptions(
-                harness.Connection,
-                "shannon.sample@outlook.com",
-                harness.Retirer
-            ),
-            _none
-        );
-
-        Assert.True(result.IsSuccess);
-        Assert.Empty(harness.Directory.Writes);
-        Assert.False(Assert.Single(harness.Retirer.Calls).Options.Apply);
-        Assert.Contains(
-            "marked as former",
-            harness.Output,
-            StringComparison.Ordinal
-        );
-    }
-
-    [Fact]
-    public async Task RemoveWithNoPurgeLeavesItInDeletedItems()
-    {
-        UsersHarness harness = WithPeople(true, "pat@example.com");
-
-        await new UsersRemoveCommand(
-            harness.Session,
-            harness.Console,
-            harness.Pause
-        ).RunAsync(
-            new RemoveOptions(
-                harness.Connection,
-                "pat@example.com",
-                harness.Retirer
-            )
-            {
-                Apply = true,
-                NoPurge = true,
-            },
-            _none
-        );
-
-        Assert.Equal(["delete-user:none-1"], harness.Directory.Writes);
-    }
-
-    [Fact]
-    public async Task RemoveRefusesTheLastOwnerAndTheSignedInAccount()
+    public async Task DisableRefusesTheLastEnabledOwnerAndTheSignedInAccount()
     {
         UsersHarness harness = WithPeople(true, "navin@example.com");
-        UsersRemoveCommand remove = new(
-            harness.Session,
-            harness.Console,
-            harness.Pause
-        );
 
-        Result lastOwner = await remove.RunAsync(
-            new RemoveOptions(
-                harness.Connection,
-                "navin@example.com",
-                harness.Retirer
-            )
-            {
-                Apply = true,
-            },
-            _none
+        Result lastOwner = await Disable(
+            harness,
+            "navin@example.com",
+            apply: true
         );
         Assert.Equal(ErrorKind.Forbidden, lastOwner.Error!.Kind);
-        Assert.Contains("last Owner", lastOwner.Error!.Message);
+        Assert.Contains("last enabled Owner", lastOwner.Error!.Message);
 
         harness.Directory.Context = harness.Directory.Context with
         {
             AdminObjectId = "crew-1",
         };
-        Result self = await remove.RunAsync(
-            new RemoveOptions(
-                harness.Connection,
-                "shannon.sample@outlook.com",
-                harness.Retirer
-            )
-            {
-                Apply = true,
-            },
-            _none
+        Result self = await Disable(
+            harness,
+            "shannon.sample@outlook.com",
+            apply: true
         );
         Assert.Equal(ErrorKind.Forbidden, self.Error!.Kind);
         Assert.Contains("signed in", self.Error!.Message);
         Assert.Empty(harness.Directory.Writes);
+    }
+
+    [Fact]
+    public async Task AnOwnerCanBeDisabledWhenAnotherOwnerIsEnabledButNotWhenTheOtherIsDisabled()
+    {
+        UsersHarness harness = WithPeople(true, "navin@example.com");
+        harness.Directory.WithUser(
+            FakeEntraDirectory.CodeUser(
+                "owner-2",
+                "second@example.com",
+                "second_example.com#EXT#@svnasha.onmicrosoft.com",
+                "Second"
+            ),
+            FakeEntraDirectory.OwnerRole
+        );
+        int second = harness.Directory.Users.FindIndex(user =>
+            user.Id == "owner-2"
+        );
+        harness.Directory.Users[second] = harness.Directory.Users[second] with
+        {
+            AccountEnabled = false,
+        };
+
+        Result blocked = await Disable(
+            harness,
+            "navin@example.com",
+            apply: true
+        );
+        harness.Directory.Users[second] = harness.Directory.Users[second] with
+        {
+            AccountEnabled = true,
+        };
+        Result allowed = await Disable(
+            harness,
+            "navin@example.com",
+            apply: true
+        );
+
+        Assert.Equal(ErrorKind.Forbidden, blocked.Error!.Kind);
+        Assert.True(allowed.IsSuccess, allowed.Error?.Message);
     }
 
     [Fact]

@@ -1,7 +1,7 @@
 # People
 
 > Feature: [People administration](../../features.md#people-administration), [Roles and area access](../../features.md#roles-and-area-access), [Sign-in and account](../../features.md#sign-in-and-account).
-> Last updated: 2027-01-02 (`reassign-people`). Earlier: 2026-12-31 (links to the logbook maintenance guide; the registration lists the callbacks of both domains; docs review: the site's address `www.svnasha.com`, closed item numbers removed, links and statuses corrected). Earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner; earlier: 2026-12-15. The people part of the logbook API (moved from `architecture.md` section 8), plus how people are administered. Roles themselves are Entra app roles: [people, security model](../people/people.md#5-sign-in-and-how-roles-reach-the-api). Operations: [section 4](#4-operations-the-owners-step-by-step))
+> Last updated: 2027-01-02 (a sign-in never clears the disabled mark, only `users enable` does; never forget anyone: an account is disabled and never deleted, `users disable` and `users enable` replace `users remove`). Earlier: 2027-01-02 (`reassign-people`).
 
 ## 1. The people list and person keys
 
@@ -17,6 +17,7 @@ Code: `Libs/NashaLib/People/` (records in `Domain/`, stores in `Storage/`, the E
     - `roles` (app role values, sorted)
     - `email` (lower case, trimmed, or null)
     - `lastSeen` (UTC)
+    - `disabledAt` (UTC, optional): set while the person's Entra account is disabled (see "Disabled people" below)
     - the alarm channels, which a sign-in never changes: `pushoverKey`, `pushoverSubscribedAt`, `alertEmail` and the open `pendingPushover` attempt (personal data, never in a response; [alarm delivery](../notify/alarm-delivery.md))
   - A sign-in **writes only if** the name, email or roles changed or `lastSeen` is more than `PersonRecord.RefreshAfter` (1 day) old, to save RUs.
   - The display name is the name claim, else the part of the email before the `@`, else the highest role's name (`PersonNames.Derive`); a claim of "unknown" or an address counts as no name.
@@ -30,11 +31,11 @@ Code: `Libs/NashaLib/People/` (records in `Domain/`, stores in `Storage/`, the E
   - `GetRoles` is reachable only by Static Web Apps (see §4 Platform facts), which is what stops someone posting made-up sign-ins.
   - A sign-in **carries the stored alarm channels over** into what it writes, and a change to them alone never makes a sign-in rewrite the record; the alert routes (`/api/alerts/*`, who may call them, the Pushover subscribe flow and the Owner's alert list) are in [alarm delivery](../notify/alarm-delivery.md).
   - A person editing their own display name is a later feature, as is a view of who has signed in.
-  - **Former people:**
-    - `PersonRecord.LeftAt` (optional UTC; absent in older documents) marks someone who has left, set only by `NashaApp logbook retire-person` ([logbook maintenance guide](../../guides/logbook-maintenance.md#retiring-a-person-logbook-retire-person-and-logbook-people)).
-    - `PortalPerson.LeftAt` carries it to `LogbookPeople`, which keeps their name for every lookup but leaves them out of `Assignable`.
-    - A sign-in has no `LeftAt`, so `NeedsWrite` is true for a former person and the rewrite clears it.
-    - Nothing deletes a person document, and `users remove` touches Entra only, so names on old work survive an account's removal (`FormerPersonFacts`).
+  - **Disabled people** (Navin, 2027-01-02: nobody is forgotten; an account is disabled, never deleted):
+    - **Where "active" comes from:** the person document mirrors the Entra account. `PersonRecord.DisabledAt` (optional UTC; absent means enabled) is set by `NashaApp users disable` in the same run that disables the account, and cleared **only** by `users enable`. **A sign-in never clears it** (Navin, 2027-01-02): a disabled person's open browser session and issued tokens keep working until they expire, so a stale session can still call the API after a disable, and that call records their name, roles and last seen but must not put them back in the picker or the alert recipients. A sign-in carries the stored `DisabledAt` over, like the alarm channels. `PortalPerson.DisabledAt` carries it to `LogbookPeople`, which keeps their name for every lookup but leaves them out of `Assignable`, and `PersonRecord.CanBeAlerted` is false for them, so alert recipients skip them ([alarm delivery](../notify/alarm-delivery.md)).
+    - **Why a mirror and not a Graph read:** the picker and the alert path run on every request and every alarm; a Graph call there would add a dependency, a permission and a failure mode to the safety path, and the only writer of `accountEnabled` we own is the verb. **Trade-off:** disabling in the Entra admin center alone does not reach the logbook, so the person would still be offered and alerted; use `users disable`, and `users list` shows Entra's own state (`Account` column) so a difference is visible.
+    - **Names stay:** a disabled person is shown like anyone else on their tasks, projects and notes; nothing extra is shown and no response carries a flag for it.
+    - Nothing deletes a person document or an Entra account, and the role assignments stay too: a disabled account cannot start a new sign-in, so they do nothing until `users enable`.
 - **Person keys:** a task stores its assignee's **object id** in `assignedTo`, but object ids never leave the server (§4), so every response carries an opaque **person key** instead and every request sends one.
   - `PersonKeys.For` derives it: base64url of the first 12 bytes of SHA-256 over `svnasha.person-key.v1:` plus the lower-case object id, so 16 characters.
   - It's stable (the same person always has the same key, so the site can cache it and filter by it), one-way (the key can't be turned back into the object id) and needs no secret, so there is nothing to rotate.
@@ -42,9 +43,8 @@ Code: `Libs/NashaLib/People/` (records in `Domain/`, stores in `Storage/`, the E
   - The `v1` prefix lets a later derivation change without colliding.
   - A request's key is mapped back only to someone **assignable now**; anything else (an unknown key, a name, an email, a raw object id, someone without an assignable role) is a 400 with an `assignedTo` field error.
   - The one exception is the task's current assignee, which an edit may keep even after they've lost their role.
-  - A key that belongs to a **former** person is refused the same way, with a message saying they have left; keeping them as the current assignee is still allowed.
-  - Task, project and task-summary responses add `assignedToFormer: true` only when the assignee is former (otherwise null), and the person keeps their name in `assignedToName`.
-  - Responses carry `assignedTo` (the key) and `assignedToName`: their recorded name if the people list still has them (even without an assignable role), else **"Former member"**, never an error.
+  - A disabled person's key is not assignable, so a request naming it is the same 400 on `assignedTo`; keeping them as the current assignee is still allowed, and they keep their name in `assignedToName`.
+  - Responses carry `assignedTo` (the key) and `assignedToName`: their recorded name if the people list still has them (even without an assignable role), else **"Unknown member"**, never an error.
   - **Projects work the same way:**
     - `Project.AssignedTo` is an optional object id (an init property, so documents written before it existed read as nobody, with no migration).
     - `ProjectRequest.assignedTo` is a key or empty, and a key that isn't assignable now is a 400 on `assignedTo` unless it is the project's current owner.
@@ -53,15 +53,15 @@ Code: `Libs/NashaLib/People/` (records in `Domain/`, stores in `Storage/`, the E
     - The dashboard reads no people list, so its projects carry the key and no name.
   - `LogbookSettingsResponse.currentAssignee` is the caller's own `{ key, name }` (derived with `PersonKeys.For`, never an object id), or null when they aren't assignable.
 - **Two sign-ins, one human:** people are keyed by object id, so a second account is a second person.
-  - `NashaApp logbook reassign-person` moves `assignedTo` (and, with `--include-authors`, the stamps' `createdBy`/`updatedBy`) to the new id and can retire the old `person:{oid}` document; nothing merges on sign-in.
-  - Audit action `person.retire` records the retirement; `--merge` removes the old record for one human's two sign-ins and audits `person.merge` ([logbook maintenance guide](../../guides/logbook-maintenance.md#moving-one-persons-work-to-another-sign-in-logbook-reassign-person)).
+  - `NashaApp logbook reassign-person` moves `assignedTo` (and, with `--include-authors`, the stamps' `createdBy`/`updatedBy`) to the new id and can delete the old `person:{oid}` document (`--retire-from` or `--merge`); nothing merges on sign-in.
+  - `--retire-from` deletes the old record and audits `person.retire`; `--merge` removes the old record for one human's two sign-ins and audits `person.merge` ([logbook maintenance guide](../../guides/logbook-maintenance.md#moving-one-persons-work-to-another-sign-in-logbook-reassign-person)).
 
 ## 2. Administering people: `NashaApp users`
 
 - **Where:** verbs in NashaApp (`Libs/NashaLib/People/Commands/Users*.cs`, logic in `Libs/NashaLib/People/`): testable against a fake `IEntraDirectory`, the same dry-run, `--apply` and guard pattern as `logbook migrate-statuses`, and the roles themselves stay in Entra (NashaApp stores no roles).
 - **Credential:** the Owner's own sign-in through `Azure.Identity`'s `AzureCliCredential`, in a separate profile folder (`~/.azure-svnasha`, `AZURE_CONFIG_DIR`, set only while the token is fetched, under a lock, by `ProfileCredential`) so the svnasha tenant login never disturbs the `sub-free` login.
   - Never an app secret, key or certificate, and no app permission is granted to any application; the token's `tid` must equal the tenant named by `--tenant` or `NASHA_ENTRA_TENANT_ID` (never committed), and Graph's own organization id is checked too.
-  - The verbs have no `--env`; they only ever act on the real tenant, show its name and the signed-in admin's name, and `users remove` needs the person's exact email typed. There is no second confirmation: `--apply` alone confirms.
+  - The verbs have no `--env`; they only ever act on the real tenant, show its name and the signed-in admin's name, and `users disable` and `users enable` need the person's exact email typed. There is no second confirmation: `--apply` alone confirms.
 - **Graph client:** a thin typed `HttpClient` client (`GraphEntraDirectory`) behind `IEntraDirectory`, not the Microsoft Graph SDK: about a dozen calls are needed, sign-up toggling lives only on the beta `authenticationEventsFlows` endpoint, and a plain client keeps the retry rule (429 and 503, four tries, `Retry-After`), paging (`@odata.nextLink`) and JSON in view and testable with a fake `HttpMessageHandler`.
   - Users are listed in full and filtered in our code (a small tenant).
 - **Adding a person:** sign-up on `svnasha-signin` is off and is opened only to add someone.
@@ -72,15 +72,15 @@ Code: `Libs/NashaLib/People/` (records in `Domain/`, stores in `Storage/`, the E
   - An identity with issuer `login.live.com` is a `microsoft` account; the tenant administrator (issuer exactly `MicrosoftAccount`) shows `admin (tenant)` on its own line, not as a Guest.
 - **Output:** the CLI prints a person's whole email and display name (it runs on the Owner's own terminal on their own tenant, so masking only hides which person is meant); object ids show only as short prefixes. Emails are never in an API response, an audit entry or a public page (`StoredEmailStaysPrivateFacts`, `NoAuditEntryCarriesAnEmail`).
 
-## 3. Leaving, merging and erasure
+## 3. Leaving, returning, merging and the import
 
-- **Kept by default:** a `person:{objectId}` document is never deleted (except by `reassign-person --merge`), and `users remove` deletes the Entra account and then retires the person in the logbook in the same run, so history keeps their name.
-- **Former:** `NashaApp logbook retire-person --person <email or object id> [--left-at <date>] [--erase] [--vessel] [--apply]` sets `LeftAt`. A former person leaves the assignee picker; assigning to them is a 400 on `assignedTo` (keeping an existing assignment while editing other fields is allowed); responses carry the name with `assignedToFormer` or `authorFormer`, and the site writes "Name (former)". A returning sign-in clears it.
-- **Erasure** (`--erase`) is for someone who asks for their data to be removed.
-  - It needs a typed confirmation (`erase <first 8 characters of the id>`, on any environment, never from redirected input), cannot be undone, and does exactly this: the display name becomes "Former crew member" and the stored email is removed; the id, roles, `lastSeen`, `LeftAt`, assignments and authorship stay.
+- **Never forgotten (Navin, 2027-01-02):** everyone who has ever signed in keeps their Entra account and their `person:{objectId}` document for good. Leaving means the account is **disabled**, never deleted, and a person who returns is **enabled** again with their roles as they were.
+- **Disable and enable:** `NashaApp users disable --email a@b.co [--apply]` and `users enable` change the Entra account and then mirror it on the person document (`DisabledAt`, [section 1](#1-the-people-list-and-person-keys)); each writes one audit entry (`person.disable` or `person.enable`, the field name only) for the logbook mark. Details in [Disabling and enabling people](#disabling-and-enabling-people).
+- **When a disabled person comes back:** use `users enable`, never the sign-up window. The window makes a new account, and a second account for an email that has a disabled one is a second person with a second key; only `users enable` brings the history back. If the disabled account was made by the import or by `users create`, its sign-in is the unproven shape of [the trial below](#trial-disabled-accounts-with-no-invitation), so after `users enable` check that they can sign in.
 - **Merge:** one human with two sign-in identities is merged by `NashaApp logbook reassign-person`, never automatically.
-- **After an import:** `NashaApp logbook reassign-people <map-file>` moves former people's work to their new ids in bulk and keeps every old record ([logbook maintenance guide](../../guides/logbook-maintenance.md#moving-former-people-to-their-new-ids-logbook-reassign-people)).
-  - Assignments always move; authorship moves only with `--include-authors`; the old person document is retired with `--retire-from` (refused while anything still points at the old id) or removed with `--merge`.
+- **The import makes the accounts:** before any write, `NashaApp import` creates a **disabled** account with no invitation for every person in the archive that has none in the target tenant, matched by stored email ([SQLite archive section 7.2](../export/sqlite-archive.md#72-the-people-map-built-by-the-import)). The Owner then enables and gives roles to whoever should sign in. A person with no stored email stops the import.
+- **After an import:** `NashaApp logbook reassign-people <map-file>` moves people's work to new ids in bulk (a corrected map, or a person whose account changed) and keeps every old record ([logbook maintenance guide](../../guides/logbook-maintenance.md#moving-work-to-new-person-ids-logbook-reassign-people)).
+  - Assignments always move; authorship moves only with `--include-authors`; the old person document is deleted with `--retire-from` (refused while anything still points at the old id) or `--merge`.
   - It is a dry run unless `--apply`, counts only in its report, and one audit entry per changed document names the fields only. `logbook verify` check 3 flags an assignee with no person document.
 - Every writing verb is idempotent and goes through the production guard; `logbook people` is the read-only list.
 - **After sign-in:** a Guest lands on `/` (the header island calls `location.replace("/")` once `/api/me` confirms a Guest and the load is the return from sign-in: the URL `/account/?from=signin` or a 15-minute `sessionStorage` marker the Sign in link sets).
@@ -90,7 +90,7 @@ Code: `Libs/NashaLib/People/` (records in `Domain/`, stores in `Storage/`, the E
 
 Code: `Libs/NashaLib/People/Commands/Users*.cs` (the verbs) and `Libs/NashaLib/People/` (Graph client, rules). Sign-up has run live; `create` does not work (see `users create` below).
 
-`NashaApp users <verb>` adds, lists, re-roles and removes the people of the website in the Microsoft Entra External ID tenant `svnasha`.
+`NashaApp users <verb>` adds, lists, re-roles, disables and enables the people of the website in the Microsoft Entra External ID tenant `svnasha`.
 Roles are the Entra app roles on `svnasha-web` ([people, security model](../people/people.md#5-sign-in-and-how-roles-reach-the-api)).
 The verbs use **your own** Azure CLI sign-in; there is no app secret and no key.
 
@@ -147,7 +147,7 @@ Every writing verb is a **dry run unless you add `--apply`**.
 The rules for all verbs:
 
 - These verbs have no `--env`: they always act on the real tenant, and naming `--env` is an error.
-- Before anything is written the tenant's name and **your own name and address, in full** (it is your own sign-in on your own terminal) are shown, and for `remove` you type the exact email; the other verbs change on `--apply` alone.
+- Before anything is written the tenant's name and **your own name and address, in full** (it is your own sign-in on your own terminal) are shown, and for `disable` and `enable` you type the exact email; the other verbs change on `--apply` alone.
 - Every email the verbs print is shown **in full** (`shannon.sample@outlook.com`), as is every display name: it is your own terminal.
 - Object ids are still shown as short prefixes only.
 - Add `--tenant` / `--config-dir` to any verb instead of the variables.
@@ -172,7 +172,8 @@ dotnet run --project Apps/NashaApp -- users status
 | `users assign --email a@b.co --role editor [--apply]` | Adds a role, keeping the others. |
 | `users unassign --email a@b.co --role crew [--apply]` | Removes one role. |
 | `users set-role --email a@b.co --role crew [--apply]` | Replaces all of a person's roles with one. |
-| `users remove --email a@b.co [--no-purge] [--no-retire] [--apply]` | Deletes the person, then marks them former in the logbook (see Removing people). |
+| `users disable --email a@b.co [--no-mirror] [--apply]` | Disables the account (never deleted; roles kept), then marks the person disabled in the logbook (see Disabling and enabling people). |
+| `users enable --email a@b.co [--no-mirror] [--apply]` | Enables the account again and marks the person enabled in the logbook. |
 | `users create ... --experimental` | **Experimental**, see `users create` below. |
 
 Notes on `users status`:
@@ -269,41 +270,45 @@ If you try it again: it is **unproven and may produce a password account**.
 - **To test:** run with `--apply` for a spare address you can read, then in a private browser window, with sign-up OFF, open `https://www.svnasha.com/account/` and sign in with that email.
 - **Pass:** it emails a code.
 - **Fail:** a password prompt or "account doesn't exist".
-- **Clean up** either way with `NashaApp users remove --email <that address> --apply`; after a failure, use the sign-up window ("Why sign-up has to be opened").
+- **Clean up** either way with `NashaApp users disable --email <that address> --apply` (an account is never deleted); after a failure, use the sign-up window ("Why sign-up has to be opened").
 
 If it passes, record it as a dated note on the [people administration](../../features.md#people-administration) feature.
 
-### Removing people
+### Disabling and enabling people
 
-`users remove --email a@b.co --apply` shows the person (name, full email, sign-in kind, roles), asks you to **type their exact email**, removes their role assignments, deletes the user, and purges it from Entra's deleted items (`--no-purge` leaves it there, where it stays 30 days).
-It refuses the **last Owner** and **the account you are signed in with**.
+`users disable --email a@b.co --apply` shows the person (name, full email, sign-in kind, roles, whether the account is enabled), asks you to **type their exact email**, and switches the account off (`accountEnabled` false). **Nothing is deleted and their role assignments are kept**, so `users enable` restores them exactly. It refuses the **last enabled Owner** and **the account you are signed in with**.
+`users enable --email a@b.co --apply` asks for the same typed email and switches the account on again. **It is the only thing that clears the logbook mark**; the alert recipients list is never edited by either verb, so a recipient who was skipped while disabled is alerted again on enabling only if they are still listed and hold a working role.
 
-**Remove also retires.** The person's name stays on their tasks, projects and notes, and they are marked former (kept out of the assignee picker, shown as "(former)").
+**Both also mirror the logbook.** The person's name stays on their tasks, projects and notes whatever happens; the mirror (`DisabledAt`) keeps them out of the assignee picker and the alert recipients while the account is disabled.
 
-In one run, `users remove` looks up their object id and email first, deletes the Entra account, and **only once that has worked** runs the same code as `logbook retire-person` against **production**.
+In one run the verb looks up the person's object id and email, changes the Entra account, and **only once that has worked** runs the same code against **production**: the usual `This acts on PRODUCTION data. Type 'prod'` prompt and the check of your Azure sign-in against `NASHA_OWNER_OBJECT_ID`, exactly like `--env prod`; set that variable first. The verb itself still has no `--env`.
 
-That step shows the usual `This acts on PRODUCTION data. Type 'prod'` prompt and checks your Azure sign-in against `NASHA_OWNER_OBJECT_ID`, exactly like `--env prod`; set that variable first. `users remove` itself still has no `--env`.
-
-- **Guests are skipped:** only people holding an app role (owner, editor, crew or lookout, read before the delete) can make entries or be assigned work.
-  For a Guest (no role) it prints `Guest: nothing to retire.`, with no `prod` prompt and no logbook access.
-- **Dry run (no `--apply`):** after the "Would remove" line it asks for the `prod` confirmation and previews what would be retired (the reference counts), then writes nothing.
-- **No person record** (they never signed in to the site): it says so plainly and succeeds; there is nothing to retire.
-- **`--no-retire`:** removes from Entra only, never touches the logbook, and prints the `retire-person` command to run later.
-- **If retiring fails or you decline the `prod` prompt:** the Entra account **is already deleted**.
-  The run prints `WARNING: The Entra account IS deleted but <email> is NOT retired ...` with the exact command, and exits with an error.
-  Run it:
+- **Guests are skipped:** only people holding an app role (owner, editor, crew or lookout) can be assigned work or alerted. For a Guest it prints `Guest: no logbook person to mark.`, with no `prod` prompt and no logbook access.
+- **Dry run (no `--apply`):** shows the account change, asks for the `prod` confirmation and previews the logbook mark, then writes nothing.
+- **No person record** (they never signed in to the site): it says so plainly and succeeds.
+- **`--no-mirror`:** changes Entra only, never touches the logbook, and prints the command to run later.
+- **If the logbook mark fails or you decline the `prod` prompt:** the Entra account **has already changed**, so the run prints `WARNING: The Entra account IS disabled but <email> is NOT marked ...` with the exact command and exits with an error. Run it again; it is safe to repeat.
 
 ```bash
-NashaApp logbook retire-person --person a@b.co --env prod --apply
-NashaApp logbook people --env prod                                   # who is current or former, and what points at them
+NashaApp users disable --email a@b.co --apply
+NashaApp logbook people --env prod                                   # who is enabled or disabled, and what points at them
+NashaApp users enable --email a@b.co --apply                         # they return
 ```
 
-If the old account was the **same person** (two sign-ins, for example a code account and a Google one), do not retire them: run `NashaApp logbook reassign-person --from <old> --to <keeper> --merge --apply --env prod` to move everything and remove the old record, after signing out of the old account in every browser ([logbook maintenance guide](../../guides/logbook-maintenance.md#merging-two-sign-ins-of-one-person---merge)).
+If the old account was the **same person** (two sign-ins, for example a code account and a Google one), do not disable them: run `NashaApp logbook reassign-person --from <old> --to <keeper> --merge --apply --env prod` to move everything and remove the old record, after signing out of the old account in every browser ([logbook maintenance guide](../../guides/logbook-maintenance.md#merging-two-sign-ins-of-one-person---merge)).
 
-Add `--erase` only if the person asks for their data to be removed: the name becomes "Former crew member" and the stored email is deleted, for good (ids, assignments and authorship stay).
-It asks you to type `erase` and the first 8 characters of their id.
-Details: [logbook maintenance guide](../../guides/logbook-maintenance.md#retiring-a-person-logbook-retire-person-and-logbook-people).
-If they sign in again, they are current again.
+**Someone disabled in the Entra admin center instead** is still offered and alerted until `users disable` runs for them; `users list` shows the `Account` column straight from Entra, so the difference is visible.
+
+#### Trial: disabled accounts with no invitation
+
+The import and `users create` build an account the same way: user type Member, **disabled**, no password profile, identities `federated/mail` and `userPrincipalName` ([`users create`](#users-create-experimental) describes the shape and that a code account made this way was not found by the sign-in flow on 2026-12-09). The real Graph call is written and unproven. **Trial, on a test tenant, not the real one:**
+
+1. Create a disabled account the import way (for a spare address you can read). Pass: Graph answers 201 and the account shows `accountEnabled: false` with no invitation email.
+2. `users enable` it, then in a private browser window open `https://www.svnasha.com/account/` and sign in with that email. Pass: it emails a code. Fail: "We couldn't find an account with this email address".
+3. Disable it again and try to sign in: it must be refused.
+4. With it still disabled, sign up through the window with the same email. Record what happens (a clash, or a second account).
+
+Record the result as a dated note on the [people administration](../../features.md#people-administration) feature.
 
 ### Safety rules
 

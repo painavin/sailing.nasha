@@ -131,7 +131,7 @@ public sealed class AlertRecipientsFacts
         );
         Assert.Equal(
             [
-                ("Former Crew", AlertRecipients.NoLongerOnTheTeam),
+                ("Disabled Crew", AlertRecipients.NoLongerOnTheTeam),
                 ("Guest Visitor", AlertRecipients.NoLongerAlertable),
                 ("Shannon Editor", AlertRecipients.NoChannel),
                 (

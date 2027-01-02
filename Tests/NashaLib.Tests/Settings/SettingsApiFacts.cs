@@ -381,7 +381,7 @@ public sealed class SettingsApiFacts
     }
 
     [Fact]
-    public async Task TheRoleListHoldsTheCountsAndFirstPagesWithNoEmailAndNoFormerPeople()
+    public async Task TheRoleListHoldsTheCountsAndFirstPagesWithNoEmailAndNoDisabledPeople()
     {
         SettingView view = (
             await _api.GetAsync(
@@ -408,7 +408,7 @@ public sealed class SettingsApiFacts
             StringComparison.Ordinal
         );
         Assert.DoesNotContain(
-            "Former Person",
+            "Disabled Person",
             view.Value!.ToJsonString(),
             StringComparison.Ordinal
         );
@@ -743,10 +743,10 @@ public sealed class SettingsApiFacts
                 ),
                 new PortalPerson(
                     "p2",
-                    "Former Person",
+                    "Disabled Person",
                     ["crew"],
-                    "former@example.com",
-                    LeftAt: new DateTimeOffset(
+                    "disabled@example.com",
+                    DisabledAt: new DateTimeOffset(
                         2026,
                         1,
                         1,

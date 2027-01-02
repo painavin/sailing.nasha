@@ -72,7 +72,7 @@ public static class SettingsFile
     };
 
     public static bool IsExportable(SettingDefinition definition) =>
-        definition.IsEditable;
+        definition.IsEditable && !definition.IsSetByHand;
 
     // The areas and sections the reference prints, in its order
     // (SettingsReference.Render groups the same way).

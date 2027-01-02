@@ -180,7 +180,7 @@ public sealed class AlertsIntegrationFacts
         Assert.Equal(
             [
                 ("Navin Owner", AlarmPersonState.Acknowledged),
-                ("Former Crew", AlarmPersonState.Failed),
+                ("Disabled Crew", AlarmPersonState.Failed),
                 ("Shannon Editor", AlarmPersonState.Failed),
             ],
             after.Current.State.People.Select(person =>
