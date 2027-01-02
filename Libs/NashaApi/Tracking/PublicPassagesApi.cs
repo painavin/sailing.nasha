@@ -328,11 +328,11 @@ public sealed class PublicPassagesApi(
                                 ]
                             ),
                             new PublicPassagePropertiesResponse(
-                                ToSeconds(passage.StartedAt),
-                                ToSeconds(passage.EndedAt),
+                                TimeRounding.ToSeconds(passage.StartedAt),
+                                TimeRounding.ToSeconds(passage.EndedAt),
                                 [
                                     .. passage.Points.Select(point =>
-                                        ToSeconds(point.Time)
+                                        TimeRounding.ToSeconds(point.Time)
                                     ),
                                 ],
                                 Math.Round(passage.DistanceM / 1852, 1),
@@ -353,8 +353,8 @@ public sealed class PublicPassagesApi(
                         new PublicStayResponse(
                             $"stay-{stayIdx}",
                             stay.Kind.ToString(),
-                            ToSeconds(stay.StartedAt),
-                            ToSeconds(stay.EndedAt),
+                            TimeRounding.ToSeconds(stay.StartedAt),
+                            TimeRounding.ToSeconds(stay.EndedAt),
                             Math.Round(stay.Latitude, CoordinateDecimals),
                             Math.Round(stay.Longitude, CoordinateDecimals),
                             stay.Place
@@ -373,19 +373,5 @@ public sealed class PublicPassagesApi(
         response.Headers.CacheControl = rulesOff
             ? CacheControlRulesOff
             : CacheControl;
-    }
-
-    private static DateTimeOffset ToSeconds(DateTimeOffset time)
-    {
-        DateTimeOffset utc = time.ToUniversalTime();
-        return new DateTimeOffset(
-            utc.Year,
-            utc.Month,
-            utc.Day,
-            utc.Hour,
-            utc.Minute,
-            utc.Second,
-            TimeSpan.Zero
-        );
     }
 }

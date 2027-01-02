@@ -23,7 +23,7 @@ An anchor is the key in lower case with every character that is not a letter or 
 | [Advanced](#area-advanced) | 13 | 11 |
 | [About](#area-about) | 9 | 0 |
 
-Fixed constants that are not settings: [180 listed below](#constants-not-settings).
+Fixed constants that are not settings: [179 listed below](#constants-not-settings).
 
 ## Kinds
 
@@ -362,7 +362,7 @@ Status: **Wired** means something reads the stored value today (the Used by colu
 
 These limits are **fixed in the code and are not settings**: the settings page does not show them, an owner cannot change them, and changing one is a code change. They are listed here so they can be tracked. Each value is read from the constant itself, so this list cannot drift. To list a new one, put `[FixedLimit(...)]` on the constant and run `NashaApp settings docs`.
 
-**180 constants.**
+**179 constants.**
 
 ### Privacy and public output
 
@@ -376,7 +376,7 @@ These limits are **fixed in the code and are not settings**: the settings page d
 | `PublicPassagesBuilder.MaxPointsPerPassage` | 100 points | Most points in one public passage; the line is simplified until it fits |
 | `PublicPassagesBuilder.MinStepMetres` | 25 m | GPS fixes with no time between them are a jump only if further apart than this |
 | `PublicPassagesBuilder.OutputDecimals` | 4 decimals | Decimal places kept in a published coordinate (about 11 m) |
-| `PublicPassagesBuilder.StartToleranceM` | 20 m | First simplification tolerance of a public passage; it doubles until the passage fits |
+| `PublicPassagesBuilder.StartToleranceM` | 20 m | First simplification tolerance of a public passage and of the tracks answer; it doubles until it fits |
 | `PublicPassagesBuilder.ZoneSegmentMarginNm` | 0.2 nm | Extra distance beyond a privacy zone's radius inside which GPS fixes are dropped from a public passage |
 | `PublicTrackingOptions.MaxPrivacyZones` | 50 zones | Most privacy zones the public tracking options accept; must equal PrivacyZones.MaxZones |
 
@@ -411,7 +411,6 @@ These limits are **fixed in the code and are not settings**: the settings page d
 | `TrackingApi.LatestDaysToTry` | 7 days | How many of the newest days with GPS fixes are tried for the latest GPS fix |
 | `TrackingApi.MaxGpsFixes` | 100000 GPS fixes | Most GPS fixes the tracks answer reads; over this the caller must narrow the range |
 | `TrackingApi.MaxPoints` | 5000 points | Most points returned across all legs; the tolerance grows until the answer fits |
-| `TrackingApi.StartToleranceM` | 20 m | First simplification tolerance of the tracks answer; it doubles until the answer fits |
 
 ### Requests, caches and page sizes
 

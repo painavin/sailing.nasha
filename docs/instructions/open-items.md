@@ -23,12 +23,6 @@
 - Today a delay of 00:00 also switches off the hold-back and the zones, so one number means two things, and the rules-off mode touches `PublicPassagesBuilder.Build`, `PublicPassageSource` and `PublicPassagesApi` (`privacyRulesOff`). Replace it with a separate on/off setting for the public privacy rules (Owner only, with the confirmation the delay has today), so the delay means only a delay. The Owner's current choice (delay 0, rules off) must carry over unchanged; the setting, its confirmation and every doc line about "delay 0" change together ([gps-fix-privacy.md](../architecture/tracking/gps-fix-privacy.md) section 8 and 17).
 - **Waits on:** Navin: the go-ahead and the setting's name.
 
-### 236. One simplification helper and one rounding helper (Navin, 2026-12-31)
-
-- The same simplification tolerance loop, rounding and `ToSeconds` helper are written twice (`PublicPassagesBuilder` and `PublicPassagesApi`/`TrackingApi`: `MaxGpsFixes`, `MaxPoints`, `MaxPointsPerPassage`, `StartToleranceM`). One helper for each; the numbers themselves stay ([gps-fix-serving.md](../architecture/tracking/gps-fix-serving.md) section 15). Public output must not change (`PublicPassagesNoChangeFacts`).
-- Navin (2027-01-01): the small version only: share `ToSeconds` (copied in `PublicPassagesBuilder.cs` and `PublicPassagesApi.cs`) and the start tolerance (declared in the builder and in `TrackingApi.cs`); the two tolerance loops stay, because their fit tests differ (whole answer under `MaxPoints`, against each zone-trimmed part under `MaxPointsPerPassage`). Public output must not change.
-- **Waits on:** agent (`agent/simplify-helpers`), then Navin: stage.
-
 ### 237. Say what `GapHours` does (Navin, 2026-12-31)
 
 - `GapHours` is used by the cleaner (a gate not compared across a gap) and by the splitter (the gap speed rule), and the settings catalog text still says a gap "ends a segment", which it never does. Fix the label and the doc lines; no behaviour changes. The generated settings reference is regenerated, not edited by hand.

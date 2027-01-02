@@ -4,6 +4,7 @@
 
 | # | Item | Closed |
 |---|---|---|
+| 236 | One `ToSeconds` helper (`TimeRounding.ToSeconds`) and one start tolerance (`PublicPassagesBuilder.StartToleranceM`, also used by the tracks answer) instead of two copies each; the two tolerance loops stay separate because their fit tests differ. Public output unchanged. | 2027-01-01 |
 | 235 | Fewer caches in a row on the public passages route. Closed by Navin: dropped; a hide or setting change already clears the route's memory cache, so the delay is about the 5-minute HTTP window, and removing the cache would recompute the answer on every HTTP-cache miss. | 2027-01-01 |
 | 232 | The end-of-Leg mark is not counted in a Reprocess's "Owner choices lost" confirmation, and a Leg that moves its start loses the mark silently. Closed by Navin: accepted as it is; the loss is cheap to fix by pressing "End this Leg here" again. | 2027-01-01 |
 | 241 | Tests/Scripts is grouped into four scripts with an action argument (`entra.ps1`, `email.ps1`, `prod-checks.ps1`, `basemap.ps1`) that replace eleven one-off scripts; read-only or preview by default, typed confirmations kept, an action refuses another action's parameters, `geonames-pmtiles` refuses `-WhatIf`. Reviewed; the actions were read, not run. | 2027-01-01 |

@@ -1,7 +1,7 @@
 # GPS fix serving: how the processed data is served
 
 > Feature: [Public passages and location privacy](../../features.md#public-passages-and-location-privacy), [Stats page](../../features.md#stats-page).
-> Last updated: 2026-12-31 (the Owner's end-of-Leg route in the role table). Earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner). How the Segments, the newest GPS fix, the public passages and the lifetime counters are served through the API: routes, roles, paging, caches, rate limits and the cache header. Moved out of [GPS fix processing](gps-fix-processing.md) (its old sections 5.5, 5.6, 6.4, 6.6, 6.7, 7.3 and 8) and folded together with the old passage log, public passages and lifetime stats guides. Built from the code on `main` (the code is the truth).
+> Last updated: 2027-01-01 (one `StartToleranceM` and one `ToSeconds`). Earlier: 2026-12-31 (the Owner's end-of-Leg route in the role table). Earlier: 2026-12-21 (the role order Public, Crew, Lookout, Editor, Owner). How the Segments, the newest GPS fix, the public passages and the lifetime counters are served through the API: routes, roles, paging, caches, rate limits and the cache header. Moved out of [GPS fix processing](gps-fix-processing.md) (its old sections 5.5, 5.6, 6.4, 6.6, 6.7, 7.3 and 8) and folded together with the old passage log, public passages and lifetime stats guides. Built from the code on `main` (the code is the truth).
 > Siblings: [GPS fix processing](gps-fix-processing.md) (how GPS fixes become Segments and counters) and [GPS fix privacy](gps-fix-privacy.md) (the rules that decide what may leave: the delay, the hold-back, zones, the Owner's hide). This page says **how an answer is carried**; it never restates a privacy rule.
 
 **Where the numbers live.** Every tunable setting has its default, range and unit in the generated [settings reference](../../guides/settings-reference.md), and only there; section 10 says what each does.
@@ -318,7 +318,7 @@ These are **not** catalog settings; their values live here and nowhere else. Cha
 | `SegmentsApi.PageSize` | 40 | `SegmentsApi.cs` | Segments in one whole-log answer (not a setting) |
 | `TrackingApi.MaxGpsFixes` | 100,000 | `TrackingApi.cs` | GPS fixes in one segments answer |
 | `TrackingApi.MaxPoints` | 5,000 | same | Points across all Legs in one segments answer |
-| `TrackingApi.StartToleranceM` | 20 m (doubled until it fits) | same | Segments-API simplification start |
+| `PublicPassagesBuilder.StartToleranceM` | 20 m (doubled until it fits) | `PublicPassagesBuilder.cs` | Simplification start of the segments answer too; owned by [GPS fix privacy §15](gps-fix-privacy.md#15-constants-of-privacy) |
 | `TrackingApi.LatestDaysToTry` | 7 | same | Days tried when the newest hold only invalid GPS fixes |
 | `PublicSiteApi.CacheLifetime`, `PublicSiteApi.CacheControl` | see [public site values §2](../site/public-site-values.md) | `PublicSiteApi.cs` | Owned there |
 
@@ -363,4 +363,4 @@ All paths under `Libs/NashaApi/Tracking/` unless noted; tests under `Tests/Nasha
 | Candidate | Where | Cost today | What would go | What must stay |
 |---|---|---|---|---|
 | Three caches in a row | `SettingsReader.CacheLifetime`, `PublicPassagesApi.CacheLifetime`, `PublicPassagesApi.CacheControl` ([section 11](#11-constants-of-serving)) | A setting change or a hide takes the sum of the windows to reach a visitor; hard to reason about | Drop the middle one (the computation is now the cost it would save) | A cache or limiter that protects the anonymous route and its cost |
-| Duplicated limits | `TrackingApi.MaxGpsFixes` and `MaxPoints`, `PublicPassagesBuilder.MaxPointsPerPassage` and `StartToleranceM`, two simplification tolerance loops, two rounding places (builder, API), two `ToSeconds` helpers | Same idea, several numbers | One simplification helper and one rounding helper | The numbers themselves |
+| Duplicated limits | `TrackingApi.MaxGpsFixes` and `MaxPoints`, `PublicPassagesBuilder.MaxPointsPerPassage`, two simplification tolerance loops, two rounding places (builder, API). `StartToleranceM` (one declaration) and `TimeRounding.ToSeconds` (`Libs/NashaLib/Tracking/Domain/TimeRounding.cs`, one helper) are already shared | Same idea, several numbers | One simplification helper and one coordinate rounding helper | The numbers themselves |

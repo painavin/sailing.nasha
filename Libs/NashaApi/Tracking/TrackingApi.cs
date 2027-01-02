@@ -58,13 +58,6 @@ public sealed class TrackingApi(
     )]
     public const int MaxPoints = 5_000;
 
-    [FixedLimit(
-        FixedLimitArea.Processing,
-        "First simplification tolerance of the tracks answer; it doubles until the answer fits",
-        "m"
-    )]
-    public const double StartToleranceM = 20;
-
     // How many of the newest days with GPS fixes are tried when the newest ones
     // hold only invalid GPS fixes.
     [FixedLimit(
@@ -177,7 +170,11 @@ public sealed class TrackingApi(
         IReadOnlyList<IReadOnlyList<GpsFix>> legs
     )
     {
-        for (double toleranceM = StartToleranceM; ; toleranceM *= 2)
+        for (
+            double toleranceM = PublicPassagesBuilder.StartToleranceM;
+            ;
+            toleranceM *= 2
+        )
         {
             List<IReadOnlyList<GpsFix>> simplified = legs.Select(leg =>
                     TrackSimplifier.Simplify(leg, toleranceM)

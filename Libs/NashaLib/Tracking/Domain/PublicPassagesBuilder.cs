@@ -174,7 +174,7 @@ public static class PublicPassagesBuilder
 
     [FixedLimit(
         FixedLimitArea.Privacy,
-        "First simplification tolerance of a public passage; it doubles until the passage fits",
+        "First simplification tolerance of a public passage and of the tracks answer; it doubles until it fits",
         "m"
     )]
     public const double StartToleranceM = 20;
@@ -506,8 +506,8 @@ public static class PublicPassagesBuilder
     private static List<PublicStay> BuildStays(List<PublicStaySegment> kept)
     {
         List<PublicStay> stays = kept.Select(stay => new PublicStay(
-                ToSeconds(stay.Start),
-                ToSeconds(stay.End),
+                TimeRounding.ToSeconds(stay.Start),
+                TimeRounding.ToSeconds(stay.End),
                 Math.Round(stay.Latitude, OutputDecimals),
                 Math.Round(stay.Longitude, OutputDecimals),
                 stay.Kind
@@ -703,7 +703,7 @@ public static class PublicPassagesBuilder
             {
                 List<PublicPoint> points = part.Select(
                         gpsFix => new PublicPoint(
-                            ToSeconds(gpsFix.Time),
+                            TimeRounding.ToSeconds(gpsFix.Time),
                             Math.Round(gpsFix.Latitude, OutputDecimals),
                             Math.Round(gpsFix.Longitude, OutputDecimals)
                         )
@@ -717,19 +717,5 @@ public static class PublicPassagesBuilder
                 );
             }),
         ];
-    }
-
-    private static DateTimeOffset ToSeconds(DateTimeOffset time)
-    {
-        DateTimeOffset utc = time.ToUniversalTime();
-        return new DateTimeOffset(
-            utc.Year,
-            utc.Month,
-            utc.Day,
-            utc.Hour,
-            utc.Minute,
-            utc.Second,
-            TimeSpan.Zero
-        );
     }
 }
