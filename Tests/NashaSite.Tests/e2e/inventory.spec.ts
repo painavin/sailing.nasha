@@ -479,8 +479,10 @@ test.describe('inventory', () => {
   test('Tools spent is shown to the Owner', async ({ page }) => {
     await mockInventory(page);
     await page.goto('/logbook/inventory/');
-    await expect(page.getByText('Tools spent')).toBeVisible();
-    await expect(page.getByText('$129.99')).toBeVisible();
+    const card = page.getByRole('group', { name: 'Money' });
+    await expect(card.getByRole('heading', { name: 'Money' })).toBeVisible();
+    await expect(card.getByText('Tools spent')).toBeVisible();
+    await expect(card.getByText('$129.99')).toBeVisible();
   });
 
   test('Crew see no Tools spent, no price and no receipt, but the files and links', async ({
@@ -490,6 +492,7 @@ test.describe('inventory', () => {
     await page.goto('/logbook/inventory/');
     await expect(rows(page)).toHaveCount(4);
     await expect(page.getByText('Tools spent')).toHaveCount(0);
+    await expect(page.getByRole('group', { name: 'Money' })).toHaveCount(0);
     await page
       .getByRole('button', { name: 'Details of Cordless drill' })
       .click();

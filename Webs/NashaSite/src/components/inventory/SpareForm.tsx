@@ -20,6 +20,7 @@
  *      Navin Pai
  *
  */
+import { flushSync } from 'react-dom';
 import {
   useEffect,
   useId,
@@ -219,15 +220,18 @@ export function SpareFormDialog(props: Props) {
     }
     const found = validateSpare(form, adding, canSeeMoney);
     const foundLinks = linkCheck(items);
-    setErrors(found);
-    setLinkErrors(foundLinks);
     if (Object.keys(found).length > 0) {
-      setMoreOpen(true);
-      requestAnimationFrame(() => {
-        focusFirstError(formRef.current);
+      // Focus at once: a late frame would take focus from a field being typed.
+      flushSync(() => {
+        setErrors(found);
+        setLinkErrors(foundLinks);
+        setMoreOpen(true);
       });
+      focusFirstError(formRef.current);
       return;
     }
+    setErrors(found);
+    setLinkErrors(foundLinks);
     if (
       foundLinks.total !== undefined ||
       Object.keys(foundLinks.rows).length > 0

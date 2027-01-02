@@ -22,6 +22,7 @@
  */
 import { useEffect, useState } from 'react';
 import { FailureNote } from '../logbook/project/Dialogs';
+import { Icon } from '../logbook/project/Icons';
 import { SlowNotice } from '../logbook/project/SlowNotice';
 import type { FailureView } from '../logbook/data/forms';
 import { JOBS_HREF } from '../logbook/data/kind';
@@ -277,14 +278,31 @@ export default function InventoryPage({
                 </button>
               ))}
             </div>
-            {data.toolsSpent !== undefined && data.toolsSpent !== null && (
-              <p className="inv-spent">
-                <span className="inv-spent-l">Tools spent</span>
-                <strong>{formatMoney(data.toolsSpent, 'USD', 2)}</strong>
-                <span className="sr-only"> (Editor and Owner only)</span>
-              </p>
-            )}
           </section>
+          {data.toolsSpent !== undefined && data.toolsSpent !== null && (
+            <section
+              className="lb-panel lb-money inv-money"
+              role="group"
+              aria-label="Money"
+              data-money="true"
+            >
+              <div className="lb-panel-head">
+                <h2>
+                  <Icon name="lock" /> Money
+                </h2>
+              </div>
+              <div className="lb-money-body">
+                <span className="lb-row">
+                  <span>
+                    <span className="lb-n lb-num">
+                      {formatMoney(data.toolsSpent, 'USD', 2)}
+                    </span>{' '}
+                    <span className="lb-s">Tools spent</span>
+                  </span>
+                </span>
+              </div>
+            </section>
+          )}
           <div className="inv-split">
             <section className="lb-panel lb-list" aria-labelledby="inv-list-h">
               <div className="lb-panel-head">

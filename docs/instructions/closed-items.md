@@ -4,6 +4,8 @@
 
 | # | Item | Closed |
 |---|---|---|
+| 267 | The Tools spent total on the Inventory page is a Money card like the Logbook's, under the at-a-glance tiles, for Money readers only. | 2027-01-02 |
+| 266 | The Add item spec flake: after a refused save the form moved focus to the first invalid field from a `requestAnimationFrame`, which could fire after the person had moved on, so the next characters landed in the Name field. Errors are now set and focus moves at once; 0 failures in 300 repeat runs. | 2027-01-02 |
 | 236 | One `ToSeconds` helper (`TimeRounding.ToSeconds`) and one start tolerance (`PublicPassagesBuilder.StartToleranceM`, also used by the tracks answer) instead of two copies each; the two tolerance loops stay separate because their fit tests differ. Public output unchanged. | 2027-01-01 |
 | 235 | Fewer caches in a row on the public passages route. Closed by Navin: dropped; a hide or setting change already clears the route's memory cache, so the delay is about the 5-minute HTTP window, and removing the cache would recompute the answer on every HTTP-cache miss. | 2027-01-01 |
 | 232 | The end-of-Leg mark is not counted in a Reprocess's "Owner choices lost" confirmation, and a Leg that moves its start loses the mark silently. Closed by Navin: accepted as it is; the loss is cheap to fix by pressing "End this Leg here" again. | 2027-01-01 |
