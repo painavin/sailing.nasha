@@ -77,7 +77,7 @@ public class MediaStorageServicesFacts
     }
 
     [Fact]
-    public void LocalWithSqliteKeepsFilesInTheMediaFolder()
+    public void LocalWithSqliteKeepsFilesInTheDatabase()
     {
         string folder = Path.Combine(
             Path.GetTempPath(),
@@ -92,14 +92,10 @@ public class MediaStorageServicesFacts
             (
                 $"{StorageOptions.SectionName}:{nameof(StorageOptions.SqlitePath)}",
                 Path.Combine(folder, "n.db")
-            ),
-            (
-                $"{StorageOptions.SectionName}:{nameof(StorageOptions.MediaPath)}",
-                folder
             )
         );
 
-        Assert.IsType<LocalMediaStore>(
+        Assert.IsType<SqliteMediaStore>(
             services.GetRequiredService<IMediaStore>()
         );
     }
@@ -160,22 +156,5 @@ public class MediaStorageServicesFacts
             );
 
         Assert.Contains(name, failure.Message, StringComparison.Ordinal);
-    }
-
-    [Fact]
-    public void ABlankLocalMediaFolderIsRefusedForSqlite()
-    {
-        StorageOptions options = new() { Provider = "Sqlite", MediaPath = " " };
-
-        ValidateOptionsResult result = new StorageOptionsValidator(
-            NashaEnvironment.Local
-        ).Validate(null, options);
-
-        Assert.True(result.Failed);
-        Assert.Contains(
-            nameof(StorageOptions.MediaPath),
-            string.Join(' ', result.Failures!),
-            StringComparison.Ordinal
-        );
     }
 }

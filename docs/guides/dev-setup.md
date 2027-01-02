@@ -1,6 +1,6 @@
 # Developer setup: a Mac from scratch to a local run
 
-> Last updated: 2027-01-02 (the attachment walkthrough adds a link); earlier: 2027-01-01 (the GitHub repository is renamed `svnasha`; earlier: 2026-12-31 (the local seed step uses the archive import; the local audit table has a `parent_id` column; earlier: 2026-12-30 (docs review: the site's address `www.svnasha.com`, closed item numbers removed, links and statuses corrected). Earlier: 2026-12-25 (the dev sign-in `email` parameter; the export, import and verify verbs); earlier: 2026-12-21 (the Stats page description; earlier: 2026-12-20, scripts moved to Tests/Scripts; earlier: 2026-12-17; CSharpier owns C# layout; §5b boat registrations and settings; earlier: 2026-12-11; §4 the serverless end-to-end harness, default API stubs and `spec-impact.sh`; earlier: 2026-12-09; §3 trying uploads from the site; §3 photos and PDFs locally, Local data in SQLite and the PowerShell equivalents; §3 Test storage settings and §4 the live Cosmos store facts).))
+> Last updated: 2027-01-02 (Local files are rows of the SQLite file; earlier: the attachment walkthrough adds a link); earlier: 2027-01-01 (the GitHub repository is renamed `svnasha`; earlier: 2026-12-31 (the local seed step uses the archive import; the local audit table has a `parent_id` column; earlier: 2026-12-30 (docs review: the site's address `www.svnasha.com`, closed item numbers removed, links and statuses corrected). Earlier: 2026-12-25 (the dev sign-in `email` parameter; the export, import and verify verbs); earlier: 2026-12-21 (the Stats page description; earlier: 2026-12-20, scripts moved to Tests/Scripts; earlier: 2026-12-17; CSharpier owns C# layout; §5b boat registrations and settings; earlier: 2026-12-11; §4 the serverless end-to-end harness, default API stubs and `spec-impact.sh`; earlier: 2026-12-09; §3 trying uploads from the site; §3 photos and PDFs locally, Local data in SQLite and the PowerShell equivalents; §3 Test storage settings and §4 the live Cosmos store facts).))
 > Goes with [tech-stack.md](../architecture/tech-stack.md), which owns the tool choices and versions (§8), the repo layout and ports (§2), and CI (§7). Project rules are in [CLAUDE.md](../../.claude/CLAUDE.md).
 
 This guide gets a Mac from nothing to a running NashaWeb, site dev server and NashaFn, and explains the CI checks.
@@ -124,7 +124,7 @@ By default Local is **in memory and starts empty**.
 To test with data that survives restarts and is shared by NashaWeb and NashaApp, set `Nasha__Storage__Provider=Sqlite` (Local only: Test and Prod refuse it at startup).
 The provider values and defaults are in [storage §1](../architecture/common/storage.md#1-cosmos-db-svnasha-cosmos-database-nasha-1000-rus-shared-free-tier).
 
-- **Where:** `.nasha-data/localdb/nasha.db` under the repo root (gitignored), whatever folder you start from, so both programs open the same file; plus `nasha.db-wal` and `nasha.db-shm` while it's open.
+- **Where:** `.nasha-data/localdb/nasha.db` under the repo root (gitignored), whatever folder you start from, so both programs open the same file; plus `nasha.db-wal` and `nasha.db-shm` while it's open. **Everything Local keeps is in this one file**: documents, audit log, GPS fixes, raw payloads, photos and PDFs, and the site's public files. Wiping the file wipes all of it; earlier `media`, `raw` and `site-files` folders are no longer read (pre-production: import an archive again).
   - Change it with `Nasha__Storage__SqlitePath` (relative paths are under the repo root).
 - **Run it:** the VS Code launch configuration **NashaWeb (SQLite)**, or the bash and PowerShell commands below.
 - **Seed it:** `NashaApp import <archive-folder> --env local --apply` with the same setting writes an exported archive into that file, and NashaWeb shows it ([export and backups](../architecture/export/export-and-backups.md)).
@@ -163,7 +163,7 @@ Remove-Item Env:Nasha__Storage__Provider   # Prod uses Cosmos; a leftover Sqlite
 ### Photos and PDFs locally
 
 The upload flow runs without Azure: NashaWeb (Local only) answers the signed `/api/local-media/...` links the API hands out, the way a SAS link works in Azure.
-By default the files are in memory and vanish on restart; with `Nasha__Storage__Provider=Sqlite` they are files under `.nasha-data/localdb/media` (`Nasha__Storage__MediaPath`), next to the database.
+By default the files are in memory and vanish on restart; with `Nasha__Storage__Provider=Sqlite` they are rows of the database's blobs table, inside `nasha.db`; there is no media folder.
 The links are signed fresh per process, so a link from before a restart no longer works.
 
 The numbers (link lifetimes, block size, limits) are in [storage §2 and §8](../architecture/common/storage.md#2-blob-storage-svnashastorage-keys-disabled-entra-only).

@@ -103,23 +103,16 @@ public abstract class LocalMediaStoreBase(
 
         // One byte over the biggest file any setting allows; the per-upload
         // limit is checked when the slot is requested.
-        using MemoryStream buffer = new();
-        byte[] chunk = new byte[64 * 1024];
-        int read;
-        while ((read = await body.ReadAsync(chunk, cancellationToken)) > 0)
-        {
-            if (buffer.Length + read > MediaLimits.MaxAttachmentBytes)
-            {
-                return Error.Validation(
-                    "The file is larger than any attachment can be."
-                );
-            }
-
-            buffer.Write(chunk, 0, read);
-        }
-
-        await StoreAsync(blobName, buffer.ToArray(), cancellationToken);
-        return Result.Success();
+        return await StoreAsync(
+            blobName,
+            body,
+            MediaLimits.MaxAttachmentBytes,
+            cancellationToken
+        )
+            ? Result.Success()
+            : Error.Validation(
+                "The file is larger than any attachment can be."
+            );
     }
 
     public async Task<Result<LocalMediaFile>> GetAsync(
@@ -135,11 +128,11 @@ public abstract class LocalMediaStoreBase(
             return refused;
         }
 
-        byte[]? bytes = await LoadAsync(blobName, cancellationToken);
-        return bytes is null
+        Stream? content = await OpenAsync(blobName, cancellationToken);
+        return content is null
             ? Error.NotFound("There is no such file.")
             : new LocalMediaFile(
-                bytes,
+                content,
                 query("ct") ?? "application/octet-stream",
                 query("fn") ?? string.Empty
             )
@@ -154,9 +147,11 @@ public abstract class LocalMediaStoreBase(
     )
     {
         CheckName(blobName);
-        return await LoadAsync(blobName, cancellationToken) is { } bytes
-            ? new MediaBlobInfo(bytes.Length)
-            : null;
+        await using Stream? content = await OpenAsync(
+            blobName,
+            cancellationToken
+        );
+        return content is null ? null : new MediaBlobInfo(content.Length);
     }
 
     public async Task<byte[]> ReadHeadAsync(
@@ -166,12 +161,17 @@ public abstract class LocalMediaStoreBase(
     )
     {
         CheckName(blobName);
-        byte[] bytes = await LoadAsync(blobName, cancellationToken)
+        await using Stream content = await OpenAsync(
+            blobName,
+            cancellationToken
+        )
             ?? throw new FileNotFoundException(
                 "There is no such file.",
                 blobName
             );
-        return bytes[..Math.Min(count, bytes.Length)];
+        byte[] head = new byte[(int)Math.Min(count, content.Length)];
+        await content.ReadExactlyAsync(head, cancellationToken);
+        return head;
     }
 
     public Task<bool> DeleteAsync(
@@ -193,13 +193,16 @@ public abstract class LocalMediaStoreBase(
         CancellationToken cancellationToken
     );
 
-    protected abstract Task StoreAsync(
+    // False, and nothing stored, when the body is longer than maxBytes.
+    protected abstract Task<bool> StoreAsync(
         string blobName,
-        byte[] bytes,
+        Stream body,
+        long maxBytes,
         CancellationToken cancellationToken
     );
 
-    protected abstract Task<byte[]?> LoadAsync(
+    // The caller disposes the stream; null when there is no such blob.
+    protected abstract Task<Stream?> OpenAsync(
         string blobName,
         CancellationToken cancellationToken
     );
@@ -210,7 +213,7 @@ public abstract class LocalMediaStoreBase(
     );
 
     // Every name reaching a store was made by NoteMedia.BlobName; anything else
-    // is a bug and must not touch the disk.
+    // is a bug and must not reach the store.
     protected static void CheckName(string blobName)
     {
         if (!MediaBlobNames.IsValid(blobName))

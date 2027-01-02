@@ -193,6 +193,8 @@ public sealed class PublicFilesFacts
 
         public PublicFilesOptions? Files { get; init; }
 
+        public ILocalSiteFiles? SiteFiles { get; init; }
+
         public CapturingLogger<BasemapProfile>? Logger { get; init; }
 
         public IOptionsMonitor<PublicFilesOptions>? Monitor { get; init; }
@@ -256,7 +258,13 @@ public sealed class PublicFilesFacts
                     made.Logger ?? new CapturingLogger<BasemapProfile>()
                 ),
             ],
-            new LocalPublicFiles(monitor, places, basemap, clock),
+            new LocalPublicFiles(
+                monitor,
+                places,
+                basemap,
+                clock,
+                made.SiteFiles
+            ),
             monitor,
             Options.Create(new NashaOptions { Environment = made.Environment }),
             clock,
@@ -1210,82 +1218,81 @@ public sealed class PublicFilesFacts
     }
 
     [Fact]
-    public async Task LocalListsTheSiteFolderFromDiskSortedAndAnEmptyOrMissingFolderIsEmpty()
+    public async Task LocalListsTheSiteFolderFromTheDatabaseSortedAndAnEmptyOrMissingFolderIsEmpty()
     {
-        string root = Path.Combine(
-            Path.GetTempPath(),
-            $"nasha-site-{Guid.NewGuid():N}"
-        );
-        Directory.CreateDirectory(Path.Combine(root, "our-story", "sub"));
-        await File.WriteAllBytesAsync(
-            Path.Combine(root, "our-story", "b.jpg"),
-            [0]
-        );
-        await File.WriteAllBytesAsync(
-            Path.Combine(root, "our-story", "a.png"),
-            [0]
-        );
-        await File.WriteAllBytesAsync(
-            Path.Combine(root, "our-story", "sub", "deep.jpg"),
-            [0]
-        );
-        try
+        using TempSqliteFile file = new();
+        SqliteBlobs blobs = new(file.NewDatabase(), _clockForFiles);
+        foreach (
+            string name in new[]
+            {
+                "our-story/b.jpg",
+                "our-story/a.png",
+                "our-story/sub/deep.jpg",
+                "other/c.jpg",
+            }
+        )
         {
-            (PublicFilesApi? api, FakeService service, FixedTimeProvider _) =
-                Make(
-                    new MakeOptions
-                    {
-                        Environment = NashaEnvironment.Local,
-                        Files = new PublicFilesOptions
-                        {
-                            SiteFilesDirectory = root,
-                        },
-                    }
-                );
-
-            PublicFilesTokenResponse result = (
-                await Ask(api, Site, "our-story", null)
-            ).Value;
-
-            Assert.Equal("/site-files", result.BaseUrl);
-            Assert.Equal(string.Empty, result.Token);
-            Assert.Equal(["a.png", "b.jpg"], result.Files);
-            Assert.Empty(result.Selected);
-            Assert.Empty((await Ask(api, Site, "nothing", null)).Value.Files);
-            Assert.Empty((await Ask(api, Site, null, null)).Value.Files);
-            Assert.Empty(service.KeyRequests);
+            await blobs.WriteAsync(
+                SqliteSiteFiles.Container,
+                name,
+                new MemoryStream([0]),
+                new SqliteBlobWrite(),
+                CancellationToken.None
+            );
         }
-        finally
-        {
-            Directory.Delete(root, recursive: true);
-        }
+
+        (PublicFilesApi? api, FakeService service, FixedTimeProvider _) = Make(
+            new MakeOptions
+            {
+                Environment = NashaEnvironment.Local,
+                SiteFiles = new SqliteSiteFiles(blobs),
+            }
+        );
+
+        PublicFilesTokenResponse result = (
+            await Ask(api, Site, "our-story", null)
+        ).Value;
+
+        Assert.Equal("/site-files", result.BaseUrl);
+        Assert.Equal(string.Empty, result.Token);
+        Assert.Equal(["a.png", "b.jpg"], result.Files);
+        Assert.Empty(result.Selected);
+        Assert.Empty((await Ask(api, Site, "nothing", null)).Value.Files);
+        Assert.Empty((await Ask(api, Site, null, null)).Value.Files);
+        Assert.Empty(service.KeyRequests);
     }
 
     [Fact]
-    public void TheLocalSiteFolderPathNeverEscapesTheRoot()
+    public async Task ASiteFileIsOpenedByFolderAndNameOnly()
     {
-        string root = Path.Combine(
-            Path.GetTempPath(),
-            $"nasha-site-{Guid.NewGuid():N}"
+        using TempSqliteFile file = new();
+        SqliteBlobs blobs = new(file.NewDatabase(), _clockForFiles);
+        await blobs.WriteAsync(
+            SqliteSiteFiles.Container,
+            "our-story/a.png",
+            new MemoryStream([7, 8]),
+            new SqliteBlobWrite(),
+            CancellationToken.None
         );
-        LocalPublicFiles local = new(
-            new TestOptionsMonitor<PublicFilesOptions>(
-                new PublicFilesOptions { SiteFilesDirectory = root }
-            ),
-            Options.Create(new PlacesOptions()),
-            Options.Create(new BasemapOptions()),
-            new FixedTimeProvider(_start)
+        SqliteSiteFiles site = new(blobs);
+
+        LocalSiteFile? found = await site.OpenAsync(
+            "our-story",
+            "a.png",
+            CancellationToken.None
         );
 
-        Assert.Null(local.SiteFolderPath(string.Empty));
-        Assert.Null(local.SiteFolderPath(".."));
-        Assert.Null(local.SiteFolderPath("../other"));
-        Assert.Null(local.SiteFolderPath("a/../../other"));
-        Assert.Equal(
-            Path.Combine(root, "our-story"),
-            local.SiteFolderPath("our-story")
+        Assert.Equal(2, found!.Length);
+        await found.Content.DisposeAsync();
+        Assert.Null(
+            await site.OpenAsync("our-story", "b.png", CancellationToken.None)
+        );
+        Assert.Null(
+            await site.OpenAsync("other", "a.png", CancellationToken.None)
         );
     }
+
+    private readonly FixedTimeProvider _clockForFiles = new(_start);
 
     // ---- Hosts ----
 

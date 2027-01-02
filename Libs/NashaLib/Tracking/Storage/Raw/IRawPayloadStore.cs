@@ -12,7 +12,7 @@
  *      Keeps what a door received, byte for byte, gzip-compressed and never
  *      changed. A payload is named by the hash of its content, so the same file
  *      is stored once however often it is imported. InMemory, Local
- *      (`.nasha-data/localdb/raw`) and Blob (the private `raw` container).
+ *      (the SQLite file's blobs table) and Blob (the private `raw` container).
  *
  * Author
  *

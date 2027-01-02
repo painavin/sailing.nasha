@@ -12,7 +12,7 @@ Storage follows the feature folders (one folder per feature, see [code-layout](.
 | `Common/Storage/Cosmos/`, `Common/Storage/Sqlite/` | `CosmosClientSettings`, `CosmosWarmUp`, `SqliteDatabase` |
 | `Common/Audit/` | `IAuditLog` and its `Blob/`, `Sqlite/` and `InMemory/` implementations (cross-feature) |
 | `Logbook/Storage/` | `ILogbookStore`, `ILogbookDocuments` and its records (`LogbookDocuments.cs`), `LogbookStoreErrors`; `Cosmos/` (`CosmosLogbookContainer` over the Cosmos SDK, `CosmosLogbookStore` and `CosmosDocumentMapping`, generic over `ILogbookDocuments`, so the SQLite provider reuses them unchanged), `Sqlite/` (`SqliteLogbookDocuments`), `InMemory/` (`InMemoryLogbookStore`) |
-| `Logbook/Media/` | `IMediaStore` and `ILocalMediaEndpoint` (`IMediaStore.cs`), `MediaOptions`; `Blob/` (`BlobMediaStore`, user-delegation SAS), `Local/` (`LocalMediaStoreBase`, signed local links, Local only; `LocalMediaStore`, files under `.nasha-data/localdb/media`), `InMemory/` |
+| `Logbook/Media/` | `IMediaStore` and `ILocalMediaEndpoint` (`IMediaStore.cs`), `MediaOptions`; `Blob/` (`BlobMediaStore`, user-delegation SAS), `Local/` (`LocalMediaStoreBase`, signed local links, Local only; `SqliteMediaStore`, rows of the blobs table), `InMemory/` |
 | `People/Storage/` | `IPeopleDirectory`; `Cosmos/` (`CosmosPeopleStore`), `InMemory/` (`InMemoryPeopleStore`) |
 | `Tracking/Storage/` | `IGpsFixStore`, `GpsFixDocument`; `Cosmos/`, `Sqlite/`, `InMemory/` GPS fix stores; `Raw/` (the raw payload store: `IRawPayloadStore`, `RawPayloadName`, base, and the InMemory, Local and Blob stores) |
 
@@ -29,7 +29,7 @@ Storage follows the feature folders (one folder per feature, see [code-layout](.
 ## Media
 
 - `IMediaStore`: the private blobs behind note photos and PDFs. It issues write-only upload links and read-only read links for ONE server-named blob (`NoteMedia.BlobName`), reports a blob's size and first bytes (the `complete` check), and deletes a blob or a note's prefix.
-  - `BlobMediaStore` (Test and Prod, `media` container, user-delegation SAS, no account key) and the Local stores (`InMemoryMediaStore`, `LocalMediaStore`, which also implement `ILocalMediaEndpoint` for NashaWeb's Local-only signed `/api/local-media` route) pass the same facts, `Tests/NashaLib.Tests/Logbook/Media/MediaStoreContract.cs`; `BlobMediaStoreFacts` signs links offline with a fake key.
+  - `BlobMediaStore` (Test and Prod, `media` container, user-delegation SAS, no account key) and the Local stores (`InMemoryMediaStore`, `SqliteMediaStore`, which also implement `ILocalMediaEndpoint` for NashaWeb's Local-only signed `/api/local-media` route) pass the same facts, `Tests/NashaLib.Tests/Logbook/Media/MediaStoreContract.cs`, and the Sqlite one also keeps a big file whole, in chunks and atomically; `BlobMediaStoreFacts` signs links offline with a fake key.
   - The settings (`Nasha:Media`) and what the links allow are owned by [storage §2](../../../../docs/architecture/common/storage.md#2-blob-storage-svnashastorage-keys-disabled-entra-only).
 
 ## Audit

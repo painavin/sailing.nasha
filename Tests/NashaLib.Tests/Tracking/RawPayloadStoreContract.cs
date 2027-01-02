@@ -231,20 +231,19 @@ public sealed class InMemoryRawPayloadStoreFacts : RawPayloadStoreContract
         new InMemoryRawPayloadStore();
 }
 
-public sealed class LocalRawPayloadStoreFacts
+public sealed class SqliteRawPayloadStoreFacts
     : RawPayloadStoreContract,
         IDisposable
 {
-    private readonly string _folder = Path.Combine(
-        Path.GetTempPath(),
-        $"nasha-raw-{Guid.NewGuid():N}"
-    );
+    private readonly TempSqliteFile _file = new();
 
     internal override IRawPayloadStore CreateStore() =>
-        new LocalRawPayloadStore(_folder);
+        new SqliteRawPayloadStore(
+            new SqliteBlobs(_file.NewDatabase(), TimeProvider.System)
+        );
 
     [Fact]
-    public async Task TheFileLivesUnderTheNameAndIsReadOnly()
+    public async Task TheRowLivesUnderTheNameInTheRawContainer()
     {
         string name = (
             await Store.PutAsync(
@@ -259,35 +258,14 @@ public sealed class LocalRawPayloadStoreFacts
             .Value
             .Name;
 
-        string path = Path.Combine(
-            _folder,
-            name["raw/".Length..].Replace('/', Path.DirectorySeparatorChar)
-        );
-        Assert.True(File.Exists(path));
-        Assert.True(File.GetAttributes(path).HasFlag(FileAttributes.ReadOnly));
-        Assert.Empty(
-            System.IO.Directory.GetFiles(Path.GetDirectoryName(path)!, "*.tmp")
-        );
+        SqliteBlobs blobs = new(_file.NewDatabase(), TimeProvider.System);
+        SqliteBlobInfo info = (
+            await blobs.FindAsync("raw", name, CancellationToken.None)
+        )!;
+        Assert.Equal("application/gzip", info.ContentType);
     }
 
-    public void Dispose()
-    {
-        if (System.IO.Directory.Exists(_folder))
-        {
-            foreach (
-                string file in System.IO.Directory.EnumerateFiles(
-                    _folder,
-                    "*",
-                    SearchOption.AllDirectories
-                )
-            )
-            {
-                File.SetAttributes(file, FileAttributes.Normal);
-            }
-
-            System.IO.Directory.Delete(_folder, recursive: true);
-        }
-    }
+    public void Dispose() => _file.Dispose();
 }
 
 public sealed class BlobRawPayloadStoreFacts : RawPayloadStoreContract

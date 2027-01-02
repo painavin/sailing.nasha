@@ -469,16 +469,16 @@ public static class NashaStorageServices
                 : new InMemoryTestAlarmStore()
         );
 
-        // Files under `.nasha-data/localdb/media` with Sqlite, else in memory;
+        // Files are rows of the blobs table with Sqlite, else in memory;
         // NashaWeb's Local-only route is the other half.
+        services.TryAddSingleton(provider => new SqliteBlobs(
+            provider.GetRequiredService<SqliteDatabase>(),
+            provider.GetRequiredService<TimeProvider>()
+        ));
         services.TryAddSingleton<LocalMediaStoreBase>(provider =>
             IsSqlite(provider)
-                ? new LocalMediaStore(
-                    SqliteDatabase.ResolvePath(
-                        Options(provider).MediaPath,
-                        Environment.CurrentDirectory,
-                        AppContext.BaseDirectory
-                    ),
+                ? new SqliteMediaStore(
+                    provider.GetRequiredService<SqliteBlobs>(),
                     provider.GetRequiredService<TimeProvider>(),
                     provider.GetRequiredService<IOptionsMonitor<MediaOptions>>()
                 )
@@ -494,15 +494,17 @@ public static class NashaStorageServices
             provider.GetRequiredService<LocalMediaStoreBase>()
         );
 
-        // Files under `.nasha-data/localdb/raw` with Sqlite, else in memory.
+        services.TryAddSingleton<ILocalSiteFiles>(provider =>
+            IsSqlite(provider)
+                ? new SqliteSiteFiles(
+                    provider.GetRequiredService<SqliteBlobs>()
+                )
+                : new EmptySiteFiles()
+        );
         services.TryAddSingleton<IRawPayloadStore>(provider =>
             IsSqlite(provider)
-                ? new LocalRawPayloadStore(
-                    SqliteDatabase.ResolvePath(
-                        Options(provider).RawPath,
-                        Environment.CurrentDirectory,
-                        AppContext.BaseDirectory
-                    )
+                ? new SqliteRawPayloadStore(
+                    provider.GetRequiredService<SqliteBlobs>()
                 )
                 : new InMemoryRawPayloadStore()
         );

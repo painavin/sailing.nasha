@@ -552,7 +552,14 @@ public sealed class SqliteGpsFixStoreFacts : IDisposable
         }
 
         Assert.Equal(
-            ["audit_log", "documents", "gps_fixes", "secrets"],
+            [
+                "audit_log",
+                "blob_chunks",
+                "blobs",
+                "documents",
+                "gps_fixes",
+                "secrets",
+            ],
             tables.Where(name =>
                 !name.StartsWith("sqlite_", StringComparison.Ordinal)
             )

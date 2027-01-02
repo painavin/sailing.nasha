@@ -30,7 +30,7 @@ namespace NashaLib.Export;
 
 internal static class ExportCoreServices
 {
-    private const string SiteContainer = "site";
+    private const string SiteContainer = SqliteSiteFiles.Container;
 
     public static IServiceCollection AddExportCore(
         this IServiceCollection services
@@ -101,28 +101,13 @@ internal static class ExportCoreServices
             return new InMemoryExportBlobs();
         }
 
-        StorageOptions storage = Storage(provider);
-        string Resolve(string path) =>
-            SqliteDatabase.ResolvePath(
-                path,
-                Environment.CurrentDirectory,
-                AppContext.BaseDirectory
-            );
-        return new LocalExportBlobs(
-            new Dictionary<string, LocalBlobRoot>
+        return new SqliteExportBlobs(
+            provider.GetRequiredService<SqliteBlobs>(),
+            new HashSet<string>(StringComparer.Ordinal)
             {
-                [StorageOptions.MediaContainer] = new(
-                    Resolve(storage.MediaPath)
-                ),
-                // The raw store's folder is the container, and its names
-                // start with "raw/".
-                [StorageOptions.RawContainer] = new(
-                    Resolve(storage.RawPath),
-                    "raw/"
-                ),
-                [SiteContainer] = new(
-                    NashaDataFolder.Resolve(NashaDataFolder.SiteFilesRelative)
-                ),
+                StorageOptions.MediaContainer,
+                StorageOptions.RawContainer,
+                SiteContainer,
             }
         );
     }

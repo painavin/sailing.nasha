@@ -146,7 +146,7 @@ The moved types keep their names and take the namespace **`NashaLib.Common`**, t
 |---|---|---|---|
 | `IMediaStore`, `ILocalMediaEndpoint`, `MediaGrant`, `MediaBlobInfo`, `MediaBlobEntry`, `LocalMediaFile` | `Media/IMediaStore.cs` | `IMediaStore.cs` | Unchanged. |
 | `BlobMediaStore` | `Media/Blob/` | `Blob/` | Uses `MediaBlobNames.IsValid` and `MediaFiles.ContentDisposition`. |
-| `LocalMediaStoreBase`, `LocalMediaStore` | `Media/Local/` | `Local/` | Same two replacements; `CheckPrefix` accepts both prefix shapes. |
+| `LocalMediaStoreBase`, `SqliteMediaStore` | `Media/Local/` | `Local/` | Same two replacements; `CheckPrefix` accepts both prefix shapes. |
 | `InMemoryMediaStore` | `Media/InMemory/` | `InMemory/` | Unchanged. |
 | `MediaOptions`, `MediaOptionsValidator` | `Media/MediaOptions.cs` | `MediaOptions.cs` | Section name `Nasha:Media` unchanged. |
 | `MediaLimits` (record) | `Domain/NoteMedia.cs` | `MediaLimits.cs` | Also receives the **constants** below. |

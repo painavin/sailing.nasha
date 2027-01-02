@@ -1,7 +1,7 @@
 # Position data: GPS fixes, the telemetry store and the Garmin import
 
 > Feature: [GPS fix intake](../../features.md#gps-fix-intake).
-> Last updated: 2027-01-01 (the Tests/Scripts helpers are grouped into four scripts with an action argument). Earlier: 2026-12-31 (a GPS fix more than 15 minutes ahead of the clock is rejected). Earlier: 2026-12-30 (docs review: the site's address `www.svnasha.com`, closed item numbers removed, links and statuses corrected). Earlier: 2026-12-19.
+> Last updated: 2027-01-02 (Local raw payloads are in the SQLite file; earlier: the Tests/Scripts helpers are grouped into four scripts with an action argument). Earlier: 2026-12-31 (a GPS fix more than 15 minutes ahead of the clock is rejected). Earlier: 2026-12-30 (docs review: the site's address `www.svnasha.com`, closed item numbers removed, links and statuses corrected). Earlier: 2026-12-19.
 > Owns the GPS fix contract, the stored `telemetry` document, the id and partition rules, the index and TTL policy, the Garmin KML mapping and the ingest core (§9) and the `tracking import-garmin` command.
 >
 > What happens to a GPS fix after it is stored (Legs, Stays, public passages, lifetime stats) is owned by [GPS fix processing](gps-fix-processing.md) (how it is processed), [GPS fix privacy](gps-fix-privacy.md) (what may leave) and [GPS fix serving](gps-fix-serving.md) (how it is served).
@@ -307,7 +307,7 @@ The name is `raw/{source}/{yyyy}/{MM}/{sha256-first-16}.{ext}.gz`:
 | Store | Where |
 |---|---|
 | `InMemoryRawPayloadStore` | Local with `Provider=Memory`, tests |
-| `LocalRawPayloadStore` | Local with `Provider=Sqlite`: files under `.nasha-data/localdb/raw` (`Nasha:Storage:RawPath`), written through a temporary file, moved in without overwriting, marked read-only |
+| `SqliteRawPayloadStore` | Local with `Provider=Sqlite`: rows of the `raw` container of the blobs table, created only when absent and never changed |
 | `BlobRawPayloadStore` | Test and Prod: the private `raw` container of `svnashastorage` ([storage §2](../common/storage.md#2-blob-storage-svnashastorage-keys-disabled-entra-only)), created with `If-None-Match: *` so nothing is overwritten |
 
 **Immutability and retention are not settled.**

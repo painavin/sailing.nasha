@@ -9,8 +9,8 @@
  *
  * Abstract
  *
- *      Local only: /site-files/{folder}/{file} from .nasha-data/site-files, the
- *      stand-in for the private site container.
+ *      Local only: /site-files/{folder}/{file} from the database's blobs table,
+ *      the stand-in for the private site container.
  *
  * Author
  *
@@ -20,11 +20,14 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Threading;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Net.Http.Headers;
 using NashaApi.Apis;
+using NashaLib.Common;
 
 namespace NashaWeb.Apis;
 
@@ -55,43 +58,44 @@ public static class SiteFilesEndpoints
             .MapMethods(
                 LocalPublicFiles.SiteBaseUrl + "/{**path}",
                 _headAndGet,
-                (string path, LocalPublicFiles local) =>
+                async (
+                    string path,
+                    [FromServices] ILocalSiteFiles? siteFiles,
+                    CancellationToken cancellationToken
+                ) =>
                 {
-                    // The folder is the path without its file name; SiteFolderPath
-                    // refuses anything that escapes the root.
+                    // The folder is the path without its file name, held to
+                    // the same rule as the token route's.
                     string folder = Path.GetDirectoryName(path)
                         ?.Replace('\\', '/')
                         ?? string.Empty;
                     string file = Path.GetFileName(path);
-                    string? directory = local.SiteFolderPath(folder);
-                    string? physical = directory is null
-                        ? null
-                        : Path.Combine(directory, file);
                     if (
-                        physical is null
+                        siteFiles is null
                         || file.Length == 0
+                        || !PublicFilesApi.IsValidFolder(folder)
                         || !_types.TryGetValue(
                             Path.GetExtension(file),
                             out string? contentType
                         )
-                        || !File.Exists(physical)
+                        || await siteFiles.OpenAsync(
+                            folder,
+                            file,
+                            cancellationToken
+                        )
+                            is not { } found
                     )
                     {
                         return Results.NotFound();
                     }
 
-                    FileInfo info = new(physical);
-                    DateTimeOffset lastModified = new(
-                        info.LastWriteTimeUtc,
-                        TimeSpan.Zero
-                    );
                     EntityTagHeaderValue etag = new(
-                        $"\"{info.Length:x}-{lastModified.ToUnixTimeSeconds():x}\""
+                        $"\"{found.Length:x}-{found.UpdatedAt.ToUnixTimeSeconds():x}\""
                     );
-                    return Results.File(
-                        physical,
+                    return Results.Stream(
+                        found.Content,
                         contentType,
-                        lastModified: lastModified,
+                        lastModified: found.UpdatedAt,
                         entityTag: etag,
                         enableRangeProcessing: true
                     );

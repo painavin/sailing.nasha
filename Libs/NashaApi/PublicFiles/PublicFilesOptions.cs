@@ -59,16 +59,8 @@ public sealed class PublicFilesOptions
     // How long a folder's list of files is trusted.
     public int ListingCacheMinutes { get; set; } = 5;
 
-    // Local only: the folder behind /site-files (relative: under the repository
-    // root).
-    public string SiteFilesDirectory { get; set; } =
-        NashaDataFolder.SiteFilesRelative;
-
     public TimeSpan ListingCacheLifetime =>
         TimeSpan.FromMinutes(ListingCacheMinutes);
-
-    public string ResolvedSiteFilesDirectory =>
-        NashaDataFolder.Resolve(SiteFilesDirectory);
 }
 
 public sealed partial class PublicFilesOptionsValidator
@@ -92,13 +84,6 @@ public sealed partial class PublicFilesOptionsValidator
         {
             return ValidateOptionsResult.Fail(
                 $"{PublicFilesOptions.SectionName}:ListingCacheMinutes must be 1 to 60."
-            );
-        }
-
-        if (string.IsNullOrWhiteSpace(options.SiteFilesDirectory))
-        {
-            return ValidateOptionsResult.Fail(
-                $"{PublicFilesOptions.SectionName}:SiteFilesDirectory must not be empty."
             );
         }
 

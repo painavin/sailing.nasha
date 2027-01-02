@@ -9,9 +9,9 @@
  *
  * Abstract
  *
- *      The local SQLite file behind SqliteLogbookDocuments and SqliteAuditLog:
- *      Local only, so NashaWeb and NashaApp can share data that survives a
- *      restart. One short-lived connection per operation (no pool, so the file
+ *      The local SQLite file behind the Local stores (documents, audit log,
+ *      GPS fixes, secrets and files): Local only, so NashaWeb and NashaApp can
+ *      share data that survives a restart. One short-lived connection per operation (no pool, so the file
  *      can be deleted any time); WAL and a busy timeout let two processes use
  *      it at once.
  *
@@ -84,6 +84,23 @@ internal sealed class SqliteDatabase
             value      TEXT NOT NULL,
             updated_at TEXT NOT NULL
         ) WITHOUT ROWID;
+        CREATE TABLE IF NOT EXISTS blobs (
+            container    TEXT NOT NULL,
+            name         TEXT NOT NULL,
+            content_type TEXT NULL,
+            metadata     TEXT NOT NULL,
+            size         INTEGER NOT NULL,
+            upload_id    TEXT NOT NULL,
+            updated_at   INTEGER NOT NULL,
+            PRIMARY KEY (container, name)
+        ) WITHOUT ROWID;
+        CREATE TABLE IF NOT EXISTS blob_chunks (
+            upload_id TEXT NOT NULL,
+            seq       INTEGER NOT NULL,
+            data      BLOB NOT NULL,
+            staged_at INTEGER NOT NULL,
+            PRIMARY KEY (upload_id, seq)
+        );
         """;
 
     private readonly string _connectionString;

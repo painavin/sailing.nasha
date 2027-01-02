@@ -97,8 +97,8 @@ public static class LocalMediaEndpoints
                         .CacheControl;
                     http.Response.Headers.ContentDisposition =
                         MediaFiles.ContentDisposition(result.Value.FileName);
-                    return Results.Bytes(
-                        result.Value.Bytes,
+                    return Results.Stream(
+                        result.Value.Content,
                         result.Value.ContentType
                     );
                 }

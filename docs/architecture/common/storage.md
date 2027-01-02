@@ -1,7 +1,7 @@
 # Storage: Cosmos DB and Blob Storage
 
 > Feature: [Hosting and cost](../../features.md#hosting-and-cost), [Audit log](../../features.md#audit-log), [Photos and PDF attachments](../../features.md#photos-and-pdf-attachments), [Basemap and place names](../../features.md#basemap-and-place-names), [GPS fix intake](../../features.md#gps-fix-intake).
-> Last updated: 2026-12-31 (the Cosmos `audit` container: a searchable copy of the audit blobs; the CORS note names `primaryDomainLive`; earlier: 2026-12-30 (the CORS origins list `svnasha.com` first; the blob container list follows Bicep: no `documents` container, no document metadata; earlier: 2026-12-21 (float plans are gone from the alarms container; the ship's log is gone from the container list; earlier: 2026-12-16, media stores now in Common/Media; moved here from the architecture overview: the Cosmos containers and the Blob containers).
+> Last updated: 2027-01-02 (Local files are rows of the SQLite file; earlier: the Cosmos `audit` container: a searchable copy of the audit blobs; the CORS note names `primaryDomainLive`; earlier: 2026-12-30 (the CORS origins list `svnasha.com` first; the blob container list follows Bicep: no `documents` container, no document metadata; earlier: 2026-12-21 (float plans are gone from the alarms container; the ship's log is gone from the container list; earlier: 2026-12-16, media stores now in Common/Media; moved here from the architecture overview: the Cosmos containers and the Blob containers).
 > The data model: what is stored where, how the stores are reached and which values are owned here. The overview is in [architecture](../architecture.md); the roles that guard the data are in [security](security.md).
 
 ## 1. Cosmos DB (`svnasha-cosmos`, database `nasha`, 1000 RU/s shared, free tier)
@@ -87,6 +87,7 @@ Containers group records **by owner on a sale**: boat records go with the boat, 
   - The SQLite services are registered only on the Local path of `NashaStorageServices`.
   - `SqliteLogbookDocuments` implements the same `ILogbookDocuments` seam as `CosmosLogbookContainer`, so `CosmosLogbookStore` and `CosmosPeopleStore` run unchanged (documents are rows keyed by vessel and id, with a random quoted-GUID ETag).
   - `SqliteAuditLog` keeps the audit entries in a table of the same file (same `AuditLimits` and one `entryId` per entry, no immutability), with indexes for the search ([audit search §2](audit-search.md#2-the-read-side)).
+  - **Local files are in the database too** ([Local files in the database](#local-files-in-the-database)): photos, PDFs, raw payloads and the site's public files are rows, so no folder sits beside `nasha.db`.
   - It doesn't model RU charges, throttling, indexing policy or Cosmos's ETag format ([dev-setup §3](../../guides/dev-setup.md#local-data-in-sqlite)).
 - **Telemetry volume** must fit the free tier alongside everything else: `telemetry` indexes only `/time` and `/source` and the container shares the database's 1000 RU/s ([position-data.md](../tracking/position-data.md)).
   The check-in interval and the recorded paths are set after **trial 4**.
@@ -104,6 +105,16 @@ Containers group records **by owner on a sale**: boat records go with the boat, 
 | `raw` | raw position payloads: the KML, check-in body or poll response that GPS fixes came from, gzip, one blob per content hash named `raw/{source}/{yyyy}/{MM}/{hash}.{ext}.gz`, written once and never overwritten. **No immutability policy yet** (retention is open, [position data §10](../tracking/position-data.md#10-planned-not-built)). Declared in `Infra/modules/storage.bicep`; it exists in Azure once the infrastructure deploy in [the deploy runbook](../../guides/deploy.md) has run | Private; written and read only through `IRawPayloadStore` ([position-data §9](../tracking/position-data.md)) by `svnasha-fn` and the Owner's CLI |
 | `exports` | export packages and backups (planned: the container is not created; the export writes to a folder today) | Owner only |
 | `audit` | the audit log: one append blob per vessel and UTC day (`nasha/2026/12/08.jsonl`, `sim/...`), one JSON line per entry, under a **time-based immutability policy with protected append writes**, so entries can be added but never changed or deleted, even by `svnasha-fn` | written by `svnasha-fn` through `IAuditLog` (`Libs/NashaLib/Common/Audit/Blob/BlobAuditLog.cs`); read by the Owner, and searched through a copy of each entry in the Cosmos `audit` container ([audit search](audit-search.md)) |
+
+### Local files in the database
+
+**Navin's rule (2027-01-02): in Local, all data and files live in the one SQLite file, never in folders beside it.** There is no migration of the old folders (and their settings are gone): pre-production, the data is made again by importing an archive.
+
+- **Schema** (`SqliteDatabase.Schema`): `blobs` (`container`, `name`, `content_type`, `metadata` JSON, `size`, `upload_id`, `updated_at` epoch ms; primary key `(container, name)`, a `WITHOUT ROWID` table, so a prefix listing or delete is a range on the key) and `blob_chunks` (`upload_id`, `seq`, `data`, `staged_at`; primary key `(upload_id, seq)`). The containers are the Blob ones: `media`, `raw`, `site`.
+- **Chunked** (`SqliteBlobs`, 512 KiB a chunk): a write stages its chunks under a fresh `upload_id`, each its own short commit, then ONE `BEGIN IMMEDIATE` transaction points the `blobs` row at them and the old chunks are deleted after. A half-written or failed upload is never visible (no `blobs` row points at its chunks), the old bytes survive, and other requests are never held for the whole upload. Chunks left by a crash are swept by the next delete after an hour. A read is a seekable stream on its own read snapshot, one chunk in memory at a time, so a file is never whole in memory and an overwrite mid-read doesn't change what is being read.
+- **WAL** is on (set when the schema is first made), plus a 30 second busy timeout, so readers never block the writer and two processes can use the file.
+- **Who uses it:** `SqliteMediaStore` (`media`, behind `IMediaStore` and the signed `/api/local-media` links, which are unchanged), `SqliteRawPayloadStore` (`raw`, created only when absent), `SqliteSiteFiles` (`site`, behind `/site-files`) and `SqliteExportBlobs` (export and import, so a restore into Local writes rows). With the Memory provider, media and raw are in memory and there are no site files.
+- **Not in the database, because they are not Local site data:** the export archive folder, the settings files of `export settings`, logs, `.nasha-data/tmp`, and the downloaded map files (`.nasha-data/basemap`, `.nasha-data/geonames`), which can be fetched again at any time.
 
 ### The processing queue
 

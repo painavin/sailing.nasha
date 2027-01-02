@@ -130,8 +130,9 @@ public interface ILocalMediaEndpoint
     );
 }
 
+// Content is read once and disposed by the caller (the response does it).
 public sealed record LocalMediaFile(
-    byte[] Bytes,
+    Stream Content,
     string ContentType,
     string FileName
 )

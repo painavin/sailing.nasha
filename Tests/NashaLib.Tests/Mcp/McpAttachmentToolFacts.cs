@@ -615,7 +615,7 @@ public class McpAttachmentToolFacts
                 default
             );
             Assert.True(file.IsSuccess, file.ToString());
-            Assert.Equal(bytes, file.Value.Bytes);
+            Assert.Equal(bytes, await file.Value.BytesAsync());
         }
 
         // The call is audited by name only: the link is in no audit entry.

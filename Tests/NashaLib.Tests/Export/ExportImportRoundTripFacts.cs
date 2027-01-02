@@ -95,14 +95,6 @@ public sealed class ExportImportRoundTripFacts
                         root,
                         "db/nasha.db"
                     ),
-                    [key(nameof(StorageOptions.MediaPath))] = Path.Combine(
-                        root,
-                        "media"
-                    ),
-                    [key(nameof(StorageOptions.RawPath))] = Path.Combine(
-                        root,
-                        "raw"
-                    ),
                 }
             )
             .Build();
@@ -185,8 +177,15 @@ public sealed class ExportImportRoundTripFacts
             );
             await InsertAsync(source, ProjectDoc());
             await InsertAsync(source, PersonDoc());
-            Directory.CreateDirectory(Path.Combine(root, "a/media/nasha/n"));
-            File.WriteAllBytes(Path.Combine(root, "a/media/nasha/n/f"), [7, 7]);
+            await source
+                .GetRequiredService<SqliteBlobs>()
+                .WriteAsync(
+                    "media",
+                    "nasha/n/f",
+                    new MemoryStream([7, 7]),
+                    new SqliteBlobWrite(),
+                    None
+                );
             string archive = Path.Combine(root, "archive");
 
             ExportHarness.Succeeded(
@@ -226,7 +225,11 @@ public sealed class ExportImportRoundTripFacts
             Assert.NotNull(
                 await BodyAsync(target, (string)ProjectDoc()["id"]!)
             );
-            Assert.True(File.Exists(Path.Combine(root, "b/media/nasha/n/f")));
+            Assert.NotNull(
+                await target
+                    .GetRequiredService<SqliteBlobs>()
+                    .FindAsync("media", "nasha/n/f", None)
+            );
 
             // Running it again changes nothing and still verifies.
             ExportHarness.Succeeded(

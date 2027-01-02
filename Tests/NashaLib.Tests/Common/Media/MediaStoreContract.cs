@@ -25,6 +25,7 @@ using System.IO;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Web;
+using Microsoft.Data.Sqlite;
 using NashaLib.Common;
 using NashaLib.Content;
 using NashaLib.Logbook;
@@ -176,7 +177,7 @@ public abstract class MediaStoreContract
 
         Assert.Equal("r", QueryOf(grant.Url)("sp"));
         Assert.Equal(Start.AddMinutes(Options.ReadUrlMinutes), grant.ExpiresAt);
-        Assert.Equal([1, 2, 3], file.Value.Bytes);
+        Assert.Equal([1, 2, 3], await file.Value.BytesAsync());
         Assert.Equal("image/jpeg", file.Value.ContentType);
         Assert.Equal("winch & more.jpg", file.Value.FileName);
     }
@@ -623,67 +624,382 @@ public sealed class InMemoryMediaStoreFacts : MediaStoreContract
         );
 }
 
-public sealed class LocalMediaStoreFacts : MediaStoreContract, IDisposable
+public sealed class SqliteMediaStoreFacts : MediaStoreContract, IDisposable
 {
-    private readonly string _root = Path.Combine(
-        Path.GetTempPath(),
-        "nasha-media-" + Guid.NewGuid().ToString("N")
-    );
+    private readonly TempSqliteFile _file = new();
 
     protected override LocalMediaStoreBase Create() =>
-        new LocalMediaStore(
-            _root,
+        new SqliteMediaStore(
+            new SqliteBlobs(_file.NewDatabase(), Clock),
             Clock,
             new TestOptionsMonitor<MediaOptions>(Options)
         );
 
-    [Fact]
-    public async Task FilesAreOnDiskUnderTheRootAndNothingIsLeftHalfWritten()
+    private async Task<string> UploadAsync(
+        LocalMediaStoreBase store,
+        string name,
+        Stream body
+    )
     {
-        LocalMediaStoreBase store = Create();
-        string name = NoteMedia.BlobName(
-            Vessels.Nasha,
-            LogbookIds.NewId(),
-            LogbookIds.NewId()
-        );
         MediaGrant grant = await store.GrantUploadAsync(
             name,
             CancellationToken.None
         );
-
-        await store.PutAsync(
+        Result put = await store.PutAsync(
             name,
-            key =>
-                System.Web.HttpUtility.ParseQueryString(
-                    new Uri("http://x" + grant.Url).Query
-                )[key],
-            new MemoryStream([1, 2]),
+            QueryOfUrl(grant.Url),
+            body,
+            CancellationToken.None
+        );
+        Assert.True(put.IsSuccess, put.ToString());
+        return name;
+    }
+
+    private static Func<string, string?> QueryOfUrl(string url)
+    {
+        NameValueCollection query = HttpUtility.ParseQueryString(
+            new Uri("http://localhost" + url).Query
+        );
+        return key => query[key];
+    }
+
+    private static string NewName() =>
+        NoteMedia.BlobName(
+            Vessels.Nasha,
+            LogbookIds.NewId(),
+            LogbookIds.NewId()
+        );
+
+    [Fact]
+    public async Task ABigFileRoundTripsByteForByteAndIsReadInChunks()
+    {
+        LocalMediaStoreBase store = Create();
+        byte[] big = new byte[5 * 1024 * 1024 + 123];
+        new Random(7).NextBytes(big);
+        string name = await UploadAsync(
+            store,
+            NewName(),
+            new MemoryStream(big)
+        );
+        MediaGrant read = await store.GrantReadAsync(
+            new MediaReadRequest(name, "image/jpeg", "big.jpg"),
             CancellationToken.None
         );
 
-        Assert.Equal(
-            [1, 2],
-            await File.ReadAllBytesAsync(
-                Path.Combine(
-                    _root,
-                    name.Replace('/', Path.DirectorySeparatorChar)
-                )
-            )
+        Result<LocalMediaFile> file = await store.GetAsync(
+            name,
+            QueryOfUrl(read.Url),
+            CancellationToken.None
         );
-        Assert.Empty(
-            System.IO.Directory.GetFiles(
-                _root,
-                "*.tmp",
-                SearchOption.AllDirectories
-            )
+
+        Assert.Equal(big.Length, file.Value.Content.Length);
+        // A read never returns more than one chunk, so the file is never
+        // whole in memory.
+        byte[] buffer = new byte[big.Length];
+        int first = await file.Value.Content.ReadAsync(buffer);
+        Assert.Equal(SqliteBlobs.ChunkBytes, first);
+        await file.Value.Content.ReadExactlyAsync(
+            buffer.AsMemory(first, buffer.Length - first)
+        );
+        Assert.True(buffer.AsSpan().SequenceEqual(big));
+        await file.Value.Content.DisposeAsync();
+        Assert.Equal(
+            [big[0], big[1], big[2]],
+            await store.ReadHeadAsync(name, 3, CancellationToken.None)
+        );
+        Assert.Equal(
+            big.Length,
+            (await store.GetInfoAsync(name, CancellationToken.None))!.SizeBytes
         );
     }
 
-    public void Dispose()
+    [Fact]
+    public async Task ASeekReadsTheBytesFromThere()
     {
-        if (System.IO.Directory.Exists(_root))
+        LocalMediaStoreBase store = Create();
+        byte[] data = new byte[SqliteBlobs.ChunkBytes * 2 + 10];
+        new Random(3).NextBytes(data);
+        string name = await UploadAsync(
+            store,
+            NewName(),
+            new MemoryStream(data)
+        );
+        MediaGrant read = await store.GrantReadAsync(
+            new MediaReadRequest(name, "image/jpeg", "a.jpg"),
+            CancellationToken.None
+        );
+        Result<LocalMediaFile> file = await store.GetAsync(
+            name,
+            QueryOfUrl(read.Url),
+            CancellationToken.None
+        );
+
+        await using Stream content = file.Value.Content;
+        content.Seek(SqliteBlobs.ChunkBytes + 5, SeekOrigin.Begin);
+        byte[] got = new byte[8];
+        await content.ReadExactlyAsync(got);
+
+        Assert.Equal(
+            data[(SqliteBlobs.ChunkBytes + 5)..(SqliteBlobs.ChunkBytes + 13)],
+            got
+        );
+    }
+
+    [Fact]
+    public async Task AFailedOverwriteLeavesTheOldBytes()
+    {
+        LocalMediaStoreBase store = Create();
+        string name = await UploadAsync(
+            store,
+            NewName(),
+            new MemoryStream([1, 2, 3])
+        );
+        MediaGrant upload = await store.GrantUploadAsync(
+            name,
+            CancellationToken.None
+        );
+
+        await Assert.ThrowsAsync<IOException>(() =>
+            store.PutAsync(
+                name,
+                QueryOfUrl(upload.Url),
+                new BrokenAfterStream(SqliteBlobs.ChunkBytes + 10),
+                CancellationToken.None
+            )
+        );
+
+        Assert.Equal(
+            [1, 2, 3],
+            await store.ReadHeadAsync(name, 10, CancellationToken.None)
+        );
+        using SqliteConnection connection = new(
+            new SqliteConnectionStringBuilder
+            {
+                DataSource = _file.DatabasePath,
+            }.ToString()
+        );
+        await connection.OpenAsync();
+        using SqliteCommand count = connection.CreateCommand();
+        count.CommandText = "SELECT count(*) FROM blob_chunks";
+        Assert.Equal(1L, await count.ExecuteScalarAsync());
+    }
+
+    [Fact]
+    public async Task AnOverwriteReplacesTheBytesAndLeavesNoOldChunks()
+    {
+        LocalMediaStoreBase store = Create();
+        string name = await UploadAsync(
+            store,
+            NewName(),
+            new MemoryStream(new byte[SqliteBlobs.ChunkBytes * 2])
+        );
+
+        await UploadAsync(store, name, new MemoryStream([9]));
+
+        Assert.Equal(
+            [9],
+            await store.ReadHeadAsync(name, 10, CancellationToken.None)
+        );
+        using SqliteConnection connection = new(
+            new SqliteConnectionStringBuilder
+            {
+                DataSource = _file.DatabasePath,
+            }.ToString()
+        );
+        await connection.OpenAsync();
+        using SqliteCommand count = connection.CreateCommand();
+        count.CommandText = "SELECT count(*) FROM blob_chunks";
+        Assert.Equal(1L, await count.ExecuteScalarAsync());
+    }
+
+    [Fact]
+    public async Task TwoConcurrentWritesOfDifferentBlobsBothLand()
+    {
+        LocalMediaStoreBase store = Create();
+        string first = NewName();
+        string second = NewName();
+        byte[] a = new byte[SqliteBlobs.ChunkBytes * 3];
+        byte[] b = new byte[SqliteBlobs.ChunkBytes * 3];
+        Array.Fill(a, (byte)1);
+        Array.Fill(b, (byte)2);
+
+        await Task.WhenAll(
+            UploadAsync(store, first, new MemoryStream(a)),
+            UploadAsync(store, second, new MemoryStream(b))
+        );
+
+        Assert.Equal(
+            a.Length,
+            (await store.GetInfoAsync(first, CancellationToken.None))!.SizeBytes
+        );
+        Assert.Equal(
+            [2],
+            await store.ReadHeadAsync(second, 1, CancellationToken.None)
+        );
+        Assert.Equal(
+            [1],
+            await store.ReadHeadAsync(first, 1, CancellationToken.None)
+        );
+    }
+
+    [Fact]
+    public async Task PrefixListAndPrefixDeleteTouchOnlyTheirOwnNote()
+    {
+        LocalMediaStoreBase store = Create();
+        string noteA = LogbookIds.NewId();
+        string noteB = LogbookIds.NewId();
+        string a1 = await UploadAsync(
+            store,
+            NoteMedia.BlobName(Vessels.Nasha, noteA, LogbookIds.NewId()),
+            new MemoryStream([1])
+        );
+        await UploadAsync(
+            store,
+            NoteMedia.BlobName(Vessels.Nasha, noteA, LogbookIds.NewId()),
+            new MemoryStream([2, 2])
+        );
+        string b1 = await UploadAsync(
+            store,
+            NoteMedia.BlobName(Vessels.Nasha, noteB, LogbookIds.NewId()),
+            new MemoryStream([3])
+        );
+        string prefix = $"{Vessels.Nasha}/{noteA}/";
+
+        List<MediaBlobEntry> listed = [];
+        await foreach (
+            MediaBlobEntry entry in store.ListAsync(
+                prefix,
+                CancellationToken.None
+            )
+        )
         {
-            System.IO.Directory.Delete(_root, recursive: true);
+            listed.Add(entry);
         }
+
+        Assert.Equal(2, listed.Count);
+        Assert.All(listed, entry => Assert.StartsWith(prefix, entry.Name));
+        Assert.Contains(listed, entry =>
+            entry.Name == a1 && entry.SizeBytes == 1
+        );
+
+        await store.DeletePrefixAsync(prefix, CancellationToken.None);
+
+        Assert.Null(await store.GetInfoAsync(a1, CancellationToken.None));
+        Assert.NotNull(await store.GetInfoAsync(b1, CancellationToken.None));
+    }
+
+    [Fact]
+    public async Task ABodyOverTheLimitIsRefusedAndLeavesNoChunks()
+    {
+        LocalMediaStoreBase store = Create();
+        string name = NewName();
+        MediaGrant upload = await store.GrantUploadAsync(
+            name,
+            CancellationToken.None
+        );
+
+        Result result = await store.PutAsync(
+            name,
+            QueryOfUrl(upload.Url),
+            new ZeroStream(MediaLimits.MaxAttachmentBytes + 1),
+            CancellationToken.None
+        );
+
+        Assert.Equal(ErrorKind.Validation, result.Error?.Kind);
+        Assert.Null(await store.GetInfoAsync(name, CancellationToken.None));
+    }
+
+    public void Dispose() => _file.Dispose();
+
+    private sealed class BrokenAfterStream(long bytes) : Stream
+    {
+        private long _sent;
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => throw new NotSupportedException();
+
+        public override long Position
+        {
+            get => throw new NotSupportedException();
+            set => throw new NotSupportedException();
+        }
+
+        public override ValueTask<int> ReadAsync(
+            Memory<byte> buffer,
+            CancellationToken cancellationToken = default
+        )
+        {
+            if (_sent >= bytes)
+            {
+                throw new IOException("The connection dropped.");
+            }
+
+            int count = (int)Math.Min(buffer.Length, bytes - _sent);
+            _sent += count;
+            return ValueTask.FromResult(count);
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) =>
+            throw new NotSupportedException();
+
+        public override void Flush() { }
+
+        public override long Seek(long offset, SeekOrigin origin) =>
+            throw new NotSupportedException();
+
+        public override void SetLength(long value) =>
+            throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) =>
+            throw new NotSupportedException();
+    }
+
+    private sealed class ZeroStream(long length) : Stream
+    {
+        private long _sent;
+
+        public override bool CanRead => true;
+
+        public override bool CanSeek => false;
+
+        public override bool CanWrite => false;
+
+        public override long Length => length;
+
+        public override long Position
+        {
+            get => _sent;
+            set => throw new NotSupportedException();
+        }
+
+        public override ValueTask<int> ReadAsync(
+            Memory<byte> buffer,
+            CancellationToken cancellationToken = default
+        )
+        {
+            int count = (int)Math.Min(buffer.Length, length - _sent);
+            buffer.Span[..count].Clear();
+            _sent += count;
+            return ValueTask.FromResult(count);
+        }
+
+        public override int Read(byte[] buffer, int offset, int count) =>
+            throw new NotSupportedException();
+
+        public override void Flush() { }
+
+        public override long Seek(long offset, SeekOrigin origin) =>
+            throw new NotSupportedException();
+
+        public override void SetLength(long value) =>
+            throw new NotSupportedException();
+
+        public override void Write(byte[] buffer, int offset, int count) =>
+            throw new NotSupportedException();
     }
 }

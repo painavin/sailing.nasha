@@ -99,7 +99,7 @@ public class InventoryMediaApiFacts
             M.QueryOf(read.Value.Url),
             M.None
         );
-        Assert.Equal(1000, file.Value.Bytes.Length);
+        Assert.Equal(1000, (await file.Value.BytesAsync()).Length);
         Assert.Equal("image/jpeg", file.Value.ContentType);
         Assert.Equal("drill.jpg", file.Value.FileName);
 

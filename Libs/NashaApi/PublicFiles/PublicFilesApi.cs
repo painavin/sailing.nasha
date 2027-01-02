@@ -90,7 +90,11 @@ public sealed partial class PublicFilesApi(
 
         if (nasha.Value.Environment == NashaEnvironment.Local)
         {
-            return local.Answer(token.ContainerName, folder.Value);
+            return await local.AnswerAsync(
+                token.ContainerName,
+                folder.Value,
+                cancellationToken
+            );
         }
 
         DateTimeOffset now = timeProvider.GetUtcNow();

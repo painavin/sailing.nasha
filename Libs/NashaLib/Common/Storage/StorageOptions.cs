@@ -72,10 +72,6 @@ public sealed class StorageOptions
     // Raw payloads of position data, private and content-addressed.
     public const string RawContainer = "raw";
 
-    public const string DefaultRawPath = LocalDbFolder + "/raw";
-
-    public const string DefaultMediaPath = LocalDbFolder + "/media";
-
     // Defaults and the Sqlite rule: storage section 1.
     public const string DefaultSqlitePath = LocalDbFolder + "/nasha.db";
 
@@ -90,14 +86,6 @@ public sealed class StorageOptions
     // Relative paths are under the repo root, so NashaWeb and NashaApp open the
     // same file from any folder.
     public string SqlitePath { get; set; } = DefaultSqlitePath;
-
-    // Local with Sqlite: where the media files go; relative paths are under the
-    // repo root like SqlitePath.
-    public string MediaPath { get; set; } = DefaultMediaPath;
-
-    // Local with Sqlite: where raw payloads go; relative paths are under the
-    // repo root.
-    public string RawPath { get; set; } = DefaultRawPath;
 
     // For example https://svnasha-cosmos.documents.azure.com:443/
     public Uri? CosmosEndpoint { get; set; }
@@ -207,26 +195,6 @@ public sealed class StorageOptionsValidator : IValidateOptions<StorageOptions>
             {
                 failures.Add(
                     $"{StorageOptions.SectionName}:{nameof(StorageOptions.SqlitePath)} must name the database file."
-                );
-            }
-
-            if (
-                provider == StorageProvider.Sqlite
-                && string.IsNullOrWhiteSpace(options.MediaPath)
-            )
-            {
-                failures.Add(
-                    $"{StorageOptions.SectionName}:{nameof(StorageOptions.MediaPath)} must name the media folder."
-                );
-            }
-
-            if (
-                provider == StorageProvider.Sqlite
-                && string.IsNullOrWhiteSpace(options.RawPath)
-            )
-            {
-                failures.Add(
-                    $"{StorageOptions.SectionName}:{nameof(StorageOptions.RawPath)} must name the raw payload folder."
                 );
             }
 

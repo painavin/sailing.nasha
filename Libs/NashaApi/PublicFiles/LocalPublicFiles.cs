@@ -10,8 +10,8 @@
  * Abstract
  *
  *      The Local answer: same-origin base URLs, an empty token, no Azure
- *      client. The basemap files and the site files are served by NashaWeb from
- *      the local folders.
+ *      client. The basemap files are served by NashaWeb from the local folders,
+ *      the site files from the database.
  *
  * Author
  *
@@ -21,8 +21,10 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
 using Microsoft.Extensions.Options;
+using NashaLib.Common;
 using NashaLib.Mapping.Basemap;
 using NashaLib.Mapping.GeoNames;
 
@@ -32,7 +34,8 @@ public sealed class LocalPublicFiles(
     IOptionsMonitor<PublicFilesOptions> options,
     IOptions<PlacesOptions> places,
     IOptions<BasemapOptions> basemapFiles,
-    TimeProvider timeProvider
+    TimeProvider timeProvider,
+    ILocalSiteFiles? siteFiles = null
 )
 {
     // Where the local host serves the same files (BasemapFiles.Prefix), with no
@@ -53,7 +56,11 @@ public sealed class LocalPublicFiles(
     // exists.
     public const string SeamapFile = "seamap.pmtiles";
 
-    public PublicFilesTokenResponse Answer(string container, string folder)
+    public async Task<PublicFilesTokenResponse> AnswerAsync(
+        string container,
+        string folder,
+        CancellationToken cancellationToken
+    )
     {
         PublicContainerOptions settings = options.CurrentValue.Containers[
             container
@@ -89,42 +96,20 @@ public sealed class LocalPublicFiles(
             SiteBaseUrl,
             string.Empty,
             expiresAt,
-            SiteNames(folder),
+            await SiteNamesAsync(folder, cancellationToken),
             new Dictionary<string, string>()
         );
     }
 
-    // The direct children of the folder on disk, by name; none when the folder
-    // is not there.
-    private IReadOnlyList<string> SiteNames(string folder)
-    {
-        string? directory = SiteFolderPath(folder);
-        return directory is null || !Directory.Exists(directory)
+    // The direct children of the folder in the database, by name; none when
+    // the folder is not there or the folder rule is broken.
+    private async Task<IReadOnlyList<string>> SiteNamesAsync(
+        string folder,
+        CancellationToken cancellationToken
+    ) =>
+        siteFiles is null
+        || folder.Length == 0
+        || !PublicFilesApi.IsValidFolder(folder)
             ? []
-            :
-            [
-                .. Directory
-                    .EnumerateFiles(directory)
-                    .Select(Path.GetFileName)
-                    .OfType<string>()
-                    .Order(StringComparer.Ordinal),
-            ];
-    }
-
-    // The folder under the site files root; null for no folder, one that breaks
-    // the folder rule or one that escapes the root.
-    public string? SiteFolderPath(string folder)
-    {
-        if (folder.Length == 0 || !PublicFilesApi.IsValidFolder(folder))
-        {
-            return null;
-        }
-
-        string root =
-            options.CurrentValue.ResolvedSiteFilesDirectory.TrimEnd(
-                Path.DirectorySeparatorChar
-            ) + Path.DirectorySeparatorChar;
-        string path = Path.GetFullPath(Path.Combine(root, folder));
-        return path.StartsWith(root, StringComparison.Ordinal) ? path : null;
-    }
+            : await siteFiles.ListAsync(folder, cancellationToken);
 }

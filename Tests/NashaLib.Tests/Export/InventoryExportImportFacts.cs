@@ -63,14 +63,6 @@ public sealed class InventoryExportImportFacts
                         root,
                         "db/nasha.db"
                     ),
-                    [key(nameof(StorageOptions.MediaPath))] = Path.Combine(
-                        root,
-                        "media"
-                    ),
-                    [key(nameof(StorageOptions.RawPath))] = Path.Combine(
-                        root,
-                        "raw"
-                    ),
                 }
             )
             .Build();

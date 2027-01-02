@@ -1,7 +1,7 @@
 # Public files: one token route for every public container
 
 > Feature: [Public files](../../features.md#public-files).
-> Last updated: 2026-12-30 (status: built; earlier: 2026-12-20 (the carousel has no arrows, by decision; earlier: 2026-12-17; section 4 chart: Local answers before the rate limit). Reviewed by Navin and built (`Libs/NashaApi/PublicFiles/PublicFilesContracts.cs` is the shared contract); the token route and the Our story carousel are live.
+> Last updated: 2027-01-02 (Local site files are in the SQLite file; earlier: status: built; earlier: 2026-12-20 (the carousel has no arrows, by decision; earlier: 2026-12-17; section 4 chart: Local answers before the rate limit). Reviewed by Navin and built (`Libs/NashaApi/PublicFiles/PublicFilesContracts.cs` is the shared contract); the token route and the Our story carousel are live.
 
 ## 1. The design in short
 
@@ -75,7 +75,7 @@ flowchart TD
 
 - **`PublicFilesApi`** (the route) and **`ContainerReadToken`** (signing, key cache, renewal gate, listing cache) are new, in `Libs/NashaApi/PublicFiles/`.
 - **A profile** is a small class registered for a container name (`IPublicContainerProfile`): it answers `selected` (and may refuse with a 404). **`BasemapProfile`** holds what `BasemapApi` did: read the Owner's chosen dated tiles, GeoNames and Seamap files from the settings, check each is listed in the container, and answer `{ tiles, geoNames, seamap }`; with no chosen tiles file the answer is a 404, as today. **`SiteProfile`** has no choices.
-- **Local (NashaWeb):** the answer carries a same-origin `baseUrl` and an empty token. The `basemap` container keeps serving `/basemap` from the local map files; `site` serves `/site-files` from `.nasha-data/site-files/` (empty in a new checkout), with each folder's names listed from the disk.
+- **Local (NashaWeb):** the answer carries a same-origin `baseUrl` and an empty token. The `basemap` container keeps serving `/basemap` from the local map files; `site` serves `/site-files` from the `site` blobs of the local SQLite file (empty in a new database; `import` fills it), with each folder's names listed from there.
 
 ## 5. How a page uses it
 

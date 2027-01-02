@@ -20,6 +20,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
 using System.Threading;
@@ -109,23 +110,39 @@ public sealed class InMemoryMediaStore : LocalMediaStoreBase
         await Task.CompletedTask;
     }
 
-    protected override Task StoreAsync(
+    protected override async Task<bool> StoreAsync(
         string blobName,
-        byte[] bytes,
+        Stream body,
+        long maxBytes,
         CancellationToken cancellationToken
     )
     {
-        _blobs[blobName] = bytes;
+        using MemoryStream buffer = new();
+        byte[] chunk = new byte[64 * 1024];
+        int read;
+        while ((read = await body.ReadAsync(chunk, cancellationToken)) > 0)
+        {
+            if (buffer.Length + read > maxBytes)
+            {
+                return false;
+            }
+
+            buffer.Write(chunk, 0, read);
+        }
+
+        _blobs[blobName] = buffer.ToArray();
         _created[blobName] = _clock.GetUtcNow();
-        return Task.CompletedTask;
+        return true;
     }
 
-    protected override Task<byte[]?> LoadAsync(
+    protected override Task<Stream?> OpenAsync(
         string blobName,
         CancellationToken cancellationToken
     ) =>
-        Task.FromResult(
-            _blobs.TryGetValue(blobName, out byte[]? bytes) ? bytes : null
+        Task.FromResult<Stream?>(
+            _blobs.TryGetValue(blobName, out byte[]? bytes)
+                ? new MemoryStream(bytes, writable: false)
+                : null
         );
 
     protected override Task<bool> RemoveAsync(

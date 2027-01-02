@@ -1,7 +1,7 @@
 # Public files: the server side
 
 > Feature: [Public files](../../features.md#public-files). The design: [public files](public-files.md) (not repeated here).
-> Last updated: 2026-12-30 (status: built; earlier: 2026-12-16. Built; written before the code.
+> Last updated: 2027-01-02 (Local site files are in the SQLite file; earlier: status: built; earlier: 2026-12-16. Built; written before the code.
 
 This document says how the server stream builds what [public-files.md](public-files.md) decided: the shared service, the route, the profiles, the removal of `BasemapApi`, the settings, the Local answers and Bicep. Contract file (not changed): `Libs/NashaApi/PublicFiles/PublicFilesContracts.cs`.
 
@@ -81,10 +81,10 @@ The `DatedFileChoiceSource` registrations in `NashaApiServices.cs` keep their co
 | Container | `baseUrl` | `selected` | `files` |
 |---|---|---|---|
 | `basemap` | `/basemap` | `tiles` = `tiles.pmtiles`; `geoNames` = `geonames.pmtiles` and `seamap` = `seamap.pmtiles` only when those local files exist (what `BasemapApi` answered) | `[]` |
-| `site` | `/site-files` | none | the direct children of the folder on disk, sorted by name |
+| `site` | `/site-files` | none | the direct children of the folder in the database's `site` blobs, sorted by name |
 
 - `/basemap/**` stays as it is in `BasemapEndpoints.cs` (edited only to take the three file-name constants from `LocalPublicFiles` instead of `BasemapApi`).
-- **`/site-files/{folder}/{file}`** (`SiteFilesEndpoints.cs`, `ExcludeFromDescription`, Local only) serves `.nasha-data/site-files/` (`NashaDataFolder.SiteFilesRelative`, one new constant, resolved like the basemap folder). The path is checked with the same full-path-under-the-root test `BasemapFiles` uses and the same folder rule; only the allowed extensions (`.jpg .jpeg .png .webp .pdf`) are served. An empty folder gives `files: []`, so the page keeps its built-in photo.
+- **`/site-files/{folder}/{file}`** (`SiteFilesEndpoints.cs`, `ExcludeFromDescription`, Local only) serves the `site` container of the SQLite blobs table (`ILocalSiteFiles`, `SqliteSiteFiles`, names `<folder>/<file>`; filled by `import`, empty in a new database; with the Memory provider there are none). The folder gets the same rule as the token route and the file is opened by exact name, so nothing can leave the container; the stream is seekable, so ranges work; only the allowed extensions (`.jpg .jpeg .png .webp .pdf`) are served. An empty folder gives `files: []`, so the page keeps its built-in photo.
 
 ## 6. Settings catalog
 

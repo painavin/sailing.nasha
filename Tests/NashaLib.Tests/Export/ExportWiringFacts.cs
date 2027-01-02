@@ -156,14 +156,6 @@ public sealed class ExportWiringFacts
                         root,
                         "db/nasha.db"
                     ),
-                    [key(nameof(StorageOptions.MediaPath))] = Path.Combine(
-                        root,
-                        "media"
-                    ),
-                    [key(nameof(StorageOptions.RawPath))] = Path.Combine(
-                        root,
-                        "raw"
-                    ),
                 }
             );
             SqliteDatabase database =
@@ -178,12 +170,20 @@ public sealed class ExportWiringFacts
                 await command.ExecuteNonQueryAsync(None);
             }
 
-            Directory.CreateDirectory(Path.Combine(root, "media/nasha/n"));
-            File.WriteAllBytes(Path.Combine(root, "media/nasha/n/f"), [7, 7]);
-            Directory.CreateDirectory(Path.Combine(root, "raw/kml/2026/12"));
-            File.WriteAllBytes(
-                Path.Combine(root, "raw/kml/2026/12/a.kml.gz"),
-                [8]
+            SqliteBlobs blobs = services.GetRequiredService<SqliteBlobs>();
+            await blobs.WriteAsync(
+                "media",
+                "nasha/n/f",
+                new MemoryStream([7, 7]),
+                new SqliteBlobWrite(),
+                None
+            );
+            await blobs.WriteAsync(
+                "raw",
+                "raw/kml/2026/12/a.kml.gz",
+                new MemoryStream([8]),
+                new SqliteBlobWrite(),
+                None
             );
             ExportCommand command2 =
                 services.GetRequiredService<ExportCommand>();
@@ -217,7 +217,6 @@ public sealed class ExportWiringFacts
                     None
                 )
             ).Value;
-            // The site files come from the real .nasha-data folder.
             IReadOnlyList<FilesIndexEntry> index = (
                 await ImportArchive.ReadFilesIndexAsync(
                     Path.Combine(root, "out-f"),
@@ -225,7 +224,7 @@ public sealed class ExportWiringFacts
                     None
                 )
             ).Value;
-            Assert.Equal(2, index.Count(entry => entry.Container != "site"));
+            Assert.Equal(2, index.Count);
             Assert.True(
                 File.Exists(
                     Path.Combine(

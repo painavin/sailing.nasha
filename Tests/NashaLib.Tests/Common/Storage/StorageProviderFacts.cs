@@ -154,7 +154,7 @@ public sealed class StorageProviderFacts : IDisposable
             services.GetRequiredService<ILogbookStore>()
         );
         Assert.IsType<SqliteAuditLog>(services.GetRequiredService<IAuditLog>());
-        Assert.IsType<LocalRawPayloadStore>(
+        Assert.IsType<SqliteRawPayloadStore>(
             services.GetRequiredService<IRawPayloadStore>()
         );
         Assert.IsType<CosmosPeopleStore>(

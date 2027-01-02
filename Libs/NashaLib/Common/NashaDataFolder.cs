@@ -28,12 +28,10 @@ public static class NashaDataFolder
 {
     public const string Name = ".nasha-data";
 
-    // The local database, raw payloads and media live here.
+    // The local database (data and files) lives here.
     public const string LocalDbName = "localdb";
 
     public const string BasemapRelative = Name + "/basemap";
-
-    public const string SiteFilesRelative = Name + "/site-files";
 
     // The files of `export settings` and `import settings` (settings-<env>.json).
     public const string SettingsFolderName = "settings";

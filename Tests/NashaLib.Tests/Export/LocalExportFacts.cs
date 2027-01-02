@@ -199,89 +199,72 @@ public sealed class LocalExportFacts
     }
 
     [Fact]
-    public async Task LocalBlobsKeepContentTypeMetadataAndTheRawPrefix()
+    public async Task LocalBlobsKeepContentTypeMetadataAndAreTheStoresRows()
     {
-        string root = Path.Combine(
-            Path.GetTempPath(),
-            $"nasha-blobs-{Guid.NewGuid():N}"
+        using TempSqliteFile file = new();
+        SqliteBlobs rows = new(file.NewDatabase(), TimeProvider.System);
+        SqliteExportBlobs blobs = new(
+            rows,
+            new HashSet<string> { "media", "raw" }
         );
-        try
+        await blobs.UploadAsync(
+            new ExportBlob(
+                "media",
+                "nasha/n/f",
+                0,
+                "image/png",
+                new Dictionary<string, string> { ["k"] = "v" }
+            ),
+            new MemoryStream([1, 2]),
+            None
+        );
+        await blobs.UploadAsync(
+            new ExportBlob(
+                "raw",
+                "raw/kml/2026/12/a.kml.gz",
+                0,
+                null,
+                new Dictionary<string, string>()
+            ),
+            new MemoryStream([3]),
+            None
+        );
+
+        List<ExportBlob> media = [];
+        await foreach (ExportBlob blob in blobs.ListAsync("media", None))
         {
-            LocalExportBlobs blobs = new(
-                new Dictionary<string, LocalBlobRoot>
-                {
-                    ["media"] = new(Path.Combine(root, "media")),
-                    ["raw"] = new(Path.Combine(root, "raw"), "raw/"),
-                }
-            );
-            await blobs.UploadAsync(
-                new ExportBlob(
-                    "media",
-                    "nasha/n/f",
-                    0,
-                    "image/png",
-                    new Dictionary<string, string> { ["k"] = "v" }
-                ),
-                new MemoryStream([1, 2]),
-                None
-            );
-            await blobs.UploadAsync(
-                new ExportBlob(
-                    "raw",
-                    "raw/kml/2026/12/a.kml.gz",
-                    0,
-                    null,
-                    new Dictionary<string, string>()
-                ),
-                new MemoryStream([3]),
-                None
-            );
+            media.Add(blob);
+        }
 
-            List<ExportBlob> media = [];
-            await foreach (ExportBlob blob in blobs.ListAsync("media", None))
-            {
-                media.Add(blob);
-            }
-
-            ExportBlob only = Assert.Single(media);
-            Assert.Equal("nasha/n/f", only.Name);
-            Assert.Equal(2, only.Size);
-            Assert.Equal("image/png", only.ContentType);
-            Assert.Equal("v", only.Metadata["k"]);
-            Assert.True(
-                File.Exists(Path.Combine(root, "raw/kml/2026/12/a.kml.gz"))
-            );
-            ExportBlob raw = (
-                await blobs.FindAsync("raw", "raw/kml/2026/12/a.kml.gz", None)
-            )!;
-            Assert.Null(raw.ContentType);
-            Assert.Equal(
-                await blobs.HashAsync(only, None),
-                Convert.ToHexStringLower(
-                    System.Security.Cryptography.SHA256.HashData(
-                        new byte[] { 1, 2 }
-                    )
+        ExportBlob only = Assert.Single(media);
+        Assert.Equal("nasha/n/f", only.Name);
+        Assert.Equal(2, only.Size);
+        Assert.Equal("image/png", only.ContentType);
+        Assert.Equal("v", only.Metadata["k"]);
+        Assert.NotNull(
+            await rows.FindAsync("raw", "raw/kml/2026/12/a.kml.gz", None)
+        );
+        ExportBlob raw = (
+            await blobs.FindAsync("raw", "raw/kml/2026/12/a.kml.gz", None)
+        )!;
+        Assert.Null(raw.ContentType);
+        Assert.Equal(
+            await blobs.HashAsync(only, None),
+            Convert.ToHexStringLower(
+                System.Security.Cryptography.SHA256.HashData(
+                    new byte[] { 1, 2 }
                 )
-            );
-        }
-        finally
-        {
-            if (Directory.Exists(root))
-            {
-                Directory.Delete(root, recursive: true);
-            }
-        }
+            )
+        );
     }
 
     [Fact]
-    public async Task AFolderThatDoesNotExistListsNothingAndAStrayTempFileIsSkipped()
+    public async Task AnEmptyDatabaseListsNothingAndAnUnknownContainerIsRefused()
     {
-        string root = Path.Combine(
-            Path.GetTempPath(),
-            $"nasha-blobs-{Guid.NewGuid():N}"
-        );
-        LocalExportBlobs blobs = new(
-            new Dictionary<string, LocalBlobRoot> { ["media"] = new(root) }
+        using TempSqliteFile file = new();
+        SqliteExportBlobs blobs = new(
+            new SqliteBlobs(file.NewDatabase(), TimeProvider.System),
+            new HashSet<string> { "media" }
         );
         List<ExportBlob> none = [];
         await foreach (ExportBlob blob in blobs.ListAsync("media", None))
@@ -290,20 +273,9 @@ public sealed class LocalExportFacts
         }
 
         Assert.Empty(none);
-        Directory.CreateDirectory(root);
-        try
-        {
-            File.WriteAllText(Path.Combine(root, "x.tmp"), "t");
-            await foreach (ExportBlob blob in blobs.ListAsync("media", None))
-            {
-                none.Add(blob);
-            }
-
-            Assert.Empty(none);
-        }
-        finally
-        {
-            Directory.Delete(root, recursive: true);
-        }
+        Assert.Null(await blobs.FindAsync("media", "nasha/n/f", None));
+        await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            blobs.FindAsync("other", "x", None)
+        );
     }
 }

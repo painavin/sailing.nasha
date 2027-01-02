@@ -185,7 +185,7 @@ public class LogbookMediaFacts
             QueryOf(read.Value.Url),
             None
         );
-        Assert.Equal(900, file.Value.Bytes.Length);
+        Assert.Equal(900, (await file.Value.BytesAsync()).Length);
         Assert.Equal("image/jpeg", file.Value.ContentType);
         Assert.Equal("winch.jpg", file.Value.FileName);
 
