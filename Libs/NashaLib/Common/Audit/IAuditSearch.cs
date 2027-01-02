@@ -24,6 +24,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
+using System.Text.Json.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 using NashaLib.Settings;
@@ -31,7 +32,12 @@ using NashaLib.Settings;
 namespace NashaLib.Common;
 
 // One entry as stored, with the id its blob line and its index copy share.
-public sealed record AuditRecord(string EntryId, AuditEntry Entry);
+public sealed record AuditRecord(string EntryId, AuditEntry Entry)
+{
+    // Set on an entry that came in from another site's archive.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ImportMark? Imported { get; init; }
+}
 
 public sealed record AuditPage(
     IReadOnlyList<AuditRecord> Records,

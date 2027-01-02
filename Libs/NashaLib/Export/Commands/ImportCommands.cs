@@ -128,6 +128,9 @@ internal sealed class ImportCommandOptions
 
     public string? PersonMap { get; init; }
 
+    // Names the source site for the audit prefix; default <exportedFrom>-<vessel>.
+    public string? SourceName { get; init; }
+
     public bool Overwrite { get; init; }
 
     public NashaEnvironment Environment { get; init; }
