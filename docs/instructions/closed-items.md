@@ -4,6 +4,9 @@
 
 | # | Item | Closed |
 |---|---|---|
+| 235 | Fewer caches in a row on the public passages route. Closed by Navin: dropped; a hide or setting change already clears the route's memory cache, so the delay is about the 5-minute HTTP window, and removing the cache would recompute the answer on every HTTP-cache miss. | 2027-01-01 |
+| 232 | The end-of-Leg mark is not counted in a Reprocess's "Owner choices lost" confirmation, and a Leg that moves its start loses the mark silently. Closed by Navin: accepted as it is; the loss is cheap to fix by pressing "End this Leg here" again. | 2027-01-01 |
+| 241 | Tests/Scripts is grouped into four scripts with an action argument (`entra.ps1`, `email.ps1`, `prod-checks.ps1`, `basemap.ps1`) that replace eleven one-off scripts; read-only or preview by default, typed confirmations kept, an action refuses another action's parameters, `geonames-pmtiles` refuses `-WhatIf`. Reviewed; the actions were read, not run. | 2027-01-01 |
 | 265 | The connector client script was thought not to register the Claude Code callback. It registers `http://localhost/callback` and Entra accepts any port there, so nothing was missing; the doc line was wrong and is corrected. | 2027-01-01 |
 | 258 | Tools in Inventory: a kind on each item (Spare or Tool; a Tool has no minimum), one price and purchase date in the Money area with a Tools spent total, and links, photos and PDFs on every item. Built, reviewed and checked (`scripts/check.sh` passed); committed in `main`, to be pushed and deployed by Navin. Closed by Navin. | 2027-01-01 |
 | 262 | Marking a project Complete with no completed date takes the server's save time as the date (create and update, jobs included; an explicit date is kept). The two old Complete projects with no date were set to Active. Closed by Navin. | 2027-01-01 |

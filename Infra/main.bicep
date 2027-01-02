@@ -340,7 +340,7 @@ module primaryApexDomain 'modules/staticSiteApexDomain.bicep' = if (primaryDomai
   }
 }
 
-@description('Other apex TXT values this zone must keep (such as an Entra MS=ms... value), since the apex TXT is one record set. Check it first: Tests/Scripts/check-email-domains.ps1.')
+@description('Other apex TXT values this zone must keep (such as an Entra MS=ms... value), since the apex TXT is one record set. Check it first: Tests/Scripts/email.ps1 check.')
 param primaryApexOtherTxtValues array = []
 
 // The zone's single @ TXT record set: the site's token, the email domain's

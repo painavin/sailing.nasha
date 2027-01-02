@@ -18,37 +18,21 @@
 
 ## Open
 
-### 232. The Owner's end-of-Leg mark and the Reprocess loss confirmation (Claude, 2026-12-31)
-
-- The mark that ends a Leg is not counted in a Reprocess's "Owner choices lost" confirmation, and a Leg that changes its start loses the mark silently. Decide whether the confirmation should count the mark and whether a Leg that moves its start should keep or warn.
-- **Waits on:** Navin: decision.
-
 ### 234. An explicit switch for the public privacy rules, not "delay 0" (Navin, 2026-12-31)
 
 - Today a delay of 00:00 also switches off the hold-back and the zones, so one number means two things, and the rules-off mode touches `PublicPassagesBuilder.Build`, `PublicPassageSource` and `PublicPassagesApi` (`privacyRulesOff`). Replace it with a separate on/off setting for the public privacy rules (Owner only, with the confirmation the delay has today), so the delay means only a delay. The Owner's current choice (delay 0, rules off) must carry over unchanged; the setting, its confirmation and every doc line about "delay 0" change together ([gps-fix-privacy.md](../architecture/tracking/gps-fix-privacy.md) section 8 and 17).
 - **Waits on:** Navin: the go-ahead and the setting's name.
 
-### 235. Fewer caches in a row on the public passages route (Navin, 2026-12-31)
-
-- `SettingsReader.CacheLifetime`, `PublicPassagesApi.CacheLifetime` and `PublicPassagesApi.CacheControl` stack, so a setting change or a hide takes the sum of the windows to reach a visitor. Drop the middle one (the computation is the cost it would save), keep the protection the anonymous route needs, and write the resulting delay in [gps-fix-serving.md](../architecture/tracking/gps-fix-serving.md) section 11 and 15.
-- **Waits on:** Navin: the go-ahead.
-
 ### 236. One simplification helper and one rounding helper (Navin, 2026-12-31)
 
 - The same simplification tolerance loop, rounding and `ToSeconds` helper are written twice (`PublicPassagesBuilder` and `PublicPassagesApi`/`TrackingApi`: `MaxGpsFixes`, `MaxPoints`, `MaxPointsPerPassage`, `StartToleranceM`). One helper for each; the numbers themselves stay ([gps-fix-serving.md](../architecture/tracking/gps-fix-serving.md) section 15). Public output must not change (`PublicPassagesNoChangeFacts`).
-- **Waits on:** Navin: the go-ahead.
+- Navin (2027-01-01): the small version only: share `ToSeconds` (copied in `PublicPassagesBuilder.cs` and `PublicPassagesApi.cs`) and the start tolerance (declared in the builder and in `TrackingApi.cs`); the two tolerance loops stay, because their fit tests differ (whole answer under `MaxPoints`, against each zone-trimmed part under `MaxPointsPerPassage`). Public output must not change.
+- **Waits on:** agent (`agent/simplify-helpers`), then Navin: stage.
 
 ### 237. Say what `GapHours` does (Navin, 2026-12-31)
 
 - `GapHours` is used by the cleaner (a gate not compared across a gap) and by the splitter (the gap speed rule), and the settings catalog text still says a gap "ends a segment", which it never does. Fix the label and the doc lines; no behaviour changes. The generated settings reference is regenerated, not edited by hand.
 - **Waits on:** Navin: the go-ahead.
-
-### 241. Tidy Tests/Scripts: group the scripts by category and delete the ones no longer needed (Navin, 2026-12-31)
-
-- `Tests/Scripts` held 24 files, many of them finished one-offs; the 11 finished one-offs were deleted on 2026-12-31 (`trial1-get-token-and-call.sh` and `seamap-extract.ps1` stay: docs still use them). Still wanted: one script per category that takes an action argument (for example `entra.ps1 sign-in|list-domains|create-connector-client`), read-only or preview by default, typed `yes` before a change; Every doc, guide and comment that names a moved or deleted script is updated in the same change (`docs/guides/deploy.md`, `basemap-refresh.md`, `people.md`, `mcp-connector.md` and others; search for each file name first). Proposed grouping: `entra.ps1` (sign-in, list-domains, create-connector-client), `email.ps1` (check, verify), `prod-checks.ps1` (audit-counts, future-gps-fixes, verify-logbook, reprocess-stays), `basemap.ps1` (geonames-pmtiles, geonames-upload).
-- Built on `agent/scripts-tidy` (commit `f71386de`, not staged): `entra.ps1` (sign-in, list-domains, create-connector-client), `email.ps1` (check, verify), `prod-checks.ps1` (audit-counts, future-gps-fixes, verify-logbook, reprocess-stays), `basemap.ps1` (geonames-pmtiles, geonames-upload); the 11 old scripts are deleted; each body was copied unchanged; no action has been run (parsed, and usage printed for no or an unknown action only). Docs changed: `deploy.md`, `basemap-refresh.md`, `mcp-connector.md`, `position-data.md`, a comment in `scripts/nasha-prod.ps1` and one `@description` text in `Infra/main.bicep` (no resource change). `rename-local-folder.ps1` fits no group and stays.
-- Decisions for Navin: (1) `basemap.ps1 geonames-pmtiles` uploads by default with no confirmation, as the old script did: add a typed `yes`, or make skip-upload the default? (2) `reprocess-stays -Apply` asks for a typed `REPROCESS` and `geonames-upload` for the blob name, kept as before: change to `yes`? (3) `-WhatIf` now belongs to all of `basemap.ps1`.
-- **Waits on:** Navin: the three decisions; a review agent for the production-touching scripts; then stage into `main`.
 
 ### 247. A waiting delayed run makes an immediate request wait too (Claude, 2026-12-31)
 

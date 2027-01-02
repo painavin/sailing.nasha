@@ -1,6 +1,6 @@
 # Refreshing the basemap, GeoNames and Seamap files
 
-> Last updated: 2026-12-30 (the runbook user agent names `svnasha.com`; earlier: 2026-12-20, the .nasha-data paths follow its folder layout). A checklist for the recurring chore. The reasons, the URL contract and the file formats are in [basemap and places](../architecture/mapping/basemap-and-places.md); this guide has the commands and nothing else.
+> Last updated: 2027-01-01 (the Tests/Scripts helpers are grouped into four scripts with an action argument). Earlier: 2026-12-30 (the runbook user agent names `svnasha.com`; earlier: 2026-12-20, the .nasha-data paths follow its folder layout). A checklist for the recurring chore. The reasons, the URL contract and the file formats are in [basemap and places](../architecture/mapping/basemap-and-places.md); this guide has the commands and nothing else.
 
 Do it when a newer map, place-name or seamark file is wanted. All three go into the private `basemap` container of `svnashastorage`, under a **dated name**, and the Owner chooses the file in Settings. Nothing changes in Bicep.
 
@@ -80,7 +80,7 @@ The script downloads the world file, converts it to a zoom 11 PMTiles file and c
    ```
 2. Build the file without uploading it (it stops if the result is over 600 MB):
    ```powershell
-   Tests/Scripts/geonames-pmtiles.ps1 -SkipUpload
+   Tests/Scripts/basemap.ps1 geonames-pmtiles -SkipUpload
    ```
    Add `-SkipDownload` to reuse the zip already in `.nasha-data/geonames`, or `-Day yyyymmdd` to name the date. It takes about 5 to 10 minutes.
 3. Check the result:
@@ -89,11 +89,11 @@ The script downloads the world file, converts it to a zoom 11 PMTiles file and c
    - `pmtiles show .nasha-data/geonames/allCountries.pmtiles` says tile type `mvt`, min zoom 11, max zoom 11, about 507,000 tiles.
 4. Preview the upload (changes nothing; it also checks that the file has the **`region`** property and refuses it if not):
    ```powershell
-   Tests/Scripts/geonames-upload.ps1 -File .nasha-data/geonames/allCountries.pmtiles -WhatIf
+   Tests/Scripts/basemap.ps1 geonames-upload -File .nasha-data/geonames/allCountries.pmtiles -WhatIf
    ```
 5. Upload it under today's date (it asks you to type the blob name, then reads the size back):
    ```powershell
-   Tests/Scripts/geonames-upload.ps1 -File .nasha-data/geonames/allCountries.pmtiles
+   Tests/Scripts/basemap.ps1 geonames-upload -File .nasha-data/geonames/allCountries.pmtiles
    ```
    The read-back byte count must equal the local file size. Use a new dated name rather than overwriting; add `-BlobName geonames-yyyymmdd.pmtiles` to set it.
 6. Choose it and run a Reprocess (section 2, steps 1 to 4, "GeoNames file in use").

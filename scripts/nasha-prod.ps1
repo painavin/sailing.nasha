@@ -18,7 +18,7 @@ $saved = @{}
 foreach ($name in $names) { $saved[$name] = [Environment]::GetEnvironmentVariable($name) }
 try {
     # The Azure resources trust the subscription's tenant: use the default
-    # az profile, not the svnasha-tenant one (sign-in-svnasha.ps1).
+    # az profile, not the svnasha-tenant one (Tests/Scripts/entra.ps1 sign-in).
     $env:AZURE_CONFIG_DIR = $null
     $env:Nasha__Storage__CosmosEndpoint = 'https://svnasha-cosmos.documents.azure.com:443/'
     $env:Nasha__Storage__BlobEndpoint = 'https://svnashastorage.blob.core.windows.net/'
