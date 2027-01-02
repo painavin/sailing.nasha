@@ -24,6 +24,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { FailureNote } from '../logbook/project/Dialogs';
 import { Icon } from '../logbook/project/Icons';
 import { MoreControl, type MoreStatus } from '../logbook/project/MoreControl';
+import { ScrollBox } from '../logbook/project/ScrollBox';
 import { SlowNotice } from '../logbook/project/SlowNotice';
 import type { FailureView } from '../logbook/data/forms';
 import { JOBS_HREF } from '../logbook/data/kind';
@@ -186,6 +187,7 @@ export default function InventoryPage({
   const listKey = useRef('');
   const generation = useRef(0);
   const loadingMore = useRef(false);
+  const scroller = useRef<HTMLDivElement>(null);
   const focusAfter = useRef<string | null>(null);
 
   useEffect(() => {
@@ -432,29 +434,32 @@ export default function InventoryPage({
                     : `Nothing matches “${q.trim()}”.`}
                 </p>
               ) : (
-                <SpareTable
-                  rows={rows}
-                  label={shownView}
-                  sort={sort}
-                  canEdit={canEdit}
-                  timeZone={timeZone}
-                  onSort={onSort}
-                  onUse={(spare, delta) => void use(spare, { delta })}
-                  onOpen={(spare) => {
-                    setDialog({ kind: 'view', spare });
-                  }}
-                />
-              )}
-              {rows.length > 0 && data.nextCursor != null && (
-                <MoreControl
-                  loaded={rows.length}
-                  text={`${String(rows.length)} of ${String(data.total)} shown`}
-                  label={shownView}
-                  noun="items"
-                  status={more}
-                  auto
-                  onMore={loadMore}
-                />
+                <ScrollBox boxRef={scroller} label={shownView}>
+                  <SpareTable
+                    rows={rows}
+                    label={shownView}
+                    sort={sort}
+                    canEdit={canEdit}
+                    timeZone={timeZone}
+                    onSort={onSort}
+                    onUse={(spare, delta) => void use(spare, { delta })}
+                    onOpen={(spare) => {
+                      setDialog({ kind: 'view', spare });
+                    }}
+                  />
+                  {data.nextCursor != null && (
+                    <MoreControl
+                      loaded={rows.length}
+                      text={`${String(rows.length)} of ${String(data.total)} shown`}
+                      label={shownView}
+                      noun="items"
+                      status={more}
+                      auto
+                      root={scroller}
+                      onMore={loadMore}
+                    />
+                  )}
+                </ScrollBox>
               )}
             </section>
             <div className="inv-side">

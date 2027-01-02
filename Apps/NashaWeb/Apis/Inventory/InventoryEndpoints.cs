@@ -58,6 +58,10 @@ public static class InventoryEndpoints
                         string? q,
                     [FromQuery(Name = InventoryRoutes.KindParameter)]
                         string? kind,
+                    [FromQuery(Name = InventoryRoutes.CursorParameter)]
+                        string? cursor,
+                    [FromQuery(Name = InventoryRoutes.LimitParameter)]
+                        string? limit,
                     HttpContext http,
                     PrincipalReader reader,
                     InventoryApi inventoryApi,
@@ -69,9 +73,14 @@ public static class InventoryEndpoints
                         await inventoryApi.ListAsync(
                             principal,
                             vesselId,
-                            view,
-                            q,
-                            kind,
+                            new InventoryListQuery
+                            {
+                                View = view,
+                                Query = q,
+                                Kind = kind,
+                                Cursor = cursor,
+                                Limit = limit,
+                            },
                             cancellationToken
                         ),
                         principal

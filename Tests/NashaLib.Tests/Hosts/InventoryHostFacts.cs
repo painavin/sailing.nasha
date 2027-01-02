@@ -25,6 +25,7 @@ using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Text;
+using System.Text.Json;
 using System.Threading.Tasks;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Hosting;
@@ -232,6 +233,43 @@ public class InventoryHostFacts
             method == "GET" ? HttpStatusCode.OK : HttpStatusCode.NotFound,
             response.StatusCode
         );
+    }
+
+    [Fact]
+    public async Task TheListRouteHonoursTheLimitAndTheCursor()
+    {
+        await using WebApplication app = await StartAsync();
+        using HttpClient client = ClientFor(app, "owner");
+        foreach (string name in new[] { "Anode", "Bilge pump", "Cleat" })
+        {
+            using HttpResponseMessage created = await client.SendAsync(
+                Build(
+                    HttpMethod.Post,
+                    Base,
+                    Create.Replace("Impeller", name, StringComparison.Ordinal)
+                )
+            );
+            Assert.Equal(HttpStatusCode.OK, created.StatusCode);
+        }
+
+        using HttpResponseMessage first = await client.GetAsync(
+            $"{Base}?limit=2"
+        );
+        JsonElement firstPage = JsonDocument
+            .Parse(await first.Content.ReadAsStringAsync())
+            .RootElement;
+        string cursor = firstPage.GetProperty("nextCursor").GetString()!;
+        using HttpResponseMessage second = await client.GetAsync(
+            $"{Base}?limit=2&cursor={Uri.EscapeDataString(cursor)}"
+        );
+        JsonElement secondPage = JsonDocument
+            .Parse(await second.Content.ReadAsStringAsync())
+            .RootElement;
+
+        Assert.Equal(2, firstPage.GetProperty("items").GetArrayLength());
+        JsonElement rest = secondPage.GetProperty("items");
+        Assert.Equal(1, rest.GetArrayLength());
+        Assert.Equal("Cleat", rest[0].GetProperty("name").GetString());
     }
 
     // Kestrel enforces IRequestSizeLimitMetadata; the test server has no size

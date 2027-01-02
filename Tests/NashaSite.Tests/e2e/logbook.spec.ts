@@ -730,10 +730,13 @@ test.describe('logbook landing page', () => {
       autoLoad: true,
     });
     await page.goto('/logbook/?tile=complete');
-    await expect(rows(page)).toHaveCount(10);
+    await expect(rows(page).first()).toBeVisible();
 
+    const box = page.getByRole('region', { name: 'Completed, scrolls' });
     await expect(async () => {
-      await page.mouse.wheel(0, 400);
+      await box.evaluate((node) => {
+        node.scrollTop = node.scrollHeight;
+      });
       await expect(rows(page)).toHaveCount(87, { timeout: 300 });
     }).toPass({ timeout: 30_000 });
 
@@ -741,6 +744,61 @@ test.describe('logbook landing page', () => {
       0,
     );
     await expect(tile(page, 'Completed')).toContainText('87');
+  });
+
+  test('the list scrolls in its own box, so the page does not grow with the rows', async ({
+    page,
+  }) => {
+    await mockLogbook(page, 'owner', undefined, 'owner', LONG);
+    await page.goto('/logbook/?tile=complete');
+    await expect(rows(page)).toHaveCount(10);
+    const box = page.getByRole('region', { name: 'Completed, scrolls' });
+    await expect(box).toHaveAttribute('tabindex', '0');
+    const sizes = (): Promise<{ page: number; box: number }> =>
+      page.evaluate(() => ({
+        page: document.documentElement.scrollHeight,
+        box: document.querySelector('.lb-scroll')?.clientHeight ?? Number.NaN,
+      }));
+    const before = await sizes();
+    // Cap the box so the ten rows overflow it however tall the font is.
+    await box.evaluate((node) => {
+      node.style.maxHeight = '12rem';
+    });
+    const capped = await sizes();
+    const inner = await box.evaluate((node) => ({
+      shown: node.clientHeight,
+      whole: node.scrollHeight,
+    }));
+    expect(inner.whole).toBeGreaterThan(inner.shown);
+
+    await page.getByRole('button', { name: /^Load more/ }).click();
+    await expect(rows(page)).toHaveCount(20);
+    const after = await sizes();
+    expect(after.box).toBe(capped.box);
+    expect(after.page).toBe(capped.page);
+    expect(before.box).toBeGreaterThan(0);
+  });
+
+  test('the list box is a named region the keyboard can scroll', async ({
+    page,
+  }) => {
+    await mockLogbook(page, 'owner', undefined, 'owner', LONG);
+    await page.goto('/logbook/?tile=complete');
+    await expect(rows(page)).toHaveCount(10);
+    const box = page.getByRole('region', { name: 'Completed, scrolls' });
+    // Cap the box so the rows overflow it however tall the font is.
+    await box.evaluate((node) => {
+      node.style.maxHeight = '12rem';
+    });
+    await box.focus();
+    await page.keyboard.press('End');
+    await expect
+      .poll(() =>
+        box.evaluate(
+          (node) => node.scrollHeight - node.clientHeight - node.scrollTop,
+        ),
+      )
+      .toBeLessThanOrEqual(1);
   });
 
   test('Tasks for narrows only what is loaded, says so, and does not load on scroll', async ({

@@ -325,6 +325,8 @@ async function mockInventory(
 
 const table = (page: Page) => page.getByRole('table', { name: 'All items' });
 const rows = (page: Page) => table(page).locator('tbody tr');
+const scrollBox = (page: Page) =>
+  page.getByRole('region', { name: 'All items, scrolls' });
 const useCalls = (calls: Call[]) =>
   calls.filter((call) => call.path.endsWith('/use'));
 
@@ -586,7 +588,9 @@ test.describe('inventory', () => {
     await page.goto('/logbook/inventory/');
     await expect(rows(page)).toHaveCount(PART);
     await expect(page.getByText(`${String(PART)} of 64 shown`)).toBeVisible();
-    await page.mouse.wheel(0, 100000);
+    await scrollBox(page).evaluate((box) => {
+      box.scrollTop = box.scrollHeight;
+    });
     await expect(rows(page)).toHaveCount(64);
     expect(
       calls.filter((call) => call.search.includes('cursor=')),
@@ -594,6 +598,49 @@ test.describe('inventory', () => {
     await expect(page.getByRole('button', { name: /Load more/ })).toHaveCount(
       0,
     );
+  });
+
+  test('the list scrolls in its own box, so the page does not grow with the rows', async ({
+    page,
+  }) => {
+    await mockInventory(page, 'owner', 60);
+    await page.goto('/logbook/inventory/');
+    await expect(rows(page)).toHaveCount(PART);
+    const box = scrollBox(page);
+    const sizes = (): Promise<{ page: number; box: number; rows: number }> =>
+      page.evaluate(() => ({
+        page: document.documentElement.scrollHeight,
+        box: document.querySelector('.lb-scroll')?.clientHeight ?? Number.NaN,
+        rows: document.querySelectorAll('tr[data-spare-id]').length,
+      }));
+    const before = await sizes();
+    const inner = await box.evaluate((node) => ({
+      shown: node.clientHeight,
+      whole: node.scrollHeight,
+    }));
+    expect(inner.whole).toBeGreaterThan(inner.shown);
+
+    await box.evaluate((node) => {
+      node.scrollTop = node.scrollHeight;
+    });
+    await expect(rows(page)).toHaveCount(64);
+    const after = await sizes();
+    expect(after.rows).toBeGreaterThan(before.rows);
+    expect(after.box).toBe(before.box);
+    expect(after.page).toBe(before.page);
+  });
+
+  test('the list box is a named region the keyboard can scroll', async ({
+    page,
+  }) => {
+    await mockInventory(page, 'owner', 60);
+    await page.goto('/logbook/inventory/');
+    await expect(rows(page)).toHaveCount(PART);
+    const box = scrollBox(page);
+    await expect(box).toHaveAttribute('tabindex', '0');
+    await box.focus();
+    await page.keyboard.press('End');
+    await expect(rows(page)).toHaveCount(64);
   });
 
   test('Load more is a button for the keyboard', async ({ page }) => {

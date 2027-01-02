@@ -39,6 +39,7 @@ import {
 import { TABS_CHANGED_EVENT } from '../../../lib/site-tabs';
 import { FailureNote } from './Dialogs';
 import { MoreControl, type MoreStatus } from './MoreControl';
+import { ScrollBox } from './ScrollBox';
 import type { FailureView } from '../data/forms';
 import { Icon } from './Icons';
 import { SlowNotice } from './SlowNotice';
@@ -931,6 +932,7 @@ export function ProjectsView({
   const { settings, pane, dashboard } = overview;
   const search = useLogbookSearch(searchApi, state.tile, kind);
   const words = wordsFor(kind);
+  const scroller = useRef<HTMLDivElement>(null);
   const jobs = kind === 'Maintenance';
   const searching = search.state.kind !== 'idle';
   const found = search.state.kind === 'done' ? search.state.hits : null;
@@ -1089,59 +1091,62 @@ export function ProjectsView({
             </div>
           )}
           {searching && <SearchNote state={search.state} kind={kind} />}
-          {found !== null && found.items.length > 0 && (
-            <ProjectTable
-              list={found.items}
-              settings={settings}
-              kind={kind}
-              ctx={ctx}
-              now={now}
-              state={state}
-              person={null}
-              empty=""
-              matches={found.matches}
-              onState={onState}
-              {...(onOpen === undefined ? {} : { onOpen })}
-            />
-          )}
-          {!searching && (
-            <ProjectTable
-              list={list}
-              settings={settings}
-              kind={kind}
-              ctx={ctx}
-              now={now}
-              state={state}
-              person={person}
-              empty={
-                fetch.kind === 'loading'
-                  ? `Loading ${words.many}…`
-                  : fetch.kind === 'failed'
-                    ? `The ${words.many} could not be loaded.`
-                    : pane.total === 0
-                      ? jobs && state.tile === null && series === null
-                        ? `No jobs yet.${settings.canEdit ? ' Use “Add a job” to add the first.' : ''}`
-                        : `No ${words.many} match.`
-                      : `No loaded ${words.many} match.`
-              }
-              onState={onState}
-              {...(onOpen === undefined ? {} : { onOpen })}
-            />
-          )}
-          {!searching &&
-            idle &&
-            pane.nextCursor !== null &&
-            onMore !== undefined && (
-              <MoreControl
-                loaded={pane.items.length}
-                text={shownText(pane)}
-                label={viewLabel(state, kind)}
-                noun={words.many}
-                status={more}
-                auto={person === null}
-                onMore={onMore}
+          <ScrollBox boxRef={scroller} label={viewLabel(state, kind)}>
+            {found !== null && found.items.length > 0 && (
+              <ProjectTable
+                list={found.items}
+                settings={settings}
+                kind={kind}
+                ctx={ctx}
+                now={now}
+                state={state}
+                person={null}
+                empty=""
+                matches={found.matches}
+                onState={onState}
+                {...(onOpen === undefined ? {} : { onOpen })}
               />
             )}
+            {!searching && (
+              <ProjectTable
+                list={list}
+                settings={settings}
+                kind={kind}
+                ctx={ctx}
+                now={now}
+                state={state}
+                person={person}
+                empty={
+                  fetch.kind === 'loading'
+                    ? `Loading ${words.many}…`
+                    : fetch.kind === 'failed'
+                      ? `The ${words.many} could not be loaded.`
+                      : pane.total === 0
+                        ? jobs && state.tile === null && series === null
+                          ? `No jobs yet.${settings.canEdit ? ' Use “Add a job” to add the first.' : ''}`
+                          : `No ${words.many} match.`
+                        : `No loaded ${words.many} match.`
+                }
+                onState={onState}
+                {...(onOpen === undefined ? {} : { onOpen })}
+              />
+            )}
+            {!searching &&
+              idle &&
+              pane.nextCursor !== null &&
+              onMore !== undefined && (
+                <MoreControl
+                  loaded={pane.items.length}
+                  text={shownText(pane)}
+                  label={viewLabel(state, kind)}
+                  noun={words.many}
+                  status={more}
+                  auto={person === null}
+                  root={scroller}
+                  onMore={onMore}
+                />
+              )}
+          </ScrollBox>
         </section>
         <Pane
           recent={recentlyUpdated(dashboard, pane, state.who)}

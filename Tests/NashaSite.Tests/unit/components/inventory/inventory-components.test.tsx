@@ -17,6 +17,7 @@
  *      Navin Pai
  *
  */
+import { createRef } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { inventoryApi } from '@site/components/inventory/inventory-api';
@@ -25,6 +26,7 @@ import {
   SpareDetailsDialog,
   SpareFormDialog,
 } from '@site/components/inventory/SpareForm';
+import { MoreControl } from '@site/components/logbook/project/MoreControl';
 import { ToBuyPanel } from '@site/components/inventory/ToBuyPanel';
 import type { Settings } from '@site/components/logbook/data/logbook-api';
 import { DRILL, FLAGGED, IMPELLER, VHF } from './inventory-fixtures';
@@ -32,6 +34,26 @@ import { DRILL, FLAGGED, IMPELLER, VHF } from './inventory-fixtures';
 const api = {} as InventoryApi;
 const settings = (canSeeMoney: boolean) =>
   ({ canEdit: true, canSeeMoney, media: {} }) as unknown as Settings;
+
+describe('MoreControl inside a scrolling box', () => {
+  it('draws the count, the button and the marker with a root given', () => {
+    const html = renderToStaticMarkup(
+      <MoreControl
+        loaded={50}
+        text="50 of 64 shown"
+        label="All items"
+        noun="items"
+        status={{ loading: false, failure: null }}
+        auto
+        root={createRef<HTMLDivElement>()}
+        onMore={() => undefined}
+      />,
+    );
+    expect(html).toContain('50 of 64 shown');
+    expect(html).toContain('Load more');
+    expect(html).toContain('lb-sentinel');
+  });
+});
 
 describe('ToBuyPanel', () => {
   const draw = (items: (typeof IMPELLER)[], canEdit = true) =>

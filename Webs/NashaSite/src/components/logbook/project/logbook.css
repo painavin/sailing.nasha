@@ -567,6 +567,27 @@
   flex-basis: 100%;
   height: 1px;
 }
+/* A list that loads in parts scrolls inside this box (ScrollBox.tsx), so the
+   page never grows with the rows. position: relative keeps the
+   screen-reader-only (absolute) text inside it. */
+.lb-scroll {
+  position: relative;
+  max-height: min(70dvh, 40rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.lb-scroll:focus-visible {
+  outline: 3px solid var(--nasha-accent);
+  outline-offset: -3px;
+}
+@media (min-width: 760px) {
+  .lb-scroll .lb-table th {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: var(--nasha-surface);
+  }
+}
 .lb-money-row {
   display: grid;
   gap: 0.85rem;

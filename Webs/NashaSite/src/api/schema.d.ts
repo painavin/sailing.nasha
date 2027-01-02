@@ -3880,6 +3880,8 @@ export interface operations {
                 view?: string;
                 q?: string;
                 kind?: string;
+                cursor?: string;
+                limit?: string;
             };
             header?: never;
             path: {

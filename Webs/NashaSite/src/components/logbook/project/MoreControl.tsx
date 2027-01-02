@@ -18,7 +18,7 @@
  *      Navin Pai
  *
  */
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type RefObject } from 'react';
 import { FailureNote } from './Dialogs';
 import type { FailureView } from '../data/forms';
 
@@ -39,6 +39,9 @@ interface MoreProps {
   // Load as the end of the list scrolls into view. Off while Tasks for narrows
   // the list, so a short filtered list doesn't keep loading page after page.
   auto: boolean;
+  // The list's own scrolling box, when the list scrolls inside one; the
+  // marker is then watched within the box instead of the page.
+  root?: RefObject<Element | null>;
   onMore: (via: 'button' | 'scroll') => void;
 }
 
@@ -50,6 +53,7 @@ export function MoreControl({
   noun,
   status,
   auto,
+  root,
   onMore,
 }: MoreProps) {
   const marker = useRef<HTMLDivElement>(null);
@@ -71,13 +75,13 @@ export function MoreControl({
           onMore('scroll');
         }
       },
-      { rootMargin: '0px 0px 240px 0px' },
+      { root: root?.current ?? null, rootMargin: '0px 0px 240px 0px' },
     );
     observer.observe(node);
     return () => {
       observer.disconnect();
     };
-  }, [auto, loaded, status.loading, failed, onMore]);
+  }, [auto, loaded, status.loading, failed, root, onMore]);
 
   return (
     <div className="lb-more">
