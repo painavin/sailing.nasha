@@ -287,9 +287,13 @@ public class McpWriteToolFacts
             );
         }
 
-        // Nothing at these levels deletes, and nothing above them exists.
+        // The one delete is delete_attachment (own facts); nothing above
+        // these levels exists.
         Assert.DoesNotContain(listed, tool =>
-            tool.Name.StartsWith("delete_", StringComparison.Ordinal)
+            (
+                tool.Name.StartsWith("delete_", StringComparison.Ordinal)
+                && tool.Name != "delete_attachment"
+            )
             || tool.Name
                 is "update_post"
                     or "set_passage_visibility"

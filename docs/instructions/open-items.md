@@ -49,6 +49,11 @@
 - Found by the #260 agent: the project edit and delete routes need `If-Match`, and a bump changes the project's ETag. Someone (or an assistant) writing a note while you have the project form open now makes your save fail with 412. The site reloads after its own writes, so ordinary use is unaffected. A fix would be on the site (reload on 412, or refresh the project's ETag after a note or task write), not on the server.
 - **Waits on:** Navin: watch whether it bites; if it does, an agent changes the site.
 
+### 269. Inventory: click an item to view it, Edit inside the dialog (Navin, 2027-01-02)
+
+- Navin cannot open a PDF or a link on an inventory item: the row's Edit button is the only way in and it opens the edit form. Wanted: remove the Edit button from the row; clicking the item opens a view dialog like a note's (details, photos, PDF and link cards that can be opened), with an Edit button inside that switches to editing. The view must show Money receipts only to Money readers, as now.
+- **Waits on:** agent (`agent/inventory-view-dialog`), then Navin: look at it, stage.
+
 ## Future todo
 
 Ideas that are not wanted now, one line each. Move one back to Open (with its details) when Navin asks for it.

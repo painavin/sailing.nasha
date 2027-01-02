@@ -518,6 +518,7 @@ public class McpAttachmentToolFacts
             [
                 "complete_attachment_upload",
                 "create_attachment_upload",
+                "delete_attachment",
                 "get_attachment_download",
             ],
             tools

@@ -608,10 +608,11 @@ public class McpReadToolFacts
             || tool.Name.StartsWith("check", StringComparison.Ordinal)
         );
         // The naming rule: reads are get_, list_ or search_, writes are
-        // create_, update_ or set_; whoami is the one exception.
+        // create_, update_ or set_, and delete_attachment deletes; whoami
+        // is the one exception.
         Assert.All(listed, tool =>
             Assert.True(
-                tool.Name is "whoami" or "test_crew"
+                tool.Name is "whoami" or "test_crew" or "delete_attachment"
                     || _readPrefixes.Any(prefix =>
                         tool.Name.StartsWith(prefix, StringComparison.Ordinal)
                     )

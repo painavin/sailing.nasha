@@ -10,7 +10,7 @@
  *
  * Abstract
  *
- *      Photo and PDF uploads to a logbook note: each tool forwards to the
+ *      Photo and PDF uploads to a logbook note or item, and their deletion: each tool forwards to the
  *      LogbookApi method its route calls, as the caller. The file itself
  *      goes straight to the write-only address the first tool returns.
  *
@@ -191,6 +191,71 @@ public sealed class McpAttachmentWriteTools(
 
             return McpToolResults.From(
                 await logbookApi.CompleteUploadAsync(
+                    principal,
+                    new AttachmentRef(
+                        vessel,
+                        projectId!,
+                        noteId!,
+                        attachmentId
+                    ),
+                    cancellationToken
+                )
+            );
+        });
+
+    [
+        McpServerTool(
+            Name = "delete_attachment",
+            ReadOnly = false,
+            Destructive = true,
+            Idempotent = true
+        ),
+        McpToolAccess(McpToolAreas.Connector, Role.Editor),
+        Description(
+            "DELETES: permanently removes ONE file or link (attachmentId, "
+                + "from list_project_notes or list_spares) from a logbook "
+                + "note (projectId and noteId) or an inventory item "
+                + "(spareId), exactly one of the two. It cannot be "
+                + "undone. Confirm with the person first, naming the file. "
+                + "Returns the note or the item as JSON. A file you may "
+                + "not see, such as a Money receipt, is 'not found'. "
+                + "vesselId defaults to 'nasha'."
+        )
+    ]
+    public Task<CallToolResult> DeleteAttachment(
+        RequestContext<CallToolRequestParams> context,
+        CancellationToken cancellationToken,
+        string attachmentId,
+        string? projectId = null,
+        string? noteId = null,
+        string? spareId = null,
+        string? vesselId = null
+    ) => McpToolCalls.AsCallerAsync(context, async principal =>
+        {
+            Error? refused = McpAttachmentOwner.Check(
+                projectId,
+                noteId,
+                spareId
+            );
+            if (refused is not null)
+            {
+                return McpToolResults.Failed(refused);
+            }
+
+            string vessel = vesselId ?? Vessels.Nasha;
+            if (spareId is not null)
+            {
+                return McpToolResults.From(
+                    await inventoryMediaApi.DeleteAttachmentAsync(
+                        principal,
+                        new SpareAttachmentRef(vessel, spareId, attachmentId),
+                        cancellationToken
+                    )
+                );
+            }
+
+            return McpToolResults.From(
+                await logbookApi.DeleteAttachmentAsync(
                     principal,
                     new AttachmentRef(
                         vessel,

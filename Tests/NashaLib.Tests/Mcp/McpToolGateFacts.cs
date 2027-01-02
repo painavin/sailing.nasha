@@ -85,6 +85,7 @@ public class McpToolGateFacts
         ["set_leg_end"] = Role.Owner,
         ["create_attachment_upload"] = Role.Editor,
         ["complete_attachment_upload"] = Role.Editor,
+        ["delete_attachment"] = Role.Editor,
         // Test-only, in TestMcpHosts.cs: the tools above Public are the Owner-only visit tools and this one.
         ["test_crew"] = Role.Crew,
     };
@@ -175,6 +176,12 @@ public class McpToolGateFacts
             ["noteId"] = "none",
             ["attachmentId"] = "none",
         },
+        ["delete_attachment"] = new()
+        {
+            ["projectId"] = "none",
+            ["noteId"] = "none",
+            ["attachmentId"] = "none",
+        },
         ["set_process_failure_acknowledged"] = new()
         {
             ["at"] = "2031-06-01T00:00:00Z",
@@ -239,6 +246,7 @@ public class McpToolGateFacts
         "set_leg_end",
         "create_attachment_upload",
         "complete_attachment_upload",
+        "delete_attachment",
     ];
 
     // The role names a token carries: none is the Public caller.

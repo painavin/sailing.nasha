@@ -4,6 +4,7 @@
 
 | # | Item | Closed |
 |---|---|---|
+| 268 | The `delete_attachment` assistant tool: removes a file, photo or link from a note (`projectId` + `noteId`) or from an inventory item (`spareId`); Editor and Owner, destructive; forwards to the API's own delete call; no `confirm` argument (its description asks the assistant to confirm with the person first). Built and tested; to be deployed and tried. Closed by Navin. | 2027-01-02 |
 | 267 | The Tools spent total on the Inventory page is a Money card like the Logbook's, under the at-a-glance tiles, for Money readers only. | 2027-01-02 |
 | 266 | The Add item spec flake: after a refused save the form moved focus to the first invalid field from a `requestAnimationFrame`, which could fire after the person had moved on, so the next characters landed in the Name field. Errors are now set and focus moves at once; 0 failures in 300 repeat runs. | 2027-01-02 |
 | 236 | One `ToSeconds` helper (`TimeRounding.ToSeconds`) and one start tolerance (`PublicPassagesBuilder.StartToleranceM`, also used by the tracks answer) instead of two copies each; the two tolerance loops stay separate because their fit tests differ. Public output unchanged. | 2027-01-01 |
