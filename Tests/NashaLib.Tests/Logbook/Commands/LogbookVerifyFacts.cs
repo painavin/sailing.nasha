@@ -360,6 +360,44 @@ public class VerifyRulesFacts
     }
 
     [Fact]
+    public void Check5FlagsASpentOnWithNoCostBefore1900OrPastTheLastWrite()
+    {
+        long Ms(int year, int month, int day) =>
+            new DateTimeOffset(
+                year,
+                month,
+                day,
+                9,
+                0,
+                0,
+                TimeSpan.Zero
+            ).ToUnixTimeMilliseconds();
+        JsonObject WithSpentOn(string noteId, decimal? cost, long spentOn)
+        {
+            JsonObject note = Note("p1", noteId, cost);
+            note["spentOn"] = spentOn;
+            return note;
+        }
+
+        VerifyCheck check = Run(
+            5,
+            Project("p1"),
+            WithSpentOn("n1", 5m, Ms(2020, 3, 10)),
+            WithSpentOn("n2", null, Ms(2020, 3, 10)),
+            WithSpentOn("n3", 5m, Ms(1899, 12, 31)),
+            WithSpentOn("n4", 5m, Ms(2026, 11, 2)),
+            WithSpentOn("n5", 5m, Ms(2026, 11, 3)),
+            Note("p1", "n6", 5m)
+        );
+
+        // The last write is 1 November 2026 09:00; a day past it is allowed.
+        Assert.Equal(
+            ["note:p1:n2", "note:p1:n3", "note:p1:n5"],
+            check.Examples
+        );
+    }
+
+    [Fact]
     public void Check6FlagsADuplicateIdAndAnIdThatIsNotItsRecords()
     {
         JsonObject wrong = Task("p1", "t2");

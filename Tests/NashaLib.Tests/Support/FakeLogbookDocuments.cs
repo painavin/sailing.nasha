@@ -404,6 +404,7 @@ internal sealed class FakeLogbookDocuments : ILogbookDocuments
                         {
                             ["projectId"] = Clone(stored.Body["projectId"]),
                             ["recordedAt"] = Clone(stored.Body["recordedAt"]),
+                            ["spentOn"] = Clone(stored.Body["spentOn"]),
                             ["cost"] = Clone(stored.Body["cost"]),
                         },
                         string.Empty

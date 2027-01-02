@@ -1,7 +1,7 @@
 # The Money card: one card on Projects, Maintenance and Inventory
 
 > Feature: [Logbook](../../features.md) (Money), [Inventory](../../features.md).
-> Last updated: 2027-01-02 (built on three streams and integrated: the server (`INoteCostSource`, `MoneyRules`, `MoneyApi`, the routes), the removals (currency, the dashboard's `money`, Inventory's spent totals) and the site (`MoneyCard` on the three tabs); earlier: Navin's answers applied: default Last 12 months, currency field removed, Cancelled (and so skipped) not counted, top items dropped; the budget block dropped from the card)
+> Last updated: 2027-01-02 (a note's cost counts on its optional spent-on date, else its recorded date; earlier: 2027-01-02 (built on three streams and integrated: the server (`INoteCostSource`, `MoneyRules`, `MoneyApi`, the routes), the removals (currency, the dashboard's `money`, Inventory's spent totals) and the site (`MoneyCard` on the three tabs); earlier: Navin's answers applied: default Last 12 months, currency field removed, Cancelled (and so skipped) not counted, top items dropped; the budget block dropped from the card)
 
 ## 1. The design in short
 
@@ -17,7 +17,7 @@
 
 | Word | Meaning |
 |---|---|
-| Spent (Projects, Maintenance) | The sum of `cost` over the notes of the projects or jobs counted, dated by the **note's date** |
+| Spent (Projects, Maintenance) | The sum of `cost` over the notes of the projects or jobs counted, dated by the note's **spent-on date** when it has one, else its recorded date ([logbook section 5](logbook.md#5-projects-tasks-and-notes)) |
 | Spent (Inventory) | The sum of `paid` over Tools and Equipment, dated by `purchasedAt` |
 | Counted | A project or job whose status is not Cancelled (a skipped job is stored as Cancelled; Navin, 2027-01-02); every Tool and Equipment item |
 | Period | `last-12-months` (the default), `this-year`, `year:2026` or `all` |
@@ -107,8 +107,8 @@ Decided by Navin (2027-01-02): nothing stores a currency; USD is the default eve
 
 ## 10. Code layout and tests
 
-- **Server, as built:** `INoteCostSource` (`Libs/NashaLib/Logbook/Storage/INoteCostSource.cs`) is read by `MoneyApi` with one `NoteCosts` projection of the vessel's partition (`projectId`, `recordedAt`, `cost` of notes that have a cost) next to the projects read of the kind, on the Cosmos, SQLite and in-memory stores. The year is a calendar year in the boat's time zone; Last 12 months is the current month and the eleven before it. `Years` are the years of every counted dated item. When more than 50 rows exist the rest are folded into `other`: the smallest for Category and Series, the oldest for Year and Month (placed first); the `No date` row is always kept. Routes: `MoneyEndpoints.cs` (NashaWeb) and `GetMoney.cs` (NashaFn); a caller outside Editor and Owner, a signed-out one included, gets 404.
+- **Server, as built:** `INoteCostSource` (`Libs/NashaLib/Logbook/Storage/INoteCostSource.cs`) is read by `MoneyApi` with one `NoteCosts` projection of the vessel's partition (`projectId`, `recordedAt`, `spentOn`, `cost` of notes that have a cost) next to the projects read of the kind (`MoneyApi` dates each item `SpentOn ?? RecordedAt`, so the period, the Year and Month groups and `Years` follow the day the money was spent), on the Cosmos, SQLite and in-memory stores. The year is a calendar year in the boat's time zone; Last 12 months is the current month and the eleven before it. `Years` are the years of every counted dated item. When more than 50 rows exist the rest are folded into `other`: the smallest for Category and Series, the oldest for Year and Month (placed first); the `No date` row is always kept. Routes: `MoneyEndpoints.cs` (NashaWeb) and `GetMoney.cs` (NashaFn); a caller outside Editor and Owner, a signed-out one included, gets 404.
 
 - **Server:** `Libs/NashaLib/Logbook/Domain/MoneyRules.cs` (a plain rule: items, period, group in, rows out; no I/O, a clock only for `this-year` and `last-12-months`), `Libs/NashaApi/Logbook/MoneyApi.cs`, the route in the NashaWeb and NashaFn hosts. Inventory's read goes through the same rules with its own item list.
 - **Site:** one `MoneyCard` component (period and group controls, the rows) used by `LogbookHome.tsx` (both kinds) and `InventoryPage.tsx`; the old per-currency card and the two Inventory spent figures are deleted. The card's types are the generated `MoneyResponse` (`money-types.ts` aliases them). The card asks again when its `refresh` prop changes: Inventory passes its list's reload counter, the Logbook home a counter bumped by each later answer of the list (a page restored from the cache), tested by an e2e spec.
-- **Tests:** `Tests/NashaLib.Tests/Logbook/MoneyRulesFacts.cs` (period edges: the first and last instant of a year in the boat's time zone, a note dated on New Year's Day, Last 12 months on a leap day, an undated Tool, a Cancelled project or job, a job in no series, more than 50 categories), `MoneyApiRoleFacts.cs` (every role outside Editor and Owner gets 404), a host test through NashaWeb, `Tests/NashaSite.Tests/unit` for the card and `e2e` specs for the three tabs (stubbed `/api/*`, axe in light and dark, keyboard use).
+- **Tests:** `Tests/NashaLib.Tests/Logbook/MoneyRulesFacts.cs` (period edges: the first and last instant of a year in the boat's time zone, a note dated on New Year's Day, a note entered in June and spent last March, Last 12 months on a leap day, an undated Tool, a Cancelled project or job, a job in no series, more than 50 categories), `MoneyApiRoleFacts.cs` (every role outside Editor and Owner gets 404), a host test through NashaWeb, `Tests/NashaSite.Tests/unit` for the card and `e2e` specs for the three tabs (stubbed `/api/*`, axe in light and dark, keyboard use).

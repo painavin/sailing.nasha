@@ -339,6 +339,9 @@ public sealed record ProjectNoteResponse(
     // Null for anyone who can't read the Money area, and when the note has no
     // cost.
     public decimal? Cost { get; init; }
+
+    // Same rule as Cost; null when the cost counts on RecordedAt.
+    public DateTimeOffset? SpentOn { get; init; }
 }
 
 // Newest first.
@@ -454,6 +457,10 @@ public sealed record ProjectNoteRequest(string Text)
 {
     public decimal? Cost { get; init; }
 
+    // The day the cost was spent; only with a Cost, else 400. Null means the
+    // day the note is saved.
+    public DateTimeOffset? SpentOn { get; init; }
+
     // True when attachments are added right after this call; lets the text
     // be blank.
     public bool FilesFollow { get; init; }
@@ -464,6 +471,9 @@ public sealed record ProjectNoteRequest(string Text)
 public sealed record ProjectNoteUpdateRequest(string Text)
 {
     public decimal? Cost { get; init; }
+
+    // Null clears it (the cost counts on RecordedAt); only with a Cost.
+    public DateTimeOffset? SpentOn { get; init; }
 }
 
 // Total counts every project in the panel; Projects holds at most

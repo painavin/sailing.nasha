@@ -217,7 +217,16 @@ public static class LogbookRules
 
     // Text may be blank when the note has an attachment; filesFollow covers a
     // create whose files upload right after.
-    public static Result ValidateNote(ProjectNote note, bool filesFollow)
+    public static Result ValidateNote(ProjectNote note, bool filesFollow) =>
+        ValidateNote(note, filesFollow, now: null);
+
+    // now bounds SpentOn from above; null skips that bound (a revalidation of
+    // a stored note, such as when an attachment changes).
+    public static Result ValidateNote(
+        ProjectNote note,
+        bool filesFollow,
+        DateTimeOffset? now
+    )
     {
         ArgumentNullException.ThrowIfNull(note);
 
@@ -265,9 +274,43 @@ public static class LogbookRules
             );
         }
 
+        AddSpentOnErrors(errors, note, now);
         AddAttachmentErrors(errors, note.Attachments ?? []);
 
         return errors.ToResult();
+    }
+
+    // logbook section 5: only with a cost, UTC, from 1900 to a day past now.
+    private static void AddSpentOnErrors(
+        FieldErrors errors,
+        ProjectNote note,
+        DateTimeOffset? now
+    )
+    {
+        if (note.SpentOn is not { } spentOn)
+        {
+            return;
+        }
+
+        if (note.Cost is null)
+        {
+            errors.Add("spentOn", "A spent-on date needs a cost.");
+        }
+        else if (spentOn.Offset != TimeSpan.Zero)
+        {
+            errors.Add("spentOn", "Dates must be in UTC.");
+        }
+        else if (spentOn < LogbookLimits.EarliestSpentOn)
+        {
+            errors.Add("spentOn", "The spent-on date cannot be before 1900.");
+        }
+        else if (
+            now is { } limit
+            && spentOn > limit + LogbookLimits.SpentOnAllowance
+        )
+        {
+            errors.Add("spentOn", "The spent-on date cannot be in the future.");
+        }
     }
 
     // The note's attachment rules for any owner of files (an inventory item

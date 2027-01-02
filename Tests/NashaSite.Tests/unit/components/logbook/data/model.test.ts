@@ -516,6 +516,14 @@ describe('a note’s cost', () => {
     }
   });
 
+  it('carries the spent-on day only to those who see money', () => {
+    if (owned !== undefined) {
+      const dated = { ...owned, spentOn: '2026-03-10T16:00:00Z' };
+      expect(visibleNote(dated, true).spentOn).toBe('2026-03-10T16:00:00Z');
+      expect(visibleNote(dated, false).spentOn).toBeNull();
+    }
+  });
+
   it('is absent from Crew’s sample notes, and the project total adds up to the notes’ costs', () => {
     expect(
       sampleDetails('crew')[0]?.latestNotes.every(

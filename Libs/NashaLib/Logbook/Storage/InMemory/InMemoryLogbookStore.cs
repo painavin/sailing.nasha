@@ -307,7 +307,10 @@ public sealed class InMemoryLogbookStore : ILogbookStore, INoteCostSource
                         entry.Key.ProjectId,
                         entry.Value.Value.RecordedAt,
                         entry.Value.Value.Cost!.Value
-                    )),
+                    )
+                    {
+                        SpentOn = entry.Value.Value.SpentOn,
+                    }),
             ];
             return Task.FromResult(costs);
         }

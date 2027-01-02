@@ -818,6 +818,7 @@ export function visibleNote(note: Note, canSeeMoney: boolean): Note {
   return {
     ...note,
     cost: canSeeMoney ? (note.cost ?? null) : null,
+    spentOn: canSeeMoney ? (note.spentOn ?? null) : null,
     attachments: visibleAttachments(note, canSeeMoney),
   };
 }

@@ -97,7 +97,8 @@ public sealed partial class LogbookApi
         // Defence in depth: today every Logbook writer may edit Money; a future
         // role that may not is refused here.
         Result money = LogbookRules.CheckMoneyEdit(
-            command.Request.Cost is not null,
+            command.Request.Cost is not null
+                || command.Request.SpentOn is not null,
             roles
         );
         if (money.IsFailure)
@@ -119,10 +120,12 @@ public sealed partial class LogbookApi
         )
         {
             Cost = command.Request.Cost,
+            SpentOn = command.Request.SpentOn,
         };
         Result valid = LogbookRules.ValidateNote(
             note,
-            command.Request.FilesFollow
+            command.Request.FilesFollow,
+            now
         );
         if (valid.IsFailure)
         {
@@ -161,7 +164,11 @@ public sealed partial class LogbookApi
                 AuditActions.NoteCreate,
                 NoteTarget,
                 note.Id,
-                Present(["text", note.Cost is null ? null : "cost"])
+                Present([
+                    "text",
+                    note.Cost is null ? null : "cost",
+                    note.SpentOn is null ? null : "spentOn",
+                ])
             )
             {
                 ParentId = note.ProjectId,
@@ -174,7 +181,7 @@ public sealed partial class LogbookApi
         );
     }
 
-    // Replaces the text and the cost; RecordedAt, AuthorRole, attachments and
+    // Replaces the text, the cost and its spent-on date; RecordedAt, AuthorRole, attachments and
     // Stamp.CreatedBy/CreatedAt come from the stored note.
     public async Task<Result<ProjectNoteResponse>> UpdateNoteAsync(
         NashaPrincipal principal,
@@ -229,7 +236,8 @@ public sealed partial class LogbookApi
         // Defence in depth, as for create: changing or clearing a cost is a
         // Money edit.
         Result money = LogbookRules.CheckMoneyEdit(
-            command.Request.Cost != before.Cost,
+            command.Request.Cost != before.Cost
+                || command.Request.SpentOn != before.SpentOn,
             access.Value
         );
         if (money.IsFailure)
@@ -241,9 +249,10 @@ public sealed partial class LogbookApi
         {
             Text = command.Request.Text ?? string.Empty,
             Cost = command.Request.Cost,
+            SpentOn = command.Request.SpentOn,
             Stamp = before.Stamp with { UpdatedBy = actor, UpdatedAt = now },
         };
-        Result valid = LogbookRules.ValidateNote(note);
+        Result valid = LogbookRules.ValidateNote(note, filesFollow: false, now);
         if (valid.IsFailure)
         {
             return valid.Error;
@@ -262,6 +271,7 @@ public sealed partial class LogbookApi
         IReadOnlyList<string> changed = Present([
             IfChanged("text", before.Text, note.Text),
             IfChanged("cost", before.Cost, note.Cost),
+            IfChanged("spentOn", before.SpentOn, note.SpentOn),
         ]);
         LogNoteWritten(
             logger,

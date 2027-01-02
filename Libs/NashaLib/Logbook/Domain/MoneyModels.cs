@@ -56,7 +56,7 @@ public enum MoneyPeriodKind
 public sealed record MoneyPeriod(MoneyPeriodKind Kind, int? Year = null);
 
 // One amount spent, as the rules read it: a note's cost (At is the note's
-// RecordedAt) or an inventory item's Paid (At is PurchasedAt, null when the
+// SpentOn, else its RecordedAt) or an inventory item's Paid (At is PurchasedAt, null when the
 // item has no date: it is in All time only, in the row "No date").
 // Category is the project's or item's category; SeriesId and SeriesLabel are
 // a job's series (the id and the title of its newest job), null otherwise;
@@ -107,4 +107,8 @@ public sealed record NoteCost(
     string ProjectId,
     DateTimeOffset RecordedAt,
     decimal Cost
-);
+)
+{
+    // The day the cost was spent; null means RecordedAt.
+    public DateTimeOffset? SpentOn { get; init; }
+}

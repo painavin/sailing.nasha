@@ -483,7 +483,10 @@ internal sealed class CosmosLogbookStore : ILogbookStore, INoteCostSource
                     CosmosDocumentMapping.ProjectIdOf(row.Body),
                     CosmosDocumentMapping.RecordedAtOf(row.Body),
                     CosmosDocumentMapping.CostOf(row.Body)!.Value
-                )),
+                )
+                {
+                    SpentOn = CosmosDocumentMapping.SpentOnOf(row.Body),
+                }),
         ];
     }
 

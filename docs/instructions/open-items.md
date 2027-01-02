@@ -38,6 +38,13 @@
 - (1) **Last 12 months** is the current calendar month and the eleven before it, not a window ending at this instant; a note dated later this month counts. Say if you want a sliding window. (2) The `NoteCosts` read in Cosmos (`IS_NUMBER(c.cost)`) has run only against the fake and SQLite stores; it needs one read-only run against a real Cosmos account before the first production use.
 - **Waits on:** Navin: confirm the Last 12 months definition; a read-only live-Cosmos run of the store contract (with your endpoint variable) when wanted.
 
+### 318. A note's cost counts on the date it was entered, not the date it was spent (Navin, 2027-01-02)
+
+- The Money card dates a project note's cost by `RecordedAt`, which the server sets and nobody can edit, so an expense from last year entered today counts today (and in the wrong year across New Year). Inventory is fine: the purchase date is typed in.
+- Options: (1) an optional "spent on" date on the note that the card uses, falling back to `RecordedAt` (recommended; a contract change, then an agent); (2) let an Editor change the recorded date (simpler, but rewrites the log's order and audit); (3) accept it and say so in the design.
+- Decided (Navin): option 1. An optional `SpentOn` on the note (only with a cost; the form pre-fills today; null means `RecordedAt`; update with null clears it), used by the card as `SpentOn ?? RecordedAt`. Contract written in main (uncommitted); one agent `agent/spent-on` writes the code and the tests (none run); then staged into main.
+- **Waits on:** the `spent-on` agent; then Navin runs the tests.
+
 ## Future todo
 
 Ideas that are not wanted now, one line each. Move one back to Open (with its details) when Navin asks for it.

@@ -357,6 +357,71 @@ public class McpWriteToolFacts
     }
 
     [Fact]
+    public async Task NoteToolsCarryTheSpentOnDayAndTheApiChecksIt()
+    {
+        await using McpTestHost server = await McpTestHost.StartAsync("web");
+        await using McpClient owner = await ConnectAsync(server, "owner");
+        JsonNode project = JsonOf(
+            await owner.CallToolAsync(
+                "create_project",
+                new Dictionary<string, object?>
+                {
+                    ["title"] = "Winch service",
+                    ["category"] = "Rigging",
+                    ["priority"] = "High",
+                    ["status"] = "Planned",
+                }
+            )
+        );
+        string projectId = project["id"]!.GetValue<string>();
+
+        JsonNode note = JsonOf(
+            await owner.CallToolAsync(
+                "create_note",
+                new Dictionary<string, object?>
+                {
+                    ["projectId"] = projectId,
+                    ["text"] = "Paid for the winch",
+                    ["cost"] = 80,
+                    ["spentOn"] = "2020-03-10T12:00:00Z",
+                }
+            )
+        );
+        Assert.Equal(
+            new DateTimeOffset(2020, 3, 10, 12, 0, 0, TimeSpan.Zero),
+            note["spentOn"]!.GetValue<DateTimeOffset>()
+        );
+
+        CallToolResult withoutCost = await owner.CallToolAsync(
+            "update_note",
+            new Dictionary<string, object?>
+            {
+                ["projectId"] = projectId,
+                ["noteId"] = note["id"]!.GetValue<string>(),
+                ["text"] = "Paid for the winch",
+                ["spentOn"] = "2020-03-10T12:00:00Z",
+                ["ifMatch"] = note["etag"]!.GetValue<string>(),
+            }
+        );
+        Assert.True(withoutCost.IsError);
+
+        JsonNode cleared = JsonOf(
+            await owner.CallToolAsync(
+                "update_note",
+                new Dictionary<string, object?>
+                {
+                    ["projectId"] = projectId,
+                    ["noteId"] = note["id"]!.GetValue<string>(),
+                    ["text"] = "Paid for the winch",
+                    ["cost"] = 80,
+                    ["ifMatch"] = note["etag"]!.GetValue<string>(),
+                }
+            )
+        );
+        Assert.Null(cleared["spentOn"]);
+    }
+
+    [Fact]
     public async Task ProjectWritesReachTheApiAsTheCallerAndTheApiAudits()
     {
         await using McpTestHost server = await McpTestHost.StartAsync("web");

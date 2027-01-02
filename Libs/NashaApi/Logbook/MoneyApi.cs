@@ -165,7 +165,7 @@ public sealed class MoneyApi(
                     Project project = byId[cost.ProjectId];
                     string? seriesId = project.Maintenance?.SeriesId;
                     return new MoneyItem(
-                        cost.RecordedAt,
+                        cost.SpentOn ?? cost.RecordedAt,
                         cost.Cost,
                         project.Category
                     )

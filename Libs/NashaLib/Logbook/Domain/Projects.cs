@@ -203,6 +203,10 @@ public sealed record ProjectNote(
     // The cost of what the entry records, in USD; null for
     // none, and absent in older notes.
     public decimal? Cost { get; init; }
+
+    // The day the cost was spent, when that differs from RecordedAt; null
+    // means RecordedAt. Only with a Cost.
+    public DateTimeOffset? SpentOn { get; init; }
 }
 
 public static class LogbookLimits
@@ -238,6 +242,20 @@ public static class LogbookLimits
 
     [FixedLimit(FixedLimitArea.Logbook, "Largest cost of one note", "USD")]
     public const int MaxNoteCost = 1000000;
+
+    // The earliest spent-on date, the Money card's first year.
+    public static readonly DateTimeOffset EarliestSpentOn = new(
+        1900,
+        1,
+        1,
+        0,
+        0,
+        0,
+        TimeSpan.Zero
+    );
+
+    // How far past now a spent-on date may be (clock and time zone).
+    public static readonly TimeSpan SpentOnAllowance = TimeSpan.FromDays(1);
 
     // GET notes isn't paged, so this also bounds that response.
     [FixedLimit(

@@ -289,6 +289,45 @@ public class MoneyApiRoleFacts
     }
 
     [Fact]
+    public async Task ANoteCountsOnItsSpentOnDayElseOnItsRecordedDay()
+    {
+        (MoneyApi api, InMemoryLogbookStore store) = await MakeAsync();
+        Project project = Project("p-late");
+        await store.CreateProjectAsync(project, CancellationToken.None);
+        DateTimeOffset lastMarch = new(2025, 3, 10, 12, 0, 0, TimeSpan.Zero);
+        await store.CreateNoteAsync(
+            Note(project, 40m, 2) with
+            {
+                SpentOn = lastMarch,
+            },
+            CancellationToken.None
+        );
+        await store.CreateNoteAsync(
+            Note(project, 5m, 2),
+            CancellationToken.None
+        );
+
+        MoneyResponse last12 = (
+            await GetAsync(api, LogbookApiFixture.Owner, group: "month")
+        ).Value;
+        MoneyResponse all = (
+            await GetAsync(
+                api,
+                LogbookApiFixture.Owner,
+                period: "all",
+                group: "year"
+            )
+        ).Value;
+
+        Assert.Equal(105m, last12.Spent);
+        Assert.Equal([2025, 2026], all.Years);
+        Assert.Equal(
+            [("year:2025", 40m), ("year:2026", 105m)],
+            all.Rows.Select(row => (row.Key, row.Spent))
+        );
+    }
+
+    [Fact]
     public async Task MaintenanceSkipsCancelledJobsAndNamesASeriesByItsNewestJob()
     {
         (MoneyApi api, _) = await MakeAsync();

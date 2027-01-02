@@ -375,6 +375,7 @@ internal sealed class SqliteLogbookDocuments : ILogbookDocuments
                     {
                         ["projectId"] = stored.Body["projectId"]?.DeepClone(),
                         ["recordedAt"] = stored.Body["recordedAt"]?.DeepClone(),
+                        ["spentOn"] = stored.Body["spentOn"]?.DeepClone(),
                         ["cost"] = stored.Body["cost"]?.DeepClone(),
                     },
                     string.Empty

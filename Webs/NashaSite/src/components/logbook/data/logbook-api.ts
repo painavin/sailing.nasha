@@ -517,6 +517,7 @@ export function createLogbookApi(
       text: string,
       cost: number | null = null,
       filesFollow = false,
+      spentOn: string | null = null,
     ) =>
       written(() =>
         settle(() =>
@@ -525,20 +526,22 @@ export function createLogbookApi(
             body: {
               text,
               ...(cost === null ? {} : { cost }),
+              ...(spentOn === null ? {} : { spentOn }),
               ...(filesFollow ? { filesFollow } : {}),
             },
           }),
         ),
       ),
 
-    // An edit changes the text and the cost (no cost clears it, logbook
-    // section 5); the attachments are never touched.
+    // An edit changes the text, the cost and its spent-on day (none clears
+    // each, logbook section 5); the attachments are never touched.
     updateNote: (
       projectId: string,
       noteId: string,
       etag: string,
       text: string,
       cost?: number | null,
+      spentOn?: string | null,
     ) =>
       written(() =>
         settle(() =>
@@ -552,6 +555,7 @@ export function createLogbookApi(
               body: {
                 text,
                 ...(cost === undefined ? {} : { cost }),
+                ...(spentOn === undefined ? {} : { spentOn }),
               },
             },
           ),

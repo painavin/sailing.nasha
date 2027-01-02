@@ -260,6 +260,33 @@ public static class VerifyRules
             }
         }
 
+        // A spent-on date needs a cost, is from 1900 and is no later than a
+        // day past the note's last write (the bound it was checked against).
+        foreach (
+            JsonObject note in Of(documents, CosmosDocumentMapping.NoteType)
+                .Where(note => note["spentOn"] is not null)
+        )
+        {
+            if (
+                !StoredInstant.TryRead(
+                    note["spentOn"],
+                    out DateTimeOffset spent
+                )
+                || note["cost"] is null
+                || spent < LogbookLimits.EarliestSpentOn
+                || (
+                    StoredInstant.TryRead(
+                        (note["stamp"] as JsonObject)?["updatedAt"],
+                        out DateTimeOffset written
+                    )
+                    && spent > written + LogbookLimits.SpentOnAllowance
+                )
+            )
+            {
+                bad.Add(IdOf(note));
+            }
+        }
+
         // A spare's price: a Tool's or Equipment's only, 0 to the limit, two decimals.
         foreach (
             JsonObject spare in Of(documents, "spare")
@@ -536,6 +563,7 @@ public static class VerifyRules
         "updatedAt",
         "purchasedAt",
         "lastUsedAt",
+        "spentOn",
     ];
 
     // A stored date is epoch milliseconds; absent is fine, any text (old ISO

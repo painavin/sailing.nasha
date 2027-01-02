@@ -24,6 +24,8 @@ import {
   emptyTaskForm,
   noteCostFrom,
   noteCostText,
+  noteSpentOnFrom,
+  noteSpentOnText,
   projectFormFrom,
   projectRequestFrom,
   taskFormFrom,
@@ -322,6 +324,50 @@ describe('notes', () => {
     expect(noteCostFrom('0')).toBe(0);
     expect(noteCostText(null)).toBe('');
     expect(noteCostText(120.5)).toBe('120.5');
+  });
+
+  it('shows the stored spent-on day, else the recorded day, else today', () => {
+    expect(
+      noteSpentOnText('2026-03-10T16:00:00Z', '2026-12-07T15:00:00Z', TZ),
+    ).toBe('2026-03-10');
+    expect(noteSpentOnText(null, '2026-12-07T15:00:00Z', TZ)).toBe(
+      '2026-12-07',
+    );
+    expect(noteSpentOnText(undefined, '2026-12-07T15:00:00Z', TZ)).toBe(
+      '2026-12-07',
+    );
+    expect(noteSpentOnText(null, null, TZ, '2026-12-08')).toBe('2026-12-08');
+    // 03:00 UTC on 1 January is still 31 December aboard.
+    expect(noteSpentOnText(null, '2026-01-01T03:00:00Z', TZ)).toBe(
+      '2025-12-31',
+    );
+  });
+
+  it('sends a spent-on day only with a cost, keeping an unchanged stored day', () => {
+    expect(noteSpentOnFrom('2026-03-10', '300', null, TZ)).toBe(
+      '2026-03-10T16:00:00.000Z',
+    );
+    expect(noteSpentOnFrom('2026-03-10', '', null, TZ)).toBeNull();
+    expect(noteSpentOnFrom('', '300', null, TZ)).toBeNull();
+    const stored = {
+      spentOn: '2026-03-10T09:30:00Z',
+      recordedAt: '2026-12-07T15:00:00Z',
+    };
+    expect(noteSpentOnFrom('2026-03-10', '300', stored, TZ)).toBe(
+      '2026-03-10T09:30:00Z',
+    );
+    expect(noteSpentOnFrom('2026-03-11', '300', stored, TZ)).toBe(
+      '2026-03-11T16:00:00.000Z',
+    );
+    expect(noteSpentOnFrom('2026-03-10', '', stored, TZ)).toBeNull();
+  });
+
+  it('leaves a day that only shows the recorded day as none', () => {
+    const plain = { spentOn: null, recordedAt: '2026-12-07T15:00:00Z' };
+    expect(noteSpentOnFrom('2026-12-07', '50', plain, TZ)).toBeNull();
+    expect(noteSpentOnFrom('2026-12-06', '50', plain, TZ)).toBe(
+      '2026-12-06T17:00:00.000Z',
+    );
   });
 
   it('marks a note edited only when it changed after it was written', () => {

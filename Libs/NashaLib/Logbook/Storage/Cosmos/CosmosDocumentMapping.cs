@@ -260,6 +260,18 @@ internal static class CosmosDocumentMapping
             );
     }
 
+    // From the NoteCosts projection; null when the cost counts on recordedAt.
+    public static DateTimeOffset? SpentOnOf(JsonObject row)
+    {
+        ArgumentNullException.ThrowIfNull(row);
+
+        return StoredInstant.ReadField(
+            row["spentOn"],
+            ProjectIdOf(row),
+            "spentOn"
+        );
+    }
+
     public static decimal? CostOf(JsonObject row)
     {
         ArgumentNullException.ThrowIfNull(row);

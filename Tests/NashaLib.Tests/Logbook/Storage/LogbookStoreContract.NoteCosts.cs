@@ -90,6 +90,41 @@ public abstract partial class LogbookStoreContract
     }
 
     [StoreFact]
+    public async Task NoteCostsCarryTheSpentOnDayWhenTheNoteHasOne()
+    {
+        Project project = (await AddAsync(ProjectStatus.Active)).Value;
+        await Store.CreateNoteAsync(
+            NewNote(project, Day(9), "n-late") with
+            {
+                Cost = 40m,
+                SpentOn = Day(2),
+            },
+            None
+        );
+        await Store.CreateNoteAsync(
+            NewNote(project, Day(10), "n-plain") with
+            {
+                Cost = 5m,
+            },
+            None
+        );
+
+        IReadOnlyList<NoteCost> costs = await Costs.ListNoteCostsAsync(
+            Real,
+            ProjectKind.Project,
+            None
+        );
+
+        Assert.Equal(
+            [
+                new NoteCost(project.Id, Day(9), 40m) { SpentOn = Day(2) },
+                new NoteCost(project.Id, Day(10), 5m),
+            ],
+            costs.OrderBy(cost => cost.RecordedAt)
+        );
+    }
+
+    [StoreFact]
     public async Task NoteCostsForgetANoteWhenItsProjectIsDeleted()
     {
         Versioned<Project> project = await AddAsync(ProjectStatus.Active);

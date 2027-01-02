@@ -149,6 +149,26 @@ describe('logbook API calls', () => {
     expect(calls[0]?.body).toEqual({ text: 'text', cost: 3 });
   });
 
+  it('sends the spent-on day with the cost, none leaving it out or clearing it', async () => {
+    const { api, calls } = fakeApi(() => ({ status: 200, body: {} }));
+    await api.createNote('p', 'See.', 12.5, false, '2026-03-10T16:00:00Z');
+    await api.updateNote('p', 'n', '"e"', 'text', 3, '2026-03-10T16:00:00Z');
+    await api.updateNote('p', 'n', '"e"', 'text', 3, null);
+    await api.updateNote('p', 'n', '"e"', 'text');
+    expect(calls[0]?.body).toEqual({
+      text: 'See.',
+      cost: 12.5,
+      spentOn: '2026-03-10T16:00:00Z',
+    });
+    expect(calls[1]?.body).toEqual({
+      text: 'text',
+      cost: 3,
+      spentOn: '2026-03-10T16:00:00Z',
+    });
+    expect(calls[2]?.body).toEqual({ text: 'text', cost: 3, spentOn: null });
+    expect(calls[3]?.body).toEqual({ text: 'text' });
+  });
+
   it.each([
     [400, 'validation'],
     [401, 'unauthorized'],

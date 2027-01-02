@@ -193,6 +193,47 @@ public sealed class MoneyRulesFacts
         );
     }
 
+    // The API hands the rules SpentOn ?? RecordedAt as the item's date, so a
+    // note entered in June and spent last March is an item dated last March.
+    [Fact]
+    public void ACostSpentLastMarchCountsInLastMarchsYearAndMonth()
+    {
+        MoneyItem late = Item(Utc(2025, 3, 10, 16, 0), 40);
+        MoneyItem recent = Item(Utc(2026, 6, 1, 16, 0), 5);
+
+        MoneyAnswer years = Answer(
+            [late, recent],
+            group: MoneyGroup.Year,
+            period: "all"
+        );
+        MoneyAnswer thisYear = Answer([late, recent], period: "this-year");
+
+        Assert.Equal(
+            [("year:2025", 40m), ("year:2026", 5m)],
+            years.Rows.Select(row => (row.Key, row.Spent))
+        );
+        Assert.Equal(5m, thisYear.Spent);
+    }
+
+    [Fact]
+    public void ASpentOnJustAfterMidnightUtcOnNewYearIsStillLastYearAboard()
+    {
+        // 04:59 UTC on 1 January is 23:59 on 31 December in New York.
+        MoneyItem lastInstant = Item(Utc(2026, 1, 1, 4, 59), 3);
+        MoneyItem firstInstant = Item(Utc(2026, 1, 1, 5, 0), 4);
+
+        MoneyAnswer answer = Answer(
+            [lastInstant, firstInstant],
+            group: MoneyGroup.Year,
+            period: "all"
+        );
+
+        Assert.Equal(
+            [("year:2025", 3m), ("year:2026", 4m)],
+            answer.Rows.Select(row => (row.Key, row.Spent))
+        );
+    }
+
     [Fact]
     public void ThisYearIsTheBoatsCalendarYearOfNow()
     {

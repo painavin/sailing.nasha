@@ -728,6 +728,9 @@ public sealed partial class LogbookApi(
         )
         {
             Cost = AreaRules.CanRead(roles, Area.Money) ? note.Cost : null,
+            SpentOn = AreaRules.CanRead(roles, Area.Money)
+                ? note.SpentOn
+                : null,
         };
     }
 

@@ -94,12 +94,17 @@ async function mockNotes(page: Page, role: Role, budget: number | null = 6800) {
       return json(route, 200, { notes });
     }
     if (path.endsWith('/projects/watermaker/notes') && method === 'POST') {
-      const sent = request.postDataJSON() as { text: string; cost?: number };
+      const sent = request.postDataJSON() as {
+        text: string;
+        cost?: number;
+        spentOn?: string;
+      };
       const created = {
         ...sampleAllNotes(role)[0],
         id: 'n-new',
         text: sent.text,
         cost: sent.cost ?? null,
+        spentOn: sent.spentOn ?? null,
         recordedAt: SAMPLE_NOW.toISOString(),
         updatedAt: SAMPLE_NOW.toISOString(),
         etag: '"note-new"',
@@ -111,10 +116,16 @@ async function mockNotes(page: Page, role: Role, budget: number | null = 6800) {
       const sent = request.postDataJSON() as {
         text: string;
         cost?: number | null;
+        spentOn?: string | null;
       };
       notes = notes.map((note) =>
         note.id === noteId
-          ? { ...note, text: sent.text, cost: sent.cost ?? null }
+          ? {
+              ...note,
+              text: sent.text,
+              cost: sent.cost ?? null,
+              spentOn: sent.spentOn ?? null,
+            }
           : note,
       );
       return json(
@@ -154,15 +165,60 @@ test.describe('an Owner and a note’s cost', () => {
     await page.getByRole('button', { name: 'Add note' }).click();
     await page.getByLabel('New note').fill('Bought the tee fittings.');
     await page.getByLabel('Cost (USD), optional').fill('$80.50');
+    // The Spent on day starts as today aboard (8 December, noon in New
+    // York is 17:00 UTC).
+    await expect(page.getByLabel('Spent on')).toHaveValue('2026-12-08');
     await page.getByRole('button', { name: 'Save note' }).click();
 
     await expect(page.locator('#note-n-new')).toContainText('Cost: $80.50');
     expect(calls.find((call) => call.method === 'POST')?.body).toEqual({
       text: 'Bought the tee fittings.',
       cost: 80.5,
+      spentOn: '2026-12-08T17:00:00.000Z',
     });
     await page.reload();
     await expect(spent(page)).toContainText('$5,501');
+  });
+
+  test('an earlier Spent on day is sent, and the note shows it beside the cost', async ({
+    page,
+  }) => {
+    const calls = await mockNotes(page, 'owner');
+    await page.goto('/logbook/project/?id=watermaker');
+
+    await page.getByRole('button', { name: 'Add note' }).click();
+    await page.getByLabel('New note').fill('Paid the yard in March.');
+    await page.getByLabel('Cost (USD), optional').fill('300');
+    await page.getByLabel('Spent on').fill('2026-03-10');
+    await page.getByRole('button', { name: 'Save note' }).click();
+
+    await expect(page.locator('#note-n-new')).toContainText(
+      /Cost: \$300\.00, spent .*10 Mar 2026/,
+    );
+    expect(calls.find((call) => call.method === 'POST')?.body).toMatchObject({
+      cost: 300,
+      spentOn: '2026-03-10T16:00:00.000Z',
+    });
+  });
+
+  test('a note with no cost sends no Spent on day, and editing shows the recorded day', async ({
+    page,
+  }) => {
+    const calls = await mockNotes(page, 'owner');
+    await page.goto('/logbook/project/?id=watermaker');
+
+    await page.getByRole('button', { name: 'Add note' }).click();
+    await page.getByLabel('New note').fill('Just a remark.');
+    await page.getByRole('button', { name: 'Save note' }).click();
+    await expect(page.locator('#note-n-new')).toBeVisible();
+    expect(calls.find((call) => call.method === 'POST')?.body).toEqual({
+      text: 'Just a remark.',
+    });
+
+    await page
+      .getByRole('button', { name: /^Edit note from 7 Dec 2026/ })
+      .click();
+    await expect(page.getByLabel('Spent on')).toHaveValue('2026-12-07');
   });
 
   test('edits a note’s cost and its text, then deletes the note', async ({
@@ -210,6 +266,7 @@ test.describe('an Owner and a note’s cost', () => {
     expect(calls.find((call) => call.method === 'PUT')?.body).toEqual({
       text: 'Feed line run to the sea chest. The tee goes in tomorrow.',
       cost: null,
+      spentOn: null,
     });
   });
 

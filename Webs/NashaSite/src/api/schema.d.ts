@@ -1551,6 +1551,8 @@ export interface components {
             text: string;
             /** Format: double */
             cost?: null | number | string;
+            /** Format: date-time */
+            spentOn?: null | string;
             filesFollow?: boolean;
         };
         ProjectNoteResponse: {
@@ -1566,11 +1568,15 @@ export interface components {
             etag: string;
             /** Format: double */
             cost?: null | number | string;
+            /** Format: date-time */
+            spentOn?: null | string;
         };
         ProjectNoteUpdateRequest: {
             text: string;
             /** Format: double */
             cost?: null | number | string;
+            /** Format: date-time */
+            spentOn?: null | string;
         };
         ProjectPaneResponse: {
             view: components["schemas"]["ProjectView"];

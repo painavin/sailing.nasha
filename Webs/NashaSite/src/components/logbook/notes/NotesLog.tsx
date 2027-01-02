@@ -36,10 +36,13 @@ import {
   NOTE_FIELDS,
   noteCostFrom,
   noteCostText,
+  noteSpentOnFrom,
+  noteSpentOnText,
   validateNote,
   wasEdited,
   type FailureView,
   type FieldErrors,
+  type NoteField,
 } from '../data/forms';
 import { Icon } from '../project/Icons';
 import { LinkedText } from './LinkedText';
@@ -70,7 +73,13 @@ import {
 } from '../data/model';
 import { Who } from '../project/Parts';
 import { clearDraft, loadDraft, writeFailure } from '../data/session';
-import { agoText, formatStamp } from '../data/time';
+import {
+  agoText,
+  boatDay,
+  formatFullDay,
+  formatStamp,
+  todayOnBoat,
+} from '../data/time';
 
 interface NotesProps {
   api: LogbookApi;
@@ -131,24 +140,36 @@ const editDraftKey = (noteId: string) => `note:${noteId}`;
 interface NoteDraft {
   text: string;
   cost: string;
+  spentOn: string;
   restored: boolean;
 }
 
-// A draft is the text and the cost's text; older drafts were the text alone.
-function draftOf(key: string, text: string, cost: string): NoteDraft {
+// A draft is the text, the cost's text and the spent-on day; older drafts were
+// the text alone.
+function draftOf(
+  key: string,
+  text: string,
+  cost: string,
+  spentOn: string,
+): NoteDraft {
   const draft = loadDraft(key);
   if (typeof draft === 'string') {
-    return { text: draft, cost, restored: true };
+    return { text: draft, cost, spentOn, restored: true };
   }
   if (typeof draft === 'object' && draft !== null) {
-    const saved = draft as { text?: unknown; cost?: unknown };
+    const saved = draft as {
+      text?: unknown;
+      cost?: unknown;
+      spentOn?: unknown;
+    };
     return {
       text: typeof saved.text === 'string' ? saved.text : text,
       cost: typeof saved.cost === 'string' ? saved.cost : cost,
+      spentOn: typeof saved.spentOn === 'string' ? saved.spentOn : spentOn,
       restored: true,
     };
   }
-  return { text, cost, restored: false };
+  return { text, cost, spentOn, restored: false };
 }
 
 // The assignee whose name the API gave as the author, for the avatar colour.
@@ -337,7 +358,10 @@ export function NoteEntry({
         note.cost !== undefined &&
         note.cost !== null && (
           <p className="lb-entry-cost">
-            <CostTag amount={toNumber(note.cost)} />
+            <CostTag
+              amount={toNumber(note.cost)}
+              spentOn={spentOnShown(note, timeZone)}
+            />
           </p>
         )}
       <NoteAttachments
@@ -429,13 +453,64 @@ function CostField({ id, value, error, inputRef, onChange }: CostFieldProps) {
   );
 }
 
-function CostTag({ amount }: { amount: number }) {
+// The spent-on day when it differs from the recorded day, else null.
+function spentOnShown(note: Note, timeZone: string): string | null {
+  return note.spentOn !== undefined &&
+    note.spentOn !== null &&
+    boatDay(note.spentOn, timeZone) !== boatDay(note.recordedAt, timeZone)
+    ? formatFullDay(note.spentOn, timeZone)
+    : null;
+}
+
+function CostTag({
+  amount,
+  spentOn,
+}: {
+  amount: number;
+  spentOn: string | null;
+}) {
   return (
     <span className="lb-moneytag" data-money="true">
       <Icon name="lock" />
       Cost: {formatMoney(amount, 2)}
+      {spentOn !== null && (
+        <span className="lb-spent-on">, spent {spentOn}</span>
+      )}
       <span className="sr-only"> (Editor and Owner only)</span>
     </span>
+  );
+}
+
+interface SpentOnFieldProps {
+  id: string;
+  value: string;
+  error: string | undefined;
+  onChange: (value: string) => void;
+}
+
+// The day the cost was spent, beside the cost; the recorded date never changes.
+function SpentOnField({ id, value, error, onChange }: SpentOnFieldProps) {
+  return (
+    <div className="lb-field lb-spentfield">
+      <label className="lb-f" htmlFor={id}>
+        Spent on
+      </label>
+      <input
+        id={id}
+        type="date"
+        value={value}
+        aria-invalid={error !== undefined}
+        {...(error === undefined ? {} : { 'aria-describedby': `${id}-err` })}
+        onChange={(event) => {
+          onChange(event.target.value);
+        }}
+      />
+      {error !== undefined && (
+        <p className="lb-field-err" id={`${id}-err`}>
+          {error}
+        </p>
+      )}
+    </div>
   );
 }
 
@@ -475,10 +550,12 @@ function Compose(
 ) {
   const draftKey = composeDraftKey(props.projectId);
   const money = props.settings.canSeeMoney;
-  const [draft] = useState(() => draftOf(draftKey, '', ''));
+  const today = todayOnBoat(props.now, props.timeZone);
+  const [draft] = useState(() => draftOf(draftKey, '', '', today));
   const [text, setText] = useState(draft.text);
   const [cost, setCost] = useState(money ? draft.cost : '');
-  const [errors, setErrors] = useState<FieldErrors<'text' | 'cost'>>({});
+  const [spentOn, setSpentOn] = useState(draft.spentOn);
+  const [errors, setErrors] = useState<FieldErrors<NoteField>>({});
   const { items, dispatch, latest } = useAttachments(() => []);
   const [linkErrors, setLinkErrors] = useState<LinkErrors>({ rows: {} });
   const [failure, setFailure] = useState<FailureView | null>(null);
@@ -546,12 +623,13 @@ function Compose(
       text.trim(),
       money ? noteCostFrom(cost) : null,
       text.trim() === '' && attachmentsToSend(latest.current).length > 0,
+      money ? noteSpentOnFrom(spentOn, cost, null, props.timeZone) : null,
     );
     if (!result.ok) {
       setBusy(false);
       const view = writeFailure(result, NOTE_FIELDS, {
         key: draftKey,
-        value: { text, cost },
+        value: { text, cost, spentOn },
       });
       setErrors(view.fieldErrors);
       setFailure(view);
@@ -603,13 +681,21 @@ function Compose(
         )}
         <div className="lb-attach-row">
           {money && (
-            <CostField
-              id="lb-note-cost"
-              value={cost}
-              error={errors.cost}
-              inputRef={costRef}
-              onChange={setCost}
-            />
+            <>
+              <CostField
+                id="lb-note-cost"
+                value={cost}
+                error={errors.cost}
+                inputRef={costRef}
+                onChange={setCost}
+              />
+              <SpentOnField
+                id="lb-note-spent-on"
+                value={spentOn}
+                error={errors.spentOn}
+                onChange={setSpentOn}
+              />
+            </>
           )}
           <AttachMenu
             idPrefix="lb-note-attach"
@@ -668,11 +754,17 @@ function EditNote(
   const draftKey = editDraftKey(note.id);
   const money = props.settings.canSeeMoney;
   const [draft] = useState(() =>
-    draftOf(draftKey, note.text, noteCostText(note.cost)),
+    draftOf(
+      draftKey,
+      note.text,
+      noteCostText(note.cost),
+      noteSpentOnText(note.spentOn, note.recordedAt, props.timeZone),
+    ),
   );
   const [text, setText] = useState(draft.text);
   const [cost, setCost] = useState(money ? draft.cost : '');
-  const [errors, setErrors] = useState<FieldErrors<'text' | 'cost'>>({});
+  const [spentOn, setSpentOn] = useState(draft.spentOn);
+  const [errors, setErrors] = useState<FieldErrors<NoteField>>({});
   const { items, dispatch, latest } = useAttachments(() =>
     existingItems(note.attachments),
   );
@@ -743,12 +835,13 @@ function EditNote(
       note.etag,
       text.trim(),
       money ? noteCostFrom(cost) : undefined,
+      money ? noteSpentOnFrom(spentOn, cost, note, props.timeZone) : undefined,
     );
     if (!result.ok) {
       setBusy(false);
       const view = writeFailure(result, NOTE_FIELDS, {
         key: draftKey,
-        value: { text, cost },
+        value: { text, cost, spentOn },
       });
       setErrors(view.fieldErrors);
       setFailure(view);
@@ -795,13 +888,21 @@ function EditNote(
       )}
       <div className="lb-attach-row">
         {money && (
-          <CostField
-            id={`${id}-cost`}
-            value={cost}
-            error={errors.cost}
-            inputRef={costRef}
-            onChange={setCost}
-          />
+          <>
+            <CostField
+              id={`${id}-cost`}
+              value={cost}
+              error={errors.cost}
+              inputRef={costRef}
+              onChange={setCost}
+            />
+            <SpentOnField
+              id={`${id}-spent-on`}
+              value={spentOn}
+              error={errors.spentOn}
+              onChange={setSpentOn}
+            />
+          </>
         )}
         <AttachMenu
           idPrefix={`${id}-attach`}

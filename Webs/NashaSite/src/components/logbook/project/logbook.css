@@ -1323,6 +1323,10 @@
   flex: 0 1 14rem;
   min-width: 0;
 }
+.lb-attach-row .lb-spentfield {
+  flex: 0 1 11rem;
+  min-width: 0;
+}
 
 /* ---- notes log ---- */
 .lb-log {

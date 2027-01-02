@@ -1,6 +1,6 @@
 # Logbook maintenance verbs
 
-> Last updated: 2027-01-02 (no currency; earlier: 2027-01-02 (a sign-in never clears "disabled", only `users enable` does; `retire-person` is gone: an account is disabled with `users disable`, never deleted; `logbook people` shows enabled or disabled). Earlier: 2027-01-02 (`reassign-people` added).
+> Last updated: 2027-01-02 (verify check 5 covers a note's spent-on day; earlier: 2027-01-02 (no currency; earlier: 2027-01-02 (a sign-in never clears "disabled", only `users enable` does; `retire-person` is gone: an account is disabled with `users disable`, never deleted; `logbook people` shows enabled or disabled). Earlier: 2027-01-02 (`reassign-people` added).
 > Part of project tracking ([architecture §8](../architecture/logbook/logbook.md)).
 > Code: `Libs/NashaLib/Logbook/Commands/`.
 
@@ -129,7 +129,7 @@ Person ids are object ids, so keep a pasted report out of the repo.
 | 2 | a document's `vesselId` is missing or isn't the vessel's, or its type isn't one the store writes: project, task, note, person, segment, tracking run, lifetime stats, setting, test alarm (or the retired public passages), the list in `VerifyRules` (the document counts by type are printed) |
 | 3 | a project's or task's `assignedTo` has no `person:{oid}` document (informational counts of unowned projects and unassigned tasks) |
 | 4 | a task or note's project doesn't exist |
-| 5 | a project still has the legacy `actualCost`, or a negative budget; a note's cost is negative |
+| 5 | a project still has the legacy `actualCost`, or a negative budget; a note's cost is negative; a note's `spentOn` has no cost, is before 1900 or is past its last write |
 | 6 | an id appears twice, a document id doesn't match its record id, or an imported project or note id isn't a 32-character lowercase hex hash |
 | 7 | a timestamp isn't UTC text that parses, `createdAt` is after `updatedAt`, or a Complete project has no `completedDate` |
 | 8 | a person lacks `vesselId`, `objectId` or an email, or the document id isn't `person:{objectId}` (the email is only tested for presence) |

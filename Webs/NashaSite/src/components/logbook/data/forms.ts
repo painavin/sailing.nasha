@@ -708,9 +708,12 @@ export function taskRequestFrom(
 // ---- notes ----
 
 export const NOTE_FIELDS: readonly FieldSpec[] = [
+  { name: 'spentOn', pattern: /\bspent\b/i },
   { name: 'cost', pattern: /\bcost\b/i },
   { name: 'text', pattern: /\btext\b|\bnote\b/i },
 ];
+
+export type NoteField = 'text' | 'cost' | 'spentOn';
 
 // `cost` is the Cost field's text, checked only for those who can see money,
 // like the budget. The text may be empty when the note has an attachment
@@ -719,8 +722,8 @@ export function validateNote(
   text: string,
   cost = '',
   attachments = 0,
-): FieldErrors<'text' | 'cost'> {
-  const errors: FieldErrors<'text' | 'cost'> = {};
+): FieldErrors<NoteField> {
+  const errors: FieldErrors<NoteField> = {};
   if (text.trim() === '' && attachments === 0) {
     errors.text = 'Write the note or add a photo, PDF or link before saving.';
   } else if (tooLong(text, LIMITS.noteText)) {
@@ -741,6 +744,42 @@ export function noteCostText(
   value: number | string | null | undefined,
 ): string {
   return moneyText(value);
+}
+
+// The spent-on date input's value: the stored day, else the recorded day, and
+// today for a new note (`stored` null and `recordedAt` null).
+export function noteSpentOnText(
+  stored: string | null | undefined,
+  recordedAt: string | null,
+  timeZone: string,
+  today = '',
+): string {
+  const day = stored ?? recordedAt;
+  return day === null ? today : toDateInput(day, timeZone);
+}
+
+// The spent-on date as sent: none without a cost or a date; a day left as it
+// was keeps the stored instant (or none, when it only showed the recorded day).
+export function noteSpentOnFrom(
+  value: string,
+  cost: string,
+  original: { spentOn?: string | null; recordedAt: string } | null,
+  timeZone: string,
+): string | null {
+  if (noteCostFrom(cost) === null || value.trim() === '') {
+    return null;
+  }
+  if (original !== null) {
+    const shown = noteSpentOnText(
+      original.spentOn,
+      original.recordedAt,
+      timeZone,
+    );
+    if (value === shown) {
+      return original.spentOn ?? null;
+    }
+  }
+  return fromDateInput(value, timeZone);
 }
 
 // Notes edited after they were written say so; a second's grace covers the

@@ -8700,6 +8700,13 @@
             ],
             "format": "double"
           },
+          "spentOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
+          },
           "filesFollow": {
             "type": "boolean"
           }
@@ -8755,6 +8762,13 @@
               "string"
             ],
             "format": "double"
+          },
+          "spentOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },
@@ -8775,6 +8789,13 @@
               "string"
             ],
             "format": "double"
+          },
+          "spentOn": {
+            "type": [
+              "null",
+              "string"
+            ],
+            "format": "date-time"
           }
         }
       },

@@ -46,7 +46,10 @@ public sealed class McpLogbookWriteTools(LogbookApi logbookApi)
         Description(
             "WRITES: adds a note to a logbook project or job and returns "
                 + "it as JSON. text is the note; cost (Editor and Owner "
-                + "only, as the site) is optional. Files, photos and "
+                + "only, as the site) is optional; spentOn is the day "
+                + "the cost was spent (only with a cost, not in the "
+                + "future), and a blank one counts the cost on the day "
+                + "the note is saved. Files, photos and "
                 + "links go through create_attachment, after the note "
                 + "exists; filesFollow true says they come next, so text "
                 + "may be blank. Repeating the call adds another note. vesselId "
@@ -59,6 +62,7 @@ public sealed class McpLogbookWriteTools(LogbookApi logbookApi)
         string projectId,
         string text,
         decimal? cost = null,
+        DateTimeOffset? spentOn = null,
         bool filesFollow = false,
         string? vesselId = null
     ) =>
@@ -71,6 +75,7 @@ public sealed class McpLogbookWriteTools(LogbookApi logbookApi)
                         new ProjectNoteRequest(text)
                         {
                             Cost = cost,
+                            SpentOn = spentOn,
                             FilesFollow = filesFollow,
                         }
                     ),
@@ -253,10 +258,12 @@ public sealed class McpLogbookWriteTools(LogbookApi logbookApi)
         ),
         McpToolAccess(McpToolAreas.Connector, Role.Editor),
         Description(
-            "WRITES: replaces a note's text and cost and returns "
+            "WRITES: replaces a note's text, cost and spent-on day "
                 + "it as JSON; the last write wins. ifMatch is the etag "
                 + "read with the note (list_project_notes); a stale one "
-                + "is refused. A null cost clears it. The note's files, "
+                + "is refused. A null cost clears it, and a null spentOn "
+                + "clears the day (the cost counts on the day the note "
+                + "was saved); spentOn needs a cost. The note's files, "
                 + "photos and links are never touched: use "
                 + "create_attachment, update_attachment and delete_attachment. vesselId "
                 + "defaults to 'nasha'."
@@ -270,6 +277,7 @@ public sealed class McpLogbookWriteTools(LogbookApi logbookApi)
         string text,
         string ifMatch,
         decimal? cost = null,
+        DateTimeOffset? spentOn = null,
         string? vesselId = null
     ) =>
         McpToolCalls.AsCallerAsync(context, async principal =>
@@ -282,7 +290,11 @@ public sealed class McpLogbookWriteTools(LogbookApi logbookApi)
                             projectId,
                             noteId
                         ),
-                        new ProjectNoteUpdateRequest(text) { Cost = cost },
+                        new ProjectNoteUpdateRequest(text)
+                        {
+                            Cost = cost,
+                            SpentOn = spentOn,
+                        },
                         ifMatch
                     ),
                     cancellationToken

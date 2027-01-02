@@ -131,6 +131,244 @@ public class LogbookNoteCostFacts
         }
     }
 
+    // ---- the spent-on day ----
+
+    [Theory]
+    [InlineData("2026-03-10T12:00:00Z", 5, true)]
+    [InlineData("2026-12-09T12:00:00Z", 5, true)]
+    [InlineData("2026-12-09T12:00:01Z", 5, false)]
+    [InlineData("1900-01-01T00:00:00Z", 5, true)]
+    [InlineData("1899-12-31T23:59:59Z", 5, false)]
+    [InlineData("2026-03-10T12:00:00Z", null, false)]
+    public void ASpentOnNeedsACostAndIsFrom1900ToADayPastNow(
+        string spentOn,
+        int? cost,
+        bool valid
+    )
+    {
+        ProjectNote note = NoteWith(cost) with
+        {
+            SpentOn = DateTimeOffset.Parse(
+                spentOn,
+                CultureInfo.InvariantCulture
+            ),
+        };
+
+        Result result = LogbookRules.ValidateNote(note, false, F.Now);
+
+        Assert.Equal(valid, result.IsSuccess);
+        if (!valid)
+        {
+            Assert.Equal(["spentOn"], result.Error?.FieldErrors?.Keys);
+        }
+    }
+
+    [Fact]
+    public void ASpentOnWithAnOffsetIsRefusedAndNoSpentOnIsFine()
+    {
+        ProjectNote offset = NoteWith(5) with
+        {
+            SpentOn = new DateTimeOffset(
+                2026,
+                3,
+                10,
+                12,
+                0,
+                0,
+                TimeSpan.FromHours(2)
+            ),
+        };
+
+        Assert.Equal(
+            ["spentOn"],
+            LogbookRules
+                .ValidateNote(offset, false, F.Now)
+                .Error?.FieldErrors?.Keys
+        );
+        Assert.True(
+            LogbookRules.ValidateNote(NoteWith(5), false, F.Now).IsSuccess
+        );
+    }
+
+    [Fact]
+    public void ASpentOnIsAMoneyEditSoCrewAreRefused()
+    {
+        HashSet<Role> crew = new() { Role.Crew };
+
+        Assert.Equal(
+            ["money"],
+            LogbookRules
+                .CheckMoneyEdit(carriesMoney: true, crew)
+                .Error?.FieldErrors?.Keys
+        );
+    }
+
+    [Fact]
+    public async Task ASpentOnIsStoredReturnedToMoneyReadersAndAuditedWhenChanged()
+    {
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        DateTimeOffset march = new(2026, 3, 10, 12, 0, 0, TimeSpan.Zero);
+
+        ProjectNoteResponse created = (
+            await fixture.Api.CreateNoteAsync(
+                F.Editor,
+                new CreateNoteCommand(
+                    seed.ProjectRef,
+                    F.NoteRequest() with
+                    {
+                        Cost = 60m,
+                        SpentOn = march,
+                    }
+                ),
+                None
+            )
+        ).Value;
+
+        Assert.Equal(march, created.SpentOn);
+        Assert.Equal(
+            ["text", "cost", "spentOn"],
+            fixture.Audit.Entries[^1].ChangedFields
+        );
+        NoteRef noteRef = new(Vessels.Nasha, seed.Project.Value.Id, created.Id);
+        ProjectNoteResponse moved = (
+            await fixture.Api.UpdateNoteAsync(
+                F.Editor,
+                new UpdateNoteCommand(
+                    noteRef,
+                    new ProjectNoteUpdateRequest(created.Text)
+                    {
+                        Cost = 60m,
+                        SpentOn = march.AddDays(1),
+                    },
+                    created.Etag
+                ),
+                None
+            )
+        ).Value;
+        Assert.Equal(march.AddDays(1), moved.SpentOn);
+        Assert.Equal(["spentOn"], fixture.Audit.Entries[^1].ChangedFields);
+
+        ProjectNoteListResponse crewList = (
+            await fixture.Api.ListNotesAsync(F.Crew, seed.ProjectRef, None)
+        ).Value;
+        Assert.All(crewList.Notes, note => Assert.Null(note.SpentOn));
+        string json = JsonSerializer.Serialize(crewList, _web);
+        Assert.DoesNotContain("2026-03-1", json, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task ASpentOnWithoutACostOrOutOfRangeIsA400OnSpentOn()
+    {
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        DateTimeOffset march = new(2026, 3, 10, 12, 0, 0, TimeSpan.Zero);
+
+        foreach (
+            ProjectNoteRequest request in new[]
+            {
+                F.NoteRequest() with
+                {
+                    SpentOn = march,
+                },
+                F.NoteRequest() with
+                {
+                    Cost = 5m,
+                    SpentOn = F.Now.AddDays(2),
+                },
+                F.NoteRequest() with
+                {
+                    Cost = 5m,
+                    SpentOn = new DateTimeOffset(
+                        1899,
+                        12,
+                        31,
+                        0,
+                        0,
+                        0,
+                        TimeSpan.Zero
+                    ),
+                },
+            }
+        )
+        {
+            Result<ProjectNoteResponse> created =
+                await fixture.Api.CreateNoteAsync(
+                    F.Owner,
+                    new CreateNoteCommand(seed.ProjectRef, request),
+                    None
+                );
+
+            Assert.Equal(["spentOn"], created.Error?.FieldErrors?.Keys);
+        }
+    }
+
+    [Fact]
+    public async Task ClearingTheCostClearsTheSpentOnAndANullSpentOnCountsOnRecordedAt()
+    {
+        F fixture = new();
+        LogbookSeed seed = await fixture.SeedAsync();
+        DateTimeOffset march = new(2026, 3, 10, 12, 0, 0, TimeSpan.Zero);
+        ProjectNoteResponse created = (
+            await fixture.Api.CreateNoteAsync(
+                F.Owner,
+                new CreateNoteCommand(
+                    seed.ProjectRef,
+                    F.NoteRequest() with
+                    {
+                        Cost = 60m,
+                        SpentOn = march,
+                    }
+                ),
+                None
+            )
+        ).Value;
+        NoteRef noteRef = new(Vessels.Nasha, seed.Project.Value.Id, created.Id);
+
+        ProjectNoteResponse nullDay = (
+            await fixture.Api.UpdateNoteAsync(
+                F.Owner,
+                new UpdateNoteCommand(
+                    noteRef,
+                    new ProjectNoteUpdateRequest(created.Text) { Cost = 60m },
+                    created.Etag
+                ),
+                None
+            )
+        ).Value;
+        Assert.Null(nullDay.SpentOn);
+        Assert.Equal(60m, nullDay.Cost);
+
+        Result<ProjectNoteResponse> staleDay =
+            await fixture.Api.UpdateNoteAsync(
+                F.Owner,
+                new UpdateNoteCommand(
+                    noteRef,
+                    new ProjectNoteUpdateRequest(created.Text)
+                    {
+                        SpentOn = march,
+                    },
+                    nullDay.Etag
+                ),
+                None
+            );
+        Assert.Equal(["spentOn"], staleDay.Error?.FieldErrors?.Keys);
+
+        ProjectNoteResponse noCost = (
+            await fixture.Api.UpdateNoteAsync(
+                F.Owner,
+                new UpdateNoteCommand(
+                    noteRef,
+                    new ProjectNoteUpdateRequest(created.Text),
+                    nullDay.Etag
+                ),
+                None
+            )
+        ).Value;
+        Assert.Null(noCost.Cost);
+        Assert.Null(noCost.SpentOn);
+    }
+
     // ---- the API ----
 
     [Fact]
