@@ -4,6 +4,7 @@
 
 | # | Item | Closed |
 |---|---|---|
+| 261 | The flaky New job dialog by-keyboard spec: a race in the spec, not a page bug. The "Repeat by a meter" fold appears only after the readings answer arrives, and the spec tabbed as soon as the dialog was visible. The spec now waits for that button first. 0 failures in 300 runs after (1 in 100 before); a 1.5 s delay on the readings stub made the old spec fail 2 of 6 and the new one pass 6 of 6. | 2027-01-02 |
 | 271 | `delete_attachment` now removes a link too (a note's or an item's; no blob step), by the tool and by the API's delete route; the `update_note` description says a `links` list replaces all stored links and gives the kept ones new ids. Raised by the assistant session, which got "not found" on a link. | 2027-01-02 |
 | 270 | The hide-passage route audits once after a successful hide (lock, change, then audit); a refused hide leaves no audit line. Same trade as the end-of-Leg mark: a failed audit append after a successful hide fails loudly and the hide stands. | 2027-01-02 |
 | 247 | The Stay kind and end-of-Leg writes use the press path (`RequestPressAsync`: own flag and message, runs at once), so a waiting delayed run no longer holds them back; `RequestAsync` lost its `immediate` flag. Running every request delayed was rejected (an Owner change would wait the process delay). | 2027-01-02 |

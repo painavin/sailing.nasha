@@ -28,12 +28,6 @@
 - `GapHours` is used by the cleaner (a gate not compared across a gap) and by the splitter (the gap speed rule), and the settings catalog text still says a gap "ends a segment", which it never does. Fix the label and the doc lines; no behaviour changes. The generated settings reference is regenerated, not edited by hand.
 - **Waits on:** Navin: the go-ahead.
 
-### 261. Flaky spec: the New job dialog by keyboard, under one worker (Navin, 2027-01-01)
-
-- `logbook-maintenance.spec.ts:488` "the New job dialog works by keyboard and returns focus to its opener" failed once in a run of the logbook group with `--workers=1` and passed 10 of 10 alone. Not investigated.
-- Repro (2027-01-01, main session, serverless, one worker): 1 failure in 30 runs. The failing run timed out in a focus poll (`readFocus().inDialog` stayed false for 5 s) with the dialog visible, so focus did not move into the modal. Cause of that lag not found; the spec's own comment already says it "can lag under load".
-- **Waits on:** agent: find why focus stays outside the open dialog, and fix it (the page if it is a real bug, the spec if not).
-
 ### 263. A project edit can get 412 after someone else's note or task write (Navin, 2027-01-01)
 
 - Found by the #260 agent: the project edit and delete routes need `If-Match`, and a bump changes the project's ETag. Someone (or an assistant) writing a note while you have the project form open now makes your save fail with 412. The site reloads after its own writes, so ordinary use is unaffected. A fix would be on the site (reload on 412, or refresh the project's ETag after a note or task write), not on the server.

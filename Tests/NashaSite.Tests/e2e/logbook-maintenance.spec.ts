@@ -495,6 +495,11 @@ test.describe('logbook maintenance', () => {
     await page.keyboard.press('Enter');
     const dialog = page.getByRole('dialog', { name: 'New job' });
     await expect(dialog).toBeVisible();
+    // The meter fold appears when the readings arrive; tabbing before that
+    // walks past its place.
+    await expect(
+      dialog.getByRole('button', { name: 'Repeat by a meter' }),
+    ).toBeVisible();
 
     // Tab through the dialog; the folds and buttons must all be reached,
     // in page order, and focus must stay inside the modal.
